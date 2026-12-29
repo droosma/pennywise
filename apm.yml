@@ -1,0 +1,14 @@
+name: pennywise
+version: 1.0.0
+description: APM project for pennywise
+author: Developer
+targets:
+  - claude
+  - agent-skills
+dependencies:
+  apm:
+    # Keep this pin equal to the revision that `factory version` prints: the skills name commands of that CLI.
+    - Xebia/xms-factory#74ab00a968418b52689f58357e45af70852a9f5c
+  mcp: []
+includes: auto
+scripts: {}

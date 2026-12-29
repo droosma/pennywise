@@ -1,0 +1,29 @@
+# Real financial data never belongs in this public repo. It lives in ~/pennywise-private.
+/private/
+/data/
+*.xlsx
+*.xls
+*.ods
+*.csv
+*.mt940
+*.sta
+*.xml
+!/samples/**
+.env
+*.local.*
+bin/
+obj/
+node_modules/
+
+# APM package output (apm install). Generated, do not commit.
+/apm_modules/
+/.agents/skills/
+/.claude/agents/
+/.claude/skills/
+/.github/agents/
+/.github/skills/
+/factory.local.toml
+
+
+# APM dependencies
+apm_modules/

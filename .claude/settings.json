@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/pennywise-private/**)",
+      "Edit(~/pennywise-private/**)",
+      "Bash(*pennywise-private*)"
+    ]
+  }
+}

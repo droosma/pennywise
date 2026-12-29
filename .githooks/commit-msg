@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# A commit message is public too.
+words=${PENNYWISE_BLOCKED_WORDS:-$HOME/pennywise-private/blocked-words.txt}
+if [ -f "$words" ] && grep -qiwFf <(grep -v '^[[:space:]]*$' "$words") "$1"; then
+  echo "refused: the commit message contains a word from the private list"; exit 1
+fi

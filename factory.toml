@@ -1,0 +1,48 @@
+# Factory configuration. `factory config` shows every value in effect.
+# Settings of this computer only: factory.local.toml (not in git).
+
+[repo]
+remote = "origin"
+main_branch = "main"
+
+[update]
+source = "https://github.com/xebia/xms-factory"
+channel = "release"
+enforce = false
+
+[select]
+# The repository is public: only labeled issues are work, because only collaborators can set labels.
+unlabeled_is_task = false
+
+[worktrees]
+path_template = "../{repo}.worktrees/slot-{slot}"
+branch_template = "factory/{item}-{slug}"
+
+[agent]
+harness = "claude"
+model = "sonnet"
+
+[runtime]
+launcher = "herdr"
+wip_limit = 3
+warmup_command = [["dotnet", "build", "Pennywise.slnx"]]
+
+[verify]
+fail_fast = false
+max_concurrent = 2
+steps = [
+  # First: this repo is public and the app is about somebody's money.
+  { name = "no-personal-data", run = ["scripts/check-private.sh", "--all"] },
+  { name = "build", run = ["dotnet", "build", "Pennywise.slnx", "-warnaserror"] },
+  { name = "test",  run = ["dotnet", "test", "Pennywise.slnx", "--no-build"] },
+]
+
+[changes]
+template = ".factory/templates/pull_request.md"
+title_template = "{item.title} (#{item.number})"
+merge_method = "rebase"
+# The loop merges by itself when CI is green and the agent review has no open finding.
+approval = "bypass_when_green"
+required_checks = ["build"]
+max_review_rounds = 3
+blocking_severities = ["medium", "high", "critical"]

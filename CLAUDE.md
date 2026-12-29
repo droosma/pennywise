@@ -1,0 +1,23 @@
+# Pennywise: agent rules
+
+Read `DESIGN.md` before you change code.
+
+## Personal data
+
+This repo is public and the app is about somebody's money.
+
+- Never read, copy or name anything from `~/pennywise-private`. It holds real bank statements. Only the owner uses it.
+- Use made-up people, amounts and accounts in code, tests, samples, screenshots, issues, commit messages and pull requests. Test account numbers use the bank code `TEST`, for example `NL00TEST0123456789`.
+- `scripts/check-private.sh` refuses data files outside `samples/`, real account numbers and a private word list. Never work around it. If it refuses something that is harmless, change the text.
+
+## Rules
+
+- `DESIGN.md` marks each topic as Decided, Proposed or Open. Do not build on an Open topic. Ask the owner.
+- No network calls with financial data, no telemetry, no cloud AI. A download of public data (price indexes) sends nothing about the user.
+- Money is `decimal`, never `double`. Round only when showing an amount.
+- Every number on a screen can be opened to the transactions or budget lines behind it.
+- Nothing disappears silently: an import accounts for every row, and a total shows the part that it cannot explain.
+- The business logic is in `src/Pennywise.Core` and does no I/O. It gets the date passed in and never reads the clock.
+- Each new way to fail gets a test that shows what the person sees.
+- LF line endings. No secrets in files. Conventional Commits.
+- Rebase your branch onto main. Never merge main into it.
