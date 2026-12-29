@@ -1,0 +1,131 @@
+@page "/budget/regel/{id:long?}"
+@using Pennywise.Core
+@using Pennywise.Host.Pages.Budget
+@model LineModel
+@{
+    var line = Model.Line;
+    var form = Model.Form;
+    ViewData["Title"] = line is null ? "Regel toevoegen" : "Regel wijzigen";
+    var action = line is null ? "/budget/regel" : $"/budget/regel/{line.Id}";
+}
+<p class="links"><a href="/budget">Terug naar het budget</a></p>
+@await Html.PartialAsync("_Notice", Model.Notice)
+@if (Model.Errors.Count > 0)
+{
+<p class="notice" role="alert">Er is niets opgeslagen. Kijk bij de velden met een melding.</p>
+}
+@if (line?.StoppedFrom is { } stopped)
+{
+<p class="notice">Deze regel stopt op @Dutch.Date(stopped).</p>
+}
+<form class="form" method="post" action="@action">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@form.Seen">
+<label>Bedrag
+<input type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
+</label>
+@{ Error("Amount"); }
+<div class="pair">
+<label>Elke
+<input type="text" inputmode="numeric" name="Every" value="@form.Every" aria-invalid="@Invalid("Every")">
+</label>
+<label>Periode
+<select name="Unit">
+<option value="@LineModel.Months" selected="@(form.Unit == LineModel.Months)">maanden</option>
+<option value="@LineModel.Weeks" selected="@(form.Unit == LineModel.Weeks)">weken</option>
+<option value="@LineModel.Years" selected="@(form.Unit == LineModel.Years)">jaren</option>
+</select>
+</label>
+</div>
+@{ Error("Every"); }
+<label>Geldt vanaf
+<input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")">
+</label>
+@{ Error("From"); }
+@if (line is null)
+{
+<label>Soort
+<select name="Kind">
+@foreach (var kind in Enum.GetValues<LineKind>())
+{
+<option value="@kind" selected="@(form.Kind == kind.ToString())">@LineModel.KindLabel(kind)</option>
+}
+</select>
+</label>
+    Error("Kind");
+<div class="pair">
+<label>Van
+<select name="Owner">
+@foreach (var owner in Model.Owners)
+{
+<option value="@owner" selected="@(form.Owner == owner)">@IndexModel.Label(owner)</option>
+}
+</select>
+</label>
+<label>Of een nieuwe naam
+<input type="text" name="NewOwner" value="@form.NewOwner">
+</label>
+</div>
+    Error("Owner");
+}
+else
+{
+<p class="hint">Soort: @LineModel.KindLabel(line.Kind). Van: @IndexModel.Label(line.Owner). Die staan vast: stop deze regel en voeg een nieuwe toe als dat anders moet.</p>
+}
+<label>Groep
+<input type="text" name="Group" value="@form.Group" list="groups" aria-invalid="@Invalid("Group")">
+</label>
+<datalist id="groups">
+@foreach (var group in Model.Groups)
+{
+<option value="@group"></option>
+}
+</datalist>
+@{ Error("Group"); }
+<label>Naam
+<input type="text" name="Name" value="@form.Name" aria-invalid="@Invalid("Name")">
+</label>
+@{ Error("Name"); }
+<label>Onderdeel (mag leeg)
+<input type="text" name="Part" value="@form.Part" aria-invalid="@Invalid("Part")">
+</label>
+@{ Error("Part"); }
+<label>Notitie (mag leeg)
+<textarea name="Note" rows="2">@form.Note</textarea>
+</label>
+@{ Error("Note"); }
+<button>Opslaan</button>
+</form>
+@if (line is not null)
+{
+<section>
+<h2>Stoppen</h2>
+<form class="form" method="post" action="@action?handler=Stop">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@form.Seen">
+<p class="hint">De regel blijft bewaard. Vóór deze datum telt hij gewoon mee.</p>
+<label>Stoppen vanaf
+<input type="date" name="StopFrom" value="@form.StopFrom" aria-invalid="@Invalid("StopFrom")">
+</label>
+@{ Error("StopFrom"); }
+<label>Notitie (mag leeg)
+<textarea name="StopNote" rows="2">@form.StopNote</textarea>
+</label>
+@{ Error("StopNote"); }
+<button>Stop de regel</button>
+</form>
+</section>
+@await Html.PartialAsync("_History", Model.History)
+}
+
+@functions {
+    string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
+
+    void Error(string field)
+    {
+        if (Model.Errors.TryGetValue(field, out var message))
+        {
+<p class="error">@message</p>
+        }
+    }
+}

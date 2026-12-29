@@ -2,7 +2,8 @@ namespace Pennywise.Core;
 
 public sealed record Amounts(decimal PerMonth, decimal PerYear);
 
-public sealed record BudgetRow(string? Name, Amounts Total, IReadOnlyList<BudgetRow> Rows, AmountVersion? Version, LineKind? Kind)
+public sealed record BudgetRow(string? Name, Amounts Total, IReadOnlyList<BudgetRow> Rows, AmountVersion? Version, LineKind? Kind,
+    long? LineId = null)
 {
     public Amounts Rounding => Rows.Count == 0
         ? new Amounts(0m, 0m)
@@ -54,7 +55,7 @@ public sealed record BudgetView(BudgetRow All, decimal JointPerMonth, IReadOnlyL
             : Sum(name, lines.Select(line => Leaf(line.Part, line, date)));
 
     private static BudgetRow Leaf(string? name, BudgetLine line, DateOnly date) =>
-        new(name, new Amounts(line.PerMonth(date), line.PerYear(date)), [], line.On(date), line.Kind);
+        new(name, new Amounts(line.PerMonth(date), line.PerYear(date)), [], line.On(date), line.Kind, line.Id);
 
     private static BudgetRow Sum(string? name, IEnumerable<BudgetRow> rows)
     {

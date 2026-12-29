@@ -40,7 +40,14 @@
 {
 <li>
 <div class="row">
-<span class="name">@(row.Name ?? "Zonder onderdeel")
+<span class="name">@if (row.LineId is { } id && ViewData["Checking"] is not true)
+{
+<a href="/budget/regel/@id">@(row.Name ?? "Zonder onderdeel")</a>
+}
+else
+{
+@(row.Name ?? "Zonder onderdeel")
+}
 @if (row.Version is { } version)
 {
 <small>@Kind(row.Kind!.Value)@Dutch.Euro(version.Amount) @Dutch.Rhythm(version.Rhythm)</small>

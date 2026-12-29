@@ -19,7 +19,7 @@ public static class Shares
             .ToList();
     }
 
-    internal static IReadOnlyList<Income> Current(IReadOnlyList<Income> incomes, DateOnly date) => incomes
+    public static IReadOnlyList<Income> Current(IReadOnlyList<Income> incomes, DateOnly date) => incomes
         .Where(income => income.From is null || income.From <= date)
         .GroupBy(income => income.Owner)
         .Select(versions => versions.OrderBy(income => income.From ?? DateOnly.MinValue).Last())

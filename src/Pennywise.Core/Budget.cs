@@ -15,6 +15,13 @@ public sealed record BudgetLine(long Id, string Owner, string Group, string Name
                 .OrderBy(version => version.From ?? DateOnly.MinValue)
                 .LastOrDefault();
 
+    public DateOnly? Start => Versions.Any(version => version.From is null) ? null : Versions.Min(version => version.From);
+
+    public DateOnly? NextChangeAfter(DateOnly date) =>
+        Versions.Select(version => version.From).Append(StoppedFrom).Where(from => from > date).Min();
+
+    public AmountVersion? IgnoringStop(DateOnly date) => (this with { StoppedFrom = null }).On(date);
+
     public decimal PerYear(DateOnly date)
     {
         if (On(date) is not { } version)

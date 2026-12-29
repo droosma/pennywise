@@ -1,0 +1,58 @@
+@page "/budget/inkomen"
+@using Pennywise.Host.Pages.Budget
+@model IncomesModel
+@{
+    ViewData["Title"] = "Inkomen";
+    var form = Model.Form;
+}
+<p class="links"><a href="/budget">Terug naar het budget</a></p>
+@await Html.PartialAsync("_Notice", Model.Notice)
+@if (Model.Errors.Count > 0)
+{
+<p class="notice" role="alert">Er is niets opgeslagen. Kijk bij de velden met een melding.</p>
+}
+<form class="form" method="post" action="/budget/inkomen">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@form.Seen">
+<div class="pair">
+<label>Van
+<select name="Owner">
+<option value="">Kies</option>
+@foreach (var owner in Model.Owners)
+{
+<option value="@owner" selected="@(form.Owner == owner)">@owner</option>
+}
+</select>
+</label>
+<label>Of een nieuwe naam
+<input type="text" name="NewOwner" value="@form.NewOwner">
+</label>
+</div>
+@{ Error("Owner"); }
+<label>Inkomen per maand
+<input type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
+</label>
+@{ Error("Amount"); }
+<label>Geldt vanaf
+<input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")">
+</label>
+@{ Error("From"); }
+<label>Notitie (mag leeg)
+<textarea name="Note" rows="2">@form.Note</textarea>
+</label>
+@{ Error("Note"); }
+<button>Opslaan</button>
+</form>
+@await Html.PartialAsync("_History", Model.History)
+
+@functions {
+    string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
+
+    void Error(string field)
+    {
+        if (Model.Errors.TryGetValue(field, out var message))
+        {
+<p class="error">@message</p>
+        }
+    }
+}
