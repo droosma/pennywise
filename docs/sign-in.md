@@ -1,0 +1,67 @@
+# Sign-in
+
+Only Microsoft accounts on a list get into Pennywise. Microsoft learns that you sign in, and nothing else.
+
+## Register the app at Microsoft
+
+You do this one time, in the [Microsoft Entra admin center](https://entra.microsoft.com). Microsoft can change the names on these screens.
+
+1. Go to **Entra ID** > **App registrations** and select **New registration**.
+2. Give the app a name, for example `Pennywise`.
+3. At **Supported account types**, select **Any Entra ID Tenant + Personal Microsoft accounts**. Then select **Register**.
+4. On the **Overview** page, copy the **Application (client) ID**.
+5. Under **Manage**, select **Authentication**. Select **Add Redirect URI**, then **Web**. Enter `http://localhost:5090/signin-oidc` and select **Configure**.
+6. Select **Certificates & secrets** > **Client secrets** > **New client secret**. Select an expiry time and select **Add**.
+7. Copy the **Value** of the secret, not the **Secret ID**. Microsoft shows the value only one time.
+
+When the secret expires, make a new one and start Pennywise with it.
+
+## Start with the app registration
+
+Set the client ID and the secret as environment variables. Never put the secret in a file in this repository.
+
+```bash
+export Auth__Microsoft__ClientId='<application (client) ID>'
+export Auth__Microsoft__ClientSecret='<secret value>'
+dotnet run --project src/Pennywise.Host
+```
+
+Pennywise needs both variables at each start. Without them, the sign-in page says `Aanmelden met Microsoft is niet ingesteld`.
+
+## Add a user
+
+Do this for the first user, when the list is empty.
+
+1. Open <http://localhost:5090>. Use this address, because it must agree with the redirect URI.
+2. Select `Aanmelden met Microsoft` and sign in.
+3. The page `Geen toegang` shows the id of your account, `aad:<tenant id>:<object id>`. Copy it.
+4. Stop Pennywise.
+5. Set the id and start Pennywise again:
+
+   ```bash
+   export Auth__AllowedUsers__0='aad:<tenant id>:<object id>'
+   dotnet run --project src/Pennywise.Host
+   ```
+
+6. Open <http://localhost:5090> again. You see the page `Overzicht`.
+
+To add more than one account at this time, also set `Auth__AllowedUsers__1`, and so on. For one account, `Auth__AllowedUsers` works too. Pennywise does not start when a value does not have the form `aad:<tenant id>:<object id>`.
+
+The setting only fills an empty list. After that, the list is the table `app_user` in the database, and a change of the setting adds and removes nothing. The log shows a warning when the setting has an account that is not on the list. Pennywise has no screen yet to change the list.
+
+When an account that is not on the list signs in, the log shows a warning with its id, one time for each sign-in.
+
+## Sign-in without Microsoft, for development
+
+A Debug build in the Development environment has a fake account. `dotnet run` gives both. Use a data folder for development only. If the fake account fills the list of your real data folder, you cannot add your own account with the setting.
+
+```bash
+export Data__Folder="$HOME/pennywise-dev"
+export Auth__FakeLogin__Enabled=true
+export Auth__AllowedUsers__0='aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001'
+dotnet run --project src/Pennywise.Host
+```
+
+Open <http://localhost:5090> and select `Nep-aanmelding (alleen voor ontwikkeling)`.
+
+Pennywise does not start with `Auth__FakeLogin__Enabled=true` in other builds or environments.

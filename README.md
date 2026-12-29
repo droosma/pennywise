@@ -8,42 +8,70 @@ Your data stays on your own machine, in files that you can open without the app.
 
 Status: just started, there is nothing to use yet. See [DESIGN.md](DESIGN.md).
 
-## Develop
+## Start
 
 Needs the .NET SDK from `global.json`.
 
 ```bash
-git config core.hooksPath .githooks   # refuses commits with personal data
-dotnet test Pennywise.slnx
 dotnet run --project src/Pennywise.Host
 ```
 
-## Sign-in
+Open <http://localhost:5090>. To get in, first register an app at Microsoft and add your account: see [docs/sign-in.md](docs/sign-in.md).
 
-Only Microsoft accounts on a list get in.
+## Settings
 
-1. Register an app in Microsoft Entra for accounts in any organisation and personal Microsoft accounts. Add the web redirect URI `http://localhost:5090/signin-oidc` and make a client secret.
-2. Set `Auth__Microsoft__ClientId` and `Auth__Microsoft__ClientSecret` as environment variables. Never put the secret in a file in this repository.
-3. Start Pennywise and sign in. The page `Geen toegang` shows the id of your account, `aad:<tenant id>:<object id>`.
-4. Set `Auth__AllowedUsers__0` to that id and start Pennywise again. For one account, `Auth__AllowedUsers` with that id works too.
+Set these as environment variables before you start Pennywise.
 
-`Auth:AllowedUsers` only fills an empty list. After that, the list is the table `app_user` in the database. When an account that is not on the list signs in, the log shows a warning with its id.
+| Environment variable | What it does |
+|---|---|
+| `Data__Folder` | The folder for the data. See [Data folder](#data-folder) |
+| `Auth__Microsoft__ClientId` | The client ID of the app at Microsoft |
+| `Auth__Microsoft__ClientSecret` | The client secret of that app. Never put it in a file in this repository |
+| `Auth__AllowedUsers__0` | The first account that gets in. Only fills an empty list |
+| `Auth__FakeLogin__Enabled` | A fake sign-in, only for development |
 
-For development without Microsoft, set `Auth__FakeLogin__Enabled=true`. This works only in a Debug build in the Development environment. Pennywise does not start with it anywhere else. The fake account is `aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001`.
+[docs/sign-in.md](docs/sign-in.md) explains the `Auth` settings.
 
-## Data
+## Data folder
 
-The data is in one SQLite file, `pennywise.db`, in the data folder. The setting `Data:Folder` names that folder (environment variable `Data__Folder`). Without it, the folder is `pennywise` in your local application data folder.
+Without `Data__Folder`, the data folder is `pennywise` in your local application data folder. On Linux this is usually `~/.local/share/pennywise`, on Windows `%LOCALAPPDATA%\pennywise`.
+
+| In the data folder | What it holds |
+|---|---|
+| `pennywise.db` | The data, in one SQLite file. While Pennywise runs, `pennywise.db-wal` and `pennywise.db-shm` can be next to it |
+| `copies` | Copies of the database |
+| `keys` | The keys that protect the sign-in cookie |
 
 On Linux and macOS, Pennywise closes the data folder to other users of the machine (rights 0700), also when the folder exists. Give Pennywise a folder of its own. If Pennywise cannot close the folder, the log shows a warning.
 
-Pennywise keeps copies of the database in the folder `copies` inside the data folder: the last 14 daily copies and the last 5 copies from before an update. They are on the same machine, so they do not replace a backup.
+## Copies
 
-To go back to a copy:
+Pennywise makes these copies in the folder `copies`:
+
+| File name | When | Kept |
+|---|---|---|
+| `<date>-daily.db` | One each day that Pennywise runs | The last 14 |
+| `<date>-before-<number>.db` | Before an update changes an existing database. `<number>` is the first new migration | The last 5 |
+
+If a daily copy fails, the start page says `De kopie is niet gelukt`. If the copy before an update fails, Pennywise does not start and does not change the database.
+
+The copies are on the same machine, so they do not replace a backup.
+
+### Put a copy back
 
 1. Stop Pennywise.
-2. Delete `pennywise.db-wal` and `pennywise.db-shm` from the data folder, if they are there.
-3. Put the copy in the data folder with the name `pennywise.db`.
-4. Start Pennywise. After a copy from before an update, start the old version, or Pennywise updates the database again.
+2. Move `pennywise.db` out of the data folder. Move `pennywise.db-wal` and `pennywise.db-shm` with it, if they are there.
+3. Copy the file from `copies` to the data folder and give it the name `pennywise.db`.
+4. Start Pennywise. If you use a copy from before an update, start the old version, or Pennywise updates the database again.
+
+## Develop
+
+```bash
+git config core.hooksPath .githooks   # refuses commits with personal data
+dotnet build Pennywise.slnx -warnaserror
+dotnet test Pennywise.slnx
+```
+
+To run the app without Microsoft, see [Sign-in without Microsoft](docs/sign-in.md#sign-in-without-microsoft-for-development).
 
 Free software under the [MIT license](LICENSE).
