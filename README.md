@@ -37,4 +37,13 @@ The data is in one SQLite file, `pennywise.db`, in the data folder. The setting 
 
 On Linux and macOS, Pennywise closes the data folder to other users of the machine (rights 0700), also when the folder exists. Give Pennywise a folder of its own. If Pennywise cannot close the folder, the log shows a warning.
 
+Pennywise keeps copies of the database in the folder `copies` inside the data folder: the last 14 daily copies and the last 5 copies from before an update. They are on the same machine, so they do not replace a backup.
+
+To go back to a copy:
+
+1. Stop Pennywise.
+2. Delete `pennywise.db-wal` and `pennywise.db-shm` from the data folder, if they are there.
+3. Put the copy in the data folder with the name `pennywise.db`.
+4. Start Pennywise. After a copy from before an update, start the old version, or Pennywise updates the database again.
+
 Free software under the [MIT license](LICENSE).

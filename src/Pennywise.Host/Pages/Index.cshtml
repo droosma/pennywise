@@ -2,6 +2,15 @@
 @{
     ViewData["Title"] = "Overzicht";
 }
+@inject Pennywise.Host.DailyCopy DailyCopy
+@inject Pennywise.Data.Copies Copies
+@if (DailyCopy.FailedOn is { } failedOn)
+{
+<section class="card" role="alert">
+<h2>De kopie is niet gelukt</h2>
+<p>Pennywise kon op @Pennywise.Host.Dutch.Date(failedOn) geen kopie van de gegevens maken. De app werkt door, maar zonder nieuwe kopie. Controleer of de schijf niet vol is en of Pennywise mag schrijven in <code>@Copies.Folder</code>.</p>
+</section>
+}
 <section class="card">
 <h2>Maak eerst een budget</h2>
 <p>Er is nog geen budget. Met een budget laat Pennywise hier zien wat er in de pot zit en waar elke euro voor is.</p>
