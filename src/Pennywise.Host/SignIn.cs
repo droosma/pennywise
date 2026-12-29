@@ -20,6 +20,7 @@ public static partial class SignIn
     private const string SignInPath = "/aanmelden";
     private const string SignOutPath = "/afmelden";
     private const string NoAccessPath = "/geen-toegang";
+    private const string RefusalLogged = "refusal-logged";
     private const string FakeUserId = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
 
 #if DEBUG
@@ -92,13 +93,15 @@ public static partial class SignIn
             return Results.Redirect(SignInPath);
         }).AllowAnonymous();
 
-        app.MapGet(NoAccessPath, (HttpContext context, IAntiforgery antiforgery, Users users) =>
+        app.MapGet(NoAccessPath, async (HttpContext context, IAntiforgery antiforgery, Users users) =>
         {
             if (CurrentUser.From(context.User) is not { } user)
                 return Results.Redirect(SignInPath);
 
             if (users.Find(user.Id) is not null)
                 return Results.Redirect(LocalUrl(context.Request.Query["returnUrl"]));
+
+            await LogRefusalOnce(context, user.Id);
 
             var encoder = HtmlEncoder.Default;
             return Page("Geen toegang", $"""
@@ -164,8 +167,21 @@ public static partial class SignIn
                 AadIssuerValidator.GetAadIssuerValidator(Authority, oidc.Backchannel).Validate);
     }
 
+    private static async Task LogRefusalOnce(HttpContext context, string id)
+    {
+        var session = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (!session.Succeeded || !session.Properties.Items.TryAdd(RefusalLogged, ""))
+            return;
+
+        Logger(context).LogWarning("Refused account {Id}: it is not on the list", id);
+        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, session.Principal, session.Properties);
+    }
+
+    private static ILogger Logger(HttpContext context) =>
+        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SignIn));
+
     private static void LogFailure(HttpContext context, Exception? failure) =>
-        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SignIn))
+        Logger(context)
             .LogWarning(
                 "Sign-in with Microsoft failed: {Failure} {Code}",
                 failure?.GetType().Name,

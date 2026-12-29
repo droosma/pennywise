@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pennywise.Data;
 
@@ -107,6 +108,38 @@ public sealed class SignInTests : IDisposable
         Assert.Contains("Sam Voorbeeld", page);
         Assert.DoesNotContain("example.com", page);
         Assert.Null(Users.Find($"aad:{FakeMicrosoft.Tenant}:{Stranger}"));
+    }
+
+    [Fact]
+    public async Task A_refused_account_is_in_the_log_once_per_sign_in_with_only_its_id()
+    {
+        var browser = _host.CreateBrowser();
+        var warning = $"Refused account aad:{FakeMicrosoft.Tenant}:{Stranger}: it is not on the list";
+
+        await _host.SignIn(browser, Stranger);
+        await browser.GetStringAsync("/geen-toegang");
+        await browser.GetStringAsync("/geen-toegang");
+
+        Assert.Equal([warning], Refusals());
+
+        await TemporaryHost.Submit(browser, "/geen-toegang", "/afmelden");
+        await _host.SignIn(browser, Stranger);
+        await browser.GetStringAsync("/geen-toegang");
+
+        Assert.Equal([warning, warning], Refusals());
+        Assert.DoesNotContain(_host.Log, entry => entry.Message.Contains("Sam", StringComparison.Ordinal));
+        Assert.DoesNotContain(_host.Log, entry => entry.Message.Contains("example.com", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_listed_account_is_not_in_the_log_as_refused()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+
+        await browser.GetAsync("/geen-toegang");
+
+        Assert.Empty(Refusals());
     }
 
     [Fact]
@@ -326,6 +359,10 @@ public sealed class SignInTests : IDisposable
         Assert.DoesNotContain("Nep-aanmelding", page);
         Assert.Equal("/aanmelden", (await browser.GetAsync("/")).Headers.Location!.AbsolutePath);
     }
+
+    private IEnumerable<string> Refusals() => _host.Log
+        .Where(entry => entry.Level == LogLevel.Warning && entry.Message.StartsWith("Refused", StringComparison.Ordinal))
+        .Select(entry => entry.Message);
 
     private Users Users => _host.Services.GetRequiredService<Users>();
 }

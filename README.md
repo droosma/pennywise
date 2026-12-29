@@ -27,7 +27,7 @@ Only Microsoft accounts on a list get in.
 3. Start Pennywise and sign in. The page `Geen toegang` shows the id of your account, `aad:<tenant id>:<object id>`.
 4. Set `Auth__AllowedUsers__0` to that id and start Pennywise again. For one account, `Auth__AllowedUsers` with that id works too.
 
-`Auth:AllowedUsers` only fills an empty list. After that, the list is the table `app_user` in the database.
+`Auth:AllowedUsers` only fills an empty list. After that, the list is the table `app_user` in the database. When an account that is not on the list signs in, the log shows a warning with its id.
 
 For development without Microsoft, set `Auth__FakeLogin__Enabled=true`. This works only in a Debug build in the Development environment. Pennywise does not start with it anywhere else. The fake account is `aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001`.
 
