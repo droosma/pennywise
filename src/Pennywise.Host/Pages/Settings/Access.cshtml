@@ -1,0 +1,79 @@
+@page "/instellingen/toegang"
+@using Pennywise.Host.Pages.Settings
+@model AccessModel
+@{
+    ViewData["Title"] = "Toegang";
+}
+@if (Model.Message is { } message)
+{
+<p class="notice" role="alert">@message</p>
+}
+@if (Model.Asked is { } asked)
+{
+<section class="card">
+<h2><bdi>@AccessModel.Name(asked.Name)</bdi> toevoegen?</h2>
+<p><code>@asked.Id</code></p>
+<p><bdi>@AccessModel.Name(asked.Name)</bdi> kan daarna alles zien, ook de persoonlijke budgetten.</p>
+<div class="actions">
+<form method="post" action="/instellingen/toegang?handler=Toevoegen">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@asked.Id">
+<button>Toevoegen</button>
+</form>
+<a href="/instellingen/toegang">Annuleren</a>
+</div>
+</section>
+}
+else
+{
+<section>
+<h2>Wacht op toegang</h2>
+@if (Model.Waiting.Count == 0)
+{
+<p>Er wacht niemand.</p>
+}
+else
+{
+<ul class="people">
+@foreach (var request in Model.Waiting)
+{
+<li class="card">
+<h3><bdi>@AccessModel.Name(request.Name)</bdi></h3>
+<p><code>@request.Id</code></p>
+<p>Aangemeld op @Model.When(request.At)</p>
+<div class="actions">
+<form method="get" action="/instellingen/toegang">
+<input type="hidden" name="toevoegen" value="@request.Id">
+<button>Toevoegen</button>
+</form>
+<form method="post" action="/instellingen/toegang?handler=Weigeren">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@request.Id">
+<button class="secondary">Weigeren</button>
+</form>
+</div>
+</li>
+}
+</ul>
+}
+</section>
+}
+<section>
+<h2>Mag naar binnen</h2>
+<ul class="people">
+@foreach (var user in Model.Listed)
+{
+<li class="card">
+<h3><bdi>@AccessModel.Name(user.Name)</bdi>@(user.Id == Model.Me ? " (jij)" : "")</h3>
+<p><code>@user.Id</code></p>
+<div class="actions">
+<form method="post" action="/instellingen/toegang?handler=Verwijderen">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@user.Id">
+<button class="secondary">Verwijderen</button>
+</form>
+</div>
+</li>
+}
+</ul>
+</section>

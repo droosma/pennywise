@@ -1,0 +1,181 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class AccessTests : IDisposable
+{
+    private const string Page = "/instellingen/toegang";
+    private const string Owner = "22222222-2222-2222-2222-222222222222";
+    private const string Stranger = "33333333-3333-3333-3333-333333333333";
+    private const string OwnerId = $"aad:{FakeMicrosoft.Tenant}:{Owner}";
+    private const string StrangerId = $"aad:{FakeMicrosoft.Tenant}:{Stranger}";
+
+    private readonly TemporaryHost _host = new();
+
+    public AccessTests() => _host.Settings["Auth:AllowedUsers:0"] = OwnerId;
+
+    public void Dispose() => _host.Dispose();
+
+    [Fact]
+    public async Task A_refused_account_waits_once_and_gets_in_after_Toevoegen_without_a_new_sign_in()
+    {
+        var owner = await SignedIn(Owner, "Robin Voorbeeld");
+        Assert.DoesNotContain("op toegang", await owner.GetStringAsync("/"));
+        var stranger = await Refused("Kim Voorbeeld");
+        for (var load = 0; load < 10; load++)
+            await stranger.GetStringAsync("/geen-toegang");
+
+        var start = await owner.GetStringAsync("/");
+        var waiting = await owner.GetStringAsync(Page);
+        var question = await owner.GetStringAsync($"{Page}?toevoegen={StrangerId}");
+
+        Assert.Contains("Er wacht iemand op toegang.", start);
+        Assert.Contains($"href=\"{Page}\">Toegang</a>", start);
+        Assert.Single(Regex.Matches(waiting, "name=\"toevoegen\""));
+        Assert.Contains("kan daarna alles zien, ook de persoonlijke budgetten.", question);
+        Assert.Null(Users.Find(StrangerId));
+
+        var added = await Post(owner, "Toevoegen", StrangerId);
+
+        Assert.Equal(Page, added.Headers.Location!.OriginalString);
+        Assert.Equal(new AppUser(StrangerId, "Kim Voorbeeld"), Users.Find(StrangerId));
+        Assert.Empty(Requests.Waiting);
+        Assert.Equal(HttpStatusCode.OK, (await stranger.GetAsync("/")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_post_from_a_refused_account_or_without_the_token_adds_nobody()
+    {
+        var owner = await SignedIn(Owner);
+        var stranger = await Refused();
+
+        var fromStranger = await TemporaryHost.Submit(
+            stranger, "/geen-toegang", $"{Page}?handler=Toevoegen", ("id", StrangerId));
+        var withoutToken = await owner.PostAsync(
+            $"{Page}?handler=Toevoegen", new FormUrlEncodedContent([KeyValuePair.Create("id", StrangerId)]));
+
+        Assert.Equal("/geen-toegang", fromStranger.Headers.Location!.AbsolutePath);
+        Assert.Equal($"{Page}?fout=verlopen", withoutToken.Headers.Location!.OriginalString);
+        Assert.Contains(
+            "De pagina was verlopen. Er is niets veranderd.",
+            await Text(await owner.GetAsync(withoutToken.Headers.Location)));
+        Assert.Null(Users.Find(StrangerId));
+    }
+
+    [Fact]
+    public async Task A_made_up_id_cannot_be_added()
+    {
+        var owner = await SignedIn(Owner);
+        await Refused();
+        const string madeUp = "aad:44444444-4444-4444-4444-444444444444:55555555-5555-5555-5555-555555555555";
+
+        var response = await Post(owner, "Toevoegen", madeUp);
+
+        Assert.Contains("Dit account wacht niet op toegang.", await Text(response));
+        Assert.Null(Users.Find(madeUp));
+        Assert.Single(Users.All());
+    }
+
+    [Fact]
+    public async Task Weigeren_only_removes_the_waiting_entry()
+    {
+        var owner = await SignedIn(Owner);
+        var stranger = await Refused();
+
+        await Post(owner, "Weigeren", StrangerId);
+        await stranger.GetStringAsync("/geen-toegang");
+
+        Assert.Empty(Requests.Waiting);
+        Assert.Single(Users.All());
+    }
+
+    [Fact]
+    public void The_21st_request_removes_the_oldest()
+    {
+        var requests = new AccessRequests(TimeProvider.System);
+
+        for (var number = 1; number <= 21; number++)
+            requests.Refused(new CurrentUser($"id-{number}", "Kim"));
+
+        Assert.Equal(Enumerable.Range(2, 20).Select(number => $"id-{number}"), requests.Waiting.Select(request => request.Id));
+    }
+
+    [Fact]
+    public async Task A_name_with_markup_is_shown_as_text()
+    {
+        var owner = await SignedIn(Owner);
+        await Refused("<script>alert(1)</script>");
+
+        var page = await owner.GetStringAsync(Page);
+
+        Assert.DoesNotContain("<script", page);
+        Assert.Contains("&lt;script&gt;", page);
+    }
+
+    [Fact]
+    public async Task A_long_name_is_cut_at_60_characters_above_the_id()
+    {
+        var owner = await SignedIn(Owner);
+        await Refused(new string('k', 500));
+
+        var page = await owner.GetStringAsync(Page);
+
+        var name = Assert.Single(Requests.Waiting).Name;
+        Assert.Equal(60, name.Length);
+        Assert.DoesNotContain(new string('k', 60), page);
+        Assert.True(page.IndexOf("kkk", StringComparison.Ordinal) < page.IndexOf(StrangerId, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Removing_your_own_account_is_refused_with_a_message()
+    {
+        var owner = await SignedIn(Owner);
+
+        var response = await Post(owner, "Verwijderen", OwnerId);
+
+        Assert.Contains("Je kunt je eigen account niet verwijderen.", await Text(response));
+        Assert.NotNull(Users.Find(OwnerId));
+    }
+
+    [Fact]
+    public async Task A_removed_account_is_refused_on_its_next_request()
+    {
+        var owner = await SignedIn(Owner);
+        Users.Add(StrangerId, "Kim Voorbeeld", DateTimeOffset.UnixEpoch);
+        var other = await SignedIn(Stranger);
+        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/")).StatusCode);
+
+        await Post(owner, "Verwijderen", StrangerId);
+
+        Assert.Equal("/geen-toegang", (await other.GetAsync("/")).Headers.Location!.AbsolutePath);
+        Assert.Null(Users.Find(StrangerId));
+    }
+
+    private async Task<HttpClient> SignedIn(string objectId, string name = "Sam Voorbeeld")
+    {
+        var browser = _host.CreateBrowser();
+        _host.Microsoft.Claims["name"] = name;
+        await _host.SignIn(browser, objectId);
+        return browser;
+    }
+
+    private async Task<HttpClient> Refused(string name = "Kim Voorbeeld")
+    {
+        var browser = await SignedIn(Stranger, name);
+        await browser.GetStringAsync("/geen-toegang");
+        return browser;
+    }
+
+    private static Task<HttpResponseMessage> Post(HttpClient browser, string handler, string id) =>
+        TemporaryHost.Submit(browser, Page, $"{Page}?handler={handler}", ("id", id));
+
+    private static async Task<string> Text(HttpResponseMessage response) =>
+        WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+    private Users Users => _host.Services.GetRequiredService<Users>();
+
+    private AccessRequests Requests => _host.Services.GetRequiredService<AccessRequests>();
+}

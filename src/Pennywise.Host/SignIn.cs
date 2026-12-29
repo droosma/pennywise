@@ -39,6 +39,7 @@ public static partial class SignIn
 
         builder.Services.AddSingleton(new Options(microsoft, fake));
         builder.Services.AddSingleton<Users>();
+        builder.Services.AddSingleton<AccessRequests>();
         builder.Services.AddDataProtection()
             .SetApplicationName("pennywise")
             .PersistKeysToFileSystem(new DirectoryInfo(
@@ -101,12 +102,13 @@ public static partial class SignIn
             if (users.Find(user.Id) is not null)
                 return Results.Redirect(LocalUrl(context.Request.Query["returnUrl"]));
 
-            await LogRefusalOnce(context, user.Id);
+            await LogRefusalOnce(context, user);
 
             var encoder = HtmlEncoder.Default;
             return Page("Geen toegang", $"""
                 <p>{encoder.Encode(user.Name)}, dit account staat niet op de lijst van deze Pennywise.</p>
-                <p>Geef dit nummer aan de beheerder om het toe te voegen:</p>
+                <p>Vraag iemand die al toegang heeft om je toe te voegen, op de pagina Toegang. Sta je daar niet bij? Meld je dan af en weer aan.</p>
+                <p>Dit is het nummer van je account:</p>
                 <p><code>{encoder.Encode(user.Id)}</code></p>
                 {Form(context, antiforgery, SignOutPath, "Afmelden")}
                 """);
@@ -167,13 +169,14 @@ public static partial class SignIn
                 AadIssuerValidator.GetAadIssuerValidator(Authority, oidc.Backchannel).Validate);
     }
 
-    private static async Task LogRefusalOnce(HttpContext context, string id)
+    private static async Task LogRefusalOnce(HttpContext context, CurrentUser user)
     {
         var session = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         if (!session.Succeeded || !session.Properties.Items.TryAdd(RefusalLogged, ""))
             return;
 
-        Logger(context).LogWarning("Refused account {Id}: it is not on the list", id);
+        Logger(context).LogWarning("Refused account {Id}: it is not on the list", user.Id);
+        context.RequestServices.GetRequiredService<AccessRequests>().Refused(user);
         await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, session.Principal, session.Properties);
     }
 
