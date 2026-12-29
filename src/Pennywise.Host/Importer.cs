@@ -1,0 +1,52 @@
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host;
+
+public sealed record Gap(Account Account, Period Without);
+
+public sealed record Imported(
+    ImportCounts Counts, IReadOnlyDictionary<long, Placement> Placed, IReadOnlyList<Gap> Gaps);
+
+public sealed class Importer(TransactionStore transactions, RuleStore rules, BudgetStore budget)
+{
+    public Imported Import(IReadOnlyList<BankTransaction> file, string fileName, string userId)
+    {
+        var gaps = Gaps(file);
+        var counts = transactions.Import(file, fileName, userId);
+        return new Imported(counts, PlaceUnplaced(), gaps);
+    }
+
+    public IReadOnlyDictionary<long, Placement> PlaceUnplaced()
+    {
+        var own = transactions.Accounts();
+        var known = rules.All();
+        var lines = budget.Lines();
+        var placed = new Dictionary<long, Placement>();
+        foreach (var stored in transactions.Unplaced())
+        {
+            if (Rules.Place(stored.Transaction, own, known, lines) is not var (placement, ruleId))
+                continue;
+
+            transactions.Place(stored.Id, placement, ruleId is { } id ? new PlacedBy.Rule(id) : new PlacedBy.OwnAccount());
+            placed.Add(stored.Id, placement);
+        }
+
+        return placed;
+    }
+
+    private List<Gap> Gaps(IReadOnlyList<BankTransaction> file)
+    {
+        var accounts = transactions.Accounts().ToDictionary(account => account.Number);
+        var gaps = new List<Gap>();
+        foreach (var rows in file.GroupBy(row => row.Account))
+        {
+            var account = accounts[rows.Key];
+            var period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
+            if (transactions.Stored(account.Id) is { } stored && ImportGap.Between(stored, period) is { } without)
+                gaps.Add(new Gap(account, without));
+        }
+
+        return gaps;
+    }
+}

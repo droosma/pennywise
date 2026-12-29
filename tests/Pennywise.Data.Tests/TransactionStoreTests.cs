@@ -57,6 +57,18 @@ public sealed class TransactionStoreTests : IDisposable
     }
 
     [Fact]
+    public void Only_a_transfer_can_be_placed_without_a_person_or_a_rule()
+    {
+        var payment = _store.Import([Payment("T1", -10m)], "knab.csv", Sam).Added.Single();
+
+        Assert.Throws<SqliteException>(
+            () => _store.Place(payment.Id, new Placement.Outside("gift"), new PlacedBy.OwnAccount()));
+        _store.Place(payment.Id, new Placement.Transfer(_savings), new PlacedBy.OwnAccount());
+
+        Assert.Empty(_store.Unplaced());
+    }
+
+    [Fact]
     public void A_second_import_of_a_file_changes_no_row()
     {
         BankTransaction[] file = [Payment("T1", -10m), Payment("T2", -20m)];

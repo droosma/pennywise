@@ -14,6 +14,7 @@
 <nav aria-label="Menu">
 <a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overzicht</a>
 <a href="/budget" aria-current="@(ViewContext.RouteData.Values["page"] is "/Budget/Index" ? "page" : null)">Budget</a>
+<a href="/transacties/inlezen" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Transactions/") == true ? "page" : null)">Transacties</a>
 </nav>
 </header>
 <main>

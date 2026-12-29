@@ -46,3 +46,10 @@ details[open] > summary::before { content: "▾"; }
 .lines li { border-top: 1px solid var(--hairline); }
 .lines .lines { padding-left: 16px; }
 .members { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.card label { display: block; margin: 12px 0; }
+.card input[type="text"], .card input[type="file"], .card select { display: block; width: 100%; min-height: 44px; font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--hairline); border-radius: 8px; padding: 8px; }
+fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--hairline); border-radius: 12px; min-width: 0; }
+.card summary { justify-content: flex-start; gap: 0 8px; }
+.card details ul { margin: 0 0 8px; padding-left: 20px; }
+.parts { padding-left: 20px; }
+.card form p { margin-top: 12px; }

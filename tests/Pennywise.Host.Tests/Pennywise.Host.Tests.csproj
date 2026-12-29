@@ -24,4 +24,8 @@
     <ProjectReference Include="..\..\src\Pennywise.Host\Pennywise.Host.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\samples\knab.csv" Link="samples\knab.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

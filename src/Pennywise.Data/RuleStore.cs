@@ -1,0 +1,68 @@
+using Microsoft.Data.Sqlite;
+using Pennywise.Core;
+using static Pennywise.Data.Sql;
+
+namespace Pennywise.Data;
+
+public sealed class RuleStore(Database database)
+{
+    public IReadOnlyList<Rule> All()
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        var lines = Lines(connection, transaction);
+        using var command = Command(connection, transaction,
+            "SELECT id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, outside_reason " +
+            "FROM rule ORDER BY id");
+        using var reader = command.ExecuteReader();
+        var rules = new List<Rule>();
+        while (reader.Read())
+        {
+            var id = reader.GetInt64(0);
+            RuleTarget target = !reader.IsDBNull(6) ? new RuleTarget.Transfer(reader.GetInt64(6))
+                : !reader.IsDBNull(7) ? new RuleTarget.Outside(reader.GetString(7))
+                : new RuleTarget.Lines(lines[id].ToList());
+            rules.Add(new Rule(id, Optional(reader, 1), Optional(reader, 2), Optional(reader, 3), Optional(reader, 4),
+                reader.IsDBNull(5) ? null : reader.GetBoolean(5), target));
+        }
+
+        return rules;
+    }
+
+    public long Add(Rule rule, string userId)
+    {
+        if (rule.Target is RuleTarget.Lines { Ids.Count: 0 })
+            throw new ArgumentException("A rule names at least one line.", nameof(rule));
+
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        var id = Insert(connection, transaction,
+            "INSERT INTO rule(counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +
+            "outside_reason, user_id, created_at) VALUES ($counter, $creditor, $mandate, $text, $moneyIn, $other, $reason, " +
+            "$user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+            ("$counter", rule.CounterAccount), ("$creditor", rule.CreditorId), ("$mandate", rule.Mandate),
+            ("$text", rule.TextContains), ("$moneyIn", rule.MoneyIn),
+            ("$other", (rule.Target as RuleTarget.Transfer)?.AccountId),
+            ("$reason", (rule.Target as RuleTarget.Outside)?.Reason), ("$user", userId));
+        foreach (var line in (rule.Target as RuleTarget.Lines)?.Ids.Distinct() ?? [])
+            Insert(connection, transaction, "INSERT INTO rule_line(rule_id, line_id) VALUES ($rule, $line)",
+                ("$rule", id), ("$line", line));
+
+        transaction.Commit();
+        return id;
+    }
+
+    private static ILookup<long, long> Lines(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = Command(connection, transaction, "SELECT rule_id, line_id FROM rule_line ORDER BY rule_id, line_id");
+        using var reader = command.ExecuteReader();
+        var lines = new List<(long Rule, long Line)>();
+        while (reader.Read())
+            lines.Add((reader.GetInt64(0), reader.GetInt64(1)));
+
+        return lines.ToLookup(line => line.Rule, line => line.Line);
+    }
+
+    private static string? Optional(SqliteDataReader reader, int column) =>
+        reader.IsDBNull(column) ? null : reader.GetString(column);
+}
