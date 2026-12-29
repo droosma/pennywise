@@ -1,0 +1,60 @@
+@using Pennywise.Core
+@using Pennywise.Excel
+@model BudgetRow
+@{
+    var checking = ViewData["Checking"] is true;
+}
+@foreach (var group in Model.Rows)
+{
+<details class="group" open="@checking">
+<summary><span class="name">@group.Name</span>@{ Sums(group.Total); }</summary>
+@{ List(group); }
+</details>
+}
+<div class="total">
+@{ Difference(Model.Rounding); }
+<div class="row"><strong class="name">Totaal</strong>@{ Sums(Model.Total); }</div>
+</div>
+
+@functions {
+    void Sums(Amounts amounts)
+    {
+<span class="sums"><span>@Dutch.Euro(amounts.PerMonth) per maand</span> <span>@Dutch.Euro(amounts.PerYear) per jaar</span></span>
+    }
+
+    void Difference(Amounts difference)
+    {
+        if (difference.PerMonth != 0 || difference.PerYear != 0)
+        {
+<div class="row"><span class="name">Afrondingsverschil</span>@{ Sums(difference); }</div>
+        }
+    }
+
+    string Kind(LineKind kind) =>
+        ViewData["Checking"] is true || kind == LineKind.Refund ? $"{StartSheet.Word(kind)}: " : "";
+
+    void List(BudgetRow parent)
+    {
+<ul class="lines">
+@foreach (var row in parent.Rows)
+{
+<li>
+<div class="row">
+<span class="name">@(row.Name ?? "Zonder onderdeel")
+@if (row.Version is { } version)
+{
+<small>@Kind(row.Kind!.Value)@Dutch.Euro(version.Amount) @Dutch.Rhythm(version.Rhythm)</small>
+}
+</span>
+@{ Sums(row.Total); }
+</div>
+@if (row.Rows.Count > 0)
+{
+    List(row);
+}
+</li>
+}
+</ul>
+        Difference(parent.Rounding);
+    }
+}

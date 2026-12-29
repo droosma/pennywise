@@ -1,0 +1,95 @@
+@page
+@using Pennywise.Core
+@using Pennywise.Excel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@model Pennywise.Host.Pages.Budget.StartModel
+@{
+    ViewData["Title"] = "Startblad";
+    ViewData["Checking"] = true;
+}
+@if (Model.Problem is { } problem)
+{
+<p class="notice" role="alert">@problem</p>
+}
+@if (!Model.Empty)
+{
+<section class="card">
+<h2>Er is al een budget</h2>
+<p>Het startblad vult alleen een leeg budget. Er is niets veranderd.</p>
+<p><a href="/budget">Naar het budget</a></p>
+</section>
+}
+else
+{
+@if (Model.Result is { Errors.Count: > 0 } wrong)
+{
+<section class="card" role="alert">
+<h2>Er is niets opgeslagen</h2>
+<p>Verbeter dit in het startblad en kies het bestand opnieuw.</p>
+<ul>
+@foreach (var error in wrong.Errors)
+{
+<li>@(error.Sheet is null ? "" : $"Blad {error.Sheet}{(error.Row is null ? "" : $", rij {error.Row}")}: ")@error.Message</li>
+}
+</ul>
+</section>
+}
+@if (Model.Views.Count > 0)
+{
+@if (Model.Payload is null)
+{
+<p class="notice">Hieronder staan alleen de rijen zonder fout. De totalen zijn zonder de rijen met een fout.</p>
+}
+else
+{
+<p>Uit het blad: regels: @Model.Result!.Rows.Count, inkomens: @Model.Result.Incomes.Count. Er is nog niets opgeslagen.</p>
+}
+@foreach (var (owner, view) in Model.Views)
+{
+<section>
+<h2>@Pennywise.Host.Pages.Budget.IndexModel.Label(owner)</h2>
+@if (view.All.Rows.Count == 0)
+{
+<p>Geen regels.</p>
+}
+else
+{
+@await Html.PartialAsync("_Tree", view.All)
+}
+</section>
+}
+<section>
+<h2>Inkomen</h2>
+@if (Model.Result!.Incomes.Count == 0)
+{
+<p>Geen inkomen in het blad.</p>
+}
+else
+{
+<ul>
+@foreach (var income in Model.Result.Incomes)
+{
+<li>@income.Owner: @Dutch.Euro(income.Amount) per maand</li>
+}
+</ul>
+}
+</section>
+}
+@if (Model.Payload is { } payload)
+{
+<form method="post" action="/budget/start?handler=Opslaan" asp-antiforgery="true">
+<input type="hidden" name="rijen" value="@payload">
+<p><button>Opslaan als startbudget</button></p>
+</form>
+}
+<section class="card">
+<h2>@(Model.Result is null ? "Kies je startblad" : "Kies een ander bestand")</h2>
+<p><a href="/budget/start?handler=Leeg">Download het lege startblad</a></p>
+<p>Blad Budget: Van (Gezamenlijk of een naam), Groep, Regel, Onderdeel (mag leeg), Soort (Rekening, Reservering, Sparen of Teruggave), Bedrag, Elke (leeg is 1) en Eenheid (maand, jaar of week).</p>
+<p>Blad Inkomen: Van (een naam) en Bedrag per maand.</p>
+<form method="post" action="/budget/start?handler=Controleren" enctype="multipart/form-data" asp-antiforgery="true">
+<p><label>Excelbestand (.xlsx, hooguit 5 MB) <input type="file" name="bestand" accept=".xlsx"></label></p>
+<p><button>Controleren</button></p>
+</form>
+</section>
+}
