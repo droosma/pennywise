@@ -8,9 +8,10 @@ public static partial class Migrator
 {
     internal sealed record Script(int Number, string Name, string Sql);
 
-    public static IReadOnlyList<string> Run(Database database) => Run(database, Embedded());
+    public static IReadOnlyList<string> Run(Database database, TimeProvider? time = null) =>
+        Run(database, Embedded(), time);
 
-    internal static IReadOnlyList<string> Run(Database database, IReadOnlyList<Script> scripts)
+    internal static IReadOnlyList<string> Run(Database database, IReadOnlyList<Script> scripts, TimeProvider? time = null)
     {
         var applied = Applied(database);
         var known = scripts.Max(script => script.Number);
@@ -19,9 +20,13 @@ public static partial class Migrator
                 $"The database {database.Path} is at migration {applied.Max()}, but this version of Pennywise " +
                 $"knows migrations up to {known}. Start a newer version of Pennywise. The database is not changed.");
 
+        var pending = scripts.Where(script => !applied.Contains(script.Number)).OrderBy(script => script.Number).ToList();
+        if (applied.Count > 0 && pending.Count > 0)
+            CopyBefore(database, pending[0], (time ?? TimeProvider.System).GetLocalNow());
+
         var ran = new List<string>();
         using var connection = database.Open();
-        foreach (var script in scripts.Where(script => !applied.Contains(script.Number)).OrderBy(script => script.Number))
+        foreach (var script in pending)
         {
             if (Apply(connection, script))
                 ran.Add(script.Name);
@@ -49,6 +54,22 @@ public static partial class Migrator
             })
             .OrderBy(script => script.Number)
             .ToList();
+    }
+
+    private static void CopyBefore(Database database, Script first, DateTimeOffset now)
+    {
+        var copies = Copies.Beside(database);
+        try
+        {
+            copies.Make(string.Create(CultureInfo.InvariantCulture, $"before-{first.Number:0000}"), now);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            throw new InvalidOperationException(
+                $"Pennywise could not copy {database.Path} to {copies.Folder} before the update: {exception.Message} " +
+                "The database is not changed. Make room on the disk or let Pennywise write in that folder, and start again.",
+                exception);
+        }
     }
 
     private static HashSet<int> Applied(Database database)

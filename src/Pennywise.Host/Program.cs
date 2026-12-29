@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pennywise.Data;
 using Pennywise.Host;
 
@@ -5,12 +6,16 @@ var builder = WebApplication.CreateBuilder(args);
 var folder = DataFolder.Resolve(builder.Configuration["Data:Folder"]);
 var database = new Database(folder);
 builder.Services.AddSingleton(database);
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(Copies.Beside(database));
+builder.Services.AddSingleton<DailyCopy>();
+builder.Services.AddHostedService(services => services.GetRequiredService<DailyCopy>());
 builder.AddSignIn();
 builder.Services.AddRazorPages();
 var app = builder.Build();
 app.Logger.WarnWhenOpenToOthers(folder);
 
-foreach (var migration in Migrator.Run(database))
+foreach (var migration in Migrator.Run(database, app.Services.GetRequiredService<TimeProvider>()))
     app.Logger.LogInformation("Ran migration {Migration} on {Database}", migration, database.Path);
 
 if (!app.Environment.IsDevelopment())
