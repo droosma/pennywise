@@ -148,6 +148,81 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rename_is_in_the_history_with_name_date_and_note()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+
+        var page = await Saved(browser, $"/budget/regel/{id}",
+            Fields(Seen(id), "20,00", "2027-03-01", name: "Drinkwater", note: "Andere leverancier"));
+
+        var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
+        Assert.Contains($"{today}, Sam: Naam: Wonen / Water → Wonen / Drinkwater. Notitie: Andere leverancier", page);
+        Assert.Equal([ChangeKind.LineAdded, ChangeKind.LineRenamed], Store.Changes().Select(change => change.Kind));
+    }
+
+    [Fact]
+    public async Task A_new_name_and_amount_in_one_save_both_have_name_date_and_note_in_the_history()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+
+        var page = await Saved(browser, $"/budget/regel/{id}",
+            Fields(Seen(id), "25", "2027-03-01", name: "Drinkwater", note: "Andere leverancier"));
+
+        var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
+        Assert.Contains($"{today}, Sam: Naam: Wonen / Water → Wonen / Drinkwater. Notitie: Andere leverancier", page);
+        Assert.Contains(
+            $"{today}, Sam: Bedrag: € 20,00 per maand → € 25,00 per maand, vanaf 1 maart 2027. Notitie: Andere leverancier", page);
+    }
+
+    [Theory]
+    [InlineData("Group", 100)]
+    [InlineData("Name", 100)]
+    [InlineData("Part", 100)]
+    [InlineData("NewOwner", 100)]
+    [InlineData("Note", 500)]
+    public async Task A_text_that_is_too_long_on_the_line_form_saves_nothing(string field, int most)
+    {
+        var browser = await SignedIn();
+
+        var response = await Post(browser, "/budget/regel",
+            With(Fields(0, "10", "2027-03-01"), (field, new string('a', most + 1))));
+
+        Assert.Contains($"<p class=\"error\">Gebruik hooguit {most} tekens.", await Html(response));
+        Assert.Empty(Store.Changes());
+    }
+
+    [Fact]
+    public async Task A_note_that_is_too_long_on_the_stop_form_stops_nothing()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+
+        var response = await Post(browser, $"/budget/regel/{id}?handler=Stop", ("Seen", $"{Seen(id)}"),
+            ("StopFrom", "2027-03-01"), ("StopNote", new string('a', 501)));
+
+        Assert.Contains("<p class=\"error\">Gebruik hooguit 500 tekens.", await Html(response));
+        Assert.Null(Assert.Single(Store.Lines()).StoppedFrom);
+        Assert.Single(Store.Changes());
+    }
+
+    [Theory]
+    [InlineData("NewOwner", 100)]
+    [InlineData("Note", 500)]
+    public async Task A_text_that_is_too_long_on_the_income_form_saves_nothing(string field, int most)
+    {
+        var browser = await SignedIn();
+
+        var response = await Post(browser, "/budget/inkomen", With(
+            [("Seen", "0"), ("NewOwner", "Robin"), ("Amount", "100"), ("From", "2027-03-01"), ("Note", "")],
+            (field, new string('a', most + 1))));
+
+        Assert.Contains($"<p class=\"error\">Gebruik hooguit {most} tekens.", await Html(response));
+        Assert.Empty(Store.Incomes());
+    }
+
+    [Fact]
     public async Task A_form_without_a_change_says_that_nothing_is_saved()
     {
         var browser = await SignedIn();
@@ -231,6 +306,19 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Contains("Verschil voor Robin: +€ 250,00 per maand, +€ 3.000,00 per jaar.", page);
         Assert.Contains("Het totale inkomen is dan € 5.250,00 per maand", page);
         Assert.Contains("vanaf 1 maart 2027. Notitie: Loonsverhoging", page);
+    }
+
+    [Fact]
+    public async Task An_income_before_a_corrected_one_names_the_corrected_amount()
+    {
+        var browser = await SignedIn();
+        Store.AddIncome(new Income("Robin", 3100, new DateOnly(2027, 7, 1)), User);
+        Store.AddIncome(new Income("Robin", 3200, new DateOnly(2027, 7, 1)), User);
+
+        var page = await Saved(browser, "/budget/inkomen", ("Seen", $"{LastIncome()}"), ("Owner", "Robin"),
+            ("Amount", "3000"), ("From", "2027-03-01"));
+
+        Assert.Contains("Vanaf 1 juli 2027 geldt € 3.200,00 per maand.", page);
     }
 
     [Fact]

@@ -64,7 +64,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         CheckSeen(connection, transaction, lineId, seen);
         var line = Line(connection, transaction, lineId);
         if ((line.Group, line.Name, line.Part) != (group, name, part))
-            Rename(connection, transaction, lineId, group, name, part, userId, amount is null ? note : null);
+            Rename(connection, transaction, lineId, group, name, part, userId, note);
         if (amount is not null)
             ChangeAmount(connection, transaction, lineId, amount, note, userId);
         return lineId;
