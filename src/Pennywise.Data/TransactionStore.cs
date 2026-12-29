@@ -5,7 +5,13 @@ using static Pennywise.Data.Sql;
 
 namespace Pennywise.Data;
 
-public sealed record ImportCounts(int New, int Known, IReadOnlyList<BankTransaction> Changed);
+public sealed record ImportCounts(
+    IReadOnlyList<StoredTransaction> Added, IReadOnlyList<BankTransaction> AlreadyKnown, IReadOnlyList<BankTransaction> Changed)
+{
+    public int New => Added.Count;
+
+    public int Known => AlreadyKnown.Count;
+}
 
 public sealed record StoredTransaction(long Id, long AccountId, BankTransaction Transaction);
 
@@ -18,6 +24,8 @@ public abstract record PlacedBy
     public sealed record Person(string UserId) : PlacedBy;
 
     public sealed record Rule(long RuleId) : PlacedBy;
+
+    public sealed record OwnAccount : PlacedBy;
 }
 
 public sealed class TransactionStore(Database database)
@@ -48,8 +56,8 @@ public sealed class TransactionStore(Database database)
                     $"Nothing is imported from {fileName}. Add these accounts first: {string.Join(", ", unknown)}.");
 
             long? importId = null;
-            var added = 0;
-            var known = 0;
+            var added = new List<StoredTransaction>();
+            var known = new List<BankTransaction>();
             var changed = new List<BankTransaction>();
             foreach (var row in transactions)
             {
@@ -58,7 +66,7 @@ public sealed class TransactionStore(Database database)
                 switch (Same(connection, transaction, account, row, cents))
                 {
                     case true:
-                        known++;
+                        known.Add(row);
                         break;
                     case false:
                         changed.Add(row);
@@ -68,7 +76,7 @@ public sealed class TransactionStore(Database database)
                             "INSERT INTO import_file(name, user_id, imported_at) " +
                             "VALUES ($name, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
                             ("$name", fileName), ("$user", userId));
-                        Insert(connection, transaction,
+                        var id = Insert(connection, transaction,
                             "INSERT INTO bank_transaction(account_id, reference, date, cents, counter_account, counter_name, " +
                             "method, description, mandate, creditor_id, import_id) VALUES ($account, $reference, $date, $cents, " +
                             "$counterAccount, $counterName, $method, $description, $mandate, $creditor, $import)",
@@ -76,7 +84,7 @@ public sealed class TransactionStore(Database database)
                             ("$counterAccount", row.CounterAccount), ("$counterName", row.CounterName), ("$method", row.Method),
                             ("$description", row.Description), ("$mandate", row.Mandate), ("$creditor", row.CreditorId),
                             ("$import", importId));
-                        added++;
+                        added.Add(new StoredTransaction(id, account, row));
                         break;
                 }
             }
@@ -113,6 +121,15 @@ public sealed class TransactionStore(Database database)
 
         return transactionId;
     });
+
+    public Period? Stored(long accountId)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT min(date), max(date) FROM bank_transaction WHERE account_id = $account", ("$account", accountId));
+        using var reader = command.ExecuteReader();
+        return reader.Read() && Date(reader, 0) is { } first ? new Period(first, Date(reader, 1)!.Value) : null;
+    }
 
     public IReadOnlyList<StoredTransaction> Unplaced()
     {

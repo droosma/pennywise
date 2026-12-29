@@ -1,0 +1,65 @@
+using Microsoft.Data.Sqlite;
+using Pennywise.Core;
+
+namespace Pennywise.Data.Tests;
+
+public sealed class RuleStoreTests : IDisposable
+{
+    private const string Sam = "aad:t:sam";
+
+    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly Database _database;
+
+    public RuleStoreTests()
+    {
+        _database = new Database(Path.Combine(_root, "data"));
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void Rules_of_each_kind_are_read_back()
+    {
+        Migrator.Run(_database);
+        var account = new TransactionStore(_database).AddAccount("1000001", "Sparen", AccountKind.Pot, "joint");
+        var line = new BudgetStore(_database, TimeProvider.System).AddLine(
+            new NewLine("joint", "Wonen", "Water", null, LineKind.Bill, new AmountVersion(10m, Rhythm.EveryMonths(1), null)), Sam);
+        var store = new RuleStore(_database);
+        Rule[] rules =
+        [
+            new(0, "NL00TEST0000000002", "TEST-CREDITOR", "MND-TEST-001", null, false, new RuleTarget.Lines([line])),
+            new(0, null, null, null, "sparen", null, new RuleTarget.Transfer(account)),
+            new(0, "NL00TEST0000000003", null, null, null, true, new RuleTarget.Outside("gift")),
+        ];
+
+        var ids = rules.Select(rule => store.Add(rule, Sam)).ToList();
+
+        Assert.Equal(rules.Select((rule, index) => rule with { Id = ids[index] }), store.All());
+        Assert.Throws<ArgumentException>(() => store.Add(rules[0] with { Target = new RuleTarget.Lines([]) }, Sam));
+    }
+
+    [Fact]
+    public void The_update_keeps_where_payments_were_placed()
+    {
+        var before = Migrator.Embedded().Where(script => script.Number < 4).ToList();
+        Migrator.Run(_database, before);
+        var store = new TransactionStore(_database);
+        var account = store.AddAccount("NL00TEST0123456789", "Lasten", AccountKind.Bills, "joint");
+        var payment = store.Import(
+            [new BankTransaction("NL00TEST0123456789", "T1", new DateOnly(2026, 12, 1), -10m, "", "Voorbeeld", "", "", null, null)],
+            "knab.csv", Sam).Added.Single();
+        store.Place(payment.Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+
+        Migrator.Run(_database);
+
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT group_concat(transaction_id || ' ' || cents || ' ' || outside_reason) FROM allocation";
+        Assert.Equal($"{payment.Id} -1000 gift", command.ExecuteScalar());
+        Assert.Equal(account, payment.AccountId);
+    }
+}

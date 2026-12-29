@@ -20,8 +20,10 @@ public sealed class MigratorTests : IDisposable
     {
         var ran = Migrator.Run(_database);
 
-        Assert.Equal(["0001_user", "0002_budget", "0003_transactions"], ran);
-        Assert.Equal("1 0001_user,2 0002_budget,3 0003_transactions", Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
+        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules"], ran);
+        Assert.Equal(
+            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules",
+            Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }
 
@@ -32,7 +34,7 @@ public sealed class MigratorTests : IDisposable
         var appliedAt = Scalar("SELECT applied_at FROM migration");
 
         Assert.Empty(Migrator.Run(_database));
-        Assert.Equal(3L, Scalar("SELECT count(*) FROM migration"));
+        Assert.Equal((long)Latest, Scalar("SELECT count(*) FROM migration"));
         Assert.Equal(appliedAt, Scalar("SELECT applied_at FROM migration"));
     }
 
@@ -45,7 +47,7 @@ public sealed class MigratorTests : IDisposable
         var ran = Migrator.Apply(connection, Migrator.Embedded()[0]);
 
         Assert.False(ran);
-        Assert.Equal(3L, Scalar("SELECT count(*) FROM migration"));
+        Assert.Equal((long)Latest, Scalar("SELECT count(*) FROM migration"));
     }
 
     [Fact]
@@ -53,15 +55,15 @@ public sealed class MigratorTests : IDisposable
     {
         Migrator.Run(_database);
         var schema = Schema();
-        Migrator.Script broken = new(4, "0004_broken",
+        Migrator.Script broken = new(Latest + 1, "9999_broken",
             "CREATE TABLE half(id TEXT); INSERT INTO app_user VALUES ('aad:t:o', 'Sam', '2026-01-01'); INSERT INTO nowhere VALUES (1);");
 
         var error = Assert.Throws<InvalidOperationException>(
             () => Migrator.Run(_database, [.. Migrator.Embedded(), broken]));
 
-        Assert.Contains("0004_broken", error.Message);
+        Assert.Contains("9999_broken", error.Message);
         Assert.Equal(schema, Schema());
-        Assert.Equal(3L, Scalar("SELECT max(number) FROM migration"));
+        Assert.Equal((long)Latest, Scalar("SELECT max(number) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }
 
@@ -127,6 +129,8 @@ public sealed class MigratorTests : IDisposable
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
             File.GetUnixFileMode(Path.GetDirectoryName(_database.Path)!));
     }
+
+    private static int Latest => Migrator.Embedded().Count;
 
     private object? Scalar(string sql)
     {

@@ -1,0 +1,55 @@
+@page "/transacties/rekeningen"
+@using Pennywise.Host
+@model Pennywise.Host.Pages.Transactions.AccountsModel
+@{
+    ViewData["Title"] = "Eigen rekeningen";
+}
+@if (Model.Message is { } message)
+{
+<section class="card" role="alert">
+<p><strong>@message</strong></p>
+</section>
+}
+<section class="card">
+<h2>Bekende rekeningen</h2>
+@if (Model.Accounts.Count == 0)
+{
+<p>Er is nog geen rekening.</p>
+}
+else
+{
+<ul>
+@foreach (var account in Model.Accounts)
+{
+    <li><strong>@account.Name</strong>: @account.Number, @AccountForm.Label(AccountForm.Kinds, account.Kind.ToString()), @AccountForm.Label(Model.Owners, account.Owner)</li>
+}
+</ul>
+}
+</section>
+<section class="card">
+<h2>Rekening toevoegen</h2>
+<p>Voeg ook je spaarrekeningen toe, met het korte nummer dat Knab gebruikt. Dan telt sparen niet als uitgave.</p>
+<form method="post">
+<label>Rekeningnummer <input type="text" name="Number" value="@Model.Form.Number" required></label>
+<label>Naam <input type="text" name="Name" value="@Model.Form.Name" required></label>
+<label>Soort
+<select name="Kind" required>
+<option value="">Kies een soort</option>
+@foreach (var (value, label) in AccountForm.Kinds)
+{
+    <option value="@value" selected="@(value == Model.Form.Kind)">@label</option>
+}
+</select>
+</label>
+<label>Van wie
+<select name="Owner" required>
+@foreach (var (value, label) in Model.Owners)
+{
+    <option value="@value" selected="@(value == Model.Form.Owner)">@label</option>
+}
+</select>
+</label>
+<p><button>Toevoegen</button></p>
+</form>
+<p><a href="/transacties/inlezen">Bestand inlezen</a></p>
+</section>

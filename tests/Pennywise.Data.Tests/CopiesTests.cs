@@ -115,15 +115,15 @@ public sealed class CopiesTests : IDisposable
     {
         Migrator.Run(_database);
         new Users(_database).Add("aad:t:a", "Robin", Monday);
-        Migrator.Script next = new(4, "0004_next", "CREATE TABLE later(id TEXT)");
+        Migrator.Script next = new(Latest + 1, "9999_next", "CREATE TABLE later(id TEXT)");
 
         Migrator.Run(_database, [.. Migrator.Embedded(), next], new FakeTimeProvider(Monday));
 
-        var copy = Path.Combine(_copies.Folder, "2027-01-04-before-0004.db");
-        Assert.Equal(3L, Scalar(copy, "SELECT max(number) FROM migration"));
+        var copy = Path.Combine(_copies.Folder, $"2027-01-04-before-{Latest + 1:0000}.db");
+        Assert.Equal((long)Latest, Scalar(copy, "SELECT max(number) FROM migration"));
         Assert.Equal(1L, Scalar(copy, "SELECT count(*) FROM app_user"));
         Assert.Equal(0L, Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE name = 'later'"));
-        Assert.Equal(4L, Scalar(_database.Path, "SELECT max(number) FROM migration"));
+        Assert.Equal(Latest + 1L, Scalar(_database.Path, "SELECT max(number) FROM migration"));
     }
 
     [Fact]
@@ -140,15 +140,17 @@ public sealed class CopiesTests : IDisposable
     {
         Migrator.Run(_database);
         File.WriteAllText(_copies.Folder, "");
-        Migrator.Script next = new(4, "0004_next", "CREATE TABLE later(id TEXT)");
+        Migrator.Script next = new(Latest + 1, "9999_next", "CREATE TABLE later(id TEXT)");
 
         var error = Assert.Throws<InvalidOperationException>(
             () => Migrator.Run(_database, [.. Migrator.Embedded(), next]));
 
         Assert.Contains(_copies.Folder, error.Message);
         Assert.Contains("The database is not changed", error.Message);
-        Assert.Equal(3L, Scalar(_database.Path, "SELECT max(number) FROM migration"));
+        Assert.Equal((long)Latest, Scalar(_database.Path, "SELECT max(number) FROM migration"));
     }
+
+    private static int Latest => Migrator.Embedded().Count;
 
     private List<string> Names() => Directory.GetFiles(_copies.Folder).Select(file => Path.GetFileName(file)).ToList();
 

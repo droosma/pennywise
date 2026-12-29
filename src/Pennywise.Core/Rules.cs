@@ -24,14 +24,42 @@ public abstract record RuleTarget
 
 public static partial class Rules
 {
-    public static RuleTarget? Match(BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules)
+    public static RuleTarget? Match(BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules) =>
+        Find(transaction, own, rules)?.Target;
+
+    public static (Placement Placement, long? RuleId)? Place(
+        BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules, IReadOnlyList<BudgetLine> lines)
+    {
+        if (Find(transaction, own, rules) is not var (target, ruleId))
+        {
+            return null;
+        }
+
+        switch (target)
+        {
+            case RuleTarget.Transfer transfer:
+                return (new Placement.Transfer(transfer.AccountId), ruleId);
+            case RuleTarget.Outside outside:
+                return (new Placement.Outside(outside.Reason), ruleId);
+            case RuleTarget.Lines named:
+                var chosen = lines.Where(line => named.Ids.Contains(line.Id)).ToList();
+                return chosen.Count == 0 || chosen.Any(line => transaction.Date >= line.StoppedFrom)
+                    ? null
+                    : (new Placement.OnLines(Split.ByBudget(transaction.Amount, chosen, transaction.Date)), ruleId);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(rules));
+        }
+    }
+
+    private static (RuleTarget Target, long? RuleId)? Find(
+        BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules)
     {
         var counter = AccountNumber(transaction.CounterAccount);
         var paidFrom = AccountNumber(transaction.Account);
         if (counter.Length > 0 && !Same(counter, paidFrom)
             && own.FirstOrDefault(account => Same(AccountNumber(account.Number), counter)) is { } other)
         {
-            return new RuleTarget.Transfer(other.Id);
+            return (new RuleTarget.Transfer(other.Id), null);
         }
 
         var self = own.FirstOrDefault(account => Same(AccountNumber(account.Number), paidFrom))?.Id;
@@ -45,7 +73,7 @@ public static partial class Rules
         }
 
         var targets = best.Select(rule => rule.Target).Distinct().ToList();
-        return targets.Count == 1 ? targets[0] : null;
+        return targets.Count == 1 ? (targets[0], best.Min(rule => rule.Id)) : null;
     }
 
     public static Rule Suggest(BankTransaction transaction, RuleTarget target)

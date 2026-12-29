@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
@@ -44,6 +45,20 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
             .Append(KeyValuePair.Create(token.Groups["name"].Value, token.Groups["value"].Value));
 
         return await browser.PostAsync(action, new FormUrlEncodedContent(form));
+    }
+
+    public static async Task<HttpResponseMessage> Upload(
+        HttpClient browser, string page, string? file, params (string Name, string Value)[] fields)
+    {
+        var html = await browser.GetStringAsync(page);
+        var token = HiddenToken().Match(html);
+        var form = new MultipartFormDataContent { { new StringContent(token.Groups["value"].Value), token.Groups["name"].Value } };
+        foreach (var (name, value) in fields)
+            form.Add(new StringContent(value), name);
+        if (file is not null)
+            form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(file)), "file", "knab.csv");
+
+        return await browser.PostAsync(page, form);
     }
 
     public async Task<HttpResponseMessage> SignIn(HttpClient browser, string objectId, string returnUrl = "/")
@@ -99,6 +114,6 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
         }
     }
 
-    [GeneratedRegex("<input type=\"hidden\" name=\"(?<name>__RequestVerificationToken)\" value=\"(?<value>[^\"]+)\">")]
+    [GeneratedRegex("<input (?:type=\"hidden\" )?name=\"(?<name>__RequestVerificationToken)\" (?:type=\"hidden\" )?value=\"(?<value>[^\"]+)\"")]
     private static partial Regex HiddenToken();
 }
