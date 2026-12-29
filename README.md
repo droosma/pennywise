@@ -18,4 +18,6 @@ dotnet test Pennywise.slnx
 dotnet run --project src/Pennywise.Host
 ```
 
+The data is in one SQLite file, `pennywise.db`, in the data folder. The setting `Data:Folder` names that folder (environment variable `Data__Folder`). Without it, the folder is `pennywise` in your local application data folder.
+
 Free software under the [MIT license](LICENSE).
