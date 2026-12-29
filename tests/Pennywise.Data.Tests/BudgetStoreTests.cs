@@ -1,0 +1,245 @@
+using Microsoft.Data.Sqlite;
+using Pennywise.Core;
+
+namespace Pennywise.Data.Tests;
+
+public sealed class BudgetStoreTests : IDisposable
+{
+    private const string Sam = "aad:t:sam";
+    private const string Kim = "aad:t:kim";
+    private static readonly DateOnly March1 = new(2027, 3, 1);
+    private static readonly DateOnly July1 = new(2027, 7, 1);
+
+    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly Database _database;
+    private readonly Clock _clock = new() { Now = new DateTimeOffset(2027, 1, 4, 10, 30, 0, TimeSpan.Zero) };
+    private readonly BudgetStore _store;
+
+    public BudgetStoreTests()
+    {
+        _database = new Database(Path.Combine(_root, "data"));
+        Migrator.Run(_database);
+        _store = new BudgetStore(_database, _clock);
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void An_added_line_is_read_back_as_it_was_entered()
+    {
+        var id = _store.AddLine(
+            new NewLine("joint", "House", "Mortgage", "Interest", LineKind.Bill,
+                new AmountVersion(512.34m, Rhythm.EveryWeeks(4), null)), Sam);
+
+        var line = Assert.Single(_store.Lines());
+
+        Assert.Equal((id, "joint", "House", "Mortgage", "Interest", LineKind.Bill),
+            (line.Id, line.Owner, line.Group, line.Name, line.Part, line.Kind));
+        Assert.Null(line.StoppedFrom);
+        Assert.Equal([new AmountVersion(512.34m, Rhythm.EveryWeeks(4), null)], line.Versions);
+    }
+
+    [Fact]
+    public void A_changed_amount_keeps_the_old_version()
+    {
+        var id = AddInsurance();
+
+        _store.ChangeAmount(id, Yearly(660m, March1), "new policy", Kim);
+
+        var line = Assert.Single(_store.Lines());
+        Assert.Equal([Yearly(600m, null), Yearly(660m, March1)], line.Versions);
+        Assert.Equal(600m, line.On(March1.AddDays(-1))!.Amount);
+        Assert.Equal(660m, line.On(March1)!.Amount);
+    }
+
+    [Fact]
+    public void Of_two_versions_with_the_same_start_date_the_last_one_counts_and_both_stay()
+    {
+        var id = AddInsurance();
+
+        _store.ChangeAmount(id, Yearly(700m, March1), null, Sam);
+        _store.ChangeAmount(id, Yearly(650m, March1), null, Sam);
+
+        var line = Assert.Single(_store.Lines());
+        Assert.Equal([600m, 700m, 650m], line.Versions.Select(version => version.Amount));
+        Assert.Equal(650m, line.On(March1)!.Amount);
+        Assert.Equal([700m, 650m], _store.Changes().TakeLast(2).Select(change => change.New!.Amount!.Value));
+        Assert.Equal(700m, _store.Changes()[^1].Old!.Amount);
+    }
+
+    [Fact]
+    public void Every_write_leaves_one_change_with_who_when_old_and_new()
+    {
+        var id = AddInsurance();
+        Assert.Single(_store.Changes());
+        _clock.Now = _clock.Now.AddDays(1);
+
+        _store.ChangeAmount(id, Yearly(660m, March1), "new policy", Kim);
+        Assert.Equal(2, _store.Changes().Count);
+        _store.Rename(id, "Home", "Home insurance", "Contents", Sam);
+        Assert.Equal(3, _store.Changes().Count);
+        _store.StopLine(id, July1, Sam);
+        Assert.Equal(4, _store.Changes().Count);
+        _store.AddIncome(new Income("first", 3000m, null), Sam);
+        Assert.Equal(5, _store.Changes().Count);
+        _store.AddIncome(new Income("first", 3100.50m, March1), Kim);
+
+        var later = new DateTimeOffset(2027, 1, 5, 10, 30, 0, TimeSpan.Zero);
+        Assert.Equal(
+            [
+                new Change(1, later.AddDays(-1), Sam, ChangeKind.LineAdded, id, null,
+                    new ChangeValue("joint", "House", "Insurance", null, 600m, Rhythm.Yearly), null),
+                new Change(2, later, Kim, ChangeKind.AmountChanged, id,
+                    new ChangeValue(Amount: 600m, Rhythm: Rhythm.Yearly),
+                    new ChangeValue(Amount: 660m, Rhythm: Rhythm.Yearly, From: March1), "new policy"),
+                new Change(3, later, Sam, ChangeKind.LineRenamed, id,
+                    new ChangeValue(Group: "House", Name: "Insurance"),
+                    new ChangeValue(Group: "Home", Name: "Home insurance", Part: "Contents"), null),
+                new Change(4, later, Sam, ChangeKind.LineStopped, id, null, new ChangeValue(From: July1), null),
+                new Change(5, later, Sam, ChangeKind.IncomeAdded, null, null,
+                    new ChangeValue(Owner: "first", Amount: 3000m), null),
+                new Change(6, later, Kim, ChangeKind.IncomeAdded, null,
+                    new ChangeValue(Owner: "first", Amount: 3000m),
+                    new ChangeValue(Owner: "first", Amount: 3100.50m, From: March1), null),
+            ],
+            _store.Changes());
+    }
+
+    [Fact]
+    public void A_renamed_and_stopped_line_shows_both()
+    {
+        var id = AddInsurance();
+
+        _store.Rename(id, "Home", "Home insurance", "Contents", Sam);
+        _store.StopLine(id, July1, Sam);
+
+        var line = Assert.Single(_store.Lines());
+        Assert.Equal(("Home", "Home insurance", "Contents", July1), (line.Group, line.Name, line.Part, line.StoppedFrom));
+        Assert.Null(line.On(July1));
+    }
+
+    [Fact]
+    public void Incomes_are_kept_in_the_order_they_were_entered()
+    {
+        _store.AddIncome(new Income("first", 3000m, null), Sam);
+        _store.AddIncome(new Income("first", 3100.50m, March1), Sam);
+
+        Assert.Equal([new Income("first", 3000m, null), new Income("first", 3100.50m, March1)], _store.Incomes());
+    }
+
+    [Theory]
+    [InlineData("UPDATE amount_version SET cents = 1")]
+    [InlineData("DELETE FROM amount_version")]
+    [InlineData("INSERT OR REPLACE INTO amount_version VALUES (1, 1, 1, 12, 0, NULL)")]
+    [InlineData("UPDATE budget_change SET user_id = 'x'")]
+    [InlineData("DELETE FROM budget_change")]
+    [InlineData("INSERT OR REPLACE INTO budget_change(id, at, user_id, kind) VALUES (1, 'x', 'x', 'x')")]
+    public void The_history_tables_refuse_an_update_and_a_delete(string sql)
+    {
+        AddInsurance();
+        var lines = _store.Lines().Single().Versions;
+        var changes = _store.Changes();
+
+        var error = Assert.Throws<SqliteException>(() => Execute(sql));
+
+        Assert.Contains("is history", error.Message);
+        Assert.Equal(lines, _store.Lines().Single().Versions);
+        Assert.Equal(changes, _store.Changes());
+    }
+
+    [Fact]
+    public void An_error_between_the_two_writes_leaves_neither()
+    {
+        var id = AddInsurance();
+        _store.AddIncome(new Income("first", 3000m, null), Sam);
+        Execute("CREATE TRIGGER broken BEFORE INSERT ON budget_change BEGIN SELECT RAISE(ABORT, 'broken'); END");
+        Action[] writes =
+        [
+            () => AddInsurance(),
+            () => _store.ChangeAmount(id, Yearly(660m, March1), null, Sam),
+            () => _store.StopLine(id, July1, Sam),
+            () => _store.Rename(id, "Home", "Other", null, Sam),
+            () => _store.AddIncome(new Income("first", 3100m, March1), Sam),
+        ];
+
+        Assert.All(writes, write => Assert.Contains("broken", Assert.Throws<SqliteException>(write).Message));
+
+        var line = Assert.Single(_store.Lines());
+        Assert.Equal(("House", "Insurance", null), (line.Group, line.Name, line.StoppedFrom));
+        Assert.Equal([Yearly(600m, null)], line.Versions);
+        Assert.Single(_store.Incomes());
+        Assert.Equal(2, _store.Changes().Count);
+    }
+
+    [Fact]
+    public void Half_a_cent_is_refused_and_nothing_is_written()
+    {
+        var id = AddInsurance();
+        Action[] writes =
+        [
+            () => _store.AddLine(new NewLine("joint", "House", "Water", null, LineKind.Bill, Yearly(0.005m, null)), Sam),
+            () => _store.ChangeAmount(id, Yearly(0.005m, March1), null, Sam),
+            () => _store.AddIncome(new Income("first", 0.005m, null), Sam),
+        ];
+
+        Assert.All(writes, write => Assert.StartsWith(
+            "€ 0.005 is not a whole number of cents.", Assert.Throws<ArgumentException>(write).Message));
+
+        Assert.Equal([Yearly(600m, null)], Assert.Single(_store.Lines()).Versions);
+        Assert.Empty(_store.Incomes());
+        Assert.Single(_store.Changes());
+    }
+
+    [Fact]
+    public void A_line_that_does_not_exist_is_named()
+    {
+        Action[] writes =
+        [
+            () => _store.ChangeAmount(9, Yearly(1m, null), null, Sam),
+            () => _store.StopLine(9, July1, Sam),
+            () => _store.Rename(9, "Home", "Other", null, Sam),
+        ];
+
+        Assert.All(writes, write => Assert.StartsWith(
+            "There is no budget line 9.", Assert.Throws<ArgumentException>(write).Message));
+        Assert.Empty(_store.Changes());
+    }
+
+    [Fact]
+    public void An_amount_that_would_start_after_the_stop_is_refused()
+    {
+        var id = AddInsurance();
+        _store.StopLine(id, July1, Sam);
+
+        var error = Assert.Throws<InvalidOperationException>(() => _store.ChangeAmount(id, Yearly(660m, July1), null, Sam));
+
+        Assert.Equal($"Budget line {id} is stopped from 2027-07-01. A new amount must start before that date.", error.Message);
+        Assert.Equal(2, _store.Changes().Count);
+        _store.ChangeAmount(id, Yearly(660m, March1), null, Sam);
+        Assert.Equal(3, _store.Changes().Count);
+    }
+
+    private long AddInsurance() =>
+        _store.AddLine(new NewLine("joint", "House", "Insurance", null, LineKind.Bill, Yearly(600m, null)), Sam);
+
+    private static AmountVersion Yearly(decimal amount, DateOnly? from) => new(amount, Rhythm.Yearly, from);
+
+    private void Execute(string sql)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}
