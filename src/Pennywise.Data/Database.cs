@@ -10,7 +10,7 @@ public sealed class Database(string folder)
 
     public SqliteConnection Open()
     {
-        CreateFolder();
+        DataFolder.Ensure(System.IO.Path.GetDirectoryName(Path)!);
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = Path,
@@ -30,14 +30,5 @@ public sealed class Database(string folder)
             connection.Dispose();
             throw;
         }
-    }
-
-    private void CreateFolder()
-    {
-        var directory = System.IO.Path.GetDirectoryName(Path)!;
-        if (OperatingSystem.IsWindows())
-            Directory.CreateDirectory(directory);
-        else
-            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 }

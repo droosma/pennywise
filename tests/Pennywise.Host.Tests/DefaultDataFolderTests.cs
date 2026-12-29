@@ -1,3 +1,5 @@
+using Pennywise.Data;
+
 namespace Pennywise.Host.Tests;
 
 public sealed class DefaultDataFolderTests
