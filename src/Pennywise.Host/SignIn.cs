@@ -91,10 +91,13 @@ public static partial class SignIn
             return Results.Redirect(SignInPath);
         }).AllowAnonymous();
 
-        app.MapGet(NoAccessPath, (HttpContext context, IAntiforgery antiforgery) =>
+        app.MapGet(NoAccessPath, (HttpContext context, IAntiforgery antiforgery, Users users) =>
         {
             if (CurrentUser.From(context.User) is not { } user)
                 return Results.Redirect(SignInPath);
+
+            if (users.Find(user.Id) is not null)
+                return Results.Redirect(LocalUrl(context.Request.Query["returnUrl"]));
 
             var encoder = HtmlEncoder.Default;
             return Page("Geen toegang", $"""
@@ -115,7 +118,7 @@ public static partial class SignIn
     }
 
     internal static string LocalUrl(string? url) =>
-        url is ['/', ..] && url is not ['/', '/' or '\\', ..] && !url.Any(char.IsControl) ? url : "/";
+        url is ['/', ..] && url is not ['/', '/' or '\\', ..] && url.All(character => character is >= ' ' and <= '~') ? url : "/";
 
     private static void AddMicrosoft(AuthenticationBuilder authentication, string clientId, string clientSecret)
     {

@@ -110,6 +110,20 @@ public sealed class SignInTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refused_account_that_is_added_to_the_list_leaves_the_refusal_page()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Stranger);
+        var refused = (await browser.GetAsync("/budget")).Headers.Location!;
+        Users.Add($"aad:{FakeMicrosoft.Tenant}:{Stranger}", "", DateTimeOffset.UnixEpoch);
+
+        var response = await browser.GetAsync(refused);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/budget", response.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
     public async Task A_user_removed_from_the_table_is_refused_on_the_next_request()
     {
         var browser = _host.CreateBrowser();
@@ -158,6 +172,7 @@ public sealed class SignInTests : IDisposable
     [InlineData("//evil.example")]
     [InlineData("/\\evil.example")]
     [InlineData("/\t/evil.example")]
+    [InlineData("/evil.example/caf\u00e9")]
     public async Task A_return_address_elsewhere_is_refused(string returnUrl)
     {
         var browser = _host.CreateBrowser();
@@ -221,6 +236,17 @@ public sealed class SignInTests : IDisposable
 
         Assert.Contains("Aanmelden met Microsoft is niet ingesteld.", page);
         Assert.DoesNotContain("<form", page);
+    }
+
+    [Fact]
+    public void One_plain_value_in_the_allowed_users_fills_the_list()
+    {
+        _host.Settings.Remove("Auth:AllowedUsers:0");
+        _host.Settings["Auth:AllowedUsers"] = ListedId;
+
+        _host.CreateClient();
+
+        Assert.Equal([new AppUser(ListedId, "")], Users.All());
     }
 
     [Fact]
