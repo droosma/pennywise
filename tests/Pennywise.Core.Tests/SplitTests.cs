@@ -35,6 +35,12 @@ public class SplitTests
             Split.ByBudget(100m, [Line(1, 300m, kind: LineKind.Refund), Line(2, 100m, kind: LineKind.Refund)], Today));
 
     [Fact]
+    public void A_bill_line_and_a_refund_line_are_weighed_by_the_size_of_their_amount() =>
+        Assert.Equal(
+            [(1L, -75m), (2L, -25m)],
+            Split.ByBudget(-100m, [Line(1, 300m), Line(2, 100m, kind: LineKind.Refund)], Today));
+
+    [Fact]
     public void Without_a_line_there_is_nothing_to_split_over() =>
         Assert.Throws<ArgumentException>(() => Split.ByBudget(10m, [], Today));
 
