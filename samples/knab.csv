@@ -1,0 +1,7 @@
+Rekeningnummer;Transactiedatum;Valutacode;CreditDebet;Bedrag;Tegenrekeningnummer;Tegenrekeninghouder;Betaalwijze;Omschrijving;Machtigingsnummer;Incassant ID;Referentie
+NL00TEST0123456789;01-12-2026;EUR;Bijschrijvingen;1.850,00;NL00TEST0000000001;Sam Voorbeeld;Ontvangen betaling;Maandelijkse inleg;;;T0000001
+NL00TEST0123456789;02-12-2026;EUR;Afschrijvingen;1.234,56;NL00TEST0000000002;Voorbeeld Hypotheken;Incasso;"Hypotheek december; rente en aflossing";MND-TEST-001;NL00ZZZ000000000001;T0000002
+NL00TEST0123456789;05-12-2026;EUR;Afschrijvingen;48,75;NL00TEST0000000003;Voorbeeld Water;Incasso;"Termijn december
+Klantnummer 000123";MND-TEST-002;NL00ZZZ000000000002;T0000003
+NL00TEST0123456789;15-12-2026;EUR;Bijschrijvingen;10;NL00TEST0000000004;Noor Voorbeeld;Ontvangen betaling;"Terugbetaling ""cadeau""";;;T0000004
+NL00TEST0123456789;20-12-2026;EUR;Afschrijvingen;250,00;1000001;Spaarrekening;Overboeking;Opzij voor later;;;T0000005
