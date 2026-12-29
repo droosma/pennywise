@@ -42,7 +42,9 @@ details[open] > summary::before { content: "▾"; }
 .name small { display: block; font-size: .875rem; font-weight: 400; opacity: .8; }
 .sums { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; margin-left: auto; font-variant-numeric: tabular-nums; }
 .sums span { min-width: 11rem; text-align: right; white-space: nowrap; }
-.lines, .members { list-style: none; margin: 0; padding: 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+button.secondary { color: var(--ink); background: transparent; border: 1px solid var(--ink); }
+.lines, .members, .people { list-style: none; margin: 0; padding: 0; }
 .lines li { border-top: 1px solid var(--hairline); }
 .lines .lines { padding-left: 16px; }
 .members { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }

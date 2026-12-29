@@ -14,10 +14,12 @@ public sealed class Users(Database database)
 
     public void Add(string id, string name, DateTimeOffset addedAt) =>
         Execute(
-            "INSERT INTO app_user(id, name, added_at) VALUES ($id, $name, $added_at)",
+            "INSERT INTO app_user(id, name, added_at) VALUES ($id, $name, $added_at) ON CONFLICT(id) DO NOTHING",
             ("$id", id),
             ("$name", name),
             ("$added_at", addedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)));
+
+    public void Remove(string id) => Execute("DELETE FROM app_user WHERE id = $id", ("$id", id));
 
     public void Rename(string id, string name) =>
         Execute("UPDATE app_user SET name = $name WHERE id = $id", ("$id", id), ("$name", name));

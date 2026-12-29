@@ -4,6 +4,11 @@
 }
 @inject Pennywise.Host.DailyCopy DailyCopy
 @inject Pennywise.Data.Copies Copies
+@inject Pennywise.Host.AccessRequests AccessRequests
+@if (AccessRequests.Waiting.Count is var waiting and > 0)
+{
+<p class="notice">@(waiting == 1 ? "Er wacht iemand" : $"Er wachten {waiting} mensen") op toegang. <a href="/instellingen/toegang">Bekijk wie</a></p>
+}
 @if (DailyCopy.FailedOn is { } failedOn)
 {
 <section class="card" role="alert">

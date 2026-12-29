@@ -47,9 +47,17 @@ Do this for the first user, when the list is empty.
 
 To add more than one account at this time, also set `Auth__AllowedUsers__1`, and so on. For one account, `Auth__AllowedUsers` works too. Pennywise does not start when a value does not have the form `aad:<tenant id>:<object id>`.
 
-The setting only fills an empty list. After that, the list is the table `app_user` in the database, and a change of the setting adds and removes nothing. The log shows a warning when the setting has an account that is not on the list. Pennywise has no screen yet to change the list.
+The setting only fills an empty list. After that, the list is the table `app_user` in the database, and a change of the setting adds and removes nothing. The log shows a warning when the setting has an account that is not on the list. Change the list on the page `Toegang`.
 
 When an account that is not on the list signs in, the log shows a warning with its id, one time for each sign-in.
+
+## Let somebody else in
+
+1. The other person signs in. The page `Geen toegang` appears.
+2. On the page `Toegang` (`/instellingen/toegang`), select `Toevoegen` next to their name and confirm.
+3. The other person loads a page again and is in.
+
+Pennywise keeps the list of waiting accounts only in memory, at most the last 20. After a restart, the person signs out and in again to be on it. On the same page you can decline a waiting account, or remove an account from the list. You cannot remove your own account.
 
 ## Sign-in without Microsoft, for development
 
