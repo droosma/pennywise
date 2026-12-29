@@ -66,6 +66,17 @@ public class KnabCsvTests
     }
 
     [Fact]
+    public void A_value_beyond_the_last_named_column_is_an_error()
+    {
+        const string shifted = "NL00TEST0123456789;03-12-2026;EUR;Afschrijvingen;10,00;NL00TEST0000000001;Sam Voorbeeld;Incasso;een;twee;MND;ZZZ;T1;";
+
+        var result = Read(Header + ";", shifted);
+
+        Assert.Empty(result.Transactions);
+        Assert.Equal(new RowError(2, "Regel 2: 14 velden in plaats van 12."), Assert.Single(result.Errors));
+    }
+
+    [Fact]
     public void The_title_line_above_the_columns_is_skipped()
     {
         var result = Read("KNAB EXPORT;;;", Header, Row(), Row(direction: "?"));
@@ -163,6 +174,17 @@ public class KnabCsvTests
 
         Assert.Equal(2, result.Transactions.Count);
         Assert.Equal([5, 7], result.Errors.Select(e => e.Row));
+    }
+
+    [Theory]
+    [InlineData("later", "Een aanhalingsteken wordt niet afgesloten.")]
+    [InlineData("\"later\"", "Tekst na een afsluitend aanhalingsteken.")]
+    public void A_broken_quote_does_not_swallow_the_rows_after_it(string later, string problem)
+    {
+        var result = Read(Header, Row(description: "\"niet dicht"), Row(reference: "T2"), Row(description: later, reference: "T3"));
+
+        Assert.Equal(["T2", "T3"], result.Transactions.Select(t => t.Reference));
+        Assert.Equal(new RowError(2, $"Regel 2: {problem}"), Assert.Single(result.Errors));
     }
 
     [Theory]

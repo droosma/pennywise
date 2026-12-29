@@ -32,11 +32,15 @@ public static partial class KnabCsv
         if (missing.Count > 0)
             return Refused(header.Line, $"Dit is geen volledige export van Knab. Ontbrekende kolommen: {string.Join(", ", missing)}.");
 
+        var named = header.Fields.Count;
+        while (header.Fields[named - 1].Length == 0)
+            named--;
+
         var transactions = new List<BankTransaction>();
         var errors = new List<RowError>();
         foreach (var record in records.Skip(1))
         {
-            var problem = record.Problem ?? Shape(record.Fields, header.Fields.Count);
+            var problem = record.Problem ?? Shape(record.Fields, named);
             if (problem is null)
             {
                 string Field(string column) => record.Fields[positions[column]];
@@ -100,15 +104,31 @@ public static partial class KnabCsv
 
     private static IEnumerable<Record> Records(string text)
     {
+        var position = 0;
+        var line = 1;
+        while (position < text.Length)
+        {
+            var (fields, problem, end, secondLine) = Next(text, position);
+            if (problem is not null && secondLine is not null)
+                end = secondLine.Value;
+            if (fields.Count > 0)
+                yield return new Record(line, fields, problem);
+            line += text.AsSpan(position, end - position).Count('\n');
+            position = end;
+        }
+    }
+
+    private static (IReadOnlyList<string> Fields, string? Problem, int End, int? SecondLine) Next(string text, int position)
+    {
         var fields = new List<string>();
         var field = new StringBuilder();
         string? problem = null;
+        int? secondLine = null;
         var quoted = false;
         var closed = false;
-        var line = 1;
-        var start = 1;
+        var i = position;
 
-        for (var i = 0; i < text.Length; i++)
+        for (; i < text.Length; i++)
         {
             var c = text[i];
             if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
@@ -130,7 +150,7 @@ public static partial class KnabCsv
                 {
                     field.Append(c);
                     if (c == '\n')
-                        line++;
+                        secondLine ??= i + 1;
                 }
             }
             else if (c == ';')
@@ -139,15 +159,8 @@ public static partial class KnabCsv
             }
             else if (c == '\n')
             {
-                if (fields.Count > 0 || field.Length > 0 || closed)
-                {
-                    EndField();
-                    yield return new Record(start, fields, problem);
-                    fields = [];
-                    problem = null;
-                }
-
-                start = ++line;
+                i++;
+                break;
             }
             else if (c == '"' && field.Length == 0 && !closed)
             {
@@ -164,10 +177,8 @@ public static partial class KnabCsv
         if (quoted)
             problem = "Een aanhalingsteken wordt niet afgesloten.";
         if (fields.Count > 0 || field.Length > 0 || closed || quoted)
-        {
             EndField();
-            yield return new Record(start, fields, problem);
-        }
+        return (fields, problem, i, secondLine);
 
         void EndField()
         {
