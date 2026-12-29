@@ -1,7 +1,5 @@
 namespace Pennywise.Core;
 
-public sealed record Income(string Owner, decimal Amount, DateOnly? From);
-
 public sealed record Share(string Owner, decimal Fraction, decimal PerMonth);
 
 public static class Shares
