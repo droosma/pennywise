@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pennywise.Data;
 using Pennywise.Host;
+using Pennywise.Host.Pages.Budget;
 
 var builder = WebApplication.CreateBuilder(args);
 var folder = DataFolder.Resolve(builder.Configuration["Data:Folder"]);
@@ -47,6 +48,16 @@ app.Use((context, next) =>
 });
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use((context, next) =>
+{
+    if (context.Request.ContentLength > StartModel.MaxRequestBytes && context.Request.Path.StartsWithSegments(StartModel.Path))
+    {
+        context.Response.Redirect($"{StartModel.Path}?fout=groot");
+        return Task.CompletedTask;
+    }
+
+    return next(context);
+});
 
 app.MapSignIn();
 app.MapRazorPages();

@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pennywise.Host\Pennywise.Host.csproj" />
+    <None Include="..\..\samples\start.xlsx" Link="samples\start.xlsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

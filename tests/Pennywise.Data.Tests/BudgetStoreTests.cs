@@ -44,6 +44,32 @@ public sealed class BudgetStoreTests : IDisposable
     }
 
     [Fact]
+    public void Filling_an_empty_budget_saves_all_rows_or_none()
+    {
+        var water = new NewLine("joint", "House", "Water", null, LineKind.Bill, new AmountVersion(20m, Rhythm.Monthly, null));
+        var wrong = water with { Name = "Gas", Amount = new AmountVersion(1.005m, Rhythm.Monthly, null) };
+
+        Assert.Throws<ArgumentException>(() => _store.FillEmpty([water, wrong], [], Sam));
+        Assert.Empty(_store.Lines());
+        Assert.Empty(_store.Changes());
+
+        Assert.True(_store.FillEmpty([water], [new Income("Sam", 100m, null)], Sam));
+        Assert.False(_store.FillEmpty([water], [], Sam));
+        Assert.Single(_store.Lines());
+        Assert.Single(_store.Incomes());
+    }
+
+    [Fact]
+    public void A_budget_with_only_an_income_is_not_filled()
+    {
+        _store.AddIncome(new Income("Sam", 100m, null), Sam);
+
+        Assert.False(_store.FillEmpty(
+            [new NewLine("joint", "House", "Water", null, LineKind.Bill, new AmountVersion(20m, Rhythm.Monthly, null))], [], Sam));
+        Assert.Empty(_store.Lines());
+    }
+
+    [Fact]
     public void A_changed_amount_keeps_the_old_version()
     {
         var id = AddInsurance();

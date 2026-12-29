@@ -32,6 +32,10 @@ Set these as environment variables before you start Pennywise.
 
 [docs/sign-in.md](docs/sign-in.md) explains the `Auth` settings.
 
+## Start sheet
+
+An empty budget can be filled once from an Excel file, on the page `/budget/start`. Download the empty sheet there, or look at the made-up example `samples/start.xlsx`. Pennywise shows all rows and totals first, and saves nothing until all rows are right and you confirm. It reads the sheets `Budget` and `Inkomen` and keeps no copy of the file.
+
 ## Data folder
 
 Without `Data__Folder`, the data folder is `pennywise` in your local application data folder. On Linux this is usually `~/.local/share/pennywise`, on Windows `%LOCALAPPDATA%\pennywise`.

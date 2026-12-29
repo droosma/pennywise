@@ -13,7 +13,8 @@
 {
 <section class="card">
 <h2>Er is nog geen budget</h2>
-<p>Je vult het budget eerst met het startblad: een Excelbestand met vaste kolommen. Het inlezen daarvan kan nog niet in deze versie.</p>
+<p>Je vult het budget eerst met het startblad: een Excelbestand met vaste kolommen.</p>
+<p><a href="/budget/start">Budget vullen met het startblad</a></p>
 </section>
 }
 else
@@ -44,17 +45,7 @@ else if (Model.Date > Model.Today)
 }
 else
 {
-@foreach (var group in Model.View.All.Rows)
-{
-<details class="group">
-<summary><span class="name">@group.Name</span>@{ Sums(group.Total); }</summary>
-@{ List(group); }
-</details>
-}
-<div class="total">
-@{ Difference(Model.View.All.Rounding); }
-<div class="row"><strong class="name">Totaal</strong>@{ Sums(Model.View.All.Total); }</div>
-</div>
+@await Html.PartialAsync("_Tree", Model.View.All)
 }
 }
 @if (Model.View.Members.Count > 0)
@@ -83,44 +74,4 @@ else
 }
 </ul>
 </section>
-}
-
-@functions {
-    void Sums(Amounts amounts)
-    {
-<span class="sums"><span>@Dutch.Euro(amounts.PerMonth) per maand</span> <span>@Dutch.Euro(amounts.PerYear) per jaar</span></span>
-    }
-
-    void Difference(Amounts difference)
-    {
-        if (difference.PerMonth != 0 || difference.PerYear != 0)
-        {
-<div class="row"><span class="name">Afrondingsverschil</span>@{ Sums(difference); }</div>
-        }
-    }
-
-    void List(BudgetRow parent)
-    {
-<ul class="lines">
-@foreach (var row in parent.Rows)
-{
-<li>
-<div class="row">
-<span class="name">@(row.Name ?? "Zonder onderdeel")
-@if (row.Version is { } version)
-{
-<small>@(row.Kind == LineKind.Refund ? "Teruggave: " : "")@Dutch.Euro(version.Amount) @Dutch.Rhythm(version.Rhythm)</small>
-}
-</span>
-@{ Sums(row.Total); }
-</div>
-@if (row.Rows.Count > 0)
-{
-    List(row);
-}
-</li>
-}
-</ul>
-        Difference(parent.Rounding);
-    }
 }

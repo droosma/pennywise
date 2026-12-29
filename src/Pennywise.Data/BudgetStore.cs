@@ -31,16 +31,19 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     }
 
     public long AddLine(NewLine line, string userId) => Write((connection, transaction) =>
+        InsertLine(connection, transaction, line, userId));
+
+    public bool FillEmpty(IReadOnlyList<NewLine> lines, IReadOnlyList<Income> incomes, string userId) => Write((connection, transaction) =>
     {
-        var id = Insert(connection, transaction,
-            "INSERT INTO budget_line(owner, group_name, name, part, kind) VALUES ($owner, $group, $name, $part, $kind)",
-            ("$owner", line.Owner), ("$group", line.Group), ("$name", line.Name), ("$part", line.Part),
-            ("$kind", line.Kind.ToString()));
-        InsertVersion(connection, transaction, id, line.Amount);
-        Record(connection, transaction, userId, ChangeKind.LineAdded, id, null,
-            Value(line.Amount) with { Owner = line.Owner, Group = line.Group, Name = line.Name, Part = line.Part });
-        return id;
-    });
+        if (ReadLines(connection, transaction).Count > 0 || ReadIncomes(connection, transaction).Count > 0)
+            return 0;
+
+        foreach (var line in lines)
+            InsertLine(connection, transaction, line, userId);
+        foreach (var income in incomes)
+            InsertIncome(connection, transaction, income, userId);
+        return 1;
+    }) == 1;
 
     public void ChangeAmount(long lineId, AmountVersion version, string? note, string userId) => Write((connection, transaction) =>
     {
@@ -84,18 +87,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     }
 
     public void AddIncome(Income income, string userId) => Write((connection, transaction) =>
-    {
-        var date = income.From ?? DateOnly.MinValue;
-        var old = ReadIncomes(connection, transaction)
-            .Where(other => other.Owner == income.Owner && (other.From ?? DateOnly.MinValue) <= date)
-            .OrderBy(other => other.From ?? DateOnly.MinValue)
-            .LastOrDefault();
-        var id = Insert(connection, transaction, "INSERT INTO income(owner, cents, from_date) VALUES ($owner, $cents, $from)",
-            ("$owner", income.Owner), ("$cents", Cents(income.Amount)), ("$from", Text(income.From)));
-        Record(connection, transaction, userId, ChangeKind.IncomeAdded, null,
-            old is null ? null : Value(old), Value(income));
-        return id;
-    });
+        InsertIncome(connection, transaction, income, userId));
 
     public IReadOnlyList<Change> Changes()
     {
@@ -137,6 +129,32 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             ("$at", time.GetUtcNow().UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture)),
             ("$user", userId), ("$kind", kind.ToString()), ("$line", lineId),
             ("$old", Serialize(old)), ("$new", Serialize(@new)), ("$note", note));
+
+    private long InsertLine(SqliteConnection connection, SqliteTransaction transaction, NewLine line, string userId)
+    {
+        var id = Insert(connection, transaction,
+            "INSERT INTO budget_line(owner, group_name, name, part, kind) VALUES ($owner, $group, $name, $part, $kind)",
+            ("$owner", line.Owner), ("$group", line.Group), ("$name", line.Name), ("$part", line.Part),
+            ("$kind", line.Kind.ToString()));
+        InsertVersion(connection, transaction, id, line.Amount);
+        Record(connection, transaction, userId, ChangeKind.LineAdded, id, null,
+            Value(line.Amount) with { Owner = line.Owner, Group = line.Group, Name = line.Name, Part = line.Part });
+        return id;
+    }
+
+    private long InsertIncome(SqliteConnection connection, SqliteTransaction transaction, Income income, string userId)
+    {
+        var date = income.From ?? DateOnly.MinValue;
+        var old = ReadIncomes(connection, transaction)
+            .Where(other => other.Owner == income.Owner && (other.From ?? DateOnly.MinValue) <= date)
+            .OrderBy(other => other.From ?? DateOnly.MinValue)
+            .LastOrDefault();
+        var id = Insert(connection, transaction, "INSERT INTO income(owner, cents, from_date) VALUES ($owner, $cents, $from)",
+            ("$owner", income.Owner), ("$cents", Cents(income.Amount)), ("$from", Text(income.From)));
+        Record(connection, transaction, userId, ChangeKind.IncomeAdded, null,
+            old is null ? null : Value(old), Value(income));
+        return id;
+    }
 
     private static void InsertVersion(SqliteConnection connection, SqliteTransaction transaction, long lineId, AmountVersion version) =>
         Insert(connection, transaction,

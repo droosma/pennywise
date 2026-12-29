@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Pennywise.Core\Pennywise.Core.csproj" />
     <ProjectReference Include="..\Pennywise.Data\Pennywise.Data.csproj" />
+    <ProjectReference Include="..\Pennywise.Excel\Pennywise.Excel.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
