@@ -1,0 +1,345 @@
+# Scenarios: what if an income stops. Owner decisions 2026-12-29: month by month, with the income of the partner, a benefit, severance pay and savings.
+
+[[slice]]
+key = "scenario"
+type = "feat"
+title = "See what happens when an income stops, and how long the savings last"
+priority = "p1"
+body = """
+### Capability and user flow
+The owner makes a scenario, for example `Baan kwijt`. He sets from which month his salary stops, which benefit comes instead, the severance pay, and which savings count. For each budget line he says whether it must stay, can be cheaper or can go. The app shows costs and income now and in the scenario side by side, what is left month by month, and in which month the savings run out. He can copy a scenario and try a different one.
+
+### Context and background
+The owner did this before by copying a whole budget and cutting in it. Such a copy is out of date after the next change. The topic is in `DESIGN.md`, section Scenarios. Budget lines, incomes and shares are in `Pennywise.Core` and `BudgetStore`.
+
+### Design and constraints
+- A scenario stores only differences with the real budget. It never changes the budget, the pots, the deposits, the history or the Excel file. A test proves this.
+- It covers the whole household: the joint lines and the personal lines of both, and both incomes.
+- The owner types net amounts. The app does not calculate a benefit, severance pay or tax, and says so on the page.
+- Costs count as their average per month. Interest is left out. The page says both.
+- The calculation is in `Pennywise.Core`, with the start month passed in.
+
+### Out of scope
+Calculating WW, transition payment or tax. Interest and investments. Advice about what to cut. A scenario for a new house or a loan.
+
+### Slice acceptance criteria
+- [ ] A scenario with a lost income shows the month in which the savings run out, or that they do not.
+- [ ] The income of the partner, a benefit in steps and severance pay are in the result in the right months.
+- [ ] Each cut shows what it saves per month and how much longer the savings last.
+- [ ] The real budget is the same before and after any use of a scenario.
+- [ ] The slice audit is complete, with findings resolved or tracked.
+"""
+
+[[slice.task]]
+key = "scenario.lines"
+type = "feat"
+scope = "core"
+title = "Calculate the costs of a scenario from the real budget"
+priority = "p1"
+risk = "low"
+body = """
+### What to build
+`src/Pennywise.Core/Scenario.cs` and tests. Out of scope: income, savings and storage.
+
+### Value
+One tested place says what a month costs when lines are cut.
+
+### Program design
+```csharp
+public enum CutKind { MustStay, Cheaper, Stops }
+public sealed record Cut(long LineId, CutKind Kind, decimal? PerMonth, DateOnly From);      // PerMonth only for Cheaper
+public sealed record ScenarioLine(BudgetLine Line, CutKind Kind, decimal Now, decimal Then);
+public static class ScenarioCosts
+{
+    public static CutKind Default(BudgetLine line);          // Saving: Stops. Everything else: MustStay
+    public static IReadOnlyList<ScenarioLine> In(DateOnly month, IReadOnlyList<BudgetLine> lines, IReadOnlyList<Cut> cuts);
+}
+```
+- `Now` and `Then` are per month, from `BudgetLine.PerMonth`. A refund counts negative.
+- A line without a cut follows the real budget, also later changes of it.
+- A cut starts in the month of `From`. Before it the line costs what it costs now.
+
+### Test plan
+- Lines of 100 and 50, the second stops from March: 150 in February and 100 in March.
+- A line of 80 that becomes 30: `Now` 80, `Then` 30.
+- Cheaper with a higher amount than now is allowed: a cost can also go up.
+- The real budget goes from 100 to 120 in May: a line without a cut costs 120 from May. A line that was cut to 30 stays 30.
+- A line that is stopped in the real budget costs nothing, with or without a cut.
+- A cut for a line that no longer exists is ignored.
+- A new saving line stops by default, and a new bill stays.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["The input lines are the same objects with the same values after the calculation", "Each case of the test plan passes as a test"]
+
+[[slice.task]]
+key = "scenario.months"
+type = "feat"
+scope = "core"
+title = "Calculate month by month how long the savings last"
+priority = "p1"
+risk = "medium"
+blocked_by = ["scenario.lines"]
+body = """
+### What to build
+`src/Pennywise.Core/Runway.cs` and tests. Out of scope: storage and pages.
+
+### Value
+The question behind the scenario gets an answer with a month in it.
+
+### Program design
+```csharp
+public sealed record IncomePeriod(string Owner, string Name, decimal PerMonth, DateOnly From, DateOnly? UpTo);   // months, UpTo is included
+public sealed record OneOff(string Name, decimal Amount, DateOnly Month);                                       // money out is negative
+public sealed record Savings(decimal Amount, decimal KeepAtLeast);
+public sealed record RunwayMonth(DateOnly Month, decimal In, decimal OneOffs, decimal Out, decimal Left);       // Left: savings at the end of the month
+public sealed record Runway(IReadOnlyList<RunwayMonth> Months, DateOnly? RunsOutIn, decimal LowestLeft);
+public static class Runways
+{
+    public const int Horizon = 60;
+    public static Runway Make(DateOnly start, IReadOnlyList<IncomePeriod> incomes, IReadOnlyList<OneOff> oneOffs, Savings savings,
+        IReadOnlyList<BudgetLine> lines, IReadOnlyList<Cut> cuts);
+    /// For each cut: what it saves per month and how many months it adds.
+    public static IReadOnlyList<CutEffect> Effects(/* the same input */);
+}
+```
+- `Left = previous Left + In + OneOffs - Out`. A month with money over adds to the savings.
+- `RunsOutIn` is the first month in which `Left` is below `KeepAtLeast`. After it the months are still calculated, so that a later recovery is visible.
+- An effect is the result without that one cut, compared with the result with all cuts.
+
+### Test plan
+| Savings | In | Out | Result |
+|---|---|---|---|
+| 10000, keep 0 | 2000 | 3000 | left 0 after month 10, runs out in month 11 |
+| 10000, keep 1000 | 2000 | 3000 | runs out in month 10 |
+| 0 | 3000 | 3000 | does not run out |
+
+- A salary up to and including March, a benefit of 2400 for April and May, 2200 for June to December, and nothing after it: each month has the right amount.
+- The partner's income of 2500 goes on for all 60 months.
+- Severance pay of 9000 in April is only in April.
+- Two periods of one person that overlap count both: a part-time job beside a benefit.
+- Not run out after 60 months: `RunsOutIn` is null.
+- A cut of 100 a month that moves the end from month 11 to month 12 has effect 1. An end that disappears has effect `does not run out any more`.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["The table of the test plan passes as a test", "The amounts of all months add up to the last `Left`"]
+
+[[slice.task]]
+key = "scenario.store"
+type = "feat"
+scope = "data"
+title = "Store scenarios apart from the budget"
+priority = "p1"
+risk = "medium"
+blocked_by = ["scenario.months", "#32"]
+body = """
+### What to build
+The next migration `src/Pennywise.Data/Migrations/NNNN_scenario.sql`, `src/Pennywise.Data/ScenarioStore.cs` and tests. This task takes the next free migration number after its blockers merge, and renumbers if needed. Out of scope: pages.
+
+### Value
+A scenario can be kept and compared later, and can never damage the budget.
+
+### Program design
+```csharp
+public sealed record Scenario(long Id, string Name, DateOnly Start, Savings Savings,
+    IReadOnlyList<IncomePeriod> Incomes, IReadOnlyList<OneOff> OneOffs, IReadOnlyList<Cut> Cuts);
+public sealed class ScenarioStore(Database database, TimeProvider time)
+{
+    public IReadOnlyList<Scenario> All();
+    public long Add(string name, DateOnly start, string userId);   // starts with the real incomes as open periods
+    public long Copy(long id, string name, string userId);
+    public void Save(Scenario scenario, string userId);
+    public void Remove(long id);
+}
+```
+Tables `scenario`, `scenario_income`, `scenario_one_off` and `scenario_cut`, in whole cents, with foreign keys that remove the parts with the scenario. No statement of this class writes to a budget table.
+
+### Test plan
+- Add, change, copy and remove. A copy does not change with the original.
+- After each method the rows of `budget_line`, `amount_version`, `income` and `budget_change` are the same as before.
+- Two scenarios with one name are refused with a clear error.
+- An error halfway leaves the old scenario whole.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["A test compares all budget tables before and after each method", "A removed scenario leaves no rows behind"]
+
+[[slice.task]]
+key = "scenario.income"
+type = "feat"
+scope = "host"
+title = "Make a scenario with incomes, one-off amounts and savings"
+priority = "p1"
+risk = "low"
+blocked_by = ["scenario.store"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Scenarios/Index.cshtml` (the list) and `Edit.cshtml` with page models, the menu item `Scenario's`, and tests. Out of scope: budget lines and the result.
+
+### Value
+The owner describes a job loss in a few minutes.
+
+### Program design
+- `GET /scenarios`: name, start month, and new, copy and remove, each with a question before removing.
+- `GET/POST /scenarios/{id}`: per person a list of incomes with `Van`, `Tot en met` and net per month. The real income is there from the start. Quick buttons: `Salaris stopt na...`, `Uitkering toevoegen` (more than one step), `Eenmalig bedrag` (for example `Ontslagvergoeding`, `Vakantiegeld`), without script: each button adds a row on the server.
+- Savings: `Spaargeld dat meetelt` and `Hiervan niet aankomen`.
+- A line of help beside the benefit: type the net amount per month. The amount and the duration for your situation come from UWV. Pennywise does not calculate them.
+- Antiforgery on each form. Amounts are read as on the budget pages.
+
+### Test plan
+- `Salaris stopt na maart` ends the real income in March and leaves the partner's income as it is.
+- An end before the start is refused at the field, and what was typed stays.
+- A benefit in three steps is saved as three periods.
+- A gap without any income of a person is allowed, and the page names the months.
+- A scenario of somebody who is not signed in cannot be reached.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the scenario form with a salary that stops, a benefit in two steps and severance pay, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: two people with round amounts, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["A lost job, a benefit in steps, severance pay and savings can be entered on one page", "The real incomes on the budget page do not change"]
+
+[[slice.task]]
+key = "scenario.cuts"
+type = "feat"
+scope = "host"
+title = "Say for each budget line what can be cut"
+priority = "p1"
+risk = "low"
+blocked_by = ["scenario.income"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Scenarios/Lines.cshtml` with its page model and tests. Out of scope: the result page.
+
+### Value
+The owner goes through the whole budget once and sees at once what each choice saves.
+
+### Program design
+- `GET/POST /scenarios/{id}/kosten`: the budget as on the budget page, joint and personal, with for each line `Blijft`, `Kan goedkoper` with an amount per month, or `Kan weg`, and from which month (first: the start of the scenario).
+- Per line and per group: now, in the scenario, and the difference. At the top the total per month now and in the scenario.
+- A button per group: `Alles in deze groep kan weg`.
+- Saving lines start as `Kan weg`, and the page says so.
+
+### Test plan
+- A choice for one line changes only its own total, its group and the total.
+- `Kan goedkoper` without an amount is refused at the line.
+- A group button does not change lines of another group.
+- A line that was added to the real budget later is on the page as `Blijft`, with the word `nieuw`.
+- A yearly line is shown per month, with its yearly amount beside it.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: one open group with the three choices and the totals, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: about ten lines in four groups, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["The totals on the page are those of `ScenarioCosts`", "Saving the page changes no row of the budget"]
+
+[[slice.task]]
+key = "scenario.result"
+type = "feat"
+scope = "host"
+title = "Show the scenario beside today and how long the savings last"
+priority = "p1"
+risk = "medium"
+blocked_by = ["scenario.cuts"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Scenarios/Result.cshtml` with its page model, the comparison of two scenarios, and tests. Out of scope: export.
+
+### Value
+The owner sees whether it fits, until when, and what helps most.
+
+### Program design
+- `GET /scenarios/{id}/uitkomst`. At the top one sentence: `Met deze keuzes is het spaargeld op in oktober 2028, na 21 maanden`, or `Het spaargeld raakt niet op binnen 5 jaar`.
+- Now and scenario side by side: income per person, costs per group, what is left or short per month. When the income changes, a row for each phase, for example `april tot en met december`.
+- The share of each person in the joint costs, now and in each phase, from `Shares.Divide`.
+- The largest cuts first: per month, and how many months longer the savings last.
+- A table month by month, folded, and an SVG line of the savings made on the server, with the amount that must not be touched as a line.
+- `Vergelijk met`: a second scenario in the next column.
+- Below: what is not counted: interest, tax and bills in their real month.
+
+### Test plan
+- The sentence, the table and the line in the SVG come from one `Runway`.
+- A scenario without savings and with a shortage: `tekort vanaf de eerste maand`.
+- A scenario without any change shows the same costs as the budget page.
+- One person without income: a share of 0 and no division by zero.
+- Two scenarios beside each other fit a width of 390 px, below each other.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the result with the sentence, the two columns and the line of the savings, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: one income that stops, a benefit in two steps and severance pay, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["The month in the sentence is the first month in the table below the amount that must not be touched", "The phases together cover each month once"]
+
+[[slice.task]]
+key = "scenario.docs"
+type = "docs"
+scope = "docs"
+title = "Document the scenarios"
+priority = "p1"
+risk = "low"
+role = "docs"
+blocked_by = ["scenario.lines", "scenario.months", "scenario.store", "scenario.income", "scenario.cuts", "scenario.result"]
+body = """
+### What to build
+Update the pages that this slice changes: `README.md` (one paragraph), `docs/scenarios.md` (a worked example with made-up amounts, what is counted and what is not), `site/index.html` (one card) and `site/privacystatement.html` (scenarios are stored too). Do not document behavior that the slice does not change.
+
+### Value
+The owner and the next worker read what the code really does.
+
+### Program design
+Documentation only. No app code.
+
+### Test plan
+- Each command and screen in the text exists and does what the text says.
+- `factory docs check` exits 0.
+- Do not add tests that assert on wording.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Paste the output of `factory docs check`. List the pages that changed.
+"""
+acceptance = ["Each page that the slice changes is updated", "`factory docs check` exits 0"]
+
+[[slice.task]]
+key = "scenario.audit"
+type = "refactor"
+scope = "audit"
+title = "Audit the scenarios"
+priority = "p1"
+risk = "low"
+blocked_by = ["scenario.lines", "scenario.months", "scenario.store", "scenario.income", "scenario.cuts", "scenario.result", "scenario.docs"]
+body = """
+### What to build
+Audit the finished slice and fix small findings. Make two scenarios for two people in the running app and calculate one by hand, month by month. Compare all budget tables and the Excel file before and after.
+
+### Value
+The slice fits the rest and is ready to use.
+
+### Program design
+No interface changes, unless a small fix needs one. Check coherence, duplicated code, tests of real behavior, names, the rules in `CLAUDE.md`, and that the docs task updated each page.
+
+### Test plan
+- Follow the whole user flow of the slice in the running app, not only the tests.
+- File larger findings with `factory item file bug` or `factory item file suggestion` and the parent slice.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+State what was checked in the running app. Add a picture only when a screen changed.
+"""
+acceptance = ["Each slice acceptance criterion was checked in the running app", "Findings are fixed or filed"]
