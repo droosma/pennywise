@@ -1,0 +1,128 @@
+using Pennywise.Core;
+
+namespace Pennywise.Core.Tests;
+
+public class RulesTests
+{
+    private const string Bills = "NL00TEST0123456789";
+    private const string Company = "NL00TEST0000000002";
+
+    private static readonly IReadOnlyList<Account> Own =
+    [
+        new(1, Bills, "Rekening vaste lasten", AccountKind.Bills, "joint"),
+        new(2, "1000001", "Spaarrekening", AccountKind.Pot, "joint"),
+    ];
+
+    [Fact]
+    public void A_payment_to_an_own_account_is_a_transfer_also_when_a_rule_matches() =>
+        Assert.Equal(
+            new RuleTarget.Transfer(2),
+            Rules.Match(Payment(-250m, counter: "1000001"), Own, [Rule(1, Lines(10), counter: "1000001", moneyIn: false)]));
+
+    [Fact]
+    public void The_same_counter_account_with_two_creditor_ids_goes_to_two_lines()
+    {
+        Rule[] rules =
+        [
+            Rule(1, Lines(10), counter: Company, creditor: "TEST-CREDITOR-1"),
+            Rule(2, Lines(20), counter: Company, creditor: "TEST-CREDITOR-2"),
+        ];
+
+        Assert.Equal(Lines(10), Rules.Match(Payment(-10m, creditor: "TEST-CREDITOR-1"), Own, rules));
+        Assert.Equal(Lines(20), Rules.Match(Payment(-10m, creditor: "TEST-CREDITOR-2"), Own, rules));
+        Assert.Null(Rules.Match(Payment(-10m, creditor: "TEST-CREDITOR-3"), Own, rules));
+    }
+
+    [Fact]
+    public void The_rule_with_the_most_fields_wins() =>
+        Assert.Equal(
+            Lines(20),
+            Rules.Match(Payment(-10m, mandate: "MND-TEST-001"), Own,
+            [
+                Rule(1, Lines(10), counter: Company),
+                Rule(2, Lines(20), counter: Company, mandate: "MND-TEST-001"),
+                Rule(3, Lines(30), counter: Company),
+            ]));
+
+    [Fact]
+    public void Two_rules_that_fit_equally_well_and_disagree_give_no_match() =>
+        Assert.Null(Rules.Match(Payment(-10m, creditor: "TEST-CREDITOR-1"), Own,
+        [
+            Rule(1, Lines(10), counter: Company),
+            Rule(2, Lines(20), creditor: "TEST-CREDITOR-1"),
+        ]));
+
+    [Fact]
+    public void Two_rules_that_agree_give_their_target_in_any_order_of_the_lines() =>
+        Assert.Equal(
+            Lines(10, 20),
+            Rules.Match(Payment(-10m, creditor: "TEST-CREDITOR-1"), Own,
+            [
+                Rule(1, Lines(10, 20), counter: Company),
+                Rule(2, Lines(20, 10), creditor: "TEST-CREDITOR-1"),
+            ]));
+
+    [Theory]
+    [InlineData(true, -10, false)]
+    [InlineData(true, 10, true)]
+    [InlineData(false, 10, false)]
+    [InlineData(false, -10, true)]
+    public void A_rule_places_money_in_one_direction_only(bool moneyIn, int amount, bool placed) =>
+        Assert.Equal(placed, Rules.Match(Payment(amount), Own, [Rule(1, Lines(10), counter: Company, moneyIn: moneyIn)]) is not null);
+
+    [Theory]
+    [InlineData("premie woonverzekering", true)]
+    [InlineData("PREMIE 20260099 Woonverzekering", true)]
+    [InlineData("Premie 000123 woonverzekering", true)]
+    [InlineData("Premie reisverzekering", false)]
+    public void A_text_rule_ignores_case_and_long_numbers(string text, bool placed) =>
+        Assert.Equal(placed, Rules.Match(
+            Payment(-10m, description: "Premie 55501234\nwoonverzekering polis 7"), Own,
+            [Rule(1, Lines(10), text: text)]) is not null);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("123456")]
+    public void A_rule_with_nothing_to_recognise_places_nothing(string? text) =>
+        Assert.Null(Rules.Match(Payment(-10m), Own, [Rule(1, Lines(10), text: text, moneyIn: false)]));
+
+    [Fact]
+    public void A_rule_never_makes_a_transfer_to_the_account_itself() =>
+        Assert.Null(Rules.Match(Payment(-10m), Own, [Rule(1, new RuleTarget.Transfer(1), counter: Company)]));
+
+    [Fact]
+    public void A_suggested_rule_for_a_direct_debit_uses_the_stable_fields()
+    {
+        var december = Payment(-48.75m, creditor: "TEST-CREDITOR-1", mandate: "MND-TEST-001", description: "Termijn december");
+        var january = december with { Amount = -51m, Description = "Termijn januari" };
+
+        var rule = Rules.Suggest(december, Lines(10));
+
+        Assert.Equal(new Rule(0, Company, "TEST-CREDITOR-1", "MND-TEST-001", null, false, Lines(10)), rule);
+        Assert.Equal(Lines(10), Rules.Match(january, Own, [rule]));
+        Assert.Null(Rules.Match(january with { Mandate = "MND-TEST-002" }, Own, [rule]));
+    }
+
+    [Fact]
+    public void A_suggested_rule_without_numbers_uses_the_name_without_long_numbers()
+    {
+        var first = Payment(-12m, counter: "") with { CounterName = "Voorbeeld Winkel 004512" };
+
+        var rule = Rules.Suggest(first, new RuleTarget.Outside("Cadeau"));
+
+        Assert.Equal("Voorbeeld Winkel", rule.TextContains);
+        Assert.Equal(
+            new RuleTarget.Outside("Cadeau"),
+            Rules.Match(first with { CounterName = "VOORBEELD WINKEL 009981" }, Own, [rule]));
+    }
+
+    private static RuleTarget.Lines Lines(params long[] ids) => new(ids);
+
+    private static Rule Rule(long id, RuleTarget target, string? counter = null, string? creditor = null,
+        string? mandate = null, string? text = null, bool? moneyIn = null) =>
+        new(id, counter, creditor, mandate, text, moneyIn, target);
+
+    private static BankTransaction Payment(decimal amount, string counter = Company, string? creditor = null,
+        string? mandate = null, string description = "Betaling") =>
+        new(Bills, "T1", new DateOnly(2026, 12, 1), amount, counter, "Voorbeeld BV", "Incasso", description, mandate, creditor);
+}
