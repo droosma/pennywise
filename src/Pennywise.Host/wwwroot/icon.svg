@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pennywise">
+  <rect width="64" height="64" rx="14" fill="#1B2A49"/>
+  <!-- the pot, with coins -->
+  <path d="M15 38h34v14a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6z" fill="#33486F"/>
+  <g fill="#F0A948" stroke="#1B2A49" stroke-width="1.5">
+    <ellipse cx="24" cy="52.5" rx="7" ry="3.2"/><ellipse cx="40" cy="52.5" rx="7" ry="3.2"/>
+    <ellipse cx="32" cy="48.5" rx="7" ry="3.2"/>
+  </g>
+  <path d="M15 38h34v14a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6z" fill="none" stroke="#F7EFE0" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M12.500 38h39" stroke="#F7EFE0" stroke-width="4" stroke-linecap="round"/>
+  <!-- the string and the balloon -->
+  <path d="M32 33c-2.500 4 2.500 7 0 13" fill="none" stroke="#F7EFE0" stroke-width="1.800" stroke-linecap="round"/>
+  <path d="M32 31l-3 4h6z" fill="#B71F33" stroke="#B71F33" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M32 4c8 0 14 6 14 13.500C46 25 38.500 32 32 32s-14-7-14-14.500C18 10 24 4 32 4z" fill="#E0314B"/>
+  <path d="M23 14.500c.8-3 2.700-5 5.300-6" fill="none" stroke="#FFB3BE" stroke-width="2" stroke-linecap="round"/>
+  <!-- the euro sign -->
+  <path d="M37.500 13.200a6 6 0 1 0 0 9.200M25 16.300h9M25 19.500h8" fill="none" stroke="#FFF7E8" stroke-width="2.500" stroke-linecap="round"/>
+</svg>
