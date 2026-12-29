@@ -18,6 +18,8 @@ public sealed record ChangeValue(
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
     ChangeValue? Old, ChangeValue? New, string? Note);
 
+public sealed class ChangedMeanwhileException() : Exception("The budget changed after it was read.");
+
 public sealed class BudgetStore(Database database, TimeProvider time)
 {
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
@@ -30,8 +32,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return ReadLines(connection, null);
     }
 
-    public long AddLine(NewLine line, string userId) => Write((connection, transaction) =>
-        InsertLine(connection, transaction, line, userId));
+    public long AddLine(NewLine line, string userId, string? note = null) => Write((connection, transaction) =>
+        InsertLine(connection, transaction, line, userId, note));
 
     public bool FillEmpty(IReadOnlyList<NewLine> lines, IReadOnlyList<Income> incomes, string userId) => Write((connection, transaction) =>
     {
@@ -47,6 +49,44 @@ public sealed class BudgetStore(Database database, TimeProvider time)
 
     public void ChangeAmount(long lineId, AmountVersion version, string? note, string userId) => Write((connection, transaction) =>
     {
+        ChangeAmount(connection, transaction, lineId, version, note, userId);
+        return lineId;
+    });
+
+    public void ChangeLine(long lineId, string group, string name, string? part, AmountVersion? amount, string? note,
+        string userId, long seen) => Write((connection, transaction) =>
+    {
+        CheckSeen(connection, transaction, lineId, seen);
+        var line = Line(connection, transaction, lineId);
+        if ((line.Group, line.Name, line.Part) != (group, name, part))
+            Rename(connection, transaction, lineId, group, name, part, userId, amount is null ? note : null);
+        if (amount is not null)
+            ChangeAmount(connection, transaction, lineId, amount, note, userId);
+        return lineId;
+    });
+
+    public void StopLine(long lineId, DateOnly from, string userId, string? note = null, long? seen = null) =>
+        Write((connection, transaction) =>
+        {
+            if (seen is { } expected)
+                CheckSeen(connection, transaction, lineId, expected);
+            var line = Line(connection, transaction, lineId);
+            Insert(connection, transaction, "UPDATE budget_line SET stopped_from = $from WHERE id = $id",
+                ("$from", Text(from)), ("$id", lineId));
+            Record(connection, transaction, userId, ChangeKind.LineStopped, lineId,
+                line.StoppedFrom is { } old ? new ChangeValue(From: old) : null, new ChangeValue(From: from), note);
+            return lineId;
+        });
+
+    public void Rename(long lineId, string group, string name, string? part, string userId) => Write((connection, transaction) =>
+    {
+        Rename(connection, transaction, lineId, group, name, part, userId, null);
+        return lineId;
+    });
+
+    private void ChangeAmount(SqliteConnection connection, SqliteTransaction transaction, long lineId, AmountVersion version,
+        string? note, string userId)
+    {
         var line = Line(connection, transaction, lineId);
         if (version.From >= line.StoppedFrom)
             throw new InvalidOperationException(
@@ -56,29 +96,28 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         InsertVersion(connection, transaction, lineId, version);
         Record(connection, transaction, userId, ChangeKind.AmountChanged, lineId,
             old is null ? null : Value(old), Value(version), note);
-        return lineId;
-    });
+    }
 
-    public void StopLine(long lineId, DateOnly from, string userId) => Write((connection, transaction) =>
-    {
-        var line = Line(connection, transaction, lineId);
-        Insert(connection, transaction, "UPDATE budget_line SET stopped_from = $from WHERE id = $id",
-            ("$from", Text(from)), ("$id", lineId));
-        Record(connection, transaction, userId, ChangeKind.LineStopped, lineId,
-            line.StoppedFrom is { } old ? new ChangeValue(From: old) : null, new ChangeValue(From: from));
-        return lineId;
-    });
-
-    public void Rename(long lineId, string group, string name, string? part, string userId) => Write((connection, transaction) =>
+    private void Rename(SqliteConnection connection, SqliteTransaction transaction, long lineId, string group, string name,
+        string? part, string userId, string? note)
     {
         var line = Line(connection, transaction, lineId);
         Insert(connection, transaction, "UPDATE budget_line SET group_name = $group, name = $name, part = $part WHERE id = $id",
             ("$group", group), ("$name", name), ("$part", part), ("$id", lineId));
         Record(connection, transaction, userId, ChangeKind.LineRenamed, lineId,
             new ChangeValue(Group: line.Group, Name: line.Name, Part: line.Part),
-            new ChangeValue(Group: group, Name: name, Part: part));
-        return lineId;
-    });
+            new ChangeValue(Group: group, Name: name, Part: part), note);
+    }
+
+    private static void CheckSeen(SqliteConnection connection, SqliteTransaction transaction, long lineId, long seen) =>
+        Check(connection, transaction, seen, "SELECT COALESCE(MAX(id), 0) FROM budget_change WHERE line_id = $value", lineId);
+
+    private static void Check(SqliteConnection connection, SqliteTransaction transaction, long seen, string sql, object value)
+    {
+        using var command = Command(connection, transaction, sql, ("$value", value));
+        if ((long)command.ExecuteScalar()! != seen)
+            throw new ChangedMeanwhileException();
+    }
 
     public IReadOnlyList<Income> Incomes()
     {
@@ -86,8 +125,13 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return ReadIncomes(connection, null);
     }
 
-    public void AddIncome(Income income, string userId) => Write((connection, transaction) =>
-        InsertIncome(connection, transaction, income, userId));
+    public void AddIncome(Income income, string userId, string? note = null, long? seen = null) => Write((connection, transaction) =>
+    {
+        if (seen is { } expected)
+            Check(connection, transaction, expected, "SELECT COALESCE(MAX(id), 0) FROM budget_change WHERE kind = $value",
+                nameof(ChangeKind.IncomeAdded));
+        return InsertIncome(connection, transaction, income, userId, note);
+    });
 
     public IReadOnlyList<Change> Changes()
     {
@@ -130,7 +174,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             ("$user", userId), ("$kind", kind.ToString()), ("$line", lineId),
             ("$old", Serialize(old)), ("$new", Serialize(@new)), ("$note", note));
 
-    private long InsertLine(SqliteConnection connection, SqliteTransaction transaction, NewLine line, string userId)
+    private long InsertLine(SqliteConnection connection, SqliteTransaction transaction, NewLine line, string userId,
+        string? note = null)
     {
         var id = Insert(connection, transaction,
             "INSERT INTO budget_line(owner, group_name, name, part, kind) VALUES ($owner, $group, $name, $part, $kind)",
@@ -138,11 +183,12 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             ("$kind", line.Kind.ToString()));
         InsertVersion(connection, transaction, id, line.Amount);
         Record(connection, transaction, userId, ChangeKind.LineAdded, id, null,
-            Value(line.Amount) with { Owner = line.Owner, Group = line.Group, Name = line.Name, Part = line.Part });
+            Value(line.Amount) with { Owner = line.Owner, Group = line.Group, Name = line.Name, Part = line.Part }, note);
         return id;
     }
 
-    private long InsertIncome(SqliteConnection connection, SqliteTransaction transaction, Income income, string userId)
+    private long InsertIncome(SqliteConnection connection, SqliteTransaction transaction, Income income, string userId,
+        string? note = null)
     {
         var date = income.From ?? DateOnly.MinValue;
         var old = ReadIncomes(connection, transaction)
@@ -152,7 +198,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         var id = Insert(connection, transaction, "INSERT INTO income(owner, cents, from_date) VALUES ($owner, $cents, $from)",
             ("$owner", income.Owner), ("$cents", Cents(income.Amount)), ("$from", Text(income.From)));
         Record(connection, transaction, userId, ChangeKind.IncomeAdded, null,
-            old is null ? null : Value(old), Value(income));
+            old is null ? null : Value(old), Value(income), note);
         return id;
     }
 

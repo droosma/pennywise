@@ -129,9 +129,9 @@ public sealed class BudgetPageTests : IDisposable
 
         Assert.Contains(
             "<span class=\"name\">Hypotheek</span>" + Sums("€ 1.010,00", "€ 12.120,00") + "</div><ul class=\"lines\">"
-            + Line("Rente", "€ 600,00 per maand", "€ 600,00", "€ 7.200,00")
-            + Line("Aflossing", "€ 400,00 per maand", "€ 400,00", "€ 4.800,00")
-            + Line("Zonder onderdeel", "€ 10,00 per maand", "€ 10,00", "€ 120,00")
+            + Line(1, "Rente", "€ 600,00 per maand", "€ 600,00", "€ 7.200,00")
+            + Line(2, "Aflossing", "€ 400,00 per maand", "€ 400,00", "€ 4.800,00")
+            + Line(3, "Zonder onderdeel", "€ 10,00 per maand", "€ 10,00", "€ 120,00")
             + "</ul>",
             page);
     }
@@ -145,7 +145,7 @@ public sealed class BudgetPageTests : IDisposable
 
         var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
 
-        Assert.Contains(Line("Aangifte", "Teruggave: € 120,00 per jaar", "-€ 10,00", "-€ 120,00"), page);
+        Assert.Contains(Line(2, "Aangifte", "Teruggave: € 120,00 per jaar", "-€ 10,00", "-€ 120,00"), page);
         Assert.Contains("<strong class=\"name\">Totaal</strong>" + Sums("€ 40,00", "€ 480,00"), page);
     }
 
@@ -218,8 +218,8 @@ public sealed class BudgetPageTests : IDisposable
     private static string Sums(string perMonth, string perYear) =>
         $"<span class=\"sums\"><span>{perMonth} per maand</span><span>{perYear} per jaar</span></span>";
 
-    private static string Line(string name, string amount, string perMonth, string perYear) =>
-        $"<li><div class=\"row\"><span class=\"name\">{name}<small>{amount}</small></span>{Sums(perMonth, perYear)}</div></li>";
+    private static string Line(long id, string name, string amount, string perMonth, string perYear) =>
+        $"<li><div class=\"row\"><span class=\"name\"><a href=\"/budget/regel/{id}\">{name}</a><small>{amount}</small></span>{Sums(perMonth, perYear)}</div></li>";
 
     private static string WithoutSpaceAroundTags(string page) => Regex.Replace(page, @"(?<=>)\s+|\s+(?=<)", "");
 

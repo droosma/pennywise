@@ -1,9 +1,10 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Pennywise.Core;
 
 namespace Pennywise.Host;
 
-public static class Dutch
+public static partial class Dutch
 {
     private static readonly NumberFormatInfo Numbers = new() { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
 
@@ -20,6 +21,28 @@ public static class Dutch
         return $"{sign}€ {Math.Abs(rounded).ToString("N2", Numbers)}";
     }
 
+    public static bool TryAmount(string text, out decimal amount)
+    {
+        amount = 0m;
+        var match = TypedAmount().Match(text.Replace("€", "").Trim());
+        if (!match.Success)
+            return false;
+
+        var whole = match.Groups["whole"].Value.Replace(".", "");
+        var cents = match.Groups["cents"].Value;
+        amount = decimal.Parse(cents.Length == 0 ? whole : $"{whole}.{cents}", CultureInfo.InvariantCulture);
+        if (match.Groups["sign"].Success)
+            amount = -amount;
+
+        return true;
+    }
+
+    public static string Change(decimal amount)
+    {
+        var text = Euro(amount);
+        return amount > 0 && text != Euro(0m) ? $"+{text}" : text;
+    }
+
     public static string Rhythm(Rhythm rhythm) => (rhythm.Months, rhythm.Weeks) switch
     {
         (1, _) => "per maand",
@@ -34,4 +57,7 @@ public static class Dutch
 
     public static string Date(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{date.Day} {Months[date.Month - 1]} {date.Year}");
+
+    [GeneratedRegex(@"^(?<sign>-)?\s*(?:(?<whole>[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,2}|[0-9]{1,9})(?:,(?<cents>[0-9]{1,2}))?|(?<whole>[0-9]{1,9})\.(?<cents>[0-9]{1,2}))\z")]
+    private static partial Regex TypedAmount();
 }

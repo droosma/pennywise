@@ -27,4 +27,29 @@ public sealed class DutchTests : IDisposable
     [InlineData("1234567.891", "€ 1.234.567,89")]
     public void An_amount_is_rounded_to_cents_when_shown(string amount, string shown) =>
         Assert.Equal(shown, Dutch.Euro(decimal.Parse(amount, CultureInfo.InvariantCulture)));
+
+    [Theory]
+    [InlineData("1.234,50", "1234.50")]
+    [InlineData("1234,50", "1234.50")]
+    [InlineData("1234.50", "1234.50")]
+    [InlineData("1.234", "1234")]
+    [InlineData("1.234.567", "1234567")]
+    [InlineData("12,5", "12.5")]
+    [InlineData(" € 12 ", "12")]
+    [InlineData("-5", "-5")]
+    public void A_typed_amount_is_read(string typed, string amount)
+    {
+        Assert.True(Dutch.TryAmount(typed, out var read));
+        Assert.Equal(decimal.Parse(amount, CultureInfo.InvariantCulture), read);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("")]
+    [InlineData("12,345")]
+    [InlineData("1,234.50")]
+    [InlineData("0.500")]
+    [InlineData("12.34,5")]
+    [InlineData("1234567890")]
+    public void Text_that_is_no_amount_is_not_read(string typed) => Assert.False(Dutch.TryAmount(typed, out _));
 }
