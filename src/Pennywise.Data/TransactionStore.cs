@@ -94,6 +94,41 @@ public sealed class TransactionStore(Database database)
 
     public void Place(long transactionId, Placement placement, PlacedBy by) => Write((connection, transaction) =>
     {
+        Place(connection, transaction, transactionId, placement, by);
+        return transactionId;
+    });
+
+    public bool Answer(IReadOnlyList<(long TransactionId, Placement Placement)> answers, Rule? rule, string userId) =>
+        Write((connection, transaction) =>
+        {
+            foreach (var (transactionId, _) in answers)
+            {
+                using var placed = Command(connection, transaction,
+                    "SELECT count(*) FROM allocation WHERE transaction_id = $id", ("$id", transactionId));
+                if ((long)placed.ExecuteScalar()! > 0)
+                    return false;
+            }
+
+            foreach (var (transactionId, placement) in answers)
+                Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
+
+            if (rule is not null)
+            {
+                foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.SameConditions(old, rule)))
+                {
+                    using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", old.Id));
+                    delete.ExecuteNonQuery();
+                }
+
+                RuleStore.Add(connection, transaction, rule, userId);
+            }
+
+            return true;
+        });
+
+    private static void Place(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
+        Placement placement, PlacedBy by)
+    {
         var (account, amount) = Payment(connection, transaction, transactionId);
         IReadOnlyList<(long? LineId, long? OtherAccountId, string? Reason, decimal Amount)> parts = placement switch
         {
@@ -118,9 +153,7 @@ public sealed class TransactionStore(Database database)
                 ("$id", transactionId), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
                 ("$other", part.OtherAccountId), ("$reason", part.Reason),
                 ("$user", (by as PlacedBy.Person)?.UserId), ("$rule", (by as PlacedBy.Rule)?.RuleId));
-
-        return transactionId;
-    });
+    }
 
     public Period? Stored(long accountId)
     {
