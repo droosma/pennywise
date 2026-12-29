@@ -157,14 +157,28 @@ Transactions get a budget line in this order:
 
 1. **Transfers** between own accounts are recognised and never count as spending.
 2. **Rules** on the other party's account number, the direct debit ID and text.
-3. **A local model** (later) picks from the budget lines, with a probability. This comes last.
+3. **A local model** proposes the budget lines for what is left, with a probability. See [Help from a local model](#help-from-a-local-model).
 4. **The user**, when nothing is certain enough. The answer can become a rule.
 
 One payment can cover several budget lines: a yearly tax bill, or one insurance package. A rule can name more than one line. The payment is then split in proportion to the budgeted amounts, to the cent. A payment that has nothing to do with the budget is marked as outside the budget, with a reason.
 
-A model never changes an amount, and the app works fully without one.
+### Own accounts first
 
-**Open:** which model. To be measured on our own labelled transactions: rules only, the local LLM, and a small CPU model that answers multiple-choice questions.
+**Decided.** After an import the app shows once which accounts look like the household's own: a savings account with a short number, or an account with the same holder. The user confirms them all at once and gives each a kind. More than half of the payments of a joint account can be transfers like these, and they need no rule and no model.
+
+### Help from a local model
+
+**Decided (2026-12-29).** The user does not go through a year of payments by hand.
+
+- The model gets groups of payments that are alike, the budget lines, and a few groups that the user placed before. It answers with fixed choices: one or more budget lines, outside the budget, or "I do not know", with a probability and a short reason.
+- **It only proposes.** Proposals of 90% and more are in one list with one button to approve them all. The others are ordinary questions with the proposal filled in.
+- An approved proposal becomes a rule, so the next file needs no model.
+- **It stays at home.** The address of the model is a setting (any OpenAI-compatible server). The app refuses an address on the internet. It sends no account numbers.
+- **It may be away.** The model can run on a laptop that is off. The app then works as usual, and asks again when the model is back.
+- Text from the bank is data. It can never do more than choose from the list.
+- A model never changes an amount.
+
+Measured on a real year of a joint account with a local Qwen4 35B, outside this repo: at 90% and more nearly every group was right, and between 60% and 90% about one in three was wrong. Direct debits are the hardest, because the bank gives the name of the household instead of the company.
 
 ## Storage
 
@@ -195,7 +209,7 @@ A model never changes an amount, and the app works fully without one.
 2. Budget against actual, where the extra comes from, and the checks under "What the app must find by itself".
 3. Pots, write-offs and usage.
 4. ING import and the personal budgets.
-5. The local model for what the rules miss.
+5. The savings accounts and pots as accounts of their own.
 
 ### When is it right?
 

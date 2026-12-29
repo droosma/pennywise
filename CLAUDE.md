@@ -13,7 +13,7 @@ This repo is public and the app is about somebody's money.
 ## Rules
 
 - `DESIGN.md` marks each topic as Decided, Proposed or Open. Do not build on an Open topic. Ask the owner.
-- No network calls with financial data, no telemetry, no cloud AI. A download of public data (price indexes) sends nothing about the user.
+- No network calls with financial data, no telemetry, no cloud AI. The only exception is the local model of `DESIGN.md`, at an address that the app checks to be private. A download of public data (price indexes) sends nothing about the user.
 - `site/privacystatement.html` is a promise. A change that stores or sends something new changes that page in the same pull request.
 - Money is `decimal`, never `double`. Round only when showing an amount.
 - Every number on a screen can be opened to the transactions or budget lines behind it.
