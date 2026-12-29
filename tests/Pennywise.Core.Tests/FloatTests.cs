@@ -1,0 +1,166 @@
+using Pennywise.Core;
+
+namespace Pennywise.Core.Tests;
+
+public class FloatTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 29);
+
+    public static TheoryData<int, int, string?, int, FloatBasis> TestPlan => new()
+    {
+        { 600, 12, "2026-03-15", 500, FloatBasis.SinceLastPayment },
+        { 600, 12, "2026-12-29", 0, FloatBasis.SinceLastPayment },
+        { 120, 3, "2026-11-10", 80, FloatBasis.SinceLastPayment },
+        { 600, 12, "2025-11-01", 600, FloatBasis.Overdue },
+        { 600, 12, null, 600, FloatBasis.NothingKnown },
+    };
+
+    [Theory]
+    [MemberData(nameof(TestPlan))]
+    public void The_test_plan_table_gives_what_must_stay(int amount, int months, string? paid, int mustStay, FloatBasis basis)
+    {
+        DateOnly? lastPaid = paid is null ? null : DateOnly.Parse(paid, System.Globalization.CultureInfo.InvariantCulture);
+
+        var result = Float.For(Bill(amount, Rhythm.EveryMonths(months)), lastPaid, null, Today);
+
+        Assert.Equal(new FloatLine(7, mustStay, lastPaid, lastPaid?.AddMonths(months), basis), result);
+    }
+
+    [Fact]
+    public void On_the_expected_date_the_bill_is_not_yet_overdue()
+    {
+        var result = Float.For(Bill(600, Rhythm.Yearly), Today.AddYears(-1), null, Today);
+
+        Assert.Equal((600m, FloatBasis.SinceLastPayment), (result.MustStay, result.Basis));
+    }
+
+    [Fact]
+    public void Paid_on_31_January_each_month_end_adds_one_month()
+    {
+        var line = Bill(1200, Rhythm.Yearly);
+        var paid = new DateOnly(2026, 1, 31);
+
+        var monthEnds = Enumerable.Range(0, 13)
+            .Select(month => Float.For(line, paid, null, paid.AddMonths(month)).MustStay);
+
+        Assert.Equal(Enumerable.Range(0, 13).Select(month => month * 100m), monthEnds);
+    }
+
+    [Fact]
+    public void An_amount_that_goes_up_before_the_next_payment_counts_with_the_new_amount()
+    {
+        var line = Bill(600, Rhythm.Yearly, new AmountVersion(720, Rhythm.Yearly, new DateOnly(2027, 3, 1)));
+
+        Assert.Equal(600m, Float.For(line, new DateOnly(2026, 3, 15), null, Today).MustStay);
+    }
+
+    [Fact]
+    public void An_amount_that_goes_up_after_the_next_payment_does_not_count_yet()
+    {
+        var line = Bill(600, Rhythm.Yearly, new AmountVersion(720, Rhythm.Yearly, new DateOnly(2027, 4, 1)));
+
+        Assert.Equal(500m, Float.For(line, new DateOnly(2026, 3, 15), null, Today).MustStay);
+    }
+
+    [Fact]
+    public void A_bill_every_six_weeks_always_keeps_one_full_amount()
+    {
+        var line = Bill(80, Rhythm.EveryWeeks(6));
+        var paid = new DateOnly(2026, 1, 5);
+
+        Assert.All(Enumerable.Range(0, 366), day =>
+            Assert.Equal(80m, Float.For(line, paid, null, paid.AddDays(day)).MustStay));
+        Assert.Equal(80m, Float.For(line, null, 3, Today).MustStay);
+    }
+
+    [Theory]
+    [InlineData("2026-12-29", 12, 3, "2027-03-01", 500)]
+    [InlineData("2027-03-01", 12, 3, "2027-03-01", 600)]
+    [InlineData("2027-03-31", 12, 3, "2027-03-01", 600)]
+    [InlineData("2027-04-01", 12, 3, "2028-03-01", 50)]
+    [InlineData("2026-12-29", 3, 11, "2027-02-01", 400)]
+    public void Without_a_payment_the_due_month_counts_from_its_first_day(
+        string today, int months, int dueMonth, string next, int mustStay)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+        var result = Float.For(Bill(600, Rhythm.EveryMonths(months)), null, dueMonth, DateOnly.Parse(today, culture));
+
+        Assert.Equal(new FloatLine(7, mustStay, null, DateOnly.Parse(next, culture), FloatBasis.DueMonth), result);
+    }
+
+    [Fact]
+    public void A_due_month_that_does_not_exist_is_refused() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => Float.For(Bill(600, Rhythm.Yearly), null, 13, Today));
+
+    [Fact]
+    public void A_monthly_bill_keeps_nothing() =>
+        Assert.Equal(0m, Float.For(Bill(50, Rhythm.Monthly), null, null, Today).MustStay);
+
+    [Theory]
+    [InlineData(LineKind.Reserve)]
+    [InlineData(LineKind.Saving)]
+    [InlineData(LineKind.Refund)]
+    public void A_line_that_is_not_a_bill_keeps_nothing(LineKind kind) =>
+        Assert.Equal(0m, Float.For(Bill(600, Rhythm.Yearly) with { Kind = kind }, null, null, Today).MustStay);
+
+    [Fact]
+    public void A_stopped_bill_keeps_nothing() =>
+        Assert.Equal(0m, Float.For(Bill(600, Rhythm.Yearly) with { StoppedFrom = Today }, null, null, Today).MustStay);
+
+    [Fact]
+    public void A_bill_that_stops_before_the_next_payment_keeps_nothing()
+    {
+        var line = Bill(600, Rhythm.Yearly) with { StoppedFrom = new DateOnly(2027, 2, 1) };
+
+        Assert.Equal(0m, Float.For(line, new DateOnly(2026, 3, 15), null, Today).MustStay);
+    }
+
+    [Fact]
+    public void A_bill_that_starts_later_builds_up_toward_its_due_month()
+    {
+        var line = Bill(600, Rhythm.Yearly) with { Versions = [new AmountVersion(600, Rhythm.Yearly, new DateOnly(2027, 1, 1))] };
+
+        Assert.Equal(500m, Float.For(line, null, 3, Today).MustStay);
+    }
+
+    [Theory]
+    [InlineData(2, "2026-01-15")]
+    [InlineData(3, "2026-01-31")]
+    [InlineData(6, "2026-02-28")]
+    [InlineData(12, "2026-01-01")]
+    [InlineData(12, "2026-01-31")]
+    [InlineData(24, "2026-08-31")]
+    public void With_monthly_deposits_no_bill_in_a_simulated_year_is_short(int months, string firstPaid)
+    {
+        const int Amount = 600;
+        var line = Bill(Amount, Rhythm.EveryMonths(months));
+        var paid = DateOnly.Parse(firstPaid, System.Globalization.CultureInfo.InvariantCulture);
+        var start = paid;
+
+        for (var today = start; today < start.AddYears(1).AddMonths(months); today = today.AddDays(1))
+        {
+            if (today == paid.AddMonths(months))
+            {
+                Assert.Equal(Amount, Float.For(line, paid, null, today).MustStay);
+                paid = today;
+            }
+
+            var result = Float.For(line, paid, null, today);
+            for (var depositDay = 1; depositDay <= 28; depositDay++)
+            {
+                var stillToCome = DepositsUpTo(today, result.Next!.Value, depositDay) * (Amount / months);
+                Assert.True(result.MustStay + stillToCome >= Amount, $"Short on {today:O} with deposits on day {depositDay}.");
+            }
+        }
+    }
+
+    private static int DepositsUpTo(DateOnly from, DateOnly bill, int depositDay) =>
+        Enumerable.Range(0, (bill.Year - from.Year) * 12 + bill.Month - from.Month + 1)
+            .Select(month => new DateOnly(from.Year, from.Month, 1).AddMonths(month))
+            .Select(first => first.AddDays(depositDay - 1))
+            .Count(deposit => deposit > from && deposit <= bill);
+
+    private static BudgetLine Bill(decimal amount, Rhythm rhythm, params AmountVersion[] later) =>
+        new(7, "joint", "Home", "Insurance", null, LineKind.Bill, [new AmountVersion(amount, rhythm, null), .. later], null);
+}
