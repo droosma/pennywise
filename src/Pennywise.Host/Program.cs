@@ -10,6 +10,7 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(Copies.Beside(database));
 builder.Services.AddSingleton<DailyCopy>();
 builder.Services.AddHostedService(services => services.GetRequiredService<DailyCopy>());
+builder.Services.AddSingleton<BudgetStore>();
 builder.AddSignIn();
 builder.Services.AddRazorPages();
 var app = builder.Build();
