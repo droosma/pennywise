@@ -172,7 +172,7 @@ public sealed class TransactionStore(Database database)
     public IReadOnlyList<Payment> Payments()
     {
         using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = connection.BeginTransaction(deferred: true);
         var parts = Parts(connection, transaction, null);
         return Transactions(connection, transaction, "")
             .Select(stored => new Payment(stored.Id, stored.AccountId, stored.Transaction, parts[stored.Id].ToList()))
@@ -193,6 +193,10 @@ public sealed class TransactionStore(Database database)
 
     public bool RemoveRule(long ruleId, bool backToQuestions) => Write((connection, transaction) =>
     {
+        using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", ruleId));
+        if (delete.ExecuteNonQuery() == 0)
+            return false;
+
         if (backToQuestions)
         {
             using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
@@ -200,8 +204,7 @@ public sealed class TransactionStore(Database database)
             unplace.ExecuteNonQuery();
         }
 
-        using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", ruleId));
-        return delete.ExecuteNonQuery() > 0;
+        return true;
     });
 
     public IReadOnlyList<StoredTransaction> Unplaced()

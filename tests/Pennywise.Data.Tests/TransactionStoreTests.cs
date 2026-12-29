@@ -247,6 +247,30 @@ public sealed class TransactionStoreTests : IDisposable
         Assert.False(_store.RemoveRule(rule, backToQuestions: true));
     }
 
+    [Fact]
+    public void A_rule_that_is_already_removed_takes_no_kept_payment_back_to_the_questions()
+    {
+        var rule = new RuleStore(_database).Add(
+            new Rule(0, "NL00TEST0000000001", null, null, null, false, new RuleTarget.Outside("gift")), Sam);
+        _store.Place(Imported(-10m), new Placement.Outside("gift"), new PlacedBy.Rule(rule));
+        Assert.True(_store.RemoveRule(rule, backToQuestions: false));
+        var kept = Assert.Single(_store.Payments()).Parts;
+
+        Assert.False(_store.RemoveRule(rule, backToQuestions: true));
+
+        Assert.Equal(kept, Assert.Single(_store.Payments()).Parts);
+    }
+
+    [Fact]
+    public void Payments_can_be_read_while_something_else_is_writing()
+    {
+        Imported(-10m);
+        using var connection = _database.Open();
+        using var writing = connection.BeginTransaction();
+
+        Assert.Single(_store.Payments());
+    }
+
     private static BankTransaction Payment(string reference, decimal amount) => new(
         Bills, reference, new DateOnly(2026, 12, 1), amount, "NL00TEST0000000002", "Voorbeeld Water", "Incasso",
         "Termijn december", null, null);
