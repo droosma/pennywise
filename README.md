@@ -25,6 +25,7 @@ Set these as environment variables before you start Pennywise.
 | Environment variable | What it does |
 |---|---|
 | `Data__Folder` | The folder for the data. See [Data folder](#data-folder) |
+| `Excel__Folder` | The folder for the Excel file. Without it, the data folder. See [Excel file](#excel-file) |
 | `Auth__Microsoft__ClientId` | The client ID of the app at Microsoft |
 | `Auth__Microsoft__ClientSecret` | The client secret of that app. Never put it in a file in this repository |
 | `Auth__AllowedUsers__0` | The first account that gets in. Only fills an empty list |
@@ -36,6 +37,20 @@ Set these as environment variables before you start Pennywise.
 
 An empty budget can be filled once from an Excel file, on the page `/budget/start`. Download the empty sheet there, or look at the made-up example `samples/start.xlsx`. Pennywise shows all rows and totals first, and saves nothing until all rows are right and you confirm. It reads the sheets `Budget` and `Inkomen` and keeps no copy of the file.
 
+## Excel file
+
+Pennywise writes `Pennywise.xlsx` again after every change of the budget, so that you can go on if Pennywise ever stops. It never reads the file, and it overwrites what you change in it.
+
+| Sheet | What it holds |
+|---|---|
+| `Budget` | The budget of today, one row for each line, with formulas for per month, per year, the totals and the shares. Below them, what changes later |
+| `Inkomen` | The income of today of each person |
+| `Geschiedenis` | Every change, the newest first |
+
+Pennywise writes the file 2 seconds after a change, when it starts, and when the date changes. When it cannot write the file, for example because Excel holds it open, the start page says `Het Excelbestand loopt achter`, the old file stays as it is, and Pennywise tries again every minute. A budget without anything in it does not replace an existing file.
+
+The file holds your budget and income. If you put it in a synced folder, the sync service gets it.
+
 ## Data folder
 
 Without `Data__Folder`, the data folder is `pennywise` in your local application data folder. On Linux this is usually `~/.local/share/pennywise`, on Windows `%LOCALAPPDATA%\pennywise`.
@@ -45,6 +60,7 @@ Without `Data__Folder`, the data folder is `pennywise` in your local application
 | `pennywise.db` | The data, in one SQLite file. While Pennywise runs, `pennywise.db-wal` and `pennywise.db-shm` can be next to it |
 | `copies` | Copies of the database |
 | `keys` | The keys that protect the sign-in cookie |
+| `Pennywise.xlsx` | The [Excel file](#excel-file), unless `Excel__Folder` is set |
 
 On Linux and macOS, Pennywise closes the data folder to other users of the machine (rights 0700), also when the folder exists. Give Pennywise a folder of its own. If Pennywise cannot close the folder, the log shows a warning.
 

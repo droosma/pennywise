@@ -26,6 +26,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
 
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
+    public event Action? Written;
+
     public IReadOnlyList<BudgetLine> Lines()
     {
         using var connection = database.Open();
@@ -185,6 +187,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         using var transaction = connection.BeginTransaction();
         var result = write(connection, transaction);
         transaction.Commit();
+        Written?.Invoke();
         return result;
     }
 

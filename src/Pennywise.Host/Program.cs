@@ -12,6 +12,10 @@ builder.Services.AddSingleton(Copies.Beside(database));
 builder.Services.AddSingleton<DailyCopy>();
 builder.Services.AddHostedService(services => services.GetRequiredService<DailyCopy>());
 builder.Services.AddSingleton<BudgetStore>();
+var excelFolder = builder.Configuration["Excel:Folder"];
+builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<ExcelFollower>(
+    services, string.IsNullOrWhiteSpace(excelFolder) ? folder : excelFolder));
+builder.Services.AddHostedService(services => services.GetRequiredService<ExcelFollower>());
 builder.Services.AddSingleton<SavedNotices>();
 builder.AddSignIn();
 builder.Services.AddSingleton<TransactionStore>();
