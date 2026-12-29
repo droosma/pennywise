@@ -59,6 +59,22 @@ public sealed class CopiesTests : IDisposable
     }
 
     [Fact]
+    public void A_copies_folder_that_is_open_to_others_is_closed()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Migrator.Run(_database);
+        Directory.CreateDirectory(_copies.Folder);
+        File.SetUnixFileMode(_copies.Folder, ownerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        _copies.Make(Copies.Daily, Monday);
+
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(_copies.Folder));
+    }
+
+    [Fact]
     public void The_15th_daily_copy_removes_the_oldest_daily_one_and_no_migration_copy()
     {
         Migrator.Run(_database);
