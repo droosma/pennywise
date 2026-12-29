@@ -1,6 +1,6 @@
 # Pennywise: design
 
-A self-hosted budget app for a household. It answers one question first: **how much of the money in the bills account must stay there, and how much is free to spend?**
+A self-hosted budget app for a household. It answers one question first: **what is in this pot, and what is each euro for?** What is free to spend is not a goal of its own. It is the part of the pot that has no purpose yet.
 
 Each topic is marked **Decided**, **Proposed** or **Open**. Build only on what is Decided. Proposed topics are for later steps and need the owner first.
 This repo is public. All amounts and names in it are made up.
@@ -20,7 +20,7 @@ This repo is public. All amounts and names in it are made up.
 | Joint account | Both partners pay in every month. Monthly bills are paid from it |
 | Bills account | Holds money for bills that do not come every month |
 | Float | What must stay in the bills account for bills that are still to come |
-| Free to spend | Bills account − float − safety buffer |
+| No purpose yet | What is left in the bills account after the float, the reserves and the safety buffer. On the screen: `Nog geen bestemming` |
 | Pot | Savings with a goal, in an account of its own (**Decided:** not in the bills account) |
 
 ## Budget
@@ -43,6 +43,18 @@ Each line has:
 
 **Decided:** each partner's share of the joint costs follows their share of the joint income. The app calculates it in one place, so both partners always see the same number.
 
+## What is in the pot
+
+**Decided.** The start page shows the bills account as a pot with its contents. The parts always add up to the balance:
+
+1. the balance, as the title;
+2. **bills that are coming**: each bill by name, with what is there for it now, the full amount and the month;
+3. **reserved for emergencies**: each reserve by name, with what it holds, and whether it is full;
+4. the **buffer**;
+5. **no purpose yet**: the rest, as an ordinary last line. It is not the headline. When the parts are more than the balance, this line says how much is missing.
+
+The same view is used later for the other pots.
+
 ## Float
 
 **Decided.** For each `bill` that does not come every month:
@@ -60,7 +72,7 @@ Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 1
 - It builds up by 1/12 of the yearly amount each month.
 - When it holds a full year's amount it is **full**: it stays at that amount and drops out of the monthly deposit.
 - When something is paid from it, it builds up again from what is left, until it is full.
-- A higher yearly amount makes it build up again until the new amount. A lower one makes the rest free to spend.
+- A higher yearly amount makes it build up again until the new amount. A lower one moves the rest to "no purpose yet".
 - When more is paid than it holds, it is empty and the shortage is shown.
 - At the start the user says how much is already set aside.
 - The start page names each reserve with its amount, under "reserved for emergencies". It is always visible, so nobody takes it for money that is left over.
@@ -81,13 +93,13 @@ When a non-monthly bill is paid from the joint account, the app shows how much t
 
 ### Where does the extra come from?
 
-**Proposed.** Free to spend is split into: budgeted more than it cost (per line), reserves that were not used, money that was there at the start, and a remainder that the app cannot explain. The remainder is always shown.
+**Proposed.** The part without a purpose is split into: budgeted more than it cost (per line), reserves above their yearly amount, money that was there at the start, and a remainder that the app cannot explain. The remainder is always shown.
 
 ## What the app must find by itself
 
 **Proposed.** The user enters budgets, balances and statements. The app gives the answers, with the transactions behind each number:
 
-- how much must stay, how much is free to spend, and when the next large bill comes;
+- what is in each pot, what has no purpose yet, and when the next large bill comes;
 - which lines cause the extra money, adding up to the cent, with the unexplained remainder shown;
 - a standing transfer that differs from its budget line;
 - a bill that is paid from one account while another account also gets money for it;
@@ -166,7 +178,7 @@ A model never changes an amount, and the app works fully without one.
 
 ## Build order
 
-1. **First useful version:** budget with history, shares, Knab import with rules, float and free to spend. The float needs the date of each last payment, and the statements have those dates.
+1. **First useful version:** budget with history, shares, Knab import with rules, and what is in the pot. The float needs the date of each last payment, and the statements have those dates.
 2. Budget against actual, where the extra comes from, and the checks under "What the app must find by itself".
 3. Pots, write-offs and usage.
 4. ING import and the personal budgets.

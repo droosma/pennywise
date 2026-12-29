@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy statement: Pennywise</title>
+<meta name="description" content="What a Pennywise stores, what leaves its machine and how to delete it.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="44" height="44">Pennywise</a>
+    <nav aria-label="Main">
+      <a href="./#how">How it works</a>
+      <a href="./#data">Your data</a>
+      <a href="https://github.com/droosma/pennywise">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section>
+    <div class="wrap">
+      <div class="text">
+        <h1>Privacy statement</h1>
+        <p class="muted">Last changed: 29 December 2026</p>
+        <p>Pennywise is free software that people run on their own machine. I, Duncan Roosma, make it. I don't run a Pennywise for others, and I receive none of your budgets, bank files, payments, balances or usage data. Pennywise is still in development. This page describes how it is made to work.</p>
+        <p><strong>Who is responsible:</strong> the person who runs the Pennywise you use. Ask that person about your data.</p>
+        <h2>What a Pennywise stores, on its own machine</h2>
+        <ul>
+          <li>Your budget and income, with every earlier amount, who changed it and when.</li>
+          <li>The payments from the bank files you give it: dates, amounts, descriptions, and the names and account numbers of the other parties. Also the balances you type.</li>
+          <li>Your Microsoft account number (tenant and object ID) and your name, to let you in. It does not ask for your email address.</li>
+          <li>One cookie that keeps you signed in. It ends at the latest after 90 days without a visit, and visits renew it. There are no advertising or tracking cookies.</li>
+        </ul>
+        <p>Pennywise does not encrypt these files itself. Everybody who can sign in to the same Pennywise can see everything in it, also the personal budgets of the others.</p>
+        <h2>What leaves the machine</h2>
+        <ul>
+          <li><strong>Microsoft</strong> handles the sign-in. Microsoft learns that you sign in to Pennywise, when, and from which IP address. It gets nothing about your money. Pennywise gets no access to your mail, files or other Microsoft data.</li>
+          <li><strong>Nothing else.</strong> There is no link to your bank, no AI service on the internet, no statistics and no error reports.</li>
+        </ul>
+        <p>Pennywise writes an Excel file with your budget to a folder that you choose. If a service such as OneDrive syncs that folder, that service gets the file too. Microsoft follows its own privacy rules.</p>
+        <h2>Deleting</h2>
+        <ul>
+          <li>The person who runs Pennywise can remove all data by deleting its data folder and the Excel file.</li>
+          <li>Pennywise keeps 14 daily copies of its database, and a few from before updates. Something you change or remove can still be in those copies. The person who runs Pennywise may keep other backups for longer.</li>
+          <li>You can remove the permission for Pennywise in your Microsoft account.</li>
+        </ul>
+        <h2>This website</h2>
+        <p>This website has no cookies and no statistics. GitHub hosts it and can log your IP address.</p>
+        <h2>Questions?</h2>
+        <p>Open an issue at <a href="https://github.com/droosma/pennywise/issues">github.com/droosma/pennywise</a>. Issues are public, so never put bank details or other private data in them.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Pennywise is open source under the MIT license. <a href="https://github.com/droosma/pennywise">Pennywise on GitHub</a></p>
+    <nav aria-label="Legal">
+      <a href="privacystatement">Privacy</a>
+      <a href="termsofservice">Terms</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

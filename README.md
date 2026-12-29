@@ -1,6 +1,8 @@
-# Pennywise
+# <img src="site/assets/icon.svg" alt="" width="40"> Pennywise
 
-A self-hosted budget app for a household. It answers one question first: how much of the money in your bills account must stay there, and how much can you spend?
+Website: <https://droosma.github.io/pennywise/>
+
+A self-hosted budget app for a household. It shows what is in the pot: which part of the money in your bills account is for which bill, what is reserved for emergencies, and what has no purpose yet.
 
 Your data stays on your own machine, in files that you can open without the app.
 

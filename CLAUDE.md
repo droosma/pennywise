@@ -14,6 +14,7 @@ This repo is public and the app is about somebody's money.
 
 - `DESIGN.md` marks each topic as Decided, Proposed or Open. Do not build on an Open topic. Ask the owner.
 - No network calls with financial data, no telemetry, no cloud AI. A download of public data (price indexes) sends nothing about the user.
+- `site/privacystatement.html` is a promise. A change that stores or sends something new changes that page in the same pull request.
 - Money is `decimal`, never `double`. Round only when showing an amount.
 - Every number on a screen can be opened to the transactions or budget lines behind it.
 - Nothing disappears silently: an import accounts for every row, and a total shows the part that it cannot explain.

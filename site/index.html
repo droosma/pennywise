@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pennywise: see what is in the pot</title>
+<meta name="description" content="A self-hosted budget app for a household. It shows what each euro in your bills account is for. Your data stays on your own machine.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://droosma.github.io/pennywise/">
+<meta property="og:title" content="Pennywise: see what is in the pot">
+<meta property="og:description" content="A self-hosted budget app for a household. It shows what each euro in your bills account is for. Your data stays on your own machine.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="44" height="44">Pennywise</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#data">Your data</a>
+      <a href="https://github.com/droosma/pennywise">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <h1>See what is in the pot, and what each euro is for.</h1>
+        <p class="lead">Part of the money in your bills account is for the yearly tax bill, part is for the day something breaks. Pennywise shows which part is which.</p>
+        <div class="buttons">
+          <a class="btn primary" href="https://github.com/droosma/pennywise">Follow it on GitHub</a>
+        </div>
+        <p class="muted">In development: there is nothing to install yet. Free software, MIT license.</p>
+      </div>
+      <figure>
+        <div class="pot">
+          <h2><span>Bills account</span><span>€ 5,000</span></h2>
+          <div class="bar" aria-hidden="true"><i class="bill" style="width:24.8%"></i><i class="reserve" style="width:13.3%"></i><i class="buffer" style="width:5.0%"></i><i class="rest" style="flex:1"></i></div>
+          <h3 class="bill"><span>Bills that are coming</span><span>€ 1,240</span></h3>
+          <ul>
+            <li><span>Municipal taxes <small>(February)</small></span><span>€ 750</span></li>
+            <li><span>Insurance <small>(March)</small></span><span>€ 450</span></li>
+            <li><span>Water <small>(February)</small></span><span>€ 40</span></li>
+          </ul>
+          <h3 class="reserve"><span>Reserved for emergencies</span><span>€ 665</span></h3>
+          <ul>
+            <li><span>Health insurance excess <small>(full)</small></span><span>€ 385</span></li>
+            <li><span>Pest control <small>(full)</small></span><span>€ 200</span></li>
+            <li><span>Coffee machine <small>(80 of 200)</small></span><span>€ 80</span></li>
+          </ul>
+          <h3 class="buffer"><span>Buffer</span><span>€ 250</span></h3>
+          <h3 class="rest"><span>No purpose yet</span><span>€ 2,845</span></h3>
+        </div>
+        <figcaption>A sketch with made-up amounts. The screens of the app are in Dutch.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it will work</h2>
+      <ol class="steps">
+        <li><h3>Your budget</h3><p>Every cost with its own rhythm: each month, each year or every few weeks. A new amount never replaces the old one, so you see what changed and when.</p></li>
+        <li><h3>Your bank file</h3><p>You download a file at your bank and give it to Pennywise. It puts each payment on its budget line and asks you about the ones it does not know.</p></li>
+        <li><h3>What is in the pot</h3><p>Each bill that is coming, with what is already there for it.</p></li>
+        <li><h3>Reserved for emergencies</h3><p>A reserve stops growing when it is full, and your monthly deposit goes down. After you use it, it fills up again.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="data">
+    <div class="wrap">
+      <h2>Your data stays with you</h2>
+      <ul class="cards">
+        <li class="card"><h3>On your own machine</h3><p>Your budget and payments are in files on your own machine. There is no Pennywise service.</p></li>
+        <li class="card"><h3>No link to your bank</h3><p>You give it the files. It has no access to your account and cannot pay anything.</p></li>
+        <li class="card"><h3>Microsoft only for the sign-in</h3><p>Microsoft learns that you signed in, and nothing about your money.</p></li>
+        <li class="card"><h3>You can leave</h3><p>An Excel file with working formulas follows every change of your budget.</p></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Pennywise is open source under the MIT license. <a href="https://github.com/droosma/pennywise">Pennywise on GitHub</a></p>
+    <nav aria-label="Legal">
+      <a href="privacystatement">Privacy</a>
+      <a href="termsofservice">Terms</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

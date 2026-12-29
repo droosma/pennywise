@@ -1,16 +1,16 @@
-# First useful version: budget, Knab import, what must stay and what is free to spend. Owner decisions 2026-12-29, recorded in DESIGN.md.
+# First useful version: budget, Knab import and what is in the pot. Owner decisions 2026-12-29, recorded in DESIGN.md.
 
 [[goal]]
 key = "v1"
 type = "feat"
-title = "Know what must stay in the bills account and what is free to spend"
+title = "See what is in the bills account and what each euro is for"
 priority = "p1"
 body = """
 ### Outcome
-Somebody opens Pennywise and sees how much of the bills account must stay there and how much is free to spend. The number comes from the budget in the app and from imported Knab statements, and each part of it can be opened.
+Somebody opens Pennywise and sees what is in the bills account and what each euro is for: each bill that is coming, each emergency that money is reserved for, the buffer, and the part without a purpose. It comes from the budget in the app and from imported Knab statements, and each part can be opened. What is free to spend is a side effect, not the headline.
 
 ### Why now
-The budget is an Excel file. It has no history, and it cannot tell how much of the money in the bills account is needed for bills that come once a year. The account grows and nobody knows what is safe to spend.
+The budget is an Excel file. It has no history, and it cannot tell how much of the money in the bills account is needed for bills that come once a year. The account grows and nobody can say what the money in it is for.
 
 ### Context and constraints
 - `DESIGN.md` is the source for all rules. Build only on topics that are Decided. `CLAUDE.md` has the project rules.
@@ -123,7 +123,7 @@ public static class SignIn
 }
 public sealed record CurrentUser(string Id, string Name);               // Id = "aad:<tid>:<oid>"
 ```
-- Authority `https://login.microsoftonline.com/common/v2.0`, code flow, scopes `openid profile` only, issuer check with `AadIssuerValidator`.
+- Authority `https://login.microsoftonline.com/common/v2.0`, code flow, scopes `openid profile` only. Store the claim `name`, never `preferred_username` or `email`: the privacy statement says so. Issuer check with `AadIssuerValidator`.
 - Cookie: HttpOnly, Secure, SameSite Lax, 90 days sliding. The keys of the cookie are stored in the data folder.
 - A fallback authorization policy needs a signed-in user on the list, checked on each request.
 - `Auth:FakeLogin:Enabled` works only in a Debug build and in Development. Otherwise the host refuses to start.
@@ -157,6 +157,7 @@ body = """
 - Razor Pages in `src/Pennywise.Host/Pages`: `_Layout.cshtml`, `Index.cshtml`, `Error.cshtml`, and `wwwroot/app.css`.
 - Menu: Overzicht, Budget, Transacties, Instellingen. Items without a page yet are not shown.
 - Security headers in `Program.cs`.
+- The icon is `site/assets/icon.svg`: copy it to `wwwroot` and use it as favicon and in the header.
 Out of scope: numbers on the start page.
 
 ### Value
@@ -239,7 +240,7 @@ role = "docs"
 blocked_by = ["base.data", "base.login", "base.shell", "base.copies"]
 body = """
 ### What to build
-Update the pages that this slice changes: `README.md` (start, settings, data folder, copies and how to put one back) and `docs/sign-in.md` (register the app at Microsoft step by step, redirect address `http://localhost:<port>/signin-oidc`, add a user). Do not document behavior that the slice does not change.
+Update the pages that this slice changes: `README.md` (start, settings, data folder, copies and how to put one back) and `docs/sign-in.md` (register the app at Microsoft step by step, redirect address `http://localhost:5090/signin-oidc`, add a user). Do not document behavior that the slice does not change.
 
 ### Value
 The owner and the next worker read what the code really does.
@@ -1009,25 +1010,26 @@ acceptance = ["Each slice acceptance criterion was checked in the running app", 
 [[goal.slice]]
 key = "free"
 type = "feat"
-title = "See what must stay and what is free to spend"
+title = "See what is in the pot"
 priority = "p1"
 body = """
 ### Capability and user flow
-The start page shows one number: free to spend. Below it is what must stay: bills that are coming, the money that is reserved for emergencies, and the buffer. Each emergency is named with its amount. The owner types the balance of the bills account now and then. The app also says what each person deposits per month, and warns when the coming year does not fit.
+The start page shows the bills account as a pot with its contents: the balance as the title, then each bill that is coming with what is there for it, the money that is reserved for emergencies by name, the buffer, and as an ordinary last line the part without a purpose. The owner types the balance of the bills account now and then. The app also says what each person deposits per month, and warns when the coming year does not fit.
 
 ### Context and background
-This is the question that the app is made for. The rules are in `DESIGN.md`, section Float, with the parts Reserves and Forecast. The budget and the payments are there after the other slices.
+This is the question that the app is made for. The rules are in `DESIGN.md`, sections What is in the pot and Float, with the parts Reserves and Forecast. The budget and the payments are there after the other slices.
 
 ### Design and constraints
 - All rules are in `Pennywise.Core`, with the date passed in.
 - The app never shows more certainty than it has: a line without a known payment, an old balance and open questions are named beside the number.
 - The parts always add up to the balance.
+- The contents are the subject of the page. The part without a purpose gets no larger letters, color or place at the top.
 
 ### Out of scope
 Reading the balance from the bank. Pots in other accounts. Explaining where extra money came from.
 
 ### Slice acceptance criteria
-- [ ] The start page shows free to spend, and the parts add up to the balance.
+- [ ] The start page shows what is in the pot, and the parts add up to the balance.
 - [ ] The money in the bills account that is reserved for emergencies is visible as that, by name and amount.
 - [ ] A full reserve leaves the monthly deposit, and comes back after it is used.
 - [ ] Each number opens to its lines and payments.
@@ -1047,7 +1049,7 @@ body = """
 `src/Pennywise.Core/Float.cs` and tests. Out of scope: reserves.
 
 ### Value
-The largest part of the number is right to the day.
+The largest part of the pot is right to the day.
 
 ### Program design
 ```csharp
@@ -1160,7 +1162,7 @@ Page `/instellingen`: the buffer, which account is the bills account, for each r
 - Two balances on one day: the last one entered counts, and both are kept.
 - A negative balance is allowed. A negative buffer is refused with a message.
 - More set aside than a year's amount is refused with a message.
-- No bills account chosen: the page says that the overview needs one.
+- No bills account chosen: the start page says that it needs one.
 - Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
 
 ### Proof
@@ -1175,34 +1177,35 @@ acceptance = ["Each earlier balance can still be read", "A wrong value is refuse
 key = "free.overview"
 type = "feat"
 scope = "host"
-title = "Show what must stay and what is free on the start page"
+title = "Show what is in the pot on the start page"
 priority = "p1"
 risk = "medium"
 blocked_by = ["free.bills", "free.reserves", "free.store", "knab.list"]
 body = """
 ### What to build
-`src/Pennywise.Core/Overview.cs`, `src/Pennywise.Host/Pages/Index.cshtml` with its page model, and tests. Out of scope: the forecast.
+`src/Pennywise.Core/PotContents.cs`, `src/Pennywise.Host/Pages/Index.cshtml` with its page model, the partial `Pages/Shared/_Pot.cshtml`, and tests. The partial takes any `PotContents`, so later pots can use it. Out of scope: the forecast and other pots.
 
 ### Value
-The question that the app is made for gets its answer at a glance.
+The owner sees at a glance what the money in the account is for, which is the reason for the app.
 
 ### Program design
 ```csharp
-public sealed record Overview(decimal Balance, DateOnly BalanceDate, decimal Bills, decimal ReservesHeld, decimal Buffer, decimal Free,
+public sealed record PotContents(string Name, decimal Balance, DateOnly BalanceDate, decimal Bills, decimal ReservesHeld, decimal Buffer, decimal NoPurpose,
     IReadOnlyList<FloatLine> BillLines, IReadOnlyList<ReserveLine> ReserveLines, IReadOnlyList<Doubt> Doubts);
-public static class Overviews { public static Overview Make(OverviewInput input, DateOnly today); }
+public static class Pots { public static PotContents Contents(PotInput input, DateOnly today); }
 ```
-- `Free = Balance - Bills - ReservesHeld - Buffer`. It can be negative: then the page says how much is short.
-- Large: `Vrij te besteden`. Below: `Voor rekeningen die komen` and `Buffer`, and between them a block of its own, `Gereserveerd voor noodgevallen`.
-- That block is always open and never folded away. It names each reserve with its amount, for example `Ongedierte € 200, vol` or `Eigen risico € 150 van € 385`, so nobody takes it for money that is left over. The word `gereserveerd` is in the text, not only in a color.
-- `Voor rekeningen die komen` is a `<details>` with its lines, the last payment and the next date. A line links to its payments.
+- `NoPurpose = Balance - Bills - ReservesHeld - Buffer`. It can be negative: then the line says how much is short.
+- Title: the name of the account and its balance. A plain bar shows the parts in proportion. Then four parts, in this order: `Voor rekeningen die komen`, `Gereserveerd voor noodgevallen`, `Buffer` and `Nog geen bestemming`. The last one is an ordinary line.
+- The emergencies are always open and never folded away. It names each reserve with its amount, for example `Ongedierte € 200, vol` or `Eigen risico € 150 van € 385`, so nobody takes it for money that is left over. The word `gereserveerd` is in the text, not only in a color.
+- `Voor rekeningen die komen` names each bill: what is there for it now, the full amount and the month, for example `Verzekering € 450 van € 600, maart`. The largest five are open and the rest is behind `nog 7 rekeningen, € 212`. A line links to its payments.
 - The next three large bills with their dates.
 - A form for today's balance on the page itself.
 - Doubts in words: a balance older than 14 days, payments imported after the balance, open questions, bills of which nothing is known, bills that are late.
 
 ### Test plan
-- Balance 5000, bills 1240, reserves 400, buffer 250: free 3110, and the parts add up to 5000.
-- Balance 1000 with the same parts: `890 te kort`.
+- Balance 5000, bills 1240, reserves 400, buffer 250: 3110 without a purpose, and the parts add up to 5000.
+- Balance 1000 with the same parts: `€ 890,00 te kort`, and the page still names each part.
+- The part without a purpose is the last of the four in the HTML, with the same heading level as the others.
 - No balance yet: the page asks for it and shows what must stay.
 - A balance of 15 days ago and 3 open questions: both doubts are shown.
 - The page names every reserve with its amount, without a click, and also one that is empty.
@@ -1210,12 +1213,12 @@ public static class Overviews { public static Overview Make(OverviewInput input,
 - Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
 
 ### Proof
-Screen: the start page with free to spend, one part open and two doubts, at 390 px and at 1280 px wide.
+Screen: the start page with the four parts of the pot and two doubts, at 390 px and at 1280 px wide.
 Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
 Data: the numbers of the first test, made up.
 Fallback: paste the HTML of the page from the test and one line with the reason.
 """
-acceptance = ["The parts and the free amount always add up to the balance", "Each reserve is visible by name and amount as reserved for emergencies, without a click", "Each line on the page links to its payments"]
+acceptance = ["The four parts always add up to the balance", "Each bill is visible with what is there for it and its full amount", "Each reserve is visible by name and amount as reserved for emergencies, without a click", "Each line on the page links to its payments"]
 
 [[goal.slice.task]]
 key = "free.deposit"
@@ -1276,7 +1279,7 @@ A year with a few large bills close together gives no surprise.
 ### Program design
 ```csharp
 public sealed record ForecastMonth(DateOnly Month, decimal In, decimal Out, decimal Balance);
-public static class Forecasts { public static IReadOnlyList<ForecastMonth> Next12(Overview overview, IReadOnlyList<BudgetLine> lines, DepositInput deposit, DateOnly today); }
+public static class Forecasts { public static IReadOnlyList<ForecastMonth> Next12(PotContents pot, IReadOnlyList<BudgetLine> lines, DepositInput deposit, DateOnly today); }
 ```
 - In: the part of the monthly deposit for lines that are not monthly. Out: each bill in its month. Reserves are not spent in the forecast.
 - The start page shows the lowest month: `Laagste stand: € 1.150 in februari, na gemeentebelasting`. Below the buffer it is a warning with the amount that is missing.
@@ -1302,14 +1305,14 @@ acceptance = ["With exactly what must stay in the account, no month goes below t
 key = "free.docs"
 type = "docs"
 scope = "docs"
-title = "Document what must stay and what is free"
+title = "Document what is in the pot"
 priority = "p1"
 risk = "low"
 role = "docs"
 blocked_by = ["free.bills", "free.reserves", "free.store", "free.overview", "free.deposit", "free.forecast"]
 body = """
 ### What to build
-Update the pages that this slice changes: `README.md` (what Pennywise answers, with a picture from made-up data) and `docs/free-to-spend.md` (how each part is calculated with one worked example, reserves that pause, doubts, the forecast). Do not document behavior that the slice does not change.
+Update the pages that this slice changes: `README.md` (what Pennywise shows, with a picture from made-up data), `docs/pot.md` (how each part is calculated with one worked example, reserves that pause, doubts, the forecast), and `site/index.html` (a real picture of the start page with made-up data instead of the sketch, and what works now). Do not document behavior that the slice does not change.
 
 ### Value
 The owner and the next worker read what the code really does.
@@ -1332,7 +1335,7 @@ acceptance = ["Each page that the slice changes is updated", "`factory docs chec
 key = "free.audit"
 type = "refactor"
 scope = "audit"
-title = "Audit what must stay and what is free"
+title = "Audit what is in the pot"
 priority = "p1"
 risk = "low"
 blocked_by = ["free.bills", "free.reserves", "free.store", "free.overview", "free.deposit", "free.forecast", "free.docs"]
@@ -1366,16 +1369,16 @@ risk = "medium"
 blocked_by = ["base", "budget", "knab", "free"]
 body = """
 ### What to build
-Follow the whole way in the running app with made-up data: sign in, start sheet, a year of Knab payments, the questions, the balance, free to spend, a changed amount, the Excel file. Fix small findings. File the larger ones.
+Follow the whole way in the running app with made-up data: sign in, start sheet, a year of Knab payments, the questions, the balance, what is in the pot, a changed amount, the Excel file. Fix small findings. File the larger ones.
 
 ### Value
 The owner can trust the number with his own money.
 
 ### Program design
-No interface changes, unless a small fix needs one. Check the Outcome of the goal, the rules in `CLAUDE.md`, names that are the same in all parts, and Dutch texts that are consistent.
+No interface changes, unless a small fix needs one. Check the Outcome of the goal, the rules in `CLAUDE.md`, each statement of `site/privacystatement.html` against the code, names that are the same in all parts, and Dutch texts that are consistent.
 
 ### Test plan
-- One test runs the whole way through the host with `samples/start.xlsx` and `samples/knab.csv`, and checks the number on the start page and the parts behind it.
+- One test runs the whole way through the host with `samples/start.xlsx` and `samples/knab.csv`, and checks the four parts on the start page.
 - The Excel file gives the same totals.
 - No request goes to another host than Microsoft for the sign-in.
 - Every page fits a width of 390 px.
@@ -1384,4 +1387,4 @@ No interface changes, unless a small fix needs one. Check the Outcome of the goa
 ### Proof
 Pictures of the start page and of the questions at 390 px, with made-up data. Fallback: the HTML and one line with the reason.
 """
-acceptance = ["One test covers the whole way from start sheet to free to spend", "Findings are fixed or filed"]
+acceptance = ["One test covers the whole way from start sheet to the contents of the pot", "Findings are fixed or filed"]
