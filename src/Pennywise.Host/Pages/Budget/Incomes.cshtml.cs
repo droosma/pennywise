@@ -65,7 +65,7 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
     private Notice Saved(IReadOnlyList<Income> before, string owner, decimal amount, DateOnly from)
     {
         var after = store.Incomes();
-        var next = after.Where(income => income.Owner == owner && income.From > from).MinBy(income => income.From);
+        var next = after.Where(income => income.Owner == owner && income.From > from).Min(income => income.From);
         var perMonth = Shares.Current(after, from).Where(income => income.Owner == owner).Sum(income => income.Amount)
             - Shares.Current(before, from).Where(income => income.Owner == owner).Sum(income => income.Amount);
         var total = Shares.Current(after, from).Sum(income => income.Amount);
@@ -74,10 +74,13 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
         {
             "Opgeslagen.",
             $"Je typte “{Form.Amount!.Trim()}”. Gelezen als {Dutch.Euro(amount)} per maand.",
-            $"Dit verandert de periode {Period(from, next?.From)}.",
+            $"Dit verandert de periode {Period(from, next)}.",
         };
-        if (next is not null)
-            lines.Add($"Vanaf {Dutch.Date(next.From!.Value)} geldt {Dutch.Euro(next.Amount)} per maand.");
+        if (next is { } date)
+        {
+            var later = Shares.Current(after, date).Single(income => income.Owner == owner);
+            lines.Add($"Vanaf {Dutch.Date(date)} geldt {Dutch.Euro(later.Amount)} per maand.");
+        }
         lines.Add($"Verschil voor {owner}: {Dutch.Change(perMonth)} per maand, {Dutch.Change(perMonth * 12)} per jaar.");
         lines.Add($"Verschil voor het totale inkomen: {Dutch.Change(perMonth)} per maand, {Dutch.Change(perMonth * 12)} per jaar.");
         lines.Add($"Het totale inkomen is dan {Dutch.Euro(total)} per maand, {Dutch.Euro(total * 12)} per jaar.");
