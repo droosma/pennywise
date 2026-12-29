@@ -15,10 +15,11 @@ public static class Float
             return nothing;
         }
 
-        var months = current.Rhythm.Months;
+        var rhythm = lastPaid is { } date ? line.On(date)?.Rhythm ?? current.Rhythm : current.Rhythm;
+        var months = rhythm.Months;
         var (next, basis) = (lastPaid, dueMonth) switch
         {
-            ({ } paid, _) => (current.Rhythm.Next(paid), FloatBasis.SinceLastPayment),
+            ({ } paid, _) => (rhythm.Next(paid), FloatBasis.SinceLastPayment),
             (null, { } month) when months > 0 => (NextInMonth(month, months, today), FloatBasis.DueMonth),
             _ => ((DateOnly?)null, FloatBasis.NothingKnown),
         };
@@ -27,13 +28,22 @@ public static class Float
             basis = FloatBasis.Overdue;
         }
 
-        var amount = line.On(next ?? today)?.Amount ?? 0m;
-        var mustStay = months == 1 ? 0m
+        var onNext = line.On(next ?? today);
+        var amount = basis == FloatBasis.DueMonth ? HighestInMonth(line, next!.Value) : onNext?.Amount ?? 0m;
+        var monthly = months == 1 && onNext is not { Rhythm.Months: not 1 };
+        var mustStay = monthly ? 0m
             : months == 0 || basis is FloatBasis.NothingKnown or FloatBasis.Overdue ? amount
             : amount * Math.Min(StartedMonths(lastPaid ?? next!.Value.AddMonths(-months), today), months) / months;
 
         return new FloatLine(line.Id, mustStay, lastPaid, next, basis);
     }
+
+    private static decimal HighestInMonth(BudgetLine line, DateOnly first) =>
+        line.Versions
+            .Where(version => version.From > first && version.From < first.AddMonths(1) && !(version.From >= line.StoppedFrom))
+            .Select(version => version.Amount)
+            .Append(line.On(first)?.Amount ?? 0m)
+            .Max();
 
     private static DateOnly NextInMonth(int month, int monthsBetween, DateOnly today)
     {
