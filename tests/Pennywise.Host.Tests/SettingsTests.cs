@@ -67,6 +67,26 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(3, Balances.DueMonths()[unpaid]);
     }
 
+    [Fact]
+    public async Task Only_running_lines_of_the_joint_budget_are_asked_about()
+    {
+        var browser = await SignedIn();
+        var running = Add("Ongedierte", LineKind.Reserve, 200m, Rhythm.Yearly);
+        var ownReserve = Add("Fiets", LineKind.Reserve, 120m, Rhythm.Yearly, User);
+        var ownBill = Add("Sportclub", LineKind.Bill, 240m, Rhythm.Yearly, User);
+        var stopped = Add("Tuin", LineKind.Reserve, 300m, Rhythm.Yearly);
+        Budget.StopLine(stopped, BudgetForms.Today(TimeProvider.System), User);
+
+        var page = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains($"name=\"Reserves[{running}]\"", page);
+        foreach (var id in new[] { ownReserve, ownBill, stopped })
+        {
+            Assert.DoesNotContain($"name=\"Reserves[{id}]\"", page);
+            Assert.DoesNotContain($"name=\"Due[{id}]\"", page);
+        }
+    }
+
     [Theory]
     [InlineData("Buffer", "-1", "Een buffer kan niet onder nul zijn.")]
     [InlineData("Buffer", "veel", "Dit is geen bedrag.")]
@@ -136,8 +156,8 @@ public sealed class SettingsTests : IDisposable
         Assert.Contains("De pagina was verlopen", await Read(await browser.GetAsync(response.Headers.Location)));
     }
 
-    private long Add(string name, LineKind kind, decimal amount, Rhythm rhythm) => Budget.AddLine(
-        new NewLine("joint", "Wonen", name, null, kind, new AmountVersion(amount, rhythm, null)), User);
+    private long Add(string name, LineKind kind, decimal amount, Rhythm rhythm, string owner = "joint") => Budget.AddLine(
+        new NewLine(owner, "Wonen", name, null, kind, new AmountVersion(amount, rhythm, null)), User);
 
     private void Pay(long line)
     {

@@ -149,6 +149,7 @@ public sealed class IndexModel(
     {
         ModelState.Clear();
         var seen = balances.Revision;
+        Load();
         Form = Stored(seen);
         Notice = new Notice(
         [
