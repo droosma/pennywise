@@ -86,3 +86,8 @@ textarea { max-width: 100%; padding: 8px 12px; border: 1px solid var(--hairline)
 .changes dd { margin: 0; }
 .changes + .links { margin-top: 16px; }
 nav.links { align-items: center; }
+.payments.list li { border: 1px solid var(--hairline); padding: 12px 20px; }
+.payments.list small { display: block; }
+.amount { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.total .hint { margin-bottom: 10px; }
+.total.sum { max-width: 40rem; }

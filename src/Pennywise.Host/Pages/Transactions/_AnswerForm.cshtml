@@ -1,0 +1,81 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model (AnswerPageModel Page, Card Card)
+@{
+    var (host, card) = Model;
+    var question = card.Question;
+    var answer = card.Answer;
+    var latest = question.Latest.Transaction;
+    var open = card.Problem is not null || card.Split.Count > 0 || ReferenceEquals(card, host.Active);
+}
+<form method="post">
+@if (host.Seen is { } seen)
+{
+<input type="hidden" name="seen" value="@seen">
+}
+<input type="hidden" name="ids" value="@string.Join(',', question.Payments.Select(payment => payment.Id))">
+@if (card.Problem is { } problem)
+{
+<p role="alert"><strong>@problem</strong></p>
+}
+<label class="choice"><input type="radio" name="Kind" value="lines" checked="@(answer.Kind == "lines")"> Op een of meer posten</label>
+<div class="choices">
+<details open="@(open && answer.Kind == "lines")">
+<summary>Posten</summary>
+@if (host.Choices(question).Count == 0)
+{
+<p>Er zijn nog geen posten. <a href="/budget">Naar het budget</a></p>
+}
+@foreach (var line in host.Choices(question))
+{
+<label class="choice"><input type="checkbox" name="Lines" value="@line.Id" checked="@answer.Lines.Contains(line.Id)"> @host.Words.Line(line.Id)</label>
+}
+</details>
+</div>
+@if (card.Split.Count > 0)
+{
+<fieldset>
+<legend>Verdeling van @Dutch.Euro(Math.Abs(latest.Amount)) op @Dutch.Date(latest.Date)</legend>
+<p>Er is nog niets opgeslagen. Pas de delen aan als dat nodig is en kies Opslaan.</p>
+@foreach (var lineId in card.Split)
+{
+<label>@host.Words.Line(lineId) <input type="text" inputmode="decimal" name="Parts[@lineId]" value="@answer.Parts.GetValueOrDefault(lineId)"></label>
+}
+@if (question.Payments.Count > 1)
+{
+<p>Pas je de delen niet aan, dan volgt elke andere betaling het budget op haar eigen datum. Aangepaste delen gelden in dezelfde verhouding voor de andere betalingen.</p>
+}
+@if (answer.Always)
+{
+<p>Aangepaste delen gelden alleen nu. Volgende betalingen verdeelt de regel naar de gebudgetteerde bedragen.</p>
+}
+</fieldset>
+}
+<label class="choice"><input type="radio" name="Kind" value="transfer" checked="@(answer.Kind == "transfer")"> Overboeking naar of van een eigen rekening</label>
+<div class="choices">
+<label>Eigen rekening
+<select name="Account">
+<option value="">Kies een rekening</option>
+@foreach (var account in host.Others(question))
+{
+    <option value="@account.Id" selected="@(account.Id == answer.Account)">@account.Name</option>
+}
+</select>
+</label>
+</div>
+<label class="choice"><input type="radio" name="Kind" value="outside" checked="@(answer.Kind == "outside")"> Buiten het budget</label>
+<div class="choices">
+<label>Reden <input type="text" name="Reason" value="@answer.Reason"></label>
+</div>
+@if (question.Conditions is not null)
+{
+<label class="choice"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Voortaan altijd zo</label>
+<p><small>@host.RuleSentence(question, card.Target)</small></p>
+}
+else
+{
+<p><small>@host.NoRule</small></p>
+}
+<p><button>Opslaan</button></p>
+</form>

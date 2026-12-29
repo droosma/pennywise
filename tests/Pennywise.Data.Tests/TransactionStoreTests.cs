@@ -217,6 +217,36 @@ public sealed class TransactionStoreTests : IDisposable
         Assert.Equal(before, Dump());
     }
 
+    [Fact]
+    public void A_correction_is_refused_when_the_payment_was_placed_differently_since_it_was_read()
+    {
+        var id = Imported(-10m);
+        var seen = _store.Payments().Single();
+        _store.Place(id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+
+        var saved = _store.Correct(seen, new Placement.Outside("party"), null, Sam);
+
+        Assert.False(saved);
+        Assert.Equal("gift", _store.Payments().Single().Parts.Single().Reason);
+    }
+
+    [Fact]
+    public void A_removed_rule_changes_no_payment_that_a_person_placed()
+    {
+        var rule = new RuleStore(_database).Add(
+            new Rule(0, "NL00TEST0000000001", null, null, null, false, new RuleTarget.Outside("gift")), Sam);
+        var rows = _store.Import([Payment("T1", -10m), Payment("T2", -20m)], "knab.csv", Sam).Added;
+        _store.Place(rows[0].Id, new Placement.Outside("gift"), new PlacedBy.Rule(rule));
+        _store.Place(rows[1].Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+        var byPerson = _store.Payments()[1].Parts;
+
+        Assert.True(_store.RemoveRule(rule, backToQuestions: true));
+
+        Assert.Equal([rows[0].Id], _store.Unplaced().Select(row => row.Id));
+        Assert.Equal(byPerson, _store.Payments()[1].Parts);
+        Assert.False(_store.RemoveRule(rule, backToQuestions: true));
+    }
+
     private static BankTransaction Payment(string reference, decimal amount) => new(
         Bills, reference, new DateOnly(2026, 12, 1), amount, "NL00TEST0000000002", "Voorbeeld Water", "Incasso",
         "Termijn december", null, null);
