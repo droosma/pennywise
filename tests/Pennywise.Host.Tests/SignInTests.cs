@@ -44,6 +44,23 @@ public sealed class SignInTests : IDisposable
         Assert.All(Open, path => Assert.Contains(endpoints, endpoint => endpoint.RoutePattern.RawText == path));
     }
 
+    [Fact]
+    public async Task Every_endpoint_but_the_open_ones_refuses_an_account_that_is_not_on_the_list()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Stranger);
+        var endpoints = _host.Services.GetRequiredService<EndpointDataSource>().Endpoints.Cast<RouteEndpoint>().ToList();
+
+        foreach (var endpoint in endpoints.Where(endpoint => !Open.Contains(endpoint.RoutePattern.RawText)))
+        {
+            foreach (var method in endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["GET", "POST"])
+            {
+                var response = await browser.SendAsync(new HttpRequestMessage(new HttpMethod(method), endpoint.RoutePattern.RawText));
+                Assert.Equal("/geen-toegang", response.Headers.Location?.AbsolutePath);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("/")]
     [InlineData("/budget?maand=1")]
@@ -337,6 +354,7 @@ public sealed class SignInTests : IDisposable
 
         Assert.Equal("/", signedIn.Headers.Location!.OriginalString);
         Assert.Equal("/geen-toegang", (await browser.GetAsync("/")).Headers.Location!.AbsolutePath);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/geen-toegang")).StatusCode);
     }
 #else
     [Fact]

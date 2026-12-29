@@ -197,14 +197,12 @@ public static partial class SignIn
 
         var form = await context.Request.ReadFormAsync();
         var returnUrl = LocalUrl(form["returnUrl"]);
-        var properties = new AuthenticationProperties { IsPersistent = true, RedirectUri = returnUrl };
-
         if (options.Fake && form.ContainsKey("nep"))
         {
             await context.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 new CurrentUser(FakeUserId, "Sam Voorbeeld").ToPrincipal("Fake"),
-                properties);
+                new AuthenticationProperties { IsPersistent = true });
             return Results.Redirect(returnUrl);
         }
 
@@ -213,6 +211,7 @@ public static partial class SignIn
 
         try
         {
+            var properties = new AuthenticationProperties { IsPersistent = true, RedirectUri = returnUrl };
             await context.ChallengeAsync(MicrosoftScheme, properties);
             return Results.Empty;
         }
@@ -287,7 +286,7 @@ public static partial class SignIn
 
         if (listed.Count == 0)
         {
-            var now = app.Services.GetService<TimeProvider>()?.GetUtcNow() ?? TimeProvider.System.GetUtcNow();
+            var now = app.Services.GetRequiredService<TimeProvider>().GetUtcNow();
             foreach (var id in configured)
                 users.Add(id, "", now);
         }

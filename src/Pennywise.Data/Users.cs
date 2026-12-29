@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.Data.Sqlite;
 
 namespace Pennywise.Data;
 
@@ -24,10 +23,10 @@ public sealed class Users(Database database)
     public void Rename(string id, string name) =>
         Execute("UPDATE app_user SET name = $name WHERE id = $id", ("$id", id), ("$name", name));
 
-    private List<AppUser> Read(string sql, params (string Name, string Value)[] parameters)
+    private List<AppUser> Read(string sql, params (string Name, object? Value)[] parameters)
     {
         using var connection = database.Open();
-        using var command = Command(connection, sql, parameters);
+        using var command = Sql.Command(connection, null, sql, parameters);
         using var reader = command.ExecuteReader();
         var users = new List<AppUser>();
         while (reader.Read())
@@ -36,20 +35,10 @@ public sealed class Users(Database database)
         return users;
     }
 
-    private void Execute(string sql, params (string Name, string Value)[] parameters)
+    private void Execute(string sql, params (string Name, object? Value)[] parameters)
     {
         using var connection = database.Open();
-        using var command = Command(connection, sql, parameters);
+        using var command = Sql.Command(connection, null, sql, parameters);
         command.ExecuteNonQuery();
-    }
-
-    private static SqliteCommand Command(SqliteConnection connection, string sql, (string Name, string Value)[] parameters)
-    {
-        var command = connection.CreateCommand();
-        command.CommandText = sql;
-        foreach (var (name, value) in parameters)
-            command.Parameters.AddWithValue(name, value);
-
-        return command;
     }
 }
