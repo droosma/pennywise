@@ -45,6 +45,19 @@ public class RulesTests
             ]));
 
     [Fact]
+    public void A_rule_with_a_direction_wins_over_the_same_rule_without_one()
+    {
+        Rule[] rules =
+        [
+            Rule(1, Lines(10), counter: Company),
+            Rule(2, Lines(20), counter: Company, moneyIn: true),
+        ];
+
+        Assert.Equal(Lines(20), Rules.Match(Payment(10m), Own, rules));
+        Assert.Equal(Lines(10), Rules.Match(Payment(-10m), Own, rules));
+    }
+
+    [Fact]
     public void Two_rules_that_fit_equally_well_and_disagree_give_no_match() =>
         Assert.Null(Rules.Match(Payment(-10m, creditor: "TEST-CREDITOR-1"), Own,
         [
@@ -89,6 +102,10 @@ public class RulesTests
     [Fact]
     public void A_rule_never_makes_a_transfer_to_the_account_itself() =>
         Assert.Null(Rules.Match(Payment(-10m), Own, [Rule(1, new RuleTarget.Transfer(1), counter: Company)]));
+
+    [Fact]
+    public void A_counter_account_that_is_the_account_itself_is_not_a_transfer() =>
+        Assert.Null(Rules.Match(Payment(-10m, counter: Bills), Own, []));
 
     [Fact]
     public void A_suggested_rule_for_a_direct_debit_uses_the_stable_fields()
