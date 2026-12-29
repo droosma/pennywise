@@ -1,0 +1,174 @@
+using ClosedXML.Excel;
+using Pennywise.Core;
+
+namespace Pennywise.Excel.Tests;
+
+public sealed class BudgetWorkbookTests
+{
+    private static readonly DateOnly Day = new(2027, 3, 15);
+
+    private static readonly IReadOnlyList<BudgetLine> Lines =
+    [
+        Line(1, "joint", "Wonen", "Hypotheek", "Rente", 612.34m, Rhythm.Monthly),
+        Line(2, "joint", "Wonen", "Hypotheek", "Aflossing", 401.11m, Rhythm.Monthly),
+        Line(3, "joint", "Wonen", "Opstalverzekering", null, 100m, Rhythm.Yearly),
+        Line(4, "joint", "Boodschappen", "Markt", null, 37.45m, Rhythm.EveryWeeks(1)),
+        Line(5, "joint", "Boodschappen", "Bakker", null, 10m, Rhythm.EveryWeeks(3)),
+        Line(6, "joint", "Belasting", "Teruggave", null, 1000m, Rhythm.Yearly, LineKind.Refund),
+        Line(7, "joint", "Wonen", "Water", null, 55.55m, Rhythm.EveryMonths(3)),
+        Line(8, "Sam", "Vrije tijd", "Sport", null, 29.99m, Rhythm.Monthly),
+        Line(9, "joint", "Wonen", "Oud", null, 80m, Rhythm.Monthly) with { StoppedFrom = new DateOnly(2027, 1, 1) },
+    ];
+
+    private static readonly IReadOnlyList<Income> Incomes =
+    [
+        new("Sam", 2345.67m, null),
+        new("Robin", 3210.01m, null),
+        new("Kim", 1000m, null),
+        new("Robin", 4000m, new DateOnly(2027, 6, 1)),
+    ];
+
+    [Fact]
+    public void The_formulas_give_the_totals_and_shares_of_the_app()
+    {
+        using var workbook = Written(new BudgetSnapshot(Day, Lines, Incomes, []));
+        var sheet = workbook.Worksheet(BudgetWorkbook.BudgetSheet);
+        workbook.RecalculateAllFormulas();
+
+        foreach (var (owner, label) in new[] { ("joint", "Gezamenlijk"), ("Sam", "Sam") })
+        {
+            var view = BudgetView.Of(Lines, Incomes, owner, Day);
+            AssertSums(view.All.Total, Row(sheet, 1, $"Totaal {label}"));
+            foreach (var group in view.All.Rows)
+                AssertSums(group.Total, Row(sheet, 2, $"Totaal {group.Name}"));
+        }
+
+        foreach (var member in BudgetView.Of(Lines, Incomes, "joint", Day).Members)
+        {
+            var row = Shares(sheet, member.Owner);
+            Assert.Equal(member.Share!.PerMonth, Cents(row.Cell(4)));
+            Assert.Equal((double)member.Share.Fraction, row.Cell(3).Value.GetNumber(), 9);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.01, 1, 1)]
+    [InlineData(0.02, 1, 3)]
+    [InlineData(100.00, 1, 1)]
+    [InlineData(100.01, 2, 2)]
+    public void Cents_that_cannot_be_divided_go_to_the_same_person_as_in_the_app(double amount, int first, int second)
+    {
+        BudgetLine[] lines = [Line(1, "joint", "Wonen", "Huur", null, (decimal)amount, Rhythm.Monthly)];
+        Income[] incomes = [new("Robin", first, null), new("Sam", second, null), new("Toon", first, null)];
+        using var workbook = Written(new BudgetSnapshot(Day, lines, incomes, []));
+        workbook.RecalculateAllFormulas();
+        var sheet = workbook.Worksheet(BudgetWorkbook.BudgetSheet);
+
+        foreach (var share in Core.Shares.Divide((decimal)amount, incomes, Day))
+            Assert.Equal(share.PerMonth, Cents(Shares(sheet, share.Owner).Cell(4)));
+    }
+
+    [Fact]
+    public void A_changed_amount_cell_changes_the_totals()
+    {
+        using var workbook = Written(new BudgetSnapshot(Day, Lines, Incomes, []));
+        var sheet = workbook.Worksheet(BudgetWorkbook.BudgetSheet);
+        workbook.RecalculateAllFormulas();
+        var total = Row(sheet, 1, "Totaal Gezamenlijk");
+        var before = Cents(total.Cell(10));
+        var share = Cents(Shares(sheet, "Sam").Cell(4));
+
+        Row(sheet, 3, "Water").Cell(6).Value = 155.55;
+        workbook.RecalculateAllFormulas();
+
+        Assert.Equal(before + 400m, Cents(total.Cell(10)));
+        Assert.True(Cents(Shares(sheet, "Sam").Cell(4)) > share);
+    }
+
+    [Theory]
+    [InlineData("=1+1")]
+    [InlineData("+31")]
+    [InlineData("-min")]
+    [InlineData("@naam")]
+    [InlineData("'quoted'")]
+    public void Typed_text_stays_text(string typed)
+    {
+        BudgetLine[] lines = [Line(1, "joint", typed, typed, typed, 5m, Rhythm.Monthly)];
+        SnapshotChange[] history = [new("1 maart 2027", typed, typed, typed, typed)];
+        using var workbook = Written(new BudgetSnapshot(Day, lines, [], history));
+        var budget = workbook.Worksheet(BudgetWorkbook.BudgetSheet);
+        var changes = workbook.Worksheet(BudgetWorkbook.HistorySheet);
+
+        foreach (var cell in new[] { budget.Cell(4, 2), budget.Cell(4, 3), budget.Cell(4, 4), changes.Cell(4, 2), changes.Cell(4, 5) })
+        {
+            Assert.False(cell.HasFormula);
+            Assert.Equal(typed, cell.GetString());
+        }
+    }
+
+    [Fact]
+    public void Each_sheet_says_first_that_the_app_overwrites_the_file()
+    {
+        using var workbook = Written(new BudgetSnapshot(Day, Lines, Incomes, []));
+
+        Assert.Equal(["Budget", "Inkomen", "Geschiedenis"], workbook.Worksheets.Select(sheet => sheet.Name));
+        Assert.All(workbook.Worksheets, sheet => Assert.Equal(BudgetWorkbook.Warning, sheet.Cell(1, 1).GetString()));
+    }
+
+    [Fact]
+    public void What_changes_later_is_listed_and_does_not_count_yet()
+    {
+        var line = Line(1, "joint", "Wonen", "Huur", null, 800m, Rhythm.Monthly) with
+        {
+            Versions = [new(800m, Rhythm.Monthly, null), new(850m, Rhythm.Monthly, new DateOnly(2027, 4, 1))],
+            StoppedFrom = new DateOnly(2027, 9, 1),
+        };
+        using var workbook = Written(new BudgetSnapshot(Day, [line], Incomes, []));
+        workbook.RecalculateAllFormulas();
+        var sheet = workbook.Worksheet(BudgetWorkbook.BudgetSheet);
+
+        Assert.Equal(800m, Cents(Row(sheet, 1, "Totaal Gezamenlijk").Cell(9)));
+        var later = sheet.RowsUsed()
+            .Where(row => row.Cell(5).Value.IsDateTime)
+            .Select(row => (row.Cell(2).GetString(), row.Cell(5).GetDateTime().Month, row.Cell(6).Value.ToString()))
+            .ToList();
+        Assert.Equal([("Wonen", 4, "850"), ("Inkomen", 6, "4000"), ("Wonen", 9, "stopt")], later);
+    }
+
+    [Fact]
+    public void A_budget_without_joint_lines_or_incomes_can_be_written()
+    {
+        using var workbook = Written(new BudgetSnapshot(Day, [], [], []));
+        workbook.RecalculateAllFormulas();
+
+        Assert.Equal(0m, Cents(Row(workbook.Worksheet(BudgetWorkbook.BudgetSheet), 1, "Totaal Gezamenlijk").Cell(10)));
+    }
+
+    private static BudgetLine Line(long id, string owner, string group, string name, string? part, decimal amount,
+        Rhythm rhythm, LineKind kind = LineKind.Bill) =>
+        new(id, owner, group, name, part, kind, [new AmountVersion(amount, rhythm, null)], null);
+
+    private static XLWorkbook Written(BudgetSnapshot snapshot)
+    {
+        var stream = new MemoryStream();
+        BudgetWorkbook.Write(stream, snapshot);
+        stream.Position = 0;
+        return new XLWorkbook(stream);
+    }
+
+    private static IXLRow Row(IXLWorksheet sheet, int column, string text) =>
+        sheet.RowsUsed().Single(row => row.Cell(column).GetString() == text);
+
+    private static IXLRow Shares(IXLWorksheet sheet, string owner) =>
+        sheet.RowsUsed().Single(row => row.Cell(1).GetString() == owner && row.Cell(3).HasFormula);
+
+    private static void AssertSums(Amounts expected, IXLRow row)
+    {
+        Assert.Equal(Round(expected.PerMonth), Cents(row.Cell(9)));
+        Assert.Equal(Round(expected.PerYear), Cents(row.Cell(10)));
+    }
+
+    private static decimal Cents(IXLCell cell) => Round((decimal)cell.Value.GetNumber());
+
+    private static decimal Round(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+}

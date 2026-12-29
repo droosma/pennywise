@@ -1,0 +1,282 @@
+using ClosedXML.Excel;
+using Pennywise.Core;
+
+namespace Pennywise.Excel;
+
+public sealed record SnapshotChange(string When, string Who, string? Line, string What, string? Note);
+
+public sealed record BudgetSnapshot(DateOnly Date, IReadOnlyList<BudgetLine> Lines, IReadOnlyList<Income> Incomes,
+    IReadOnlyList<SnapshotChange> History);
+
+public static class BudgetWorkbook
+{
+    public const string BudgetSheet = StartSheet.BudgetSheet;
+    public const string IncomeSheet = StartSheet.IncomeSheet;
+    public const string HistorySheet = "Geschiedenis";
+    public const string Warning =
+        "Let op: Pennywise overschrijft dit bestand na elke wijziging. Wat je hier zelf verandert, gaat verloren.";
+
+    private const string Money = "#,##0.00";
+    private const string JointWord = "Gezamenlijk";
+
+    public static void Write(Stream target, BudgetSnapshot snapshot)
+    {
+        using var workbook = new XLWorkbook();
+        var budget = Sheet(workbook, BudgetSheet);
+        var income = Sheet(workbook, IncomeSheet);
+        var history = Sheet(workbook, HistorySheet);
+
+        var incomes = Incomes(income, snapshot);
+        Budget(budget, snapshot, incomes);
+        History(history, snapshot.History);
+
+        workbook.SaveAs(target, new SaveOptions { EvaluateFormulasBeforeSaving = true });
+    }
+
+    private static IXLWorksheet Sheet(XLWorkbook workbook, string name)
+    {
+        var sheet = workbook.AddWorksheet(name);
+        Text(sheet.Cell(1, 1), Warning);
+        sheet.Cell(1, 1).Style.Font.Bold = true;
+        return sheet;
+    }
+
+    private static List<(string Owner, int Row)> Incomes(IXLWorksheet sheet, BudgetSnapshot snapshot)
+    {
+        Header(sheet, 3, "Van", "Bedrag per maand", "Vanaf");
+        var rows = new List<(string, int)>();
+        var row = 4;
+        foreach (var income in Shares.Current(snapshot.Incomes, snapshot.Date))
+        {
+            Text(sheet.Cell(row, 1), Label(income.Owner));
+            Amount(sheet.Cell(row, 2), income.Amount);
+            if (income.From is { } from)
+                Day(sheet.Cell(row, 3), from);
+            rows.Add((income.Owner, row++));
+        }
+
+        Widths(sheet, 24, 20, 14);
+        return rows;
+    }
+
+    private static void Budget(IXLWorksheet sheet, BudgetSnapshot snapshot, List<(string Owner, int Row)> incomes)
+    {
+        Text(sheet.Cell(2, 1), "Stand op");
+        Day(sheet.Cell(2, 2), snapshot.Date);
+        Header(sheet, 3, "Van", "Groep", "Regel", "Onderdeel", "Soort", "Bedrag", "Elke", "Eenheid", "Per maand", "Per jaar");
+        sheet.SheetView.FreezeRows(3);
+
+        var lines = snapshot.Lines.ToDictionary(line => line.Id);
+        var row = 4;
+        var joint = 0;
+        foreach (var owner in BudgetView.Owners(snapshot.Lines, snapshot.Incomes))
+        {
+            var groups = BudgetView.Of(snapshot.Lines, snapshot.Incomes, owner, snapshot.Date).All.Rows;
+            if (groups.Count == 0 && owner != BudgetView.Joint)
+                continue;
+
+            var totals = new List<int>();
+            foreach (var group in groups)
+            {
+                var first = row;
+                foreach (var leaf in Leaves(group))
+                    Line(sheet, row++, lines[leaf.LineId!.Value], leaf.Version!);
+
+                Text(sheet.Cell(row, 1), Label(owner));
+                Text(sheet.Cell(row, 2), $"Totaal {group.Name}");
+                Sums(sheet, row, $"SUM(J{first}:J{row - 1})");
+                sheet.Row(row).Style.Font.Bold = true;
+                totals.Add(row);
+                row += 2;
+            }
+
+            Text(sheet.Cell(row, 1), $"Totaal {Label(owner)}");
+            Sums(sheet, row, totals.Count == 0 ? "0" : string.Join('+', totals.Select(total => $"J{total}")));
+            sheet.Row(row).Style.Font.Bold = true;
+            sheet.Range(row, 1, row, 10).Style.Border.TopBorder = XLBorderStyleValues.Thin;
+            if (owner == BudgetView.Joint)
+                joint = row;
+            row += 2;
+        }
+
+        row = SharesOf(sheet, row, joint, incomes);
+        Later(sheet, row, snapshot);
+        Widths(sheet, 24, 22, 24, 18, 14, 14, 14, 10, 14, 14);
+    }
+
+    private static IEnumerable<BudgetRow> Leaves(BudgetRow row) =>
+        row.LineId is null ? row.Rows.SelectMany(Leaves) : [row];
+
+    private static void Line(IXLWorksheet sheet, int row, BudgetLine line, AmountVersion version)
+    {
+        var (every, unit) = version.Rhythm switch
+        {
+            { Weeks: > 0 } rhythm => (rhythm.Weeks, "week"),
+            { Months: var months } when months % 12 == 0 => (months / 12, "jaar"),
+            var rhythm => (rhythm.Months, "maand"),
+        };
+        Text(sheet.Cell(row, 1), Label(line.Owner));
+        Text(sheet.Cell(row, 2), line.Group);
+        Text(sheet.Cell(row, 3), line.Name);
+        Text(sheet.Cell(row, 4), line.Part);
+        Text(sheet.Cell(row, 5), StartSheet.Word(line.Kind));
+        Amount(sheet.Cell(row, 6), version.Amount);
+        sheet.Cell(row, 7).Value = every;
+        Text(sheet.Cell(row, 8), unit);
+        Formula(sheet.Cell(row, 9), $"J{row}/12");
+        Formula(sheet.Cell(row, 10),
+            $"IF(H{row}=\"week\",F{row}*365.25/(7*G{row}),F{row}*12/(G{row}*IF(H{row}=\"jaar\",12,1)))" +
+            $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)");
+    }
+
+    private static void Sums(IXLWorksheet sheet, int row, string perYear)
+    {
+        Formula(sheet.Cell(row, 9), $"J{row}/12");
+        Formula(sheet.Cell(row, 10), perYear);
+    }
+
+    private static int SharesOf(IXLWorksheet sheet, int row, int joint, List<(string Owner, int Row)> incomes)
+    {
+        if (incomes.Count == 0)
+            return row;
+
+        Text(sheet.Cell(row, 1), "Aandeel in de gezamenlijke kosten");
+        sheet.Cell(row, 1).Style.Font.Bold = true;
+        Header(sheet, row + 1, "Van", "Inkomen", "Aandeel", "Per maand", "Hulp: centen", "Hulp: heel", "Hulp: rest");
+        var first = row + 2;
+        var last = first + incomes.Count - 1;
+        var total = $"SUM($B${first}:$B${last})";
+        var cents = $"ROUND(ROUND($I${joint}*100,6),0)";
+
+        for (var index = 0; index < incomes.Count; index++)
+        {
+            var at = first + index;
+            Text(sheet.Cell(at, 1), Label(incomes[index].Owner));
+            Formula(sheet.Cell(at, 2), $"'{IncomeSheet}'!B{incomes[index].Row}");
+            sheet.Cell(at, 2).Style.NumberFormat.Format = Money;
+            Formula(sheet.Cell(at, 3), $"IF({total}=0,0,B{at}/{total})");
+            sheet.Cell(at, 3).Style.NumberFormat.Format = "0.0%";
+            Formula(sheet.Cell(at, 5), $"IF({total}=0,0,{cents}*B{at}/{total})");
+            Formula(sheet.Cell(at, 6), $"INT(E{at})");
+            Formula(sheet.Cell(at, 7), $"ROUND(E{at}-F{at},6)");
+
+            var later = at < last ? $"+COUNTIF(G{at + 1}:G{last},G{at})" : "";
+            Formula(sheet.Cell(at, 4),
+                $"IF({total}=0,0,(F{at}+IF(COUNTIF($G${first}:$G${last},\">\"&G{at}){later}" +
+                $"<{cents}-SUM($F${first}:$F${last}),1,0))/100)");
+            sheet.Cell(at, 4).Style.NumberFormat.Format = Money;
+        }
+
+        return last + 2;
+    }
+
+    private static void Later(IXLWorksheet sheet, int row, BudgetSnapshot snapshot)
+    {
+        var later = new List<(DateOnly From, string Owner, BudgetLine? Line, decimal? Amount, Rhythm? Rhythm)>();
+        foreach (var line in snapshot.Lines)
+        {
+            later.AddRange(line.Versions
+                .Where(version => version.From > snapshot.Date && !(version.From >= line.StoppedFrom))
+                .GroupBy(version => version.From!.Value)
+                .Select(same => (same.Key, line.Owner, (BudgetLine?)line, (decimal?)same.Last().Amount,
+                    (Rhythm?)same.Last().Rhythm)));
+            if (line.StoppedFrom is { } stop && stop > snapshot.Date)
+                later.Add((stop, line.Owner, line, null, null));
+        }
+
+        later.AddRange(snapshot.Incomes
+            .Where(income => income.From > snapshot.Date)
+            .GroupBy(income => (income.Owner, From: income.From!.Value))
+            .Select(same => (same.Key.From, same.Key.Owner, (BudgetLine?)null, (decimal?)same.Last().Amount,
+                (Rhythm?)Rhythm.Monthly)));
+        if (later.Count == 0)
+            return;
+
+        Text(sheet.Cell(row, 1), "Wat later verandert (telt hierboven nog niet mee)");
+        sheet.Cell(row, 1).Style.Font.Bold = true;
+        Header(sheet, ++row, "Van", "Groep", "Regel", "Onderdeel", "Vanaf", "Bedrag", "Elke", "Eenheid");
+        foreach (var change in later.OrderBy(change => change.From))
+        {
+            row++;
+            Text(sheet.Cell(row, 1), Label(change.Owner));
+            Text(sheet.Cell(row, 2), change.Line?.Group ?? "Inkomen");
+            Text(sheet.Cell(row, 3), change.Line?.Name);
+            Text(sheet.Cell(row, 4), change.Line?.Part);
+            Day(sheet.Cell(row, 5), change.From);
+            if (change is { Amount: { } amount, Rhythm: { } rhythm })
+            {
+                Amount(sheet.Cell(row, 6), amount);
+                sheet.Cell(row, 7).Value = rhythm.Weeks > 0 ? rhythm.Weeks : rhythm.Months;
+                Text(sheet.Cell(row, 8), rhythm.Weeks > 0 ? "week" : "maand");
+            }
+            else
+            {
+                Text(sheet.Cell(row, 6), "stopt");
+            }
+        }
+    }
+
+    private static void History(IXLWorksheet sheet, IReadOnlyList<SnapshotChange> history)
+    {
+        Header(sheet, 3, "Wanneer", "Wie", "Regel", "Wat", "Notitie");
+        sheet.SheetView.FreezeRows(3);
+        var row = 4;
+        foreach (var change in history)
+        {
+            Text(sheet.Cell(row, 1), change.When);
+            Text(sheet.Cell(row, 2), change.Who);
+            Text(sheet.Cell(row, 3), change.Line);
+            Text(sheet.Cell(row, 4), change.What);
+            Text(sheet.Cell(row, 5), change.Note);
+            row++;
+        }
+
+        Widths(sheet, 20, 20, 40, 60, 40);
+    }
+
+    private static string Label(string owner) => owner == BudgetView.Joint ? JointWord : owner;
+
+    private static void Header(IXLWorksheet sheet, int row, params string[] titles)
+    {
+        for (var column = 0; column < titles.Length; column++)
+        {
+            Text(sheet.Cell(row, column + 1), titles[column]);
+            sheet.Cell(row, column + 1).Style.Font.Bold = true;
+        }
+    }
+
+    private static void Widths(IXLWorksheet sheet, params double[] widths)
+    {
+        for (var column = 0; column < widths.Length; column++)
+            sheet.Column(column + 1).Width = widths[column];
+    }
+
+    private static void Text(IXLCell cell, string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        cell.Value = text[0] == '\'' ? $"'{text}" : text;
+        if (text[0] is '=' or '+' or '-' or '@' or '\'')
+            cell.Style.IncludeQuotePrefix = true;
+    }
+
+    private static void Amount(IXLCell cell, decimal amount)
+    {
+        cell.Value = amount;
+        cell.Style.NumberFormat.Format = Money;
+    }
+
+    private static void Day(IXLCell cell, DateOnly date)
+    {
+        cell.Value = date.ToDateTime(TimeOnly.MinValue);
+        cell.Style.DateFormat.Format = "dd-mm-yyyy";
+    }
+
+    private static void Formula(IXLCell cell, string formula)
+    {
+        cell.FormulaA1 = formula;
+        if (cell.Address.ColumnNumber >= 9)
+            cell.Style.NumberFormat.Format = Money;
+    }
+}
