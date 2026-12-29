@@ -47,6 +47,7 @@ public sealed class BalanceStoreTests : IDisposable
     [Theory]
     [InlineData("UPDATE balance SET cents = 0")]
     [InlineData("DELETE FROM balance")]
+    [InlineData("INSERT OR REPLACE INTO balance SELECT id, account_id, date, 0, user_id, entered_at FROM balance")]
     public void A_balance_cannot_be_changed_or_removed(string sql)
     {
         _store.Add(new Balance(_account, new DateOnly(2026, 12, 29), 10m, Sam));
