@@ -108,6 +108,19 @@ When a non-monthly bill is paid from the joint account, the app shows how much t
 - a monthly move to the bills account that leaves too little for the bills still to come;
 - an amount that changed since the budget was made.
 
+## Scenarios
+
+**Proposed.** A scenario answers "what if": for example one income stops. How would the costs look, what can be cut, and how long do the savings last?
+
+- A scenario starts from the real budget and stores only the differences. A later change of the real budget is also in the scenario. A scenario never changes the real budget, the pots, the deposits, the history or the Excel file.
+- Each line is marked as *must stay*, *can be cheaper* (with the lower amount) or *can go*, from a month.
+- Income is a timeline per person: an amount from a month until a month. That covers a salary that ends after a notice period, the income of the partner that goes on, a benefit that goes down in steps and ends, and a new job later.
+- One-off amounts have a month: severance pay, holiday pay that is paid out, a large bill that is coming.
+- Savings that count are typed in, with an amount that must not be touched.
+- The result is month by month: money in, money out, and what is left of the savings. It names the month in which the savings run out, or says that they do not.
+- The scenario and today are shown side by side, with the largest savings first and how much longer each one makes the money last.
+- Several scenarios can be kept.
+
 ## Usage
 
 **Proposed.** Meter readings and prices are entered as raw numbers with a date. The app shows whether a difference comes from usage or from price.
