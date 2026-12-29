@@ -164,6 +164,19 @@ public sealed class TransactionStore(Database database)
         return reader.Read() && Date(reader, 0) is { } first ? new Period(first, Date(reader, 1)!.Value) : null;
     }
 
+    public IReadOnlySet<long> PaidLines()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT DISTINCT line_id FROM allocation WHERE line_id IS NOT NULL AND cents < 0");
+        using var reader = command.ExecuteReader();
+        var lines = new HashSet<long>();
+        while (reader.Read())
+            lines.Add(reader.GetInt64(0));
+
+        return lines;
+    }
+
     public IReadOnlyList<StoredTransaction> Unplaced()
     {
         using var connection = database.Open();

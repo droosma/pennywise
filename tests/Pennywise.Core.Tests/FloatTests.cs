@@ -1,3 +1,4 @@
+using System.Globalization;
 using Pennywise.Core;
 
 namespace Pennywise.Core.Tests;
@@ -237,4 +238,18 @@ public class FloatTests
 
     private static BudgetLine Bill(decimal amount, Rhythm rhythm, params AmountVersion[] later) =>
         new(7, "joint", "Home", "Insurance", null, LineKind.Bill, [new AmountVersion(amount, rhythm, null), .. later], null);
+
+    [Theory]
+    [InlineData(LineKind.Bill, 12, null, true)]
+    [InlineData(LineKind.Bill, 3, null, true)]
+    [InlineData(LineKind.Bill, 1, null, false)]
+    [InlineData(LineKind.Bill, 12, "2026-12-01", false)]
+    [InlineData(LineKind.Reserve, 12, null, false)]
+    public void Only_a_running_bill_every_few_months_needs_a_due_month(LineKind kind, int months, string? stopped, bool needed)
+    {
+        var line = new BudgetLine(1, "joint", "Wonen", "Water", null, kind, [new AmountVersion(10m, Rhythm.EveryMonths(months), null)],
+            stopped is null ? null : DateOnly.Parse(stopped, CultureInfo.InvariantCulture));
+
+        Assert.Equal(needed, Float.NeedsDueMonth(line, new DateOnly(2026, 12, 29)));
+    }
 }

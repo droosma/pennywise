@@ -38,6 +38,10 @@ public static class Float
         return new FloatLine(line.Id, mustStay, lastPaid, next, basis);
     }
 
+    public static bool NeedsDueMonth(BudgetLine line, DateOnly today) =>
+        line.Kind == LineKind.Bill && !(today >= line.StoppedFrom)
+        && (line.On(today) ?? line.Versions.MinBy(version => version.From ?? DateOnly.MinValue))?.Rhythm.Months > 1;
+
     private static decimal HighestInMonth(BudgetLine line, DateOnly first) =>
         line.Versions
             .Where(version => version.From > first && version.From < first.AddMonths(1) && !(version.From >= line.StoppedFrom))

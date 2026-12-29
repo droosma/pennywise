@@ -1,3 +1,4 @@
+using System.Globalization;
 using Pennywise.Core;
 
 namespace Pennywise.Core.Tests;
@@ -170,4 +171,24 @@ public class ReservesTests
 
     private static BudgetLine Reserve(decimal amount, params AmountVersion[] later) =>
         new(8, "joint", "Home", "Pest control", null, LineKind.Reserve, [new AmountVersion(amount, Rhythm.Yearly, null), .. later], null);
+
+    [Theory]
+    [InlineData(null, "200.00")]
+    [InlineData("2027-02-01", "200.00")]
+    public void A_full_year_in_whole_cents_also_for_a_reserve_that_starts_later(string? from, string expected)
+    {
+        var line = new BudgetLine(1, "joint", "Wonen", "Ongedierte", null, LineKind.Reserve,
+            [new AmountVersion(200m, Rhythm.Yearly, from is null ? null : DateOnly.Parse(from, CultureInfo.InvariantCulture))], null);
+
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), Reserves.FullYear(line, new DateOnly(2026, 12, 29)));
+    }
+
+    [Fact]
+    public void A_full_year_of_an_amount_in_weeks_is_cut_to_whole_cents()
+    {
+        var line = new BudgetLine(1, "joint", "Wonen", "Ongedierte", null, LineKind.Reserve,
+            [new AmountVersion(10m, Rhythm.EveryWeeks(6), null)], null);
+
+        Assert.Equal(86.96m, Reserves.FullYear(line, new DateOnly(2026, 12, 29)));
+    }
 }

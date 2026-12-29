@@ -1,0 +1,82 @@
+@page "/instellingen"
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Settings
+@model IndexModel
+@{
+    ViewData["Title"] = "Instellingen";
+    var form = Model.Form;
+}
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Errors.Count > 0)
+{
+<p class="notice" role="alert">Er is niets opgeslagen. Kijk bij de velden met een melding.</p>
+}
+<form class="form" method="post" action="/instellingen">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@form.Seen">
+<label>Lastenrekening
+<select name="BillsAccount" aria-invalid="@Invalid("BillsAccount")">
+<option value="">Kies een rekening</option>
+@foreach (var account in Model.Accounts)
+{
+<option value="@account.Id" selected="@(form.BillsAccount == account.Id.ToString())">@account.Name (@account.Number)</option>
+}
+</select>
+</label>
+@{ Error("BillsAccount"); }
+@if (Model.Accounts.Count == 0)
+{
+<p class="hint">Er is nog geen rekening. <a href="/transacties/rekeningen">Voeg eerst een rekening toe</a></p>
+}
+<label>Buffer
+<input type="text" inputmode="decimal" name="Buffer" value="@form.Buffer" aria-invalid="@Invalid("Buffer")">
+</label>
+@{ Error("Buffer"); }
+<p class="hint">Dit bedrag blijft altijd op de lastenrekening staan.</p>
+<h2>Al opzij gezet voor reserves</h2>
+@if (Model.Reserves.Count == 0)
+{
+<p>Er zijn geen reserves in het gezamenlijke budget.</p>
+}
+@foreach (var reserve in Model.Reserves)
+{
+var key = $"Reserve{reserve.Line.Id}";
+<label>@reserve.Title
+<input type="text" inputmode="decimal" name="Reserves[@reserve.Line.Id]" value="@form.Reserves.GetValueOrDefault(reserve.Line.Id)" aria-invalid="@Invalid(key)">
+</label>
+<p class="hint">Een heel jaar is @Dutch.Euro(reserve.FullYear).@(reserve.Start is { } start ? $" Opgegeven op {Dutch.Date(start.Date)}." : "")</p>
+Error(key);
+}
+<h2>Rekeningen zonder bekende betaling</h2>
+@if (Model.Bills.Count == 0)
+{
+<p>Er is geen rekening waarvan je de maand moet opgeven.</p>
+}
+@foreach (var bill in Model.Bills)
+{
+var key = $"Due{bill.Line.Id}";
+<label>@bill.Title: in welke maand komt deze?
+<select name="Due[@bill.Line.Id]" aria-invalid="@Invalid(key)">
+<option value="">Niet bekend</option>
+@for (var month = 1; month <= 12; month++)
+{
+<option value="@month" selected="@(form.Due.GetValueOrDefault(bill.Line.Id) == month.ToString())">@Dutch.Month(month)</option>
+}
+</select>
+</label>
+Error(key);
+}
+<button>Opslaan</button>
+</form>
+
+@functions {
+    string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
+
+    void Error(string field)
+    {
+        if (Model.Errors.TryGetValue(field, out var message))
+        {
+<p class="error">@message</p>
+        }
+    }
+}
