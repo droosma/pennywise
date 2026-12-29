@@ -123,6 +123,47 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         Assert.Contains("Opgeslagen: 1 betaling geplaatst.", saved);
         Assert.Empty(Store.Unplaced());
+        Assert.Equal($"T1 {property} -34000,T1 {sewer} -22000,T1 {waste} -10000", Allocations());
+    }
+
+    [Fact]
+    public async Task A_changed_split_divides_the_other_payments_in_the_same_proportion_and_the_rule_keeps_all_lines()
+    {
+        var browser = await SignedIn();
+        var property = AddLine("Onroerendezaakbelasting", 300m);
+        var sewer = AddLine("Rioolheffing", 200m);
+        var waste = AddLine("Afvalstoffenheffing", 100m);
+        await Import(browser, Row("T1", "02-11-2026", "330,00", Town), Row("T2", "02-12-2026", "660,00", Town));
+
+        var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{property}"), ("Lines", $"{sewer}"),
+            ("Lines", $"{waste}"), ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"),
+            ($"Parts[{waste}]", "100,00"), ("Always", "true"));
+
+        Assert.Contains("Opgeslagen: 2 betalingen geplaatst.", saved);
+        Assert.DoesNotContain("Let op", saved);
+        Assert.Equal(
+            $"T1 {property} -17000,T1 {sewer} -11000,T1 {waste} -5000," +
+            $"T2 {property} -34000,T2 {sewer} -22000,T2 {waste} -10000",
+            Allocations());
+        Assert.Equal(new RuleTarget.Lines([property, sewer, waste]), Assert.Single(RuleStore.All()).Target);
+    }
+
+    [Fact]
+    public async Task A_new_rule_also_places_the_other_open_questions_that_it_matches()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 20m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", Water), Row("W2", "01-12-2026", "20,00", Water, "NL00ZZZ000000000000"));
+        Assert.Contains("Vragen (2)</a>", await Read(await browser.GetAsync(Page)));
+        var first = Store.Unplaced().Where(row => row.Transaction.Reference == "W1").Select(row => row.Id).ToList();
+
+        var saved = await Answer(browser, first, ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
+
+        Assert.Contains("Opgeslagen: 1 betaling geplaatst.", saved);
+        Assert.Contains("Meteen ook geplaatst uit andere open vragen: 1 betaling.", saved);
+        Assert.Contains("Er zijn geen open vragen.", saved);
+        Assert.Contains("Vragen (0)</a>", saved);
+        Assert.Empty(Store.Unplaced());
     }
 
     [Fact]
@@ -146,15 +187,18 @@ public sealed partial class QuestionsPageTests : IDisposable
         var browser = await SignedIn();
         var old = AddLine("Oud water", 20m);
         var current = AddLine("Water", 20m);
-        RuleStore.Add(new Rule(0, Water, null, null, null, false, new RuleTarget.Lines([old])), User);
+        var oldRule = RuleStore.Add(new Rule(0, Water, null, null, null, false, new RuleTarget.Lines([old])), User);
         _host.Services.GetRequiredService<BudgetStore>().StopLine(old, new DateOnly(2026, 1, 1), User);
-        await Import(browser, Row("W1", "01-12-2026", "20,00", Water));
+        await Import(browser, Row("W0", "01-12-2025", "20,00", Water), Row("W1", "01-12-2026", "20,00", Water));
+        Assert.Equal($"W0 {old} -2000", Allocations());
 
         var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{current}"), ("Always", "true"));
 
         Assert.Contains("Dit vervangt een eerdere regel", saved);
         Assert.DoesNotContain("Let op", saved);
         Assert.Equal(new RuleTarget.Lines([current]), Assert.Single(RuleStore.All()).Target);
+        Assert.Equal($"W0 {old} -2000,W1 {current} -2000", Allocations());
+        Assert.Equal(oldRule, Scalar("SELECT placed_by_rule FROM allocation WHERE line_id = $line", ("$line", old)));
     }
 
     [Fact]
@@ -213,6 +257,21 @@ public sealed partial class QuestionsPageTests : IDisposable
         new NewLine("joint", "Wonen", name, null, LineKind.Bill, new AmountVersion(yearly, Rhythm.EveryMonths(12), null)),
         User);
 
+    private string Allocations() => (string)Scalar(
+        "SELECT group_concat(part) FROM (SELECT t.reference || ' ' || a.line_id || ' ' || a.cents AS part " +
+        "FROM allocation a JOIN bank_transaction t ON t.id = a.transaction_id ORDER BY t.reference, a.line_id)");
+
+    private object Scalar(string sql, params (string Name, object Value)[] values)
+    {
+        using var connection = _host.Services.GetRequiredService<Database>().Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in values)
+            command.Parameters.AddWithValue(name, value);
+
+        return command.ExecuteScalar()!;
+    }
+
     private List<long> Ids() => Store.Unplaced().Select(row => row.Id).ToList();
 
     private async Task Import(HttpClient browser, params string[] rows)
@@ -223,8 +282,8 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Read(await TemporaryHost.Upload(browser, ImportPage, string.Join('\n', [Header, .. rows])));
     }
 
-    private static string Row(string reference, string date, string amount, string counter) =>
-        $"{Bills};{date};EUR;Afschrijvingen;{amount};{counter};Voorbeeld;Incasso;Termijn;;;{reference}";
+    private static string Row(string reference, string date, string amount, string counter, string creditor = "") =>
+        $"{Bills};{date};EUR;Afschrijvingen;{amount};{counter};Voorbeeld;Incasso;Termijn;;{creditor};{reference}";
 
     private static async Task<string> Answer(HttpClient browser, List<long> ids, params (string, string)[] fields)
     {
