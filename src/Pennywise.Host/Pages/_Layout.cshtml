@@ -1,3 +1,8 @@
+@inject Pennywise.Host.OpenQuestions OpenQuestions
+@{
+    var page = ViewContext.RouteData.Values["page"]?.ToString();
+    var questions = User.Identity?.IsAuthenticated == true && page != "/Error" ? OpenQuestions.Count() : (int?)null;
+}
 <!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -13,8 +18,9 @@
 <a class="brand" href="/"><img src="/icon.svg" alt="" width="40" height="40">Pennywise</a>
 <nav aria-label="Menu">
 <a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overzicht</a>
-<a href="/budget" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
-<a href="/transacties/inlezen" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Transactions/") == true ? "page" : null)">Transacties</a>
+<a href="/budget" aria-current="@(page?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
+<a href="/transacties/inlezen" aria-current="@(page?.StartsWith("/Transactions/") == true && page != "/Transactions/Questions" ? "page" : null)">Transacties</a>
+<a href="/transacties/vragen" aria-current="@(page == "/Transactions/Questions" ? "page" : null)">Vragen@(questions is { } count ? $" ({count})" : "")</a>
 <a href="/instellingen/toegang" aria-current="@(ViewContext.RouteData.Values["page"] is "/Settings/Access" ? "page" : null)">Toegang</a>
 </nav>
 </header>

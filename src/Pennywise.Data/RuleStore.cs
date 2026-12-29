@@ -10,6 +10,11 @@ public sealed class RuleStore(Database database)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
+        return All(connection, transaction);
+    }
+
+    internal static List<Rule> All(SqliteConnection connection, SqliteTransaction transaction)
+    {
         var lines = Lines(connection, transaction);
         using var command = Command(connection, transaction,
             "SELECT id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, outside_reason " +
@@ -36,6 +41,13 @@ public sealed class RuleStore(Database database)
 
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
+        var id = Add(connection, transaction, rule, userId);
+        transaction.Commit();
+        return id;
+    }
+
+    internal static long Add(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId)
+    {
         var id = Insert(connection, transaction,
             "INSERT INTO rule(counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +
             "outside_reason, user_id, created_at) VALUES ($counter, $creditor, $mandate, $text, $moneyIn, $other, $reason, " +
@@ -48,7 +60,6 @@ public sealed class RuleStore(Database database)
             Insert(connection, transaction, "INSERT INTO rule_line(rule_id, line_id) VALUES ($rule, $line)",
                 ("$rule", id), ("$line", line));
 
-        transaction.Commit();
         return id;
     }
 

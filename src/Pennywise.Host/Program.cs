@@ -17,6 +17,7 @@ builder.AddSignIn();
 builder.Services.AddSingleton<TransactionStore>();
 builder.Services.AddSingleton<RuleStore>();
 builder.Services.AddSingleton<Importer>();
+builder.Services.AddSingleton<OpenQuestions>();
 builder.Services.AddRazorPages();
 var app = builder.Build();
 app.Logger.WarnWhenOpenToOthers(folder);

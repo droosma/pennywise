@@ -87,6 +87,15 @@ public static partial class Rules
         return new Rule(0, counter, creditor, mandate, text, transaction.Amount > 0, target);
     }
 
+    public static bool Identifies(Rule rule) => Identifiers(rule) > 0;
+
+    public static bool SameConditions(Rule one, Rule other) =>
+        one.MoneyIn == other.MoneyIn
+        && Same(AccountNumber(one.CounterAccount ?? ""), AccountNumber(other.CounterAccount ?? ""))
+        && Same(one.CreditorId ?? "", other.CreditorId)
+        && Same(one.Mandate ?? "", other.Mandate)
+        && Same(one.TextContains ?? "", other.TextContains ?? "");
+
     private static bool Fits(Rule rule, BankTransaction transaction) =>
         Identifiers(rule) > 0
         && (rule.MoneyIn is not { } moneyIn || moneyIn == transaction.Amount > 0)
@@ -106,7 +115,7 @@ public static partial class Rules
 
     private static int Fields(Rule rule) => Identifiers(rule) + (rule.MoneyIn is null ? 0 : 1);
 
-    private static bool Same(string one, string? other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+    private static bool Same(string one, string? other) => string.Equals(one, other ?? "", StringComparison.OrdinalIgnoreCase);
 
     private static string AccountNumber(string number) => number.Replace(" ", "");
 

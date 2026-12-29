@@ -16,8 +16,25 @@ public static class Split
             weights = ordered.Select(_ => 1m).ToList();
         }
 
+        return Over(amount, ordered.Select(line => line.Id).ToList(), weights);
+    }
+
+    public static IReadOnlyList<(long LineId, decimal Amount)> InProportion(
+        decimal amount, IReadOnlyList<(long LineId, decimal Amount)> example)
+    {
+        var weights = example.Select(part => part.Amount).ToList();
+        if (weights.Count == 0 || weights.Any(weight => weight < 0m) || weights.Sum() == 0m)
+        {
+            throw new ArgumentException("An example split has parts of zero or more, and not only zero.", nameof(example));
+        }
+
+        return Over(amount, example.Select(part => part.LineId).ToList(), weights);
+    }
+
+    private static List<(long LineId, decimal Amount)> Over(decimal amount, List<long> lines, List<decimal> weights)
+    {
         var sign = Math.Sign(amount);
         var parts = Apportion.InCents(Math.Abs(amount), weights);
-        return ordered.Select((line, index) => (line.Id, sign * parts[index])).ToList();
+        return lines.Select((line, index) => (line, sign * parts[index])).ToList();
     }
 }
