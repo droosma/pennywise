@@ -38,6 +38,10 @@ Set these as environment variables before you start Pennywise.
 |---|---|
 | `Data__Folder` | The folder for the data. See [Data folder](#data-folder) |
 | `Excel__Folder` | The folder for the Excel file. Without it, the data folder. See [The Excel file](docs/budget.md#the-excel-file) |
+| `Model__Url` | The address of a model in your own network. See [Local model](docs/local-model.md) |
+| `Model__Name` | The name of the model at that address |
+| `Model__Key` | The key of that server, if it asks for one. Never put it in a file in this repository |
+| `Model__Think` | `false` lets the model answer without thinking first. Without it, `true` |
 | `Auth__Microsoft__ClientId` | The client ID of the app at Microsoft |
 | `Auth__Microsoft__ClientSecret` | The client secret of that app. Never put it in a file in this repository |
 | `Auth__AllowedUsers__0` | The first account that gets in. Only fills an empty list |

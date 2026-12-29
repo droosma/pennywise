@@ -4,11 +4,13 @@
     <Project Path="src/Pennywise.Data/Pennywise.Data.csproj" />
     <Project Path="src/Pennywise.Excel/Pennywise.Excel.csproj" />
     <Project Path="src/Pennywise.Host/Pennywise.Host.csproj" />
+    <Project Path="src/Pennywise.Model/Pennywise.Model.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Pennywise.Core.Tests/Pennywise.Core.Tests.csproj" />
     <Project Path="tests/Pennywise.Data.Tests/Pennywise.Data.Tests.csproj" />
     <Project Path="tests/Pennywise.Excel.Tests/Pennywise.Excel.Tests.csproj" />
     <Project Path="tests/Pennywise.Host.Tests/Pennywise.Host.Tests.csproj" />
+    <Project Path="tests/Pennywise.Model.Tests/Pennywise.Model.Tests.csproj" />
   </Folder>
 </Solution>
