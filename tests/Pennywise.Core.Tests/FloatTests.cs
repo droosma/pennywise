@@ -125,6 +125,80 @@ public class FloatTests
     }
 
     [Theory]
+    [InlineData("2026-12-29")]
+    [InlineData("2027-01-02")]
+    public void A_change_to_a_shorter_rhythm_keeps_the_date_of_the_paid_period(string today)
+    {
+        var line = Bill(600, Rhythm.Yearly, new AmountVersion(150, Rhythm.EveryMonths(3), new DateOnly(2027, 1, 1)));
+        var paid = new DateOnly(2026, 3, 15);
+        var date = DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture);
+
+        var result = Float.For(line, paid, null, date);
+
+        Assert.Equal((new DateOnly(2027, 3, 15), FloatBasis.SinceLastPayment), (result.Next!.Value, result.Basis));
+        Assert.Equal(125m, result.MustStay);
+    }
+
+    [Theory]
+    [InlineData("2026-12-29", 400)]
+    [InlineData("2027-01-02", 600)]
+    public void A_change_to_a_longer_rhythm_keeps_the_date_of_the_paid_period(string today, int mustStay)
+    {
+        var line = Bill(150, Rhythm.EveryMonths(3), new AmountVersion(600, Rhythm.Yearly, new DateOnly(2027, 1, 1)));
+        var paid = new DateOnly(2026, 11, 1);
+
+        var result = Float.For(line, paid, null, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(new FloatLine(7, mustStay, paid, new DateOnly(2027, 2, 1), FloatBasis.SinceLastPayment), result);
+    }
+
+    [Fact]
+    public void A_monthly_bill_that_becomes_yearly_keeps_the_yearly_amount()
+    {
+        var line = Bill(50, Rhythm.Monthly, new AmountVersion(600, Rhythm.Yearly, new DateOnly(2027, 1, 1)));
+
+        Assert.Equal(600m, Float.For(line, new DateOnly(2026, 12, 1), null, Today).MustStay);
+    }
+
+    [Theory]
+    [InlineData("2026-12-29", 500)]
+    [InlineData("2027-03-01", 600)]
+    [InlineData("2027-03-20", 600)]
+    public void A_bill_that_starts_in_the_middle_of_its_due_month_counts(string today, int mustStay)
+    {
+        var line = Bill(600, Rhythm.Yearly) with { Versions = [new AmountVersion(600, Rhythm.Yearly, new DateOnly(2027, 3, 15))] };
+
+        var result = Float.For(line, null, 3, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(mustStay, result.MustStay);
+    }
+
+    [Theory]
+    [InlineData("2027-03-01", 720)]
+    [InlineData("2027-03-20", 720)]
+    public void An_increase_in_the_middle_of_the_due_month_counts(string today, int mustStay)
+    {
+        var line = Bill(600, Rhythm.Yearly, new AmountVersion(720, Rhythm.Yearly, new DateOnly(2027, 3, 10)));
+
+        var result = Float.For(line, null, 3, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(mustStay, result.MustStay);
+    }
+
+    [Theory]
+    [InlineData(29)]
+    [InlineData(30)]
+    [InlineData(31)]
+    public void Deposits_on_day_29_to_31_can_be_one_deposit_short_in_a_short_month(int depositDay)
+    {
+        var today = new DateOnly(2026, 2, 28);
+
+        var result = Float.For(Bill(600, Rhythm.Yearly), new DateOnly(2026, 1, 28), null, today);
+
+        Assert.Equal(550m, result.MustStay + DepositsUpTo(today, result.Next!.Value, depositDay) * 50);
+    }
+
+    [Theory]
     [InlineData(2, "2026-01-15")]
     [InlineData(3, "2026-01-31")]
     [InlineData(6, "2026-02-28")]
@@ -158,7 +232,7 @@ public class FloatTests
     private static int DepositsUpTo(DateOnly from, DateOnly bill, int depositDay) =>
         Enumerable.Range(0, (bill.Year - from.Year) * 12 + bill.Month - from.Month + 1)
             .Select(month => new DateOnly(from.Year, from.Month, 1).AddMonths(month))
-            .Select(first => first.AddDays(depositDay - 1))
+            .Select(first => first.AddDays(Math.Min(depositDay, DateTime.DaysInMonth(first.Year, first.Month)) - 1))
             .Count(deposit => deposit > from && deposit <= bill);
 
     private static BudgetLine Bill(decimal amount, Rhythm rhythm, params AmountVersion[] later) =>
