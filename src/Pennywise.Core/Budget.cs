@@ -4,6 +4,12 @@ public enum LineKind { Bill, Reserve, Saving, Refund }
 
 public sealed record AmountVersion(decimal Amount, Rhythm Rhythm, DateOnly? From);
 
+public sealed record YearlyChange(decimal Amount, decimal? Fraction)
+{
+    public static YearlyChange Between(decimal? before, decimal after) =>
+        new(after - (before ?? 0m), before is { } old && old != 0 ? (after - old) / Math.Abs(old) : null);
+}
+
 public sealed record BudgetLine(long Id, string Owner, string Group, string Name, string? Part, LineKind Kind,
     IReadOnlyList<AmountVersion> Versions, DateOnly? StoppedFrom)
 {
@@ -29,11 +35,16 @@ public sealed record BudgetLine(long Id, string Owner, string Group, string Name
             return 0m;
         }
 
+        return PerYear(Kind, version);
+    }
+
+    public static decimal PerYear(LineKind kind, AmountVersion version)
+    {
         var perYear = version.Rhythm.Months > 0
             ? version.Amount * 12 / version.Rhythm.Months
             : version.Amount * 365.25m / (7 * version.Rhythm.Weeks);
 
-        return Kind == LineKind.Refund ? -perYear : perYear;
+        return kind == LineKind.Refund ? -perYear : perYear;
     }
 
     public decimal PerMonth(DateOnly date) => PerYear(date) / 12;

@@ -71,16 +71,25 @@ public static class BudgetForms
 
     public static IReadOnlyList<HistoryEntry> History(IEnumerable<Change> changes, Users users, TimeProvider time)
     {
-        var names = users.All().ToDictionary(user => user.Id, user => user.Name);
+        var names = Names(users);
         return changes
             .OrderByDescending(change => change.Id)
             .Select(change => new HistoryEntry(
-                names.GetValueOrDefault(change.UserId) is { Length: > 0 } name ? name : change.UserId,
-                Dutch.Date(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(change.At, time.LocalTimeZone).DateTime)),
+                Who(names, change),
+                Day(change, time),
                 Describe(change),
                 change.Note))
             .ToList();
     }
+
+    public static IReadOnlyDictionary<string, string> Names(Users users) =>
+        users.All().ToDictionary(user => user.Id, user => user.Name);
+
+    public static string Who(IReadOnlyDictionary<string, string> names, Change change) =>
+        names.GetValueOrDefault(change.UserId) is { Length: > 0 } name ? name : change.UserId;
+
+    public static string Day(Change change, TimeProvider time) =>
+        Dutch.Date(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(change.At, time.LocalTimeZone).DateTime));
 
     private static string Describe(Change change)
     {
@@ -97,10 +106,10 @@ public static class BudgetForms
         };
     }
 
-    private static string Money(ChangeValue value) => $"{Dutch.Euro(value.Amount!.Value)} {Dutch.Rhythm(value.Rhythm!.Value)}";
+    public static string Money(ChangeValue value) => $"{Dutch.Euro(value.Amount!.Value)} {Dutch.Rhythm(value.Rhythm!.Value)}";
 
     private static string Since(ChangeValue value) => value.From is { } from ? $", vanaf {Dutch.Date(from)}" : "";
 
-    private static string Title(ChangeValue value) =>
+    public static string Title(ChangeValue value) =>
         string.Join(" / ", new[] { value.Group, value.Name, value.Part }.Where(text => text is not null));
 }

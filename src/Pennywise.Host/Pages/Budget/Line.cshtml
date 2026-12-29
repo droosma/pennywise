@@ -116,6 +116,7 @@ else
 </form>
 </section>
 @await Html.PartialAsync("_History", Model.History)
+<p class="links"><a href="/budget/geschiedenis?regel=@line.Id">Bedragen en verschil per jaar van deze regel</a></p>
 }
 
 @functions {
