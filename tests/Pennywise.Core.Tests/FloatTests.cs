@@ -252,4 +252,12 @@ public class FloatTests
 
         Assert.Equal(needed, Float.NeedsDueMonth(line, new DateOnly(2026, 12, 29)));
     }
+
+    [Fact]
+    public void A_bill_that_starts_later_already_needs_a_due_month()
+    {
+        var line = Bill(600, Rhythm.Yearly) with { Versions = [new AmountVersion(600, Rhythm.Yearly, new DateOnly(2027, 1, 1))] };
+
+        Assert.True(Float.NeedsDueMonth(line, Today));
+    }
 }
