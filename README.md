@@ -18,6 +18,21 @@ dotnet test Pennywise.slnx
 dotnet run --project src/Pennywise.Host
 ```
 
+## Sign-in
+
+Only Microsoft accounts on a list get in.
+
+1. Register an app in Microsoft Entra for accounts in any organisation and personal Microsoft accounts. Add the web redirect URI `http://localhost:5090/signin-oidc` and make a client secret.
+2. Set `Auth__Microsoft__ClientId` and `Auth__Microsoft__ClientSecret` as environment variables. Never put the secret in a file in this repository.
+3. Start Pennywise and sign in. The page `Geen toegang` shows the id of your account, `aad:<tenant id>:<object id>`.
+4. Set `Auth__AllowedUsers__0` to that id and start Pennywise again.
+
+`Auth:AllowedUsers` only fills an empty list. After that, the list is the table `app_user` in the database.
+
+For development without Microsoft, set `Auth__FakeLogin__Enabled=true`. This works only in a Debug build in the Development environment. Pennywise does not start with it anywhere else. The fake account is `aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001`.
+
+## Data
+
 The data is in one SQLite file, `pennywise.db`, in the data folder. The setting `Data:Folder` names that folder (environment variable `Data__Folder`). Without it, the folder is `pennywise` in your local application data folder.
 
 Free software under the [MIT license](LICENSE).

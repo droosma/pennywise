@@ -1,14 +1,73 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Pennywise.Host.Tests;
 
-public sealed class TemporaryHost : WebApplicationFactory<Program>
+public sealed partial class TemporaryHost : WebApplicationFactory<Program>
 {
+    public const string ClientId = "test-client";
+
     public string Folder { get; } = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseSetting("Data:Folder", Folder);
+    public FakeMicrosoft Microsoft { get; } = new();
+
+    public Dictionary<string, string> Settings { get; } = new()
+    {
+        ["Auth:Microsoft:ClientId"] = ClientId,
+        ["Auth:Microsoft:ClientSecret"] = "test-secret",
+    };
+
+    public string Environment { get; set; } = "Development";
+
+    public HttpClient CreateBrowser() => CreateClient(new WebApplicationFactoryClientOptions
+    {
+        AllowAutoRedirect = false,
+        BaseAddress = new Uri("https://localhost"),
+    });
+
+    public static async Task<HttpResponseMessage> Submit(
+        HttpClient browser, string page, string action, params (string Name, string Value)[] fields)
+    {
+        var html = await browser.GetStringAsync(page);
+        var token = HiddenToken().Match(html);
+        var form = fields.Select(field => KeyValuePair.Create(field.Name, field.Value))
+            .Append(KeyValuePair.Create(token.Groups["name"].Value, token.Groups["value"].Value));
+
+        return await browser.PostAsync(action, new FormUrlEncodedContent(form));
+    }
+
+    public async Task<HttpResponseMessage> SignIn(HttpClient browser, string objectId, string returnUrl = "/")
+    {
+        Microsoft.Claims["oid"] = objectId;
+        var challenge = await Submit(browser, "/aanmelden", "/aanmelden", ("returnUrl", returnUrl));
+        Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+        var sent = Query(challenge.Headers.Location!);
+        Microsoft.Nonce = sent["nonce"];
+
+        return await browser.PostAsync("/signin-oidc", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["code"] = "test-code", ["state"] = sent["state"] }));
+    }
+
+    public static Dictionary<string, string> Query(Uri url) => url.Query.TrimStart('?').Split('&')
+        .Select(pair => pair.Split('=', 2))
+        .ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]));
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(Environment);
+        builder.UseSetting("Data:Folder", Folder);
+        foreach (var (key, value) in Settings)
+            builder.UseSetting(key, value);
+
+        builder.ConfigureTestServices(services => services.Configure<OpenIdConnectOptions>(
+            "Microsoft", options => options.BackchannelHttpHandler = Microsoft));
+    }
 
     protected override void Dispose(bool disposing)
     {
@@ -17,4 +76,7 @@ public sealed class TemporaryHost : WebApplicationFactory<Program>
         if (Directory.Exists(Folder))
             Directory.Delete(Folder, recursive: true);
     }
+
+    [GeneratedRegex("<input type=\"hidden\" name=\"(?<name>__RequestVerificationToken)\" value=\"(?<value>[^\"]+)\">")]
+    private static partial Regex HiddenToken();
 }
