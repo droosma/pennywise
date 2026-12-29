@@ -23,9 +23,12 @@ builder.Services.AddSingleton<RuleStore>();
 builder.Services.AddSingleton<BalanceStore>();
 builder.Services.AddSingleton<Importer>();
 builder.Services.AddSingleton<OpenQuestions>();
+var modelProblem = builder.AddModel();
 builder.Services.AddRazorPages();
 var app = builder.Build();
 app.Logger.WarnWhenOpenToOthers(folder);
+if (modelProblem is not null)
+    app.Logger.LogError("Pennywise works without a model: {Problem}", modelProblem);
 
 foreach (var migration in Migrator.Run(database, app.Services.GetRequiredService<TimeProvider>()))
     app.Logger.LogInformation("Ran migration {Migration} on {Database}", migration, database.Path);
