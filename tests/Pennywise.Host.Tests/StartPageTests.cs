@@ -50,6 +50,19 @@ public sealed class StartPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_a_saved_line_links_to_its_form()
+    {
+        var browser = await SignedIn();
+
+        var check = await Check(browser, Sample());
+        await Save(browser, Payload(check));
+        var budget = await Page(browser, "/budget");
+
+        Assert.DoesNotContain("href=\"/budget/regel/", check);
+        Assert.Contains($"href=\"/budget/regel/{Store.Lines().First(line => line.Owner == "joint").Id}\"", budget);
+    }
+
+    [Fact]
     public async Task A_sheet_with_one_wrong_row_saves_nothing_and_names_the_row()
     {
         var browser = await SignedIn();
