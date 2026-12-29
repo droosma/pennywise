@@ -116,6 +116,34 @@ public class RulesTests
             Rules.Match(first with { CounterName = "VOORBEELD WINKEL 009981" }, Own, [rule]));
     }
 
+    [Fact]
+    public void A_suggested_rule_for_money_in_without_a_number_or_name_uses_the_description()
+    {
+        var first = Payment(25m, counter: "", description: "Terugbetaling statiegeld 004512") with { CounterName = "" };
+
+        var rule = Rules.Suggest(first, Lines(10));
+
+        Assert.Equal("Terugbetaling statiegeld", rule.TextContains);
+        Assert.True(rule.MoneyIn);
+        Assert.Equal(
+            Lines(10),
+            Rules.Match(first with { Amount = 30m, Description = "TERUGBETALING STATIEGELD 009981" }, Own, [rule]));
+    }
+
+    [Fact]
+    public void An_own_account_number_written_in_groups_is_still_a_transfer()
+    {
+        Account[] own = [.. Own, new(3, "NL00 TEST 0000 0000 03", "Buffer", AccountKind.Pot, "joint")];
+
+        Assert.Equal(new RuleTarget.Transfer(3), Rules.Match(Payment(-250m, counter: "NL00TEST0000000003"), own, []));
+    }
+
+    [Fact]
+    public void A_rule_with_an_account_number_written_in_groups_still_matches() =>
+        Assert.Equal(
+            Lines(10),
+            Rules.Match(Payment(-10m), Own, [Rule(1, Lines(10), counter: "NL00 TEST 0000 0000 02")]));
+
     private static RuleTarget.Lines Lines(params long[] ids) => new(ids);
 
     private static Rule Rule(long id, RuleTarget target, string? counter = null, string? creditor = null,
