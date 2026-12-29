@@ -52,6 +52,7 @@ public sealed class BudgetPageTests : IDisposable
         var now = await Page(browser, "/budget");
 
         Assert.Contains("zoals het was op 30 juni 2026, niet dat van vandaag", past);
+        Assert.Contains("De bedragen zijn van die datum, de namen zijn die van nu.", past);
         Assert.Contains("€ 20,00 per maand", past);
         Assert.DoesNotContain("€ 35,00", past);
         Assert.Contains("€ 35,00 per maand", now);
@@ -161,6 +162,21 @@ public sealed class BudgetPageTests : IDisposable
         Assert.Contains(
             "<div class=\"row\"><span class=\"name\">Afrondingsverschil</span>" + Sums("€ 0,01", "€ 0,00") + "</div>"
             + "<div class=\"row\"><strong class=\"name\">Totaal</strong>" + Sums("€ 25,00", "€ 300,00"),
+            page);
+    }
+
+    [Fact]
+    public async Task Lines_that_do_not_add_up_to_their_group_show_the_rounding_difference_in_the_group()
+    {
+        var browser = await SignedIn();
+        Add("Wonen", "Een", 100, Rhythm.EveryMonths(12));
+        Add("Wonen", "Twee", 100, Rhythm.EveryMonths(12));
+        Add("Wonen", "Drie", 100, Rhythm.EveryMonths(12));
+
+        var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
+
+        Assert.Contains(
+            "</li></ul><div class=\"row\"><span class=\"name\">Afrondingsverschil</span>" + Sums("€ 0,01", "€ 0,00") + "</div></details>",
             page);
     }
 
