@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Pennywise.Host.Tests;
 
@@ -24,6 +26,8 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
     };
 
     public string Environment { get; set; } = "Development";
+
+    public ConcurrentQueue<(LogLevel Level, string Message)> Log { get; } = new();
 
     public HttpClient CreateBrowser() => CreateClient(new WebApplicationFactoryClientOptions
     {
@@ -65,6 +69,7 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
         foreach (var (key, value) in Settings)
             builder.UseSetting(key, value);
 
+        builder.ConfigureLogging(logging => logging.AddProvider(new Recorder(Log)));
         builder.ConfigureTestServices(services => services.Configure<OpenIdConnectOptions>(
             "Microsoft", options => options.BackchannelHttpHandler = Microsoft));
     }
@@ -75,6 +80,23 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
         SqliteConnection.ClearAllPools();
         if (Directory.Exists(Folder))
             Directory.Delete(Folder, recursive: true);
+    }
+
+    private sealed class Recorder(ConcurrentQueue<(LogLevel, string)> log) : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            log.Enqueue((logLevel, formatter(state, exception)));
+
+        public void Dispose()
+        {
+        }
     }
 
     [GeneratedRegex("<input type=\"hidden\" name=\"(?<name>__RequestVerificationToken)\" value=\"(?<value>[^\"]+)\">")]
