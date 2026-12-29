@@ -18,21 +18,9 @@ public static class Shares
             return [];
         }
 
-        var cents = Math.Round(perMonth * 100, MidpointRounding.AwayFromZero);
-        var exact = current.Select(income => cents * income.Amount / total).ToList();
-        var parts = exact.Select(Math.Floor).ToArray();
-        var leftover = (int)(cents - parts.Sum());
-
-        foreach (var index in Enumerable.Range(0, parts.Length)
-            .OrderByDescending(index => exact[index] - parts[index])
-            .ThenByDescending(index => index)
-            .Take(leftover))
-        {
-            parts[index]++;
-        }
-
+        var parts = Apportion.InCents(perMonth, current.Select(income => income.Amount).ToList());
         return current
-            .Select((income, index) => new Share(income.Owner, income.Amount / total, parts[index] / 100))
+            .Select((income, index) => new Share(income.Owner, income.Amount / total, parts[index]))
             .ToList();
     }
 }
