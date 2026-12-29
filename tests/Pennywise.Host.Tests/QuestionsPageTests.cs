@@ -149,6 +149,53 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task An_unchanged_split_follows_the_budget_at_the_date_of_each_payment()
+    {
+        var browser = await SignedIn();
+        var property = AddLine("Onroerendezaakbelasting", 300m);
+        var sewer = AddLine("Rioolheffing", 200m);
+        var waste = AddLine("Afvalstoffenheffing", 100m);
+        _host.Services.GetRequiredService<BudgetStore>().ChangeAmount(
+            property, new AmountVersion(600m, Rhythm.EveryMonths(12), new DateOnly(2026, 12, 1)), null, User);
+        await Import(browser, Row("T1", "02-11-2026", "660,00", Town), Row("T2", "02-12-2026", "900,00", Town));
+        var ids = Ids();
+        (string, string)[] chosen =
+            [("Kind", "lines"), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];
+
+        var split = await Answer(browser, ids, chosen);
+
+        Assert.Contains("dan volgt elke andere betaling het budget op haar eigen datum.", split);
+        Assert.Contains($"name=\"Parts[{property}]\" value=\"600,00\"", split);
+
+        await Answer(browser, ids,
+            [.. chosen, ($"Parts[{property}]", "600,00"), ($"Parts[{sewer}]", "200,00"), ($"Parts[{waste}]", "100,00")]);
+
+        Assert.Equal(
+            $"T1 {property} -33000,T1 {sewer} -22000,T1 {waste} -11000," +
+            $"T2 {property} -60000,T2 {sewer} -20000,T2 {waste} -10000",
+            Allocations());
+    }
+
+    [Fact]
+    public async Task A_rule_that_another_rule_contradicts_warns_that_the_payment_will_be_asked_again()
+    {
+        var browser = await SignedIn();
+        var old = AddLine("Oud water", 20m);
+        var current = AddLine("Water", 20m);
+        RuleStore.Add(new Rule(0, null, null, null, "Voorbeeld", false, new RuleTarget.Lines([old])), User);
+        _host.Services.GetRequiredService<BudgetStore>().StopLine(old, new DateOnly(2026, 1, 1), User);
+        await Import(browser, Row("W1", "01-12-2026", "20,00", Water));
+
+        var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{current}"), ("Always", "true"));
+
+        Assert.Contains("Let op: een andere regel zegt iets anders. Pennywise vraagt dit de volgende keer weer.", saved);
+
+        await Import(browser, Row("W2", "02-12-2026", "20,00", Water));
+
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
     public async Task A_new_rule_also_places_the_other_open_questions_that_it_matches()
     {
         var browser = await SignedIn();
@@ -198,6 +245,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.DoesNotContain("Let op", saved);
         Assert.Equal(new RuleTarget.Lines([current]), Assert.Single(RuleStore.All()).Target);
         Assert.Equal($"W0 {old} -2000,W1 {current} -2000", Allocations());
+        Assert.NotEqual(oldRule, Assert.Single(RuleStore.All()).Id);
         Assert.Equal(oldRule, Scalar("SELECT placed_by_rule FROM allocation WHERE line_id = $line", ("$line", old)));
     }
 
