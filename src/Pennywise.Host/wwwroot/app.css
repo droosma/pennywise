@@ -27,3 +27,22 @@ h2 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 8px; }
 .card + .card { margin-top: 16px; }
 button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; font: inherit; font-weight: 600; color: var(--on-primary); background: var(--primary); cursor: pointer; }
 code { font-size: .875em; }
+h3 { font-size: 1.0625rem; margin: 0; }
+section { margin-top: 32px; }
+.notice { max-width: 40rem; border-left: 4px solid var(--focus); padding-left: 12px; }
+.filter { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; }
+.filter label { display: grid; }
+select, input { min-height: 44px; max-width: 100%; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 12px; font: inherit; color: var(--ink); background: var(--sheet); }
+.group, .total { background: var(--sheet); border: 1px solid var(--hairline); border-radius: 16px; margin-bottom: 12px; padding: 0 16px; }
+summary, .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; padding: 10px 0; }
+summary { cursor: pointer; min-height: 44px; font-weight: 600; }
+summary::before { content: "▸"; }
+details[open] > summary::before { content: "▾"; }
+.name { flex: 1 1 10rem; }
+.name small { display: block; font-size: .875rem; font-weight: 400; opacity: .8; }
+.sums { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.sums span { min-width: 11rem; text-align: right; white-space: nowrap; }
+.lines, .members { list-style: none; margin: 0; padding: 0; }
+.lines li { border-top: 1px solid var(--hairline); }
+.lines .lines { padding-left: 16px; }
+.members { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }

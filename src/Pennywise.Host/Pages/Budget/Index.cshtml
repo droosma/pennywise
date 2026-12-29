@@ -1,0 +1,126 @@
+@page
+@using Pennywise.Core
+@model Pennywise.Host.Pages.Budget.IndexModel
+@{
+    ViewData["Title"] = "Budget";
+    var date = Model.Date.ToString(Pennywise.Host.Pages.Budget.IndexModel.DateFormat, System.Globalization.CultureInfo.InvariantCulture);
+}
+@foreach (var warning in Model.Warnings)
+{
+<p class="notice" role="alert">@warning</p>
+}
+@if (Model.Empty)
+{
+<section class="card">
+<h2>Er is nog geen budget</h2>
+<p>Je vult het budget eerst met het startblad: een Excelbestand met vaste kolommen. Het inlezen daarvan kan nog niet in deze versie.</p>
+</section>
+}
+else
+{
+<form class="filter" method="get" action="/budget">
+<label>Van
+<select name="van">
+@foreach (var owner in Model.Owners)
+{
+<option value="@owner" selected="@(owner == Model.Owner)">@Pennywise.Host.Pages.Budget.IndexModel.Label(owner)</option>
+}
+</select>
+</label>
+<label>Datum <input type="date" name="datum" value="@date"></label>
+<button>Toon</button>
+</form>
+@if (Model.Date < Model.Today)
+{
+<p class="notice">Je ziet het budget zoals het was op @Dutch.Date(Model.Date), niet dat van vandaag.</p>
+}
+else if (Model.Date > Model.Today)
+{
+<p class="notice">Je ziet het budget zoals het wordt op @Dutch.Date(Model.Date), niet dat van vandaag.</p>
+}
+@if (Model.View.All.Rows.Count == 0)
+{
+<p>In dit budget staat op deze datum niets.</p>
+}
+else
+{
+@foreach (var group in Model.View.All.Rows)
+{
+<details class="group">
+<summary><span class="name">@group.Name</span>@{ Sums(group.Total); }</summary>
+@{ List(group); }
+</details>
+}
+<div class="total">
+@{ Difference(Model.View.All.Rounding); }
+<div class="row"><strong class="name">Totaal</strong>@{ Sums(Model.View.All.Total); }</div>
+</div>
+}
+}
+@if (Model.View.Members.Count > 0)
+{
+<section>
+<h2>Inkomen en aandeel</h2>
+<p>Ieders aandeel in de <a href="/budget?van=joint&amp;datum=@date">gezamenlijke kosten</a> van @Dutch.Euro(Model.View.JointPerMonth) per maand volgt het inkomen.</p>
+<ul class="members">
+@foreach (var member in Model.View.Members)
+{
+<li class="card">
+<h3>@Pennywise.Host.Pages.Budget.IndexModel.Label(member.Owner)</h3>
+@if (member.Income is { } income)
+{
+<p>Inkomen: @Dutch.Euro(income.Amount) per maand</p>
+}
+else
+{
+<p>Nog geen inkomen op deze datum.</p>
+}
+@if (member.Share is { } share)
+{
+<p>Aandeel: @Dutch.Percent(share.Fraction), dat is @Dutch.Euro(share.PerMonth) per maand</p>
+}
+</li>
+}
+</ul>
+</section>
+}
+
+@functions {
+    void Sums(Amounts amounts)
+    {
+<span class="sums"><span>@Dutch.Euro(amounts.PerMonth) per maand</span> <span>@Dutch.Euro(amounts.PerYear) per jaar</span></span>
+    }
+
+    void Difference(Amounts difference)
+    {
+        if (difference.PerMonth != 0 || difference.PerYear != 0)
+        {
+<div class="row"><span class="name">Afrondingsverschil</span>@{ Sums(difference); }</div>
+        }
+    }
+
+    void List(BudgetRow parent)
+    {
+<ul class="lines">
+@foreach (var row in parent.Rows)
+{
+<li>
+<div class="row">
+<span class="name">@(row.Name ?? "Zonder onderdeel")
+@if (row.Version is { } version)
+{
+<small>@(row.Kind == LineKind.Refund ? "Teruggave: " : "")@Dutch.Euro(version.Amount) @Dutch.Rhythm(version.Rhythm)</small>
+}
+</span>
+@{ Sums(row.Total); }
+</div>
+@if (row.Rows.Count > 0)
+{
+    List(row);
+}
+</li>
+}
+</ul>
+        Difference(parent.Rounding);
+    }
+}
