@@ -40,7 +40,8 @@ public static partial class SignIn
         builder.Services.AddSingleton<Users>();
         builder.Services.AddDataProtection()
             .SetApplicationName("pennywise")
-            .PersistKeysToFileSystem(KeyFolder(DataFolder.Resolve(builder.Configuration["Data:Folder"])));
+            .PersistKeysToFileSystem(new DirectoryInfo(
+                DataFolder.Ensure(DataFolder.Resolve(builder.Configuration["Data:Folder"]), "keys")));
         builder.Services.AddAntiforgery();
 
         var authentication = builder.Services
@@ -312,13 +313,5 @@ public static partial class SignIn
 
             return Task.CompletedTask;
         }
-    }
-
-    private static DirectoryInfo KeyFolder(string dataFolder)
-    {
-        var path = Path.GetFullPath(Path.Combine(dataFolder, "keys"));
-        return OperatingSystem.IsWindows()
-            ? Directory.CreateDirectory(path)
-            : Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 }

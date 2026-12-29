@@ -35,4 +35,6 @@ For development without Microsoft, set `Auth__FakeLogin__Enabled=true`. This wor
 
 The data is in one SQLite file, `pennywise.db`, in the data folder. The setting `Data:Folder` names that folder (environment variable `Data__Folder`). Without it, the folder is `pennywise` in your local application data folder.
 
+On Linux and macOS, Pennywise closes the data folder to other users of the machine (rights 0700), also when the folder exists. Give Pennywise a folder of its own. If Pennywise cannot close the folder, the log shows a warning.
+
 Free software under the [MIT license](LICENSE).

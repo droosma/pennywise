@@ -2,10 +2,12 @@ using Pennywise.Data;
 using Pennywise.Host;
 
 var builder = WebApplication.CreateBuilder(args);
-var database = new Database(DataFolder.Resolve(builder.Configuration["Data:Folder"]));
+var folder = DataFolder.Resolve(builder.Configuration["Data:Folder"]);
+var database = new Database(folder);
 builder.Services.AddSingleton(database);
 builder.AddSignIn();
 var app = builder.Build();
+app.Logger.WarnWhenOpenToOthers(folder);
 
 foreach (var migration in Migrator.Run(database))
     app.Logger.LogInformation("Ran migration {Migration} on {Database}", migration, database.Path);
