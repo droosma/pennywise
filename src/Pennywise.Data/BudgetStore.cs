@@ -32,8 +32,13 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return ReadLines(connection, null);
     }
 
-    public long AddLine(NewLine line, string userId, string? note = null) => Write((connection, transaction) =>
-        InsertLine(connection, transaction, line, userId, note));
+    public long AddLine(NewLine line, string userId, string? note = null, long? seen = null) => Write((connection, transaction) =>
+    {
+        if (seen is { } after && Repeated(connection, transaction, line, userId, after) is { } existing)
+            return existing;
+
+        return InsertLine(connection, transaction, line, userId, note);
+    });
 
     public bool FillEmpty(IReadOnlyList<NewLine> lines, IReadOnlyList<Income> incomes, string userId) => Write((connection, transaction) =>
     {
@@ -107,6 +112,24 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         Record(connection, transaction, userId, ChangeKind.LineRenamed, lineId,
             new ChangeValue(Group: line.Group, Name: line.Name, Part: line.Part),
             new ChangeValue(Group: group, Name: name, Part: part), note);
+    }
+
+    private static long? Repeated(SqliteConnection connection, SqliteTransaction transaction, NewLine line, string userId,
+        long seen)
+    {
+        var added = new HashSet<long>();
+        using (var command = Command(connection, transaction,
+            "SELECT line_id FROM budget_change WHERE kind = $kind AND user_id = $user AND id > $seen",
+            ("$kind", nameof(ChangeKind.LineAdded)), ("$user", userId), ("$seen", seen)))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+                added.Add(reader.GetInt64(0));
+        }
+
+        return ReadLines(connection, transaction).FirstOrDefault(other => added.Contains(other.Id)
+            && (other.Owner, other.Group, other.Name, other.Part, other.Kind, other.Versions[0])
+                == (line.Owner, line.Group, line.Name, line.Part, line.Kind, line.Amount))?.Id;
     }
 
     private static void CheckSeen(SqliteConnection connection, SqliteTransaction transaction, long lineId, long seen) =>

@@ -66,6 +66,9 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
             return Missing();
 
         Form = form;
+        if (Line is not null)
+            Form.StopFrom ??= Input(FirstOfNextMonth(time));
+
         return Line is null ? Add() : Change(Line);
     }
 
@@ -84,8 +87,8 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         Length(form.StopNote, "StopNote", NoteLength, Errors);
         if (!Errors.ContainsKey("StopFrom"))
         {
-            if (from <= line.Start)
-                Errors["StopFrom"] = $"De regel begint op {Dutch.Date(line.Start.Value)}. Kies een latere datum.";
+            if (from < line.Start)
+                Errors["StopFrom"] = $"De regel begint op {Dutch.Date(line.Start.Value)}. Kies die datum of een latere.";
             else if (from == line.StoppedFrom)
                 Errors["StopFrom"] = "De regel stopt al op die datum.";
         }
@@ -124,7 +127,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         if (Errors.Count > 0)
             return Page();
 
-        var id = store.AddLine(new NewLine(owner, group, name, part, kind, version), UserId, Clean(Form.Note));
+        var id = store.AddLine(new NewLine(owner, group, name, part, kind, version), UserId, Clean(Form.Note), Form.Seen);
         var from = version.From!.Value;
         return Saved(id, null, from, null, [Read(version)]);
     }
@@ -220,15 +223,37 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         if (Clean(typed.From) is { } from)
             lines.Add($"Je had als “Geldt vanaf” ingevuld: {from}.");
 
-        Notice = new Notice(lines);
         Errors.Clear();
         Form = Stored();
+        if (typed.Unit is not null)
+            lines.AddRange(OtherTypedValues(typed, Form));
+        Notice = new Notice(lines);
         Form.StopFrom = typed.StopFrom ?? Form.StopFrom;
         Form.Note = typed.Note;
         Form.StopNote = typed.StopNote;
         ModelState.Clear();
         return Page();
     }
+
+    private static IEnumerable<string> OtherTypedValues(LineForm typed, LineForm stored)
+    {
+        if (Clean(typed.Group) is { } group && group != stored.Group)
+            yield return $"Je had als groep ingevuld: “{group}”.";
+
+        var part = Clean(typed.Part);
+        if (part != stored.Part)
+            yield return part is null ? "Je had het onderdeel leeggemaakt." : $"Je had als onderdeel ingevuld: “{part}”.";
+
+        if ((Clean(typed.Every), typed.Unit) != (stored.Every, stored.Unit))
+            yield return $"Je had als “Elke” ingevuld: “{Clean(typed.Every)}”, met als periode {UnitLabel(typed.Unit)}.";
+    }
+
+    private static string UnitLabel(string? unit) => unit switch
+    {
+        Weeks => "weken",
+        Years => "jaren",
+        _ => "maanden",
+    };
 
     private AmountVersion ReadAmount()
     {
@@ -276,6 +301,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
             return new LineForm
             {
                 Every = "1", Unit = Months, Kind = nameof(LineKind.Bill), Owner = BudgetView.Joint, From = Input(from),
+                Seen = _changes.Select(change => change.Id).DefaultIfEmpty().Max(),
             };
 
         if (Line.Start > from)
