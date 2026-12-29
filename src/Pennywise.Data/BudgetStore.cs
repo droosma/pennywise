@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using Pennywise.Core;
+using static Pennywise.Data.Sql;
 
 namespace Pennywise.Data;
 
@@ -20,7 +21,6 @@ public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKin
 public sealed class BudgetStore(Database database, TimeProvider time)
 {
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
-    private const string DateFormat = "yyyy-MM-dd";
 
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
@@ -184,46 +184,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return incomes;
     }
 
-    private static SqliteCommand Command(SqliteConnection connection, SqliteTransaction? transaction, string sql,
-        params (string Name, object? Value)[] parameters)
-    {
-        var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = sql;
-        foreach (var (name, value) in parameters)
-            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
-
-        return command;
-    }
-
-    private static long Insert(SqliteConnection connection, SqliteTransaction transaction, string sql,
-        params (string Name, object? Value)[] parameters)
-    {
-        using var command = Command(connection, transaction, sql + "; SELECT last_insert_rowid();", parameters);
-        return (long)command.ExecuteScalar()!;
-    }
-
-    private static long Cents(decimal amount)
-    {
-        var cents = amount * 100;
-        if (cents != decimal.Truncate(cents))
-            throw new ArgumentException(
-                $"€ {amount.ToString(CultureInfo.InvariantCulture)} is not a whole number of cents.", nameof(amount));
-
-        return (long)cents;
-    }
-
-    private static decimal Euros(long cents) => cents / 100m;
-
     private static Rhythm ToRhythm(int months, int weeks) =>
         months > 0 ? Rhythm.EveryMonths(months) : Rhythm.EveryWeeks(weeks);
-
-    private static string? Text(DateOnly? date) => date?.ToString(DateFormat, CultureInfo.InvariantCulture);
-
-    private static DateOnly? Date(SqliteDataReader reader, int column) =>
-        reader.IsDBNull(column)
-            ? null
-            : DateOnly.ParseExact(reader.GetString(column), DateFormat, CultureInfo.InvariantCulture);
 
     private static ChangeValue Value(AmountVersion version) =>
         new(Amount: version.Amount, Rhythm: version.Rhythm, From: version.From);

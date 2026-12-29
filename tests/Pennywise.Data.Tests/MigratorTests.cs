@@ -20,8 +20,8 @@ public sealed class MigratorTests : IDisposable
     {
         var ran = Migrator.Run(_database);
 
-        Assert.Equal(["0001_user", "0002_budget"], ran);
-        Assert.Equal("1 0001_user,2 0002_budget", Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
+        Assert.Equal(["0001_user", "0002_budget", "0003_transactions"], ran);
+        Assert.Equal("1 0001_user,2 0002_budget,3 0003_transactions", Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }
 
@@ -32,7 +32,7 @@ public sealed class MigratorTests : IDisposable
         var appliedAt = Scalar("SELECT applied_at FROM migration");
 
         Assert.Empty(Migrator.Run(_database));
-        Assert.Equal(2L, Scalar("SELECT count(*) FROM migration"));
+        Assert.Equal(3L, Scalar("SELECT count(*) FROM migration"));
         Assert.Equal(appliedAt, Scalar("SELECT applied_at FROM migration"));
     }
 
@@ -45,7 +45,7 @@ public sealed class MigratorTests : IDisposable
         var ran = Migrator.Apply(connection, Migrator.Embedded()[0]);
 
         Assert.False(ran);
-        Assert.Equal(2L, Scalar("SELECT count(*) FROM migration"));
+        Assert.Equal(3L, Scalar("SELECT count(*) FROM migration"));
     }
 
     [Fact]
@@ -53,15 +53,15 @@ public sealed class MigratorTests : IDisposable
     {
         Migrator.Run(_database);
         var schema = Schema();
-        Migrator.Script broken = new(3, "0003_broken",
+        Migrator.Script broken = new(4, "0004_broken",
             "CREATE TABLE half(id TEXT); INSERT INTO app_user VALUES ('aad:t:o', 'Sam', '2026-01-01'); INSERT INTO nowhere VALUES (1);");
 
         var error = Assert.Throws<InvalidOperationException>(
             () => Migrator.Run(_database, [.. Migrator.Embedded(), broken]));
 
-        Assert.Contains("0003_broken", error.Message);
+        Assert.Contains("0004_broken", error.Message);
         Assert.Equal(schema, Schema());
-        Assert.Equal(2L, Scalar("SELECT max(number) FROM migration"));
+        Assert.Equal(3L, Scalar("SELECT max(number) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }
 

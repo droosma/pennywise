@@ -1,0 +1,211 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using Pennywise.Core;
+using static Pennywise.Data.Sql;
+
+namespace Pennywise.Data;
+
+public sealed record ImportCounts(int New, int Known, IReadOnlyList<BankTransaction> Changed);
+
+public sealed record StoredTransaction(long Id, long AccountId, BankTransaction Transaction);
+
+public abstract record PlacedBy
+{
+    private PlacedBy()
+    {
+    }
+
+    public sealed record Person(string UserId) : PlacedBy;
+
+    public sealed record Rule(long RuleId) : PlacedBy;
+}
+
+public sealed class TransactionStore(Database database)
+{
+    public IReadOnlyList<Account> Accounts()
+    {
+        using var connection = database.Open();
+        return ReadAccounts(connection, null);
+    }
+
+    public long AddAccount(string number, string name, AccountKind kind, string owner) => Write((connection, transaction) =>
+    {
+        if (ReadAccounts(connection, transaction).Any(account => account.Number == number))
+            throw new InvalidOperationException($"Account {number} is already known.");
+
+        return Insert(connection, transaction,
+            "INSERT INTO account(number, name, kind, owner) VALUES ($number, $name, $kind, $owner)",
+            ("$number", number), ("$name", name), ("$kind", kind.ToString()), ("$owner", owner));
+    });
+
+    public ImportCounts Import(IReadOnlyList<BankTransaction> transactions, string fileName, string userId) =>
+        Write((connection, transaction) =>
+        {
+            var accounts = ReadAccounts(connection, transaction).ToDictionary(account => account.Number, account => account.Id);
+            var unknown = transactions.Select(row => row.Account).Where(number => !accounts.ContainsKey(number)).Distinct().ToList();
+            if (unknown.Count > 0)
+                throw new InvalidOperationException(
+                    $"Nothing is imported from {fileName}. Add these accounts first: {string.Join(", ", unknown)}.");
+
+            long? importId = null;
+            var added = 0;
+            var known = 0;
+            var changed = new List<BankTransaction>();
+            foreach (var row in transactions)
+            {
+                var account = accounts[row.Account];
+                var cents = Cents(row.Amount);
+                switch (Same(connection, transaction, account, row, cents))
+                {
+                    case true:
+                        known++;
+                        break;
+                    case false:
+                        changed.Add(row);
+                        break;
+                    default:
+                        importId ??= Insert(connection, transaction,
+                            "INSERT INTO import_file(name, user_id, imported_at) " +
+                            "VALUES ($name, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+                            ("$name", fileName), ("$user", userId));
+                        Insert(connection, transaction,
+                            "INSERT INTO bank_transaction(account_id, reference, date, cents, counter_account, counter_name, " +
+                            "method, description, mandate, creditor_id, import_id) VALUES ($account, $reference, $date, $cents, " +
+                            "$counterAccount, $counterName, $method, $description, $mandate, $creditor, $import)",
+                            ("$account", account), ("$reference", row.Reference), ("$date", Text(row.Date)), ("$cents", cents),
+                            ("$counterAccount", row.CounterAccount), ("$counterName", row.CounterName), ("$method", row.Method),
+                            ("$description", row.Description), ("$mandate", row.Mandate), ("$creditor", row.CreditorId),
+                            ("$import", importId));
+                        added++;
+                        break;
+                }
+            }
+
+            return new ImportCounts(added, known, changed);
+        });
+
+    public void Place(long transactionId, Placement placement, PlacedBy by) => Write((connection, transaction) =>
+    {
+        var (account, amount) = Payment(connection, transaction, transactionId);
+        IReadOnlyList<(long? LineId, long? OtherAccountId, string? Reason, decimal Amount)> parts = placement switch
+        {
+            Placement.OnLines onLines => OnLines(connection, transaction, amount, onLines),
+            Placement.Transfer transfer => [(null, Other(connection, transaction, account, transfer), null, amount)],
+            Placement.Outside outside => string.IsNullOrWhiteSpace(outside.Reason)
+                ? throw new ArgumentException("A payment outside the budget needs a reason.", nameof(placement))
+                : [(null, null, outside.Reason, amount)],
+            _ => throw new ArgumentOutOfRangeException(nameof(placement)),
+        };
+
+        using (var delete = Command(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id",
+            ("$id", transactionId)))
+        {
+            delete.ExecuteNonQuery();
+        }
+
+        foreach (var part in parts)
+            Insert(connection, transaction,
+                "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
+                "placed_by_rule) VALUES ($id, $cents, $line, $other, $reason, $user, $rule)",
+                ("$id", transactionId), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
+                ("$other", part.OtherAccountId), ("$reason", part.Reason),
+                ("$user", (by as PlacedBy.Person)?.UserId), ("$rule", (by as PlacedBy.Rule)?.RuleId));
+
+        return transactionId;
+    });
+
+    public IReadOnlyList<StoredTransaction> Unplaced()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT t.id, t.account_id, a.number, t.reference, t.date, t.cents, t.counter_account, t.counter_name, " +
+            "t.method, t.description, t.mandate, t.creditor_id " +
+            "FROM bank_transaction t JOIN account a ON a.id = t.account_id " +
+            "WHERE NOT EXISTS (SELECT 1 FROM allocation WHERE transaction_id = t.id) ORDER BY t.date, t.id");
+        using var reader = command.ExecuteReader();
+        var unplaced = new List<StoredTransaction>();
+        while (reader.Read())
+        {
+            unplaced.Add(new StoredTransaction(reader.GetInt64(0), reader.GetInt64(1), new BankTransaction(
+                reader.GetString(2), reader.GetString(3), Date(reader, 4)!.Value, Euros(reader.GetInt64(5)),
+                reader.GetString(6), reader.GetString(7), reader.GetString(8), reader.GetString(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10),
+                reader.IsDBNull(11) ? null : reader.GetString(11))));
+        }
+
+        return unplaced;
+    }
+
+    private T Write<T>(Func<SqliteConnection, SqliteTransaction, T> write)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        var result = write(connection, transaction);
+        transaction.Commit();
+        return result;
+    }
+
+    private static bool? Same(SqliteConnection connection, SqliteTransaction transaction, long account,
+        BankTransaction row, long cents)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT date = $date AND cents = $cents AND counter_account = $counterAccount " +
+            "FROM bank_transaction WHERE account_id = $account AND reference = $reference",
+            ("$date", Text(row.Date)), ("$cents", cents), ("$counterAccount", row.CounterAccount),
+            ("$account", account), ("$reference", row.Reference));
+        return command.ExecuteScalar() is long same ? same == 1 : null;
+    }
+
+    private static (long AccountId, decimal Amount) Payment(SqliteConnection connection, SqliteTransaction transaction,
+        long transactionId)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT account_id, cents FROM bank_transaction WHERE id = $id", ("$id", transactionId));
+        using var reader = command.ExecuteReader();
+        return reader.Read()
+            ? (reader.GetInt64(0), Euros(reader.GetInt64(1)))
+            : throw new ArgumentException($"There is no transaction {transactionId}.", nameof(transactionId));
+    }
+
+    private static List<(long? LineId, long? OtherAccountId, string? Reason, decimal Amount)> OnLines(
+        SqliteConnection connection, SqliteTransaction transaction, decimal amount, Placement.OnLines placement)
+    {
+        var total = placement.Parts.Sum(part => part.Amount);
+        if (placement.Parts.Count == 0 || total != amount)
+            throw new ArgumentException(
+                $"The parts add up to € {total.ToString(CultureInfo.InvariantCulture)}, " +
+                $"but the amount is € {amount.ToString(CultureInfo.InvariantCulture)}.", nameof(placement));
+
+        foreach (var (lineId, _) in placement.Parts)
+        {
+            using var command = Command(connection, transaction, "SELECT count(*) FROM budget_line WHERE id = $id", ("$id", lineId));
+            if ((long)command.ExecuteScalar()! == 0)
+                throw new ArgumentException($"There is no budget line {lineId}.", nameof(placement));
+        }
+
+        return placement.Parts.Select(part => ((long?)part.LineId, (long?)null, (string?)null, part.Amount)).ToList();
+    }
+
+    private static long Other(SqliteConnection connection, SqliteTransaction transaction, long account,
+        Placement.Transfer transfer)
+    {
+        if (transfer.OtherAccountId == account)
+            throw new ArgumentException("A transfer goes to another account than its own.", nameof(transfer));
+
+        return ReadAccounts(connection, transaction).Any(other => other.Id == transfer.OtherAccountId)
+            ? transfer.OtherAccountId
+            : throw new ArgumentException($"There is no account {transfer.OtherAccountId}.", nameof(transfer));
+    }
+
+    private static List<Account> ReadAccounts(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        using var command = Command(connection, transaction, "SELECT id, number, name, kind, owner FROM account ORDER BY id");
+        using var reader = command.ExecuteReader();
+        var accounts = new List<Account>();
+        while (reader.Read())
+            accounts.Add(new Account(reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
+                Enum.Parse<AccountKind>(reader.GetString(3)), reader.GetString(4)));
+
+        return accounts;
+    }
+}

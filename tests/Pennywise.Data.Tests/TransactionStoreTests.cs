@@ -1,0 +1,256 @@
+using Microsoft.Data.Sqlite;
+using Pennywise.Core;
+
+namespace Pennywise.Data.Tests;
+
+public sealed class TransactionStoreTests : IDisposable
+{
+    private const string Sam = "aad:t:sam";
+    private const string Bills = "NL00TEST0123456789";
+    private const string Savings = "1000001";
+
+    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly Database _database;
+    private readonly TransactionStore _store;
+    private readonly long _bills;
+    private readonly long _savings;
+
+    public TransactionStoreTests()
+    {
+        _database = new Database(Path.Combine(_root, "data"));
+        Migrator.Run(_database);
+        _store = new TransactionStore(_database);
+        _bills = _store.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
+        _savings = _store.AddAccount(Savings, "Savings", AccountKind.Pot, "joint");
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void Accounts_are_read_back_and_a_number_is_added_only_once()
+    {
+        var error = Assert.Throws<InvalidOperationException>(
+            () => _store.AddAccount(Bills, "Again", AccountKind.Joint, "joint"));
+
+        Assert.Equal($"Account {Bills} is already known.", error.Message);
+        Assert.Equal(
+            [new Account(_bills, Bills, "Bills", AccountKind.Bills, "joint"),
+             new Account(_savings, Savings, "Savings", AccountKind.Pot, "joint")],
+            _store.Accounts());
+    }
+
+    [Fact]
+    public void An_imported_payment_is_unplaced_and_read_back_as_it_was_in_the_file()
+    {
+        var payment = Payment("T1", -48.75m) with { Mandate = "MND-TEST-001", CreditorId = "NL00ZZZ000000000001" };
+
+        var counts = _store.Import([payment], "knab.csv", Sam);
+
+        Assert.Equal((1, 0), (counts.New, counts.Known));
+        Assert.Empty(counts.Changed);
+        var stored = Assert.Single(_store.Unplaced());
+        Assert.Equal((_bills, payment), (stored.AccountId, stored.Transaction));
+    }
+
+    [Fact]
+    public void A_second_import_of_a_file_changes_no_row()
+    {
+        BankTransaction[] file = [Payment("T1", -10m), Payment("T2", -20m)];
+        _store.Import(file, "december.csv", Sam);
+        _store.Place(_store.Unplaced()[0].Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+        var before = Dump();
+
+        var counts = _store.Import(file, "december.csv", Sam);
+
+        Assert.Equal((0, 2), (counts.New, counts.Known));
+        Assert.Empty(counts.Changed);
+        Assert.Equal(before, Dump());
+    }
+
+    [Fact]
+    public void Of_two_files_that_overlap_each_payment_is_there_once()
+    {
+        _store.Import([Payment("T1", -10m), Payment("T2", -20m)], "one.csv", Sam);
+
+        var counts = _store.Import([Payment("T2", -20m), Payment("T3", -30m)], "two.csv", Sam);
+
+        Assert.Equal((1, 1), (counts.New, counts.Known));
+        Assert.Equal(["T1", "T2", "T3"], _store.Unplaced().Select(stored => stored.Transaction.Reference));
+    }
+
+    [Fact]
+    public void The_same_reference_on_another_account_is_another_payment()
+    {
+        var counts = _store.Import([Payment("T1", -10m), Payment("T1", 10m) with { Account = Savings }], "both.csv", Sam);
+
+        Assert.Equal((2, 0), (counts.New, counts.Known));
+    }
+
+    [Fact]
+    public void A_known_reference_with_other_facts_is_reported_and_not_stored()
+    {
+        var first = Payment("T1", -10m);
+        _store.Import([first], "one.csv", Sam);
+        BankTransaction[] others =
+        [
+            first with { Amount = -11m },
+            first with { Date = first.Date.AddDays(1) },
+            first with { CounterAccount = "NL00TEST0000000009" },
+        ];
+
+        var counts = _store.Import(others, "two.csv", Sam);
+
+        Assert.Equal((0, 0), (counts.New, counts.Known));
+        Assert.Equal(others, counts.Changed);
+        Assert.Equal(first, Assert.Single(_store.Unplaced()).Transaction);
+    }
+
+    [Fact]
+    public void A_file_with_an_unknown_account_stores_nothing_and_names_it()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => _store.Import(
+            [Payment("T1", -10m), Payment("T2", -20m) with { Account = "NL00TEST0000000007" }], "new.csv", Sam));
+
+        Assert.Equal("Nothing is imported from new.csv. Add these accounts first: NL00TEST0000000007.", error.Message);
+        Assert.Empty(_store.Unplaced());
+    }
+
+    [Fact]
+    public void An_error_halfway_stores_nothing_of_the_file()
+    {
+        Execute("CREATE TRIGGER broken BEFORE INSERT ON bank_transaction WHEN NEW.reference = 'T2' " +
+                "BEGIN SELECT RAISE(ABORT, 'broken'); END");
+
+        var error = Assert.Throws<SqliteException>(
+            () => _store.Import([Payment("T1", -10m), Payment("T2", -20m)], "half.csv", Sam));
+
+        Assert.Contains("broken", error.Message);
+        Assert.Empty(_store.Unplaced());
+        Assert.Equal(0L, Scalar("SELECT count(*) FROM import_file"));
+    }
+
+    [Fact]
+    public void A_payment_is_split_over_lines_and_placing_it_again_replaces_the_split()
+    {
+        var (first, second) = (AddLine("Water"), AddLine("Sewer"));
+        var id = Imported(-100m);
+
+        _store.Place(id, new Placement.OnLines([(first, -33.33m), (second, -66.67m)]), new PlacedBy.Rule(7));
+
+        Assert.Empty(_store.Unplaced());
+        Assert.Equal($"{first} -3333 7,{second} -6667 7", Scalar(
+            "SELECT group_concat(line_id || ' ' || cents || ' ' || placed_by_rule) FROM allocation"));
+
+        _store.Place(id, new Placement.OnLines([(second, -100m)]), new PlacedBy.Person(Sam));
+
+        Assert.Equal($"{second} -10000 {Sam}", Scalar(
+            "SELECT group_concat(line_id || ' ' || cents || ' ' || placed_by_user) FROM allocation"));
+    }
+
+    [Fact]
+    public void A_transfer_and_a_payment_outside_the_budget_are_stored_with_the_whole_amount()
+    {
+        _store.Import([Payment("T1", -250m), Payment("T2", -5m)], "one.csv", Sam);
+        var unplaced = _store.Unplaced();
+
+        _store.Place(unplaced[0].Id, new Placement.Transfer(_savings), new PlacedBy.Person(Sam));
+        _store.Place(unplaced[1].Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+
+        Assert.Empty(_store.Unplaced());
+        Assert.Equal($"-25000 {_savings},-500 gift", Scalar(
+            "SELECT group_concat(cents || ' ' || coalesce(other_account_id, outside_reason)) FROM allocation"));
+    }
+
+    [Fact]
+    public void A_placement_that_is_wrong_is_refused_and_the_old_one_stays()
+    {
+        var line = AddLine("Water");
+        var id = Imported(-100m);
+        _store.Place(id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+        var before = Dump();
+        (Placement Placement, string Message)[] wrong =
+        [
+            (new Placement.OnLines([(line, -99.99m)]), "The parts add up to € -99.99, but the amount is € -100."),
+            (new Placement.OnLines([]), "The parts add up to € 0, but the amount is € -100."),
+            (new Placement.OnLines([(line, -0.005m), (line, -99.995m)]), "€ -0.005 is not a whole number of cents."),
+            (new Placement.OnLines([(99, -100m)]), "There is no budget line 99."),
+            (new Placement.Transfer(_bills), "A transfer goes to another account than its own."),
+            (new Placement.Transfer(99), "There is no account 99."),
+            (new Placement.Outside(" "), "A payment outside the budget needs a reason."),
+        ];
+
+        Assert.All(wrong, item => Assert.StartsWith(item.Message, Assert.Throws<ArgumentException>(
+            () => _store.Place(id, item.Placement, new PlacedBy.Person(Sam))).Message));
+        Assert.StartsWith("There is no transaction 99.", Assert.Throws<ArgumentException>(
+            () => _store.Place(99, new Placement.Outside("gift"), new PlacedBy.Person(Sam))).Message);
+        Assert.Equal(before, Dump());
+    }
+
+    [Theory]
+    [InlineData("UPDATE bank_transaction SET cents = 1")]
+    [InlineData("DELETE FROM bank_transaction")]
+    [InlineData("INSERT OR REPLACE INTO bank_transaction SELECT * FROM bank_transaction")]
+    public void An_imported_payment_cannot_be_changed(string sql)
+    {
+        Imported(-10m);
+        var before = Dump();
+
+        var error = Assert.Throws<SqliteException>(() => Execute(sql));
+
+        Assert.Contains("is as imported", error.Message);
+        Assert.Equal(before, Dump());
+    }
+
+    private static BankTransaction Payment(string reference, decimal amount) => new(
+        Bills, reference, new DateOnly(2026, 12, 1), amount, "NL00TEST0000000002", "Voorbeeld Water", "Incasso",
+        "Termijn december", null, null);
+
+    private long Imported(decimal amount)
+    {
+        _store.Import([Payment("T1", amount)], "one.csv", Sam);
+        return Assert.Single(_store.Unplaced()).Id;
+    }
+
+    private long AddLine(string name) => new BudgetStore(_database, TimeProvider.System).AddLine(
+        new NewLine("joint", "House", name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.Yearly, null)), Sam);
+
+    private string Dump()
+    {
+        using var connection = _database.Open();
+        var rows = new List<string>();
+        foreach (var table in new[] { "account", "import_file", "bank_transaction", "allocation" })
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT * FROM {table} ORDER BY id";
+            using var reader = command.ExecuteReader();
+            var values = new object[reader.FieldCount];
+            while (reader.Read())
+            {
+                reader.GetValues(values);
+                rows.Add($"{table}: {string.Join('|', values)}");
+            }
+        }
+
+        return string.Join('\n', rows);
+    }
+
+    private object? Scalar(string sql)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+}
