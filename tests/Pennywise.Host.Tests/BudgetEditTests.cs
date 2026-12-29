@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
@@ -252,10 +253,227 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Single(Store.Incomes());
     }
 
+    [Theory]
+    [InlineData("2", "years", 24, 0, "2", "years", "elke 24 maanden")]
+    [InlineData("50", "years", 600, 0, "50", "years", "elke 600 maanden")]
+    [InlineData("24", "months", 24, 0, "2", "years", "elke 24 maanden")]
+    [InlineData("4", "weeks", 0, 4, "4", "weeks", "elke 4 weken")]
+    [InlineData("600", "weeks", 0, 600, "600", "weeks", "elke 600 weken")]
+    public async Task A_rhythm_in_years_or_weeks_is_saved_and_shown_again(
+        string every, string unit, int months, int weeks, string shownEvery, string shownUnit, string read)
+    {
+        var browser = await SignedIn();
+
+        var page = await Saved(browser, "/budget/regel", With(Fields(0, "10", "2027-03-01"), ("Every", every), ("Unit", unit)));
+
+        var line = Assert.Single(Store.Lines());
+        var rhythm = Assert.Single(line.Versions).Rhythm;
+        Assert.Equal((months, weeks), (rhythm.Months, rhythm.Weeks));
+        Assert.Contains($"Gelezen als € 10,00 {read}.", page);
+        Assert.Contains($"name=\"Every\" value=\"{shownEvery}\"", page);
+        Assert.Contains($"<option value=\"{shownUnit}\" selected=\"selected\">", page);
+    }
+
+    [Theory]
+    [InlineData("51", "years", "Vul een heel getal in van 1 tot en met 50.")]
+    [InlineData("601", "weeks", "Vul een heel getal in van 1 tot en met 600.")]
+    [InlineData("1", "days", "Kies maanden, weken of jaren.")]
+    public async Task A_rhythm_out_of_range_saves_nothing(string every, string unit, string message)
+    {
+        var browser = await SignedIn();
+
+        var response = await Post(browser, "/budget/regel", With(Fields(0, "10", "2027-03-01"), ("Every", every), ("Unit", unit)));
+
+        Assert.Contains(message, await Html(response));
+        Assert.Empty(Store.Lines());
+    }
+
+    [Theory]
+    [InlineData("2027-07-01", "van 1 maart 2027 tot en met 30 juni 2027", "+€ 20,00 per maand, +€ 240,00 per jaar")]
+    [InlineData("2027-02-01", "van 1 februari 2027 tot en met 28 februari 2027", "-€ 20,00 per maand, -€ 240,00 per jaar")]
+    public async Task A_stop_date_that_moves_changes_the_period_between_the_two_dates(string to, string period, string difference)
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+        Store.StopLine(id, new DateOnly(2027, 3, 1), User);
+
+        var page = await Stopped(browser, id, to);
+
+        Assert.Equal(DateOnly.Parse(to, CultureInfo.InvariantCulture), Assert.Single(Store.Lines()).StoppedFrom);
+        Assert.Contains($"Dit verandert de periode {period}.", page);
+        Assert.Contains($"Verschil voor deze regel: {difference}.", page);
+    }
+
+    [Theory]
+    [InlineData("2027-02-28", "De regel begint op 1 maart 2027. Kies die datum of een latere.")]
+    [InlineData("2027-07-01", "De regel stopt al op die datum.")]
+    public async Task A_stop_date_that_cannot_be_used_says_why(string date, string message)
+    {
+        var browser = await SignedIn();
+        var id = Add(20, new DateOnly(2027, 3, 1));
+        Store.StopLine(id, new DateOnly(2027, 7, 1), User);
+        var changes = Store.Changes().Count;
+
+        var response = await Post(browser, $"/budget/regel/{id}?handler=Stop", ("Seen", $"{Seen(id)}"), ("StopFrom", date));
+
+        Assert.Contains($"<p class=\"error\">{message}", await Html(response));
+        Assert.Equal(new DateOnly(2027, 7, 1), Assert.Single(Store.Lines()).StoppedFrom);
+        Assert.Equal(changes, Store.Changes().Count);
+    }
+
+    [Fact]
+    public async Task A_line_added_by_mistake_can_be_stopped_on_its_start_date()
+    {
+        var browser = await SignedIn();
+        var start = new DateOnly(2027, 3, 1);
+        var id = Add(20, start);
+
+        var page = await Stopped(browser, id, "2027-03-01");
+
+        var line = Assert.Single(Store.Lines());
+        Assert.Equal(start, line.StoppedFrom);
+        Assert.Null(line.On(start));
+        Assert.Contains("Dit verandert de periode vanaf 1 maart 2027.", page);
+        Assert.Contains("Het totaal is dan € 0,00 per maand", page);
+    }
+
+    [Fact]
+    public async Task A_stale_stop_form_stops_nothing()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+        var seen = Seen(id);
+        Store.ChangeAmount(id, new AmountVersion(30, Rhythm.Monthly, new DateOnly(2000, 1, 1)), null, User);
+
+        var response = await Post(browser, $"/budget/regel/{id}?handler=Stop", ("Seen", $"{seen}"), ("StopFrom", "2027-03-01"));
+        var page = await Html(response);
+
+        Assert.Contains("Sam heeft deze regel gewijzigd terwijl je bezig was. Er is niets opgeslagen.", page);
+        Assert.Contains("name=\"StopFrom\" value=\"2027-03-01\"", page);
+        Assert.DoesNotContain("Je had het onderdeel", page);
+        Assert.DoesNotContain("Je had als “Elke”", page);
+        Assert.Null(Assert.Single(Store.Lines()).StoppedFrom);
+    }
+
+    [Theory]
+    [InlineData("20", "Er is niets veranderd")]
+    [InlineData("abc", "Dit is geen bedrag.")]
+    public async Task The_stop_date_stays_filled_in_after_the_other_form_is_shown_again(string amount, string message)
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+
+        var response = await Post(browser, $"/budget/regel/{id}", Fields(Seen(id), amount, "2027-03-01"));
+        var page = await Html(response);
+
+        var next = BudgetForms.Input(BudgetForms.FirstOfNextMonth(TimeProvider.System));
+        Assert.Contains(message, page);
+        Assert.Contains($"name=\"StopFrom\" value=\"{next}\"", page);
+    }
+
+    [Fact]
+    public async Task A_stale_form_repeats_the_typed_group_part_and_rhythm()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+        var seen = Seen(id);
+        Store.ChangeAmount(id, new AmountVersion(30, Rhythm.Monthly, new DateOnly(2000, 1, 1)), null, User);
+
+        var response = await Post(browser, $"/budget/regel/{id}", With(Fields(seen, "40", "2027-03-01"),
+            ("Group", "Huis"), ("Part", "Vastrecht"), ("Every", "2"), ("Unit", "weeks")));
+        var page = await Html(response);
+
+        Assert.Contains("Je had als groep ingevuld: “Huis”.", page);
+        Assert.Contains("Je had als onderdeel ingevuld: “Vastrecht”.", page);
+        Assert.Contains("Je had als “Elke” ingevuld: “2”, met als periode weken.", page);
+    }
+
+    [Fact]
+    public async Task A_new_line_that_is_sent_twice_is_added_once()
+    {
+        var browser = await SignedIn();
+        var fields = Fields(0, "10", "2027-03-01");
+
+        var first = await Saved(browser, "/budget/regel", fields);
+        var second = await Saved(browser, "/budget/regel", fields);
+
+        Assert.Single(Store.Lines());
+        Assert.Single(Store.Changes());
+        Assert.Contains("Verschil voor deze regel: +€ 10,00 per maand", first);
+        Assert.Contains("Verschil voor deze regel: +€ 10,00 per maand", second);
+    }
+
+    [Fact]
+    public async Task A_new_line_form_remembers_the_last_change_so_the_same_line_can_be_added_on_purpose()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+
+        var page = await Page(browser, "/budget/regel");
+
+        Assert.Contains($"name=\"Seen\" value=\"{Seen(id)}\"", page);
+    }
+
+    [Theory]
+    [InlineData("joint", "Alex", "Alex")]
+    [InlineData("Robin", " Alex ", "Alex")]
+    [InlineData("Robin", "gezamenlijk", "joint")]
+    [InlineData("joint", "ROBIN", "Robin")]
+    [InlineData("Robin", "", "Robin")]
+    public async Task A_typed_owner_of_a_line_goes_before_the_chosen_one(string chosen, string typed, string owner)
+    {
+        var browser = await SignedIn();
+        Store.AddIncome(new Income("Robin", 3000, null), User);
+
+        await Saved(browser, "/budget/regel", With(Fields(0, "10", "2027-03-01"), ("Owner", chosen), ("NewOwner", typed)));
+
+        Assert.Equal(owner, Assert.Single(Store.Lines()).Owner);
+    }
+
+    [Theory]
+    [InlineData("", "Alex", "Alex")]
+    [InlineData("Robin", "Alex", "Alex")]
+    [InlineData("", "robin", "Robin")]
+    public async Task A_typed_owner_of_an_income_goes_before_the_chosen_one(string chosen, string typed, string owner)
+    {
+        var browser = await SignedIn();
+        Store.AddIncome(new Income("Robin", 3000, null), User);
+
+        await Saved(browser, "/budget/inkomen", ("Seen", $"{LastIncome()}"), ("Owner", chosen), ("NewOwner", typed),
+            ("Amount", "100"), ("From", "2027-03-01"));
+
+        Assert.Equal(owner, Store.Incomes()[^1].Owner);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("Robin", "Gezamenlijk")]
+    public async Task An_income_without_a_person_is_refused(string chosen, string typed)
+    {
+        var browser = await SignedIn();
+        Store.AddIncome(new Income("Robin", 3000, null), User);
+
+        var response = await Post(browser, "/budget/inkomen", ("Seen", $"{LastIncome()}"), ("Owner", chosen),
+            ("NewOwner", typed), ("Amount", "100"), ("From", "2027-03-01"));
+
+        Assert.Contains("<p class=\"error\">Kies van wie het inkomen is.", await Html(response));
+        Assert.Single(Store.Incomes());
+    }
+
+    private static (string Name, string Value)[] With(
+        (string Name, string Value)[] fields, params (string Name, string Value)[] changed) =>
+        [.. fields.Where(field => changed.All(other => other.Name != field.Name)), .. changed];
+
+    private static async Task<string> Html(HttpResponseMessage response) =>
+        WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+    private Task<string> Stopped(HttpClient browser, long id, string from) =>
+        Saved(browser, $"/budget/regel/{id}", $"/budget/regel/{id}?handler=Stop", ("Seen", $"{Seen(id)}"), ("StopFrom", from));
+
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();
 
-    private long Add(decimal amount) => Store.AddLine(
-        new NewLine(BudgetView.Joint, "Wonen", "Water", null, LineKind.Bill, new AmountVersion(amount, Rhythm.Monthly, null)),
+    private long Add(decimal amount, DateOnly? from = null) => Store.AddLine(
+        new NewLine(BudgetView.Joint, "Wonen", "Water", null, LineKind.Bill, new AmountVersion(amount, Rhythm.Monthly, from)),
         User);
 
     private long Seen(long id) => Store.Changes().Where(change => change.LineId == id).Max(change => change.Id);

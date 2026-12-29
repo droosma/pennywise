@@ -103,7 +103,7 @@ else
 <form class="form" method="post" action="@action?handler=Stop">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
-<p class="hint">De regel blijft bewaard. Vóór deze datum telt hij gewoon mee.</p>
+<p class="hint">De regel blijft bewaard. Vóór deze datum telt hij gewoon mee. Per ongeluk toegevoegd? Stop hem op de datum waarop hij begint, dan telt hij nooit mee.</p>
 <label>Stoppen vanaf
 <input type="date" name="StopFrom" value="@form.StopFrom" aria-invalid="@Invalid("StopFrom")">
 </label>

@@ -249,6 +249,49 @@ public sealed class BudgetStoreTests : IDisposable
         Assert.Equal(3, _store.Changes().Count);
     }
 
+    [Fact]
+    public void A_write_after_somebody_else_wrote_is_refused_and_nothing_is_written()
+    {
+        var id = AddInsurance();
+        _store.AddIncome(new Income("first", 3000m, null), Sam);
+        var seenLine = _store.Changes()[0].Id;
+        var seenIncome = _store.Changes()[^1].Id;
+        _store.ChangeAmount(id, Yearly(660m, March1), null, Kim);
+        _store.AddIncome(new Income("first", 3100m, March1), Kim);
+        var changes = _store.Changes();
+        Action[] writes =
+        [
+            () => _store.ChangeLine(id, "Home", "Other", null, Yearly(700m, July1), null, Sam, seenLine),
+            () => _store.StopLine(id, July1, Sam, seen: seenLine),
+            () => _store.AddIncome(new Income("first", 3200m, July1), Sam, seen: seenIncome),
+        ];
+
+        Assert.All(writes, write => Assert.Throws<ChangedMeanwhileException>(write));
+
+        var line = Assert.Single(_store.Lines());
+        Assert.Equal(("House", "Insurance", null), (line.Group, line.Name, line.StoppedFrom));
+        Assert.Equal([Yearly(600m, null), Yearly(660m, March1)], line.Versions);
+        Assert.Equal(2, _store.Incomes().Count);
+        Assert.Equal(changes, _store.Changes());
+    }
+
+    [Fact]
+    public void The_same_line_sent_twice_by_one_person_is_added_once()
+    {
+        var line = new NewLine("joint", "House", "Water", null, LineKind.Bill, Yearly(120m, March1));
+
+        var first = _store.AddLine(line, Sam, seen: 0);
+        var second = _store.AddLine(line, Sam, seen: 0);
+
+        Assert.Equal(first, second);
+        Assert.Single(_store.Lines());
+        Assert.Single(_store.Changes());
+        _store.AddLine(line with { Name = "Gas" }, Sam, seen: 0);
+        _store.AddLine(line, Kim, seen: 0);
+        _store.AddLine(line, Sam, seen: _store.Changes()[^1].Id);
+        Assert.Equal(4, _store.Lines().Count);
+    }
+
     private long AddInsurance() =>
         _store.AddLine(new NewLine("joint", "House", "Insurance", null, LineKind.Bill, Yearly(600m, null)), Sam);
 
