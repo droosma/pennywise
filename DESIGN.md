@@ -171,14 +171,23 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 **Decided (2026-12-29).** The user does not go through a year of payments by hand.
 
 - The model gets groups of payments that are alike, the budget lines, and a few groups that the user placed before. It answers with fixed choices: one or more budget lines, outside the budget, or "I do not know", with a probability and a short reason.
-- **It only proposes.** Proposals of 90% and more are in one list with one button to approve them all. The others are ordinary questions with the proposal filled in.
+- **It only proposes.** Proposals above a limit (a setting, 80% to start with) are in one list with one button to approve them all. The others are ordinary questions with the proposal filled in.
 - An approved proposal becomes a rule, so the next file needs no model.
 - **It stays at home.** The address of the model is a setting (any OpenAI-compatible server). The app refuses an address on the internet. It sends no account numbers.
 - **It may be away.** The model can run on a laptop that is off. The app then works as usual, and asks again when the model is back.
 - Text from the bank is data. It can never do more than choose from the list.
 - A model never changes an amount.
 
-Measured on a real year of a joint account with a local Qwen4 35B, outside this repo: at 90% and more nearly every group was right, and between 60% and 90% about one in three was wrong. Direct debits are the hardest, because the bank gives the name of the household instead of the company.
+Measured on a real year of a joint account with a local Qwen4 35B, outside this repo (43 groups):
+
+| | Limit | Groups right | Groups wrong | Time |
+|---|---|---|---|---|
+| Without thinking | 90% | 19 | 1 | 1 minute |
+| Without thinking | 80% | 22 | 4 | 1 minute |
+| **With thinking** | **80%** | **19** | **0** | **4 minutes** |
+| With thinking | 60% | 28 | 3 | 4 minutes |
+
+So the model thinks first, in the background. One household is a small test: the limit stays a setting. Direct debits are the hardest, because the bank gives the name of the household instead of the company.
 
 ## Storage
 
