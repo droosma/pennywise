@@ -1,0 +1,1387 @@
+# First useful version: budget, Knab import, what must stay and what is free to spend. Owner decisions 2026-12-29, recorded in DESIGN.md.
+
+[[goal]]
+key = "v1"
+type = "feat"
+title = "Know what must stay in the bills account and what is free to spend"
+priority = "p1"
+body = """
+### Outcome
+Somebody opens Pennywise and sees how much of the bills account must stay there and how much is free to spend. The number comes from the budget in the app and from imported Knab statements, and each part of it can be opened.
+
+### Why now
+The budget is an Excel file. It has no history, and it cannot tell how much of the money in the bills account is needed for bills that come once a year. The account grows and nobody knows what is safe to spend.
+
+### Context and constraints
+- `DESIGN.md` is the source for all rules. Build only on topics that are Decided. `CLAUDE.md` has the project rules.
+- The repository is public. All examples, samples, tests and pictures use made-up people, amounts and accounts. Nobody reads `~/pennywise-private`.
+- No financial data leaves the machine. The only outside contact is the Microsoft sign-in.
+- Screens are in Dutch and work at a width of 390 px.
+- One user at first. Each line belongs to `joint` or to one person, so a second user can join later without a change of the data.
+
+### Out of scope
+Comparing budget with actual per line, pots and write-offs, usage and meter readings, the ING import, a local AI model, and the Proxmox container. They are later steps in `DESIGN.md`.
+"""
+
+[[goal.slice]]
+key = "base"
+type = "feat"
+title = "Sign in to a Pennywise that keeps its data safe"
+priority = "p1"
+body = """
+### Capability and user flow
+The owner starts Pennywise on his machine, opens it in the browser, signs in with his Microsoft account and sees an empty Dutch start page with a menu. Somebody whose account is not on the list sees that he has no access. The data is one file, with daily copies.
+
+### Context and background
+The repository has a skeleton: `src/Pennywise.Core` with `Rhythm`, and `src/Pennywise.Host` with `/health`. There is no storage, no page and no sign-in. The sign-in follows an existing project of the owner: OpenID Connect against the Microsoft `common` authority, a cookie session, and a list of immutable ids.
+
+### Design and constraints
+- `Pennywise.Data` holds all SQL. `Pennywise.Core` does no I/O.
+- Every page and endpoint needs a signed-in user on the list, except `/health`, the sign-in routes and static files. A test proves this for all endpoints, so a new page cannot forget it.
+- Content-Security-Policy `default-src 'self'`: no script, font or picture from elsewhere.
+- Authorize on `aad:<tenant id>:<object id>`, never on an email address or a name.
+
+### Out of scope
+A page to manage users. A setup wizard. Installation in a container.
+
+### Slice acceptance criteria
+- [ ] The owner signs in with a Microsoft account that is on the list and sees the start page.
+- [ ] An account that is not on the list, and a visitor without a session, reach no page with data.
+- [ ] The database is made and updated at the start, with a copy from before the update.
+- [ ] The slice audit is complete, with findings resolved or tracked.
+"""
+
+[[goal.slice.task]]
+key = "base.data"
+type = "feat"
+scope = "data"
+title = "Store data in one SQLite file with numbered migrations"
+priority = "p1"
+risk = "medium"
+body = """
+### What to build
+- New project `src/Pennywise.Data` with `Database.cs`, `Migrator.cs` and `Migrations/0001_user.sql`, and tests in `tests/Pennywise.Data.Tests`. Add both to `Pennywise.slnx`.
+- The data folder is the setting `Data:Folder`. Default: `pennywise` in the local application data folder of the user.
+Out of scope: budget tables, copies of the database.
+
+### Value
+All later work has one tested place for data, and an update never leaves a half-changed database.
+
+### Program design
+```csharp
+public sealed class Database(string folder)
+{
+    public string Path { get; }                 // <folder>/pennywise.db
+    public SqliteConnection Open();             // foreign_keys on, journal_mode WAL, busy_timeout 5 s
+}
+
+public static class Migrator
+{
+    /// Runs the embedded scripts NNNN_name.sql that did not run yet, each in its own transaction.
+    public static IReadOnlyList<string> Run(Database database);
+}
+```
+Table `migration(number, name, applied_at)`. Table `app_user(id TEXT PRIMARY KEY, name TEXT, added_at TEXT)`, where `id` is `aad:<tenant id>:<object id>`. The folder is made with rights for the owner only (0700 on Linux). Use `Microsoft.Data.Sqlite`, without an ORM.
+
+### Test plan
+- An empty folder gives a database with migration 1. A second run does nothing.
+- A script that fails halfway leaves the database at the previous number, and the error names the script.
+- A database with a higher number than the app knows is refused with a clear message, and is not changed.
+- Two numbers that are the same, or a gap, fail a test on the embedded scripts.
+- Isolation: each test has its own temporary folder.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["`dotnet test tests/Pennywise.Data.Tests` passes", "A failed migration leaves the database unchanged"]
+
+[[goal.slice.task]]
+key = "base.login"
+type = "feat"
+scope = "host"
+title = "Sign in with a Microsoft account that is on the list"
+priority = "p1"
+risk = "high"
+blocked_by = ["base.data"]
+body = """
+### What to build
+- `src/Pennywise.Host/SignIn.cs`: Microsoft through `Microsoft.AspNetCore.Authentication.OpenIdConnect`, a cookie session, and a fake sign-in in Debug builds. `Program.cs` calls it.
+- `src/Pennywise.Data/Users.cs`: read and add users. The setting `Auth:AllowedUsers` fills an empty table at the start.
+- Routes `/aanmelden`, `/afmelden` (POST) and `/geen-toegang`.
+Out of scope: a page to manage users, other login providers.
+
+### Value
+Only the people of the household reach the money data.
+
+### Program design
+```csharp
+public static class SignIn
+{
+    public static void AddSignIn(this WebApplicationBuilder builder);   // Auth:Microsoft:ClientId, Auth:Microsoft:ClientSecret
+    public static void MapSignIn(this WebApplication app);
+}
+public sealed record CurrentUser(string Id, string Name);               // Id = "aad:<tid>:<oid>"
+```
+- Authority `https://login.microsoftonline.com/common/v2.0`, code flow, scopes `openid profile` only, issuer check with `AadIssuerValidator`.
+- Cookie: HttpOnly, Secure, SameSite Lax, 90 days sliding. The keys of the cookie are stored in the data folder.
+- A fallback authorization policy needs a signed-in user on the list, checked on each request.
+- `Auth:FakeLogin:Enabled` works only in a Debug build and in Development. Otherwise the host refuses to start.
+- The page after sign-in must be a local address.
+
+### Test plan
+- Each endpoint of the app, read from `EndpointDataSource`, gives a redirect or 401 without a session, except a fixed list (`/health`, sign-in routes, static files).
+- A signed-in user who is not on the list gets `/geen-toegang`, which shows his id so that the owner can add it.
+- A user removed from the table is refused on the next request.
+- `returnUrl=https://evil.example` is refused.
+- Without a client id the sign-in page says that Microsoft is not set up. A login that Microsoft refuses shows a message with a way to try again.
+- Fake login on in Release or outside Development: the host does not start.
+- Isolation: no call to Microsoft in tests.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Paste the output of the new tests. A real Microsoft sign-in needs the app registration of the owner: say that it was not tested.
+"""
+acceptance = ["No endpoint with data answers without a user on the list", "The host refuses to start with the fake sign-in outside a Debug build in Development"]
+
+[[goal.slice.task]]
+key = "base.shell"
+type = "feat"
+scope = "host"
+title = "Show a Dutch start page with a menu that fits a phone"
+priority = "p1"
+risk = "low"
+blocked_by = ["base.login"]
+body = """
+### What to build
+- Razor Pages in `src/Pennywise.Host/Pages`: `_Layout.cshtml`, `Index.cshtml`, `Error.cshtml`, and `wwwroot/app.css`.
+- Menu: Overzicht, Budget, Transacties, Instellingen. Items without a page yet are not shown.
+- Security headers in `Program.cs`.
+Out of scope: numbers on the start page.
+
+### Value
+Every later page has the same look, and the second user can use a phone.
+
+### Program design
+- One stylesheet with CSS variables, light and dark with `prefers-color-scheme`. No framework, no script.
+- `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self' https://login.microsoftonline.com`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on pages.
+- One helper for amounts and dates, used by every page:
+```csharp
+public static class Dutch
+{
+    public static string Euro(decimal amount);   // "€ 1.234,50", "-€ 12,00"
+    public static string Date(DateOnly date);    // "24 februari 2026"
+}
+```
+
+### Test plan
+- `Dutch.Euro(1234.5m)` is `€ 1.234,50` and `Dutch.Euro(-12m)` is `-€ 12,00`, also when the machine has another language.
+- The start page has the headers above.
+- An error page shows no stack trace outside Development.
+- The empty start page says what to do first: make a budget.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the start page, light and dark, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: an empty budget, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["The start page fits a width of 390 px without scrolling sideways", "No page loads anything from another host"]
+
+[[goal.slice.task]]
+key = "base.copies"
+type = "feat"
+scope = "data"
+title = "Keep daily copies of the database"
+priority = "p1"
+risk = "medium"
+blocked_by = ["base.data", "base.shell"]
+body = """
+### What to build
+- `src/Pennywise.Data/Copies.cs` and a background service `src/Pennywise.Host/DailyCopy.cs`.
+- `Migrator.Run` makes a copy before it changes an existing database.
+Out of scope: copies on another machine.
+
+### Value
+A mistake or a broken update costs at most one day.
+
+### Program design
+```csharp
+public sealed class Copies(Database database, string folder)
+{
+    public string Make(string reason, DateTimeOffset now);   // copies/2027-01-04-daily.db, with VACUUM INTO
+    public void Prune();                                     // keeps 14 daily and 5 migration copies
+}
+```
+The service makes a copy at the start when there is none of today, and then once a day. It takes the time from `TimeProvider`.
+
+### Test plan
+- A copy opens as a database and has the same rows, also while the app writes.
+- The 15th daily copy removes the oldest daily one and no migration copy.
+- A full disk or a folder without rights is logged as an error and shown on the start page. The app keeps working.
+- Isolation: temporary folder and `FakeTimeProvider`.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["A copy from before a migration can be opened with the old number", "A copy that fails is visible on the start page"]
+
+[[goal.slice.task]]
+key = "base.docs"
+type = "docs"
+scope = "docs"
+title = "Document how to start Pennywise and sign in"
+priority = "p1"
+risk = "low"
+role = "docs"
+blocked_by = ["base.data", "base.login", "base.shell", "base.copies"]
+body = """
+### What to build
+Update the pages that this slice changes: `README.md` (start, settings, data folder, copies and how to put one back) and `docs/sign-in.md` (register the app at Microsoft step by step, redirect address `http://localhost:<port>/signin-oidc`, add a user). Do not document behavior that the slice does not change.
+
+### Value
+The owner and the next worker read what the code really does.
+
+### Program design
+Documentation only. No app code.
+
+### Test plan
+- Each command and screen in the text exists and does what the text says.
+- `factory docs check` exits 0.
+- Do not add tests that assert on wording.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Paste the output of `factory docs check`. List the pages that changed.
+"""
+acceptance = ["Each page that the slice changes is updated", "`factory docs check` exits 0"]
+
+[[goal.slice.task]]
+key = "base.audit"
+type = "refactor"
+scope = "audit"
+title = "Audit the sign-in and the storage"
+priority = "p1"
+risk = "low"
+blocked_by = ["base.data", "base.login", "base.shell", "base.copies", "base.docs"]
+body = """
+### What to build
+Audit the finished slice and fix small findings. Try to reach data without a session and with a user who is not on the list. Put a copy back and start the app with it.
+
+### Value
+The slice fits the rest and is ready to use.
+
+### Program design
+No interface changes, unless a small fix needs one. Check coherence, duplicated code, tests of real behavior, names, the rules in `CLAUDE.md`, and that the docs task updated each page.
+
+### Test plan
+- Follow the whole user flow of the slice in the running app, not only the tests.
+- File larger findings with `factory item file bug` or `factory item file suggestion` and the parent slice.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+State what was checked in the running app. Add a picture only when a screen changed.
+"""
+acceptance = ["Each slice acceptance criterion was checked in the running app", "Findings are fixed or filed"]
+
+[[goal.slice]]
+key = "budget"
+type = "feat"
+title = "Keep the budget with its history"
+priority = "p1"
+body = """
+### Capability and user flow
+The owner fills an empty budget once from a start sheet. After that he changes amounts, adds lines and stops lines in the app, each from a date that he chooses. He sees totals per group, per month and per year, who pays which part, and every change that was ever made. An Excel file with working formulas follows every change.
+
+### Context and background
+The owner now keeps the budget in Excel and overwrites the amounts each year. The history starts with the first budget in the app.
+
+### Design and constraints
+- An amount is never overwritten. A change adds a version with a start date.
+- Calculations are in `Pennywise.Core`, with the date passed in.
+- The app never reads the Excel file that it writes.
+- A budget row is group, line and part (`Huis`, `Hypotheek`, `Rente`). Only the last level has an amount.
+
+### Out of scope
+Meter readings and prices (a usage line is a normal amount for now). Comparing with what was spent.
+
+### Slice acceptance criteria
+- [ ] The owner makes a budget from a start sheet and changes an amount from a date.
+- [ ] The budget of any past date can be shown as it was.
+- [ ] The Excel file has the same totals as the app, from its own formulas.
+- [ ] The slice audit is complete, with findings resolved or tracked.
+"""
+
+[[goal.slice.task]]
+key = "budget.model"
+type = "feat"
+scope = "core"
+title = "Calculate a budget from lines with dated amounts"
+priority = "p1"
+risk = "low"
+body = """
+### What to build
+`src/Pennywise.Core/Budget.cs` and `tests/Pennywise.Core.Tests/BudgetTests.cs`. Out of scope: storage, reserves that are full.
+
+### Value
+One tested place decides what a line costs on a date.
+
+### Program design
+```csharp
+public enum LineKind { Bill, Reserve, Saving, Refund }
+public sealed record AmountVersion(decimal Amount, Rhythm Rhythm, DateOnly? From);   // From null: the starting budget, valid for all earlier dates
+public sealed record BudgetLine(long Id, string Owner, string Group, string Name, string? Part, LineKind Kind,
+    IReadOnlyList<AmountVersion> Versions, DateOnly? StoppedFrom)
+{
+    public AmountVersion? On(DateOnly date);     // null when stopped
+    public decimal PerYear(DateOnly date);       // Refund counts negative
+    public decimal PerMonth(DateOnly date);      // PerYear / 12
+}
+```
+Per year: every N months gives `amount * 12 / N`; every N weeks gives `amount * 365.25 / (7 * N)`. No rounding inside.
+
+### Test plan
+| Amount | Rhythm | Per year |
+|---|---|---|
+| 100 | monthly | 1200 |
+| 90 | every 3 months | 360 |
+| 600 | yearly | 600 |
+| 28 | every 4 weeks | 365.25 |
+
+- A version from 1 July does not change June. Two versions: the last one that started counts.
+- A line stopped from 1 May costs nothing on 1 May and the old amount on 30 April.
+- A refund of 50 a month is -600 a year.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["The table of the test plan passes as a test", "A later version never changes the result of an earlier date"]
+
+[[goal.slice.task]]
+key = "budget.store"
+type = "feat"
+scope = "data"
+title = "Store budget lines, incomes and every change"
+priority = "p1"
+risk = "medium"
+blocked_by = ["base.data", "budget.model"]
+body = """
+### What to build
+`src/Pennywise.Data/Migrations/0002_budget.sql`, `src/Pennywise.Data/BudgetStore.cs` and tests. This task takes the next free migration number after its blocker merges, and renumbers if needed. Out of scope: pages.
+
+### Value
+Nothing about the budget is lost, and each change has a name and a date.
+
+### Program design
+```csharp
+public sealed class BudgetStore(Database database, TimeProvider time)
+{
+    public IReadOnlyList<BudgetLine> Lines();
+    public long AddLine(NewLine line, string userId);
+    public void ChangeAmount(long lineId, AmountVersion version, string? note, string userId);
+    public void StopLine(long lineId, DateOnly from, string userId);
+    public void Rename(long lineId, string group, string name, string? part, string userId);
+    public IReadOnlyList<Income> Incomes();   // Income(Owner, Amount per month, From)
+    public IReadOnlyList<Change> Changes();   // who, when, what, old value, new value
+}
+```
+Tables `budget_line`, `amount_version`, `income` and `budget_change`. Amounts are whole cents. Each write adds its `budget_change` row in the same transaction. No statement updates or deletes a row of `amount_version` or `budget_change`: a trigger refuses it.
+
+### Test plan
+- A change of an amount keeps the old version, and `Lines()` gives both.
+- A second version with the same start date is allowed: the last one entered counts, and both stay in the history.
+- An UPDATE or DELETE on `amount_version` fails.
+- An error between the two writes leaves neither.
+- € 0,005 is refused, not rounded in silence.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["Every write leaves one row in `budget_change`", "The history tables refuse an update and a delete"]
+
+[[goal.slice.task]]
+key = "budget.shares"
+type = "feat"
+scope = "core"
+title = "Divide the joint costs by income"
+priority = "p1"
+risk = "low"
+blocked_by = ["budget.model"]
+body = """
+### What to build
+`src/Pennywise.Core/Shares.cs` and tests. Out of scope: pages.
+
+### Value
+Both partners always see the same number for their deposit.
+
+### Program design
+```csharp
+public sealed record Share(string Owner, decimal Fraction, decimal PerMonth);
+public static class Shares
+{
+    /// Divides an amount in proportion to the incomes. The rounded parts add up to the rounded amount.
+    public static IReadOnlyList<Share> Divide(decimal perMonth, IReadOnlyList<Income> incomes, DateOnly date);
+}
+```
+
+### Test plan
+- Incomes 3000 and 2000, costs 1000: 600 and 400.
+- Costs 100 and three equal incomes: 33.33, 33.33 and 33.34, together 100.
+- One income: everything. No income, or a total of 0: an empty result, and the page asks for the incomes.
+- An income that changed on 1 July counts from 1 July.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["The parts always add up to the amount, to the cent"]
+
+[[goal.slice.task]]
+key = "budget.page"
+type = "feat"
+scope = "host"
+title = "Show the budget with totals and shares"
+priority = "p1"
+risk = "low"
+blocked_by = ["budget.store", "budget.shares", "base.shell"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Budget/Index.cshtml` with its page model, a filter for joint or one person, and tests. Out of scope: changing something.
+
+### Value
+The owner sees the whole budget in one place, on the phone too.
+
+### Program design
+- `GET /budget?datum=2027-01-01&van=joint`. Default: today and joint.
+- Groups that open and close with `<details>`, lines with parts, the rhythm in words (`per maand`, `per jaar`, `elke 4 weken`), per month and per year, and totals per group and in all.
+- Below: the income and share of each person.
+- The page takes its numbers from `Pennywise.Core` and calculates nothing itself.
+
+### Test plan
+- A budget with two groups shows the group totals and the total, with the same cents as `PerYear`.
+- `datum` in the past shows the amounts of that date and says so.
+- A wrong date shows a message and today's budget.
+- A name with `<script>` is shown as text.
+- An empty budget points to the start sheet.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: `/budget` with one group open, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: two people, about ten lines in four groups, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["The total on the page is the sum of the groups", "The page shows the budget of a past date as it was"]
+
+[[goal.slice.task]]
+key = "budget.edit"
+type = "feat"
+scope = "host"
+title = "Change, add and stop a budget line from a date"
+priority = "p1"
+risk = "low"
+blocked_by = ["budget.page"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Budget/Line.cshtml` (new and existing) with its page model, `Incomes.cshtml`, and tests. Out of scope: moving a line by dragging.
+
+### Value
+The budget is kept in the app, without losing what it was.
+
+### Program design
+- `GET/POST /budget/regel/{id?}`: amount, rhythm, kind, group, name, part, owner, and `Geldt vanaf` with the first day of the next month filled in. An optional note.
+- After saving: the difference per month and per year, for the line and for the total.
+- `Stoppen vanaf` instead of delete.
+- Amounts can be typed as `1.234,50`, `1234,50` and `1234.50`. `1.234` is a thousand and more, and the page shows how it read the amount.
+- Antiforgery on each form.
+
+### Test plan
+- A new amount from 1 March leaves February as it was.
+- `abc`, a negative amount and an empty amount give a message at the field, and what was typed stays.
+- A date before the last version is allowed, and the page says which period changes.
+- A line that another person changed after the form was opened: the page shows the new value and asks again.
+- A form without the antiforgery token is refused.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the form of a line and the message after saving, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: one changed amount, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["A saved change is in the history with name, date and note", "A wrong amount changes nothing and shows why"]
+
+[[goal.slice.task]]
+key = "budget.history"
+type = "feat"
+scope = "host"
+title = "Show every change of the budget"
+priority = "p1"
+risk = "low"
+blocked_by = ["budget.edit"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Budget/History.cshtml` with its page model and tests. A link from each line shows only that line. Out of scope: undo.
+
+### Value
+The owner sees when a cost went up, and by how much.
+
+### Program design
+`GET /budget/geschiedenis?regel=12`. Newest first: date, person, line, old and new amount, from which date, the note, and the change per year in euro and percent. Fifty rows a page.
+
+### Test plan
+- Three changes of one line are shown in the right order, each with its old and new amount.
+- A line that was stopped is still in the list.
+- The first amount has no old value and shows no percentage.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the history of one line with three amounts, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: one insurance that went up twice, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["Each row of `budget_change` can be found on the page"]
+
+[[goal.slice.task]]
+key = "budget.start"
+type = "feat"
+scope = "excel"
+title = "Fill an empty budget from a start sheet"
+priority = "p1"
+risk = "low"
+blocked_by = ["budget.page"]
+body = """
+### What to build
+New project `src/Pennywise.Excel` with `StartSheet.cs`, the page `src/Pennywise.Host/Pages/Budget/Start.cshtml`, a made-up example `samples/start.xlsx` and tests. Out of scope: reading any other layout.
+
+### Value
+The owner does not type a whole budget again.
+
+### Program design
+```csharp
+public static class StartSheet
+{
+    public static byte[] Template();                       // the empty sheet, to download
+    public static StartResult Read(Stream xlsx);           // rows, or errors with the row number
+}
+public sealed record StartRow(int Row, string Owner, string Group, string Name, string? Part, LineKind Kind, decimal Amount, Rhythm Rhythm);
+```
+Columns in Dutch: `Van`, `Groep`, `Regel`, `Onderdeel`, `Soort`, `Bedrag`, `Elke`, `Eenheid` (`maand`, `jaar`, `week`), and a second sheet `Inkomen`. Use `ClosedXML`. The page shows all rows and totals first. The owner confirms, and then all rows are saved in one transaction, as the starting budget without a start date.
+
+### Test plan
+- `samples/start.xlsx` gives the expected lines and totals.
+- An unknown kind, an empty amount or a double line is reported with its row number. Nothing is saved until all rows are right.
+- A cell with a formula counts with its value.
+- A budget that is not empty refuses the import.
+- A file that is not an Excel file, or that is larger than 5 MB, gives a message.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the check page before saving, with one wrong row, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: `samples/start.xlsx`, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["A start sheet with one wrong row saves nothing and names the row", "The totals on the check page are the totals of the budget after saving"]
+
+[[goal.slice.task]]
+key = "budget.excel"
+type = "feat"
+scope = "excel"
+title = "Let an Excel file follow every change of the budget"
+priority = "p1"
+risk = "medium"
+blocked_by = ["budget.edit"]
+body = """
+### What to build
+`src/Pennywise.Excel/BudgetWorkbook.cs`, `src/Pennywise.Host/ExcelFollower.cs`, the setting `Excel:Folder` (default: the data folder) and tests. Out of scope: reading the file back.
+
+### Value
+The household can go on with its budget if Pennywise ever stops.
+
+### Program design
+- Sheet `Budget`: one row for each line, with formulas for per year, per month, the group totals, the total and the shares. Sheet `Inkomen`. Sheet `Geschiedenis`: every change. The first row says that the app overwrites the file.
+```csharp
+public static class BudgetWorkbook { public static void Write(Stream target, BudgetSnapshot snapshot); }
+public sealed class ExcelFollower { public void BudgetChanged(); public FollowState State { get; } }  // last success, last error
+```
+- Each successful write of `BudgetStore` calls `BudgetChanged`. The follower waits 2 seconds, writes to a temporary file and moves it over the old one.
+- When Excel holds the file open, it tries again every minute.
+
+### Test plan
+- The formulas, calculated by ClosedXML, give the same totals as `Pennywise.Core`, to the cent.
+- Changing an amount cell and calculating again changes the total: the formulas are real.
+- A name that starts with `=` is written as text, not as a formula.
+- A locked file: the old file stays whole, `/instellingen` or the start page shows that Excel is behind and since when, and a later try succeeds.
+- Three changes within 2 seconds give one write.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Paste the output of the tests, and a picture of the file opened as a table when a viewer is available. Fallback: the cells and formulas of the first ten rows as text.
+"""
+acceptance = ["The totals from the Excel formulas equal the totals in the app", "A locked Excel file never makes a budget change fail"]
+
+[[goal.slice.task]]
+key = "budget.docs"
+type = "docs"
+scope = "docs"
+title = "Document the budget, its history and the Excel file"
+priority = "p1"
+risk = "low"
+role = "docs"
+blocked_by = ["budget.model", "budget.store", "budget.shares", "budget.page", "budget.edit", "budget.history", "budget.start", "budget.excel"]
+body = """
+### What to build
+Update the pages that this slice changes: `README.md` (what it does now) and `docs/budget.md` (start sheet with all columns, kinds and rhythms, start dates, history, the Excel file and how to go on without the app). Do not document behavior that the slice does not change.
+
+### Value
+The owner and the next worker read what the code really does.
+
+### Program design
+Documentation only. No app code.
+
+### Test plan
+- Each command and screen in the text exists and does what the text says.
+- `factory docs check` exits 0.
+- Do not add tests that assert on wording.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Paste the output of `factory docs check`. List the pages that changed.
+"""
+acceptance = ["Each page that the slice changes is updated", "`factory docs check` exits 0"]
+
+[[goal.slice.task]]
+key = "budget.audit"
+type = "refactor"
+scope = "audit"
+title = "Audit the budget and its history"
+priority = "p1"
+risk = "low"
+blocked_by = ["budget.model", "budget.store", "budget.shares", "budget.page", "budget.edit", "budget.history", "budget.start", "budget.excel", "budget.docs"]
+body = """
+### What to build
+Audit the finished slice and fix small findings. Fill a budget from `samples/start.xlsx`, change amounts from different dates, and compare the app with the Excel file by hand.
+
+### Value
+The slice fits the rest and is ready to use.
+
+### Program design
+No interface changes, unless a small fix needs one. Check coherence, duplicated code, tests of real behavior, names, the rules in `CLAUDE.md`, and that the docs task updated each page.
+
+### Test plan
+- Follow the whole user flow of the slice in the running app, not only the tests.
+- File larger findings with `factory item file bug` or `factory item file suggestion` and the parent slice.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+State what was checked in the running app. Add a picture only when a screen changed.
+"""
+acceptance = ["Each slice acceptance criterion was checked in the running app", "Findings are fixed or filed"]
+
+[[goal.slice]]
+key = "knab"
+type = "feat"
+title = "Put Knab transactions on budget lines"
+priority = "p1"
+body = """
+### Capability and user flow
+The owner downloads a CSV file from Knab and drops it in the app. The app says how many transactions are new and places the ones that it knows. It asks about the others, one group at a time. The owner answers once, with "always" if he wants, and the next import knows it.
+
+### Context and background
+The format of the Knab file is in `DESIGN.md`, section Bank statements. Real exports have the account number of the other party on every row, and a mandate number and creditor id on direct debits, so rules can place most transactions.
+
+### Design and constraints
+- Each row of the file ends up in one of these: on one or more budget lines, a transfer between own accounts, outside the budget with a reason, or in the list of questions. The counts always add up.
+- Importing a file twice, or two files that overlap, changes nothing.
+- One payment can cover several lines and is split to the cent.
+- Text from the bank is not trusted: it is shown as text only.
+
+### Out of scope
+Other banks, a model that guesses, and comparing the budget with what was spent.
+
+### Slice acceptance criteria
+- [ ] A Knab file is imported and each row is accounted for.
+- [ ] A rule from one answer places the same kind of payment by itself in the next file.
+- [ ] A payment that covers several lines is split over them, to the cent.
+- [ ] The slice audit is complete, with findings resolved or tracked.
+"""
+
+[[goal.slice.task]]
+key = "knab.parse"
+type = "feat"
+scope = "core"
+title = "Read a Knab CSV file"
+priority = "p1"
+risk = "low"
+body = """
+### What to build
+`src/Pennywise.Core/KnabCsv.cs`, `src/Pennywise.Core/BankTransaction.cs`, a made-up `samples/knab.csv` and tests. Out of scope: storage.
+
+### Value
+An export that changed or is broken is noticed, not half imported.
+
+### Program design
+```csharp
+public sealed record BankTransaction(string Account, string Reference, DateOnly Date, decimal Amount,   // in is positive
+    string CounterAccount, string CounterName, string Method, string Description, string? Mandate, string? CreditorId);
+public sealed record KnabResult(IReadOnlyList<BankTransaction> Transactions, IReadOnlyList<RowError> Errors, bool MayBeCutOff);
+public static class KnabCsv { public static KnabResult Read(TextReader reader); }
+```
+Columns by name, not by position: `Rekeningnummer`, `Transactiedatum`, `Valutacode`, `CreditDebet`, `Bedrag`, `Tegenrekeningnummer`, `Tegenrekeninghouder`, `Betaalwijze`, `Omschrijving`, `Machtigingsnummer`, `Incassant ID`, `Referentie`. `MayBeCutOff` is true at 2,000 rows or more.
+
+### Test plan
+- `Afschrijvingen;1.234,56` gives -1234.56 and `Bijschrijvingen;10` gives 10.
+- A quoted field with a `;` or a line break stays one field.
+- A missing column names the column. An unknown `CreditDebet`, another currency than EUR or a wrong date gives an error with the row number.
+- An empty file, and a file of another bank, give a clear error.
+- CRLF and LF, with and without a byte order mark.
+- `samples/knab.csv` uses account numbers with the bank code `TEST`.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["`samples/knab.csv` gives the expected transactions and total", "Each row is a transaction or an error, never neither"]
+
+[[goal.slice.task]]
+key = "knab.store"
+type = "feat"
+scope = "data"
+title = "Store accounts, transactions and where they belong"
+priority = "p1"
+risk = "medium"
+blocked_by = ["budget.store", "knab.parse"]
+body = """
+### What to build
+The next migration `src/Pennywise.Data/Migrations/NNNN_transactions.sql`, `src/Pennywise.Data/TransactionStore.cs` and tests. This task takes the next free migration number after its blocker merges, and renumbers if needed. Out of scope: rules and pages.
+
+### Value
+An import can be repeated safely, and no payment is counted twice.
+
+### Program design
+```csharp
+public enum AccountKind { Joint, Bills, Pot, Personal }
+public sealed record Account(long Id, string Number, string Name, AccountKind Kind, string Owner);
+public sealed class TransactionStore(Database database)
+{
+    public ImportCounts Import(IReadOnlyList<BankTransaction> transactions, string fileName, string userId);  // New, Known
+    public void Place(long transactionId, Placement placement, PlacedBy by);
+    public IReadOnlyList<StoredTransaction> Unplaced();
+}
+public abstract record Placement
+{
+    public sealed record OnLines(IReadOnlyList<(long LineId, decimal Amount)> Parts) : Placement;  // adds up to the amount
+    public sealed record Transfer(long OtherAccountId) : Placement;
+    public sealed record Outside(string Reason) : Placement;
+}
+```
+Tables `account`, `bank_transaction` (unique on account and reference), `allocation` and `import_file`. The transaction itself is never changed after the import.
+
+### Test plan
+- The same file twice: the second time 0 new.
+- Two files that overlap by a month: each transaction is there once.
+- The same reference with another amount is reported and not stored over the old one.
+- `OnLines` with parts that do not add up is refused.
+- An error halfway stores nothing of the file.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["A second import of a file changes no row", "Parts that do not add up to the amount are refused"]
+
+[[goal.slice.task]]
+key = "knab.rules"
+type = "feat"
+scope = "core"
+title = "Place transactions with rules and split a payment over lines"
+priority = "p1"
+risk = "low"
+blocked_by = ["knab.store", "budget.model"]
+body = """
+### What to build
+`src/Pennywise.Core/Rules.cs`, `src/Pennywise.Core/Split.cs` and tests. Out of scope: storage and pages.
+
+### Value
+Most payments place themselves, and one yearly bill for several costs is counted right.
+
+### Program design
+```csharp
+public sealed record Rule(long Id, string? CounterAccount, string? CreditorId, string? Mandate, string? TextContains, bool? MoneyIn, RuleTarget Target);
+public abstract record RuleTarget { public sealed record Lines(IReadOnlyList<long> Ids) : RuleTarget; public sealed record Transfer(long AccountId) : RuleTarget; public sealed record Outside(string Reason) : RuleTarget; }
+public static class Rules
+{
+    public static RuleTarget? Match(BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules);
+    public static Rule Suggest(BankTransaction transaction, RuleTarget target);   // the narrowest fields that are stable
+}
+public static class Split
+{
+    public static IReadOnlyList<(long LineId, decimal Amount)> ByBudget(decimal amount, IReadOnlyList<BudgetLine> lines, DateOnly date);
+}
+```
+Order: a transfer to an own account first, then the rule with the most fields. Two rules that fit equally well and disagree give no match, so the user is asked. A money-in rule never places money out.
+
+### Test plan
+- A payment to an own account is a transfer, also when a rule matches.
+- The same counter account with two creditor ids goes to two different lines.
+- 100.00 over lines of 30 and 60 a year: 33.33 and 66.67. The parts always add up, also for negative amounts.
+- Lines with a budget of 0: split evenly.
+- A text rule ignores upper and lower case and long numbers in the text, such as an invoice number.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["A split adds up to the payment to the cent for 1,000 random cases", "Two rules that disagree give no match"]
+
+[[goal.slice.task]]
+key = "knab.import"
+type = "feat"
+scope = "host"
+title = "Import a Knab file and see what happened to it"
+priority = "p1"
+risk = "medium"
+blocked_by = ["knab.rules", "base.shell"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Transactions/Import.cshtml` and `Accounts.cshtml` with page models, `src/Pennywise.Data/RuleStore.cs` with its migration, and tests. This task takes the next free migration number after its blocker merges, and renumbers if needed. Out of scope: watching a folder.
+
+### Value
+The owner knows that nothing of his statement got lost.
+
+### Program design
+- `GET/POST /transacties/inlezen`: choose a file, upload, and see the result: period, new, already known, placed on lines, transfers, questions, errors. The numbers add up to the rows of the file.
+- An account that is not known yet: the page asks its name, kind and owner first. `Accounts.cshtml` lists the own accounts, also the savings accounts with a short number.
+- A warning when the file has 2,000 rows or more, and when there is a gap between this file and the last one.
+- Limit 10 MB. The uploaded file itself is not kept.
+
+### Test plan
+- `samples/knab.csv` gives counts that add up.
+- The same file again: 0 new, and the page says so.
+- A file with one broken row: nothing is stored, and the page names the row.
+- A gap of 10 days after the last import gives the warning. Overlap does not.
+- A name of a counterparty with HTML is shown as text.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the result of an import with new, known and asked rows, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: `samples/knab.csv`, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["The counts on the page add up to the rows in the file", "A broken file stores nothing"]
+
+[[goal.slice.task]]
+key = "knab.ask"
+type = "feat"
+scope = "host"
+title = "Answer questions about payments once"
+priority = "p1"
+risk = "low"
+blocked_by = ["knab.import"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Transactions/Questions.cshtml` with its page model and tests. Out of scope: a model that guesses.
+
+### Value
+Placing a year of payments takes minutes, not an evening.
+
+### Program design
+- `GET/POST /transacties/vragen`: payments that are alike are one question, with the count, the total and the last three. The largest total first.
+- The answer: one or more budget lines, a transfer to an own account, or outside the budget with a reason. When there are more lines, the page shows the split before saving, and the parts can be changed.
+- `Voortaan altijd zo` makes a rule from `Rules.Suggest` and shows in words what it will do. It is applied at once to the other open questions.
+- The menu shows the number of open questions.
+
+### Test plan
+- Twelve monthly payments to one party are one question. One answer with a rule places all twelve.
+- An answer without the rule places only these payments, and the next import asks again.
+- A changed split that does not add up is refused, and shows the difference.
+- Two people answer the same question: the second sees that it was answered.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: a question with three lines chosen and the split shown, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: a yearly tax bill for three lines, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["One answer with a rule places the same payment in the next import", "The number of open questions in the menu is right after each answer"]
+
+[[goal.slice.task]]
+key = "knab.list"
+type = "feat"
+scope = "host"
+title = "Find payments and correct where they belong"
+priority = "p1"
+risk = "low"
+blocked_by = ["knab.ask"]
+body = """
+### What to build
+`src/Pennywise.Host/Pages/Transactions/Index.cshtml` and `Rules.cshtml` with page models and tests. Out of scope: charts.
+
+### Value
+A wrong rule is found and corrected, and a number can be followed to its payments.
+
+### Program design
+- `GET /transacties?regel=12&van=2026-01-01&tot=2026-12-31&zoek=...`: date, party, description, amount, where it belongs and which rule or person put it there. The total of the list. Fifty rows a page.
+- `Anders plaatsen` opens the same answer form as the questions.
+- `Rules.cshtml`: each rule in words, how often it was used, and remove. Removing a rule asks whether its payments go back to the questions.
+
+### Test plan
+- The filter on a line shows only the part of a split payment that belongs to it, and the total counts that part.
+- A corrected payment is on the new line and no longer on the old one.
+- Removing a rule with "back to the questions" puts exactly its payments there, and not the ones placed by hand.
+- `zoek` with `%` or `_` searches for that sign.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the payments of one line for a year, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: twelve payments, one of them split, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["The total of a line equals the sum of its parts", "A removed rule changes no payment that a person placed"]
+
+[[goal.slice.task]]
+key = "knab.docs"
+type = "docs"
+scope = "docs"
+title = "Document the import and the rules"
+priority = "p1"
+risk = "low"
+role = "docs"
+blocked_by = ["knab.parse", "knab.store", "knab.rules", "knab.import", "knab.ask", "knab.list"]
+body = """
+### What to build
+Update the pages that this slice changes: `README.md` (what it does now) and `docs/import.md` (where to find the export at Knab, the limit of 2,000 rows, what happens to each row, rules, splits, correcting). Do not document behavior that the slice does not change.
+
+### Value
+The owner and the next worker read what the code really does.
+
+### Program design
+Documentation only. No app code.
+
+### Test plan
+- Each command and screen in the text exists and does what the text says.
+- `factory docs check` exits 0.
+- Do not add tests that assert on wording.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Paste the output of `factory docs check`. List the pages that changed.
+"""
+acceptance = ["Each page that the slice changes is updated", "`factory docs check` exits 0"]
+
+[[goal.slice.task]]
+key = "knab.audit"
+type = "refactor"
+scope = "audit"
+title = "Audit the import"
+priority = "p1"
+risk = "low"
+blocked_by = ["knab.parse", "knab.store", "knab.rules", "knab.import", "knab.ask", "knab.list", "knab.docs"]
+body = """
+### What to build
+Audit the finished slice and fix small findings. Make a file of a whole year with made-up data, with a yearly bill for several lines, transfers in both directions, a repayment and a duplicate. Import it twice and account for each row.
+
+### Value
+The slice fits the rest and is ready to use.
+
+### Program design
+No interface changes, unless a small fix needs one. Check coherence, duplicated code, tests of real behavior, names, the rules in `CLAUDE.md`, and that the docs task updated each page.
+
+### Test plan
+- Follow the whole user flow of the slice in the running app, not only the tests.
+- File larger findings with `factory item file bug` or `factory item file suggestion` and the parent slice.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+State what was checked in the running app. Add a picture only when a screen changed.
+"""
+acceptance = ["Each slice acceptance criterion was checked in the running app", "Findings are fixed or filed"]
+
+[[goal.slice]]
+key = "free"
+type = "feat"
+title = "See what must stay and what is free to spend"
+priority = "p1"
+body = """
+### Capability and user flow
+The start page shows one number: free to spend. Below it is what must stay: bills that are coming, the money that is reserved for emergencies, and the buffer. Each emergency is named with its amount. The owner types the balance of the bills account now and then. The app also says what each person deposits per month, and warns when the coming year does not fit.
+
+### Context and background
+This is the question that the app is made for. The rules are in `DESIGN.md`, section Float, with the parts Reserves and Forecast. The budget and the payments are there after the other slices.
+
+### Design and constraints
+- All rules are in `Pennywise.Core`, with the date passed in.
+- The app never shows more certainty than it has: a line without a known payment, an old balance and open questions are named beside the number.
+- The parts always add up to the balance.
+
+### Out of scope
+Reading the balance from the bank. Pots in other accounts. Explaining where extra money came from.
+
+### Slice acceptance criteria
+- [ ] The start page shows free to spend, and the parts add up to the balance.
+- [ ] The money in the bills account that is reserved for emergencies is visible as that, by name and amount.
+- [ ] A full reserve leaves the monthly deposit, and comes back after it is used.
+- [ ] Each number opens to its lines and payments.
+- [ ] The slice audit is complete, with findings resolved or tracked.
+"""
+
+[[goal.slice.task]]
+key = "free.bills"
+type = "feat"
+scope = "core"
+title = "Calculate what must stay for bills that are coming"
+priority = "p1"
+risk = "medium"
+blocked_by = ["budget.model"]
+body = """
+### What to build
+`src/Pennywise.Core/Float.cs` and tests. Out of scope: reserves.
+
+### Value
+The largest part of the number is right to the day.
+
+### Program design
+```csharp
+public enum FloatBasis { SinceLastPayment, DueMonth, NothingKnown, Overdue }
+public sealed record FloatLine(long LineId, decimal MustStay, DateOnly? LastPaid, DateOnly? Next, FloatBasis Basis);
+public static class Float
+{
+    public static FloatLine For(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today);
+}
+```
+- Only kind `Bill`. A monthly bill gives 0. A rhythm in weeks always gives one full amount, because deposits come per month and do not keep step with it.
+- `MustStay = amount * min(startedMonths, monthsBetween) / monthsBetween`, with the amount that counts on the next payment date.
+- Started months: the smallest n for which `lastPaid.AddMonths(n) >= today`. On the day of payment: 0.
+- Past the next date without a payment: the full amount, `Overdue`. No payment and no due month: the full amount, `NothingKnown`.
+
+### Test plan
+| Amount | Rhythm | Last paid | Today | Must stay |
+|---|---|---|---|---|
+| 600 | yearly | 2026-03-15 | 2026-12-29 | 500 |
+| 600 | yearly | 2026-12-29 | 2026-12-29 | 0 |
+| 120 | every 3 months | 2026-11-10 | 2026-12-29 | 80 |
+| 600 | yearly | 2025-11-01 | 2026-12-29 | 600, overdue |
+| 600 | yearly | none | 2026-12-29 | 600, nothing known |
+
+- Paid on 31 January, every month-end afterwards: no jump of two months.
+- An amount that goes up before the next payment counts with the new amount.
+- A bill of 80 every 6 weeks: 80 must stay on each day, also on the day after it was paid.
+- For any day in the year: what must stay plus the deposits still to come before the bill is at least the bill.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["The table of the test plan passes as a test", "With monthly deposits, no bill in a simulated year is short"]
+
+[[goal.slice.task]]
+key = "free.reserves"
+type = "feat"
+scope = "core"
+title = "Pause a reserve that is full and fill it again after use"
+priority = "p1"
+risk = "medium"
+blocked_by = ["budget.model"]
+body = """
+### What to build
+`src/Pennywise.Core/Reserves.cs` and tests. Out of scope: pages.
+
+### Value
+Money for something that did not happen stops growing, and is there when it does happen.
+
+### Program design
+```csharp
+public sealed record ReserveState(decimal Balance, decimal Target, decimal PerMonth, DateOnly? FullOn, decimal Shortage);
+public static class Reserves
+{
+    /// Replays the reserve from its start to the date. PerMonth is 0 when it is full.
+    public static ReserveState On(BudgetLine line, DateOnly start, decimal startBalance, IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date);
+}
+```
+- Target: the yearly amount on that date. On the first day of each month 1/12 of the target is added, at most up to the target.
+- Spending lowers the balance on its day. From the first day of the next month it builds up again.
+- A higher target: it builds up to the new target. A lower target: the balance goes down to the target, and the rest is free.
+- Spending more than the balance: balance 0, and the rest is `Shortage` of that payment.
+
+### Test plan
+- Target 240, start 0: 20 a month, full after 12 months, then `PerMonth` is 0 and the balance stays 240 for the next 3 years.
+- Full, then 90 spent on 10 May: 150 on 11 May, 170 on 1 June, full again on 1 October (the last step is 10), and `PerMonth` is 20 until then.
+- Full at 240, target 300 from 1 July: 265 on 1 July, full again on 1 September.
+- Full at 240, target 180: 180, and 60 becomes free.
+- 300 spent with 240 in it: balance 0, shortage 60.
+- Money that comes back on the line raises the balance, at most to the target.
+- Start with 240: full from the first day.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Internal change without a screen. Paste the output of the new tests.
+"""
+acceptance = ["Each case of the test plan passes as a test", "A reserve never holds more than its target"]
+
+[[goal.slice.task]]
+key = "free.store"
+type = "feat"
+scope = "data"
+title = "Store balances, the buffer and the start of reserves"
+priority = "p1"
+risk = "medium"
+blocked_by = ["knab.import", "budget.edit"]
+body = """
+### What to build
+The next migration `src/Pennywise.Data/Migrations/NNNN_free.sql`, `src/Pennywise.Data/BalanceStore.cs`, the page `src/Pennywise.Host/Pages/Settings/Index.cshtml` with its page model, and tests. This task takes the next free migration number after its blocker merges, and renumbers if needed.
+
+### Value
+The app knows what is in the account and what was already set aside.
+
+### Program design
+```csharp
+public sealed record Balance(long AccountId, DateOnly Date, decimal Amount, string UserId);
+public sealed class BalanceStore(Database database)
+{
+    public void Add(Balance balance);
+    public Balance? Last(long accountId);
+    public decimal Buffer { get; }                               // default 250
+    public IReadOnlyDictionary<long, ReserveStart> ReserveStarts(); // date and amount already set aside
+    public IReadOnlyDictionary<long, int> DueMonths();              // for bills without a known payment
+}
+```
+Page `/instellingen`: the buffer, which account is the bills account, for each reserve what is already set aside (default: the full year), and for each bill without a known payment the month in which it comes. Balances are kept, not overwritten.
+
+### Test plan
+- Two balances on one day: the last one entered counts, and both are kept.
+- A negative balance is allowed. A negative buffer is refused with a message.
+- More set aside than a year's amount is refused with a message.
+- No bills account chosen: the page says that the overview needs one.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: `/instellingen` with two reserves and one bill without a payment, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: made-up lines, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["Each earlier balance can still be read", "A wrong value is refused at its field"]
+
+[[goal.slice.task]]
+key = "free.overview"
+type = "feat"
+scope = "host"
+title = "Show what must stay and what is free on the start page"
+priority = "p1"
+risk = "medium"
+blocked_by = ["free.bills", "free.reserves", "free.store", "knab.list"]
+body = """
+### What to build
+`src/Pennywise.Core/Overview.cs`, `src/Pennywise.Host/Pages/Index.cshtml` with its page model, and tests. Out of scope: the forecast.
+
+### Value
+The question that the app is made for gets its answer at a glance.
+
+### Program design
+```csharp
+public sealed record Overview(decimal Balance, DateOnly BalanceDate, decimal Bills, decimal ReservesHeld, decimal Buffer, decimal Free,
+    IReadOnlyList<FloatLine> BillLines, IReadOnlyList<ReserveLine> ReserveLines, IReadOnlyList<Doubt> Doubts);
+public static class Overviews { public static Overview Make(OverviewInput input, DateOnly today); }
+```
+- `Free = Balance - Bills - ReservesHeld - Buffer`. It can be negative: then the page says how much is short.
+- Large: `Vrij te besteden`. Below: `Voor rekeningen die komen` and `Buffer`, and between them a block of its own, `Gereserveerd voor noodgevallen`.
+- That block is always open and never folded away. It names each reserve with its amount, for example `Ongedierte € 200, vol` or `Eigen risico € 150 van € 385`, so nobody takes it for money that is left over. The word `gereserveerd` is in the text, not only in a color.
+- `Voor rekeningen die komen` is a `<details>` with its lines, the last payment and the next date. A line links to its payments.
+- The next three large bills with their dates.
+- A form for today's balance on the page itself.
+- Doubts in words: a balance older than 14 days, payments imported after the balance, open questions, bills of which nothing is known, bills that are late.
+
+### Test plan
+- Balance 5000, bills 1240, reserves 400, buffer 250: free 3110, and the parts add up to 5000.
+- Balance 1000 with the same parts: `890 te kort`.
+- No balance yet: the page asks for it and shows what must stay.
+- A balance of 15 days ago and 3 open questions: both doubts are shown.
+- The page names every reserve with its amount, without a click, and also one that is empty.
+- A full reserve shows `vol`. One that builds up shows its amount and target. After use it shows the date and the payment: `Gebruikt op 10 mei: € 90`.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the start page with free to spend, one part open and two doubts, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: the numbers of the first test, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["The parts and the free amount always add up to the balance", "Each reserve is visible by name and amount as reserved for emergencies, without a click", "Each line on the page links to its payments"]
+
+[[goal.slice.task]]
+key = "free.deposit"
+type = "feat"
+scope = "host"
+title = "Show what each person deposits per month and why it changes"
+priority = "p1"
+risk = "low"
+blocked_by = ["free.reserves", "free.overview", "budget.excel"]
+body = """
+### What to build
+`src/Pennywise.Core/Deposit.cs`, `src/Pennywise.Host/Pages/Budget/Deposit.cshtml` with its page model, and tests. Out of scope: checking whether the deposit arrived.
+
+### Value
+A full reserve really lowers the deposit, and nobody has to calculate it.
+
+### Program design
+```csharp
+public sealed record DepositMonth(DateOnly Month, decimal Total, IReadOnlyList<Share> Shares, IReadOnlyList<string> Reasons);
+public static class Deposits { public static DepositMonth For(DateOnly month, IReadOnlyList<BudgetLine> lines, IReadOnlyDictionary<long, ReserveState> reserves, IReadOnlyList<Income> incomes); }
+```
+- Total: per month of all joint lines, with a reserve at its `PerMonth`: 0 when it is full.
+- `/budget/inleg`: this month and the next, per person, and the difference in words: `Ongedierte is vol: € 16,67 minder`. The start page shows a line when next month differs.
+- The budget page shows a full reserve as `vol, telt niet mee`.
+- The Excel file gets the same totals: a full reserve has 0 per month. Its sheet `Budget` has the column `Gereserveerd` with what each reserve holds now.
+
+### Test plan
+- A reserve of 200 a year becomes full in June: July is 16.67 lower, with the reason.
+- It is used in October: November is 16.67 higher, with the reason.
+- An income that changes in July changes the shares and not the total, and says why.
+- The shares add up to the total.
+- Last month and this month are the same: no message on the start page.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: `/budget/inleg` in a month after a reserve became full, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: two people and one full reserve, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["A full reserve lowers the deposit of the next month by its monthly amount", "The Excel file and the app show the same deposit"]
+
+[[goal.slice.task]]
+key = "free.forecast"
+type = "feat"
+scope = "core"
+title = "Warn when the coming year does not fit"
+priority = "p1"
+risk = "medium"
+blocked_by = ["free.deposit"]
+body = """
+### What to build
+`src/Pennywise.Core/Forecast.cs`, a part of `src/Pennywise.Host/Pages/Index.cshtml`, and tests. Out of scope: a chart library.
+
+### Value
+A year with a few large bills close together gives no surprise.
+
+### Program design
+```csharp
+public sealed record ForecastMonth(DateOnly Month, decimal In, decimal Out, decimal Balance);
+public static class Forecasts { public static IReadOnlyList<ForecastMonth> Next12(Overview overview, IReadOnlyList<BudgetLine> lines, DepositInput deposit, DateOnly today); }
+```
+- In: the part of the monthly deposit for lines that are not monthly. Out: each bill in its month. Reserves are not spent in the forecast.
+- The start page shows the lowest month: `Laagste stand: € 1.150 in februari, na gemeentebelasting`. Below the buffer it is a warning with the amount that is missing.
+- `<details>` with a table of the 12 months, and a plain SVG line made on the server.
+
+### Test plan
+- A balance that is exactly what must stay never goes below the buffer in the 12 months.
+- 200 less than that: a warning with the month and 200.
+- Two yearly bills in one month are both named.
+- A bill that is late is in the first month.
+- A line that stops in May has no bill in June.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Screen: the forecast on the start page, one good and one with a warning, at 390 px and at 1280 px wide.
+Capture route: start the host in Development with the fake sign-in and an empty data folder, and take the picture with headless Chromium (Playwright browsers are in `~/.cache/ms-playwright`).
+Data: one large bill in February, made up.
+Fallback: paste the HTML of the page from the test and one line with the reason.
+"""
+acceptance = ["With exactly what must stay in the account, no month goes below the buffer", "A shortage names the month and the bill"]
+
+[[goal.slice.task]]
+key = "free.docs"
+type = "docs"
+scope = "docs"
+title = "Document what must stay and what is free"
+priority = "p1"
+risk = "low"
+role = "docs"
+blocked_by = ["free.bills", "free.reserves", "free.store", "free.overview", "free.deposit", "free.forecast"]
+body = """
+### What to build
+Update the pages that this slice changes: `README.md` (what Pennywise answers, with a picture from made-up data) and `docs/free-to-spend.md` (how each part is calculated with one worked example, reserves that pause, doubts, the forecast). Do not document behavior that the slice does not change.
+
+### Value
+The owner and the next worker read what the code really does.
+
+### Program design
+Documentation only. No app code.
+
+### Test plan
+- Each command and screen in the text exists and does what the text says.
+- `factory docs check` exits 0.
+- Do not add tests that assert on wording.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Paste the output of `factory docs check`. List the pages that changed.
+"""
+acceptance = ["Each page that the slice changes is updated", "`factory docs check` exits 0"]
+
+[[goal.slice.task]]
+key = "free.audit"
+type = "refactor"
+scope = "audit"
+title = "Audit what must stay and what is free"
+priority = "p1"
+risk = "low"
+blocked_by = ["free.bills", "free.reserves", "free.store", "free.overview", "free.deposit", "free.forecast", "free.docs"]
+body = """
+### What to build
+Audit the finished slice and fix small findings. Simulate two years with made-up bills, a reserve that is used twice and an amount that goes up. Check by hand that the bills account is never short and that nothing is counted twice.
+
+### Value
+The slice fits the rest and is ready to use.
+
+### Program design
+No interface changes, unless a small fix needs one. Check coherence, duplicated code, tests of real behavior, names, the rules in `CLAUDE.md`, and that the docs task updated each page.
+
+### Test plan
+- Follow the whole user flow of the slice in the running app, not only the tests.
+- File larger findings with `factory item file bug` or `factory item file suggestion` and the parent slice.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+State what was checked in the running app. Add a picture only when a screen changed.
+"""
+acceptance = ["Each slice acceptance criterion was checked in the running app", "Findings are fixed or filed"]
+
+[[goal.task]]
+key = "v1.audit"
+type = "refactor"
+scope = "audit"
+title = "Audit the first version as a whole"
+priority = "p1"
+risk = "medium"
+blocked_by = ["base", "budget", "knab", "free"]
+body = """
+### What to build
+Follow the whole way in the running app with made-up data: sign in, start sheet, a year of Knab payments, the questions, the balance, free to spend, a changed amount, the Excel file. Fix small findings. File the larger ones.
+
+### Value
+The owner can trust the number with his own money.
+
+### Program design
+No interface changes, unless a small fix needs one. Check the Outcome of the goal, the rules in `CLAUDE.md`, names that are the same in all parts, and Dutch texts that are consistent.
+
+### Test plan
+- One test runs the whole way through the host with `samples/start.xlsx` and `samples/knab.csv`, and checks the number on the start page and the parts behind it.
+- The Excel file gives the same totals.
+- No request goes to another host than Microsoft for the sign-in.
+- Every page fits a width of 390 px.
+- Run `scripts/check-private.sh --all`, `dotnet build Pennywise.slnx -warnaserror` and `dotnet test Pennywise.slnx --no-build`.
+
+### Proof
+Pictures of the start page and of the questions at 390 px, with made-up data. Fallback: the HTML and one line with the reason.
+"""
+acceptance = ["One test covers the whole way from start sheet to free to spend", "Findings are fixed or filed"]

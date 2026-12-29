@@ -49,7 +49,7 @@ Each line has:
 
     float = amount × months started since the last payment ÷ months between payments, at most the amount
 
-A started month counts as a whole month. Deposits come once a month, so counting only full months ends one deposit short. A bill without a known payment counts in full until a payment or a due month is known. A bill that should have come but did not also counts in full, and is shown as expected.
+A bill with a rhythm in weeks always counts with one full amount, because monthly deposits do not keep step with it. For the others a started month counts as a whole month. Deposits come once a month, so counting only full months ends one deposit short. A bill without a known payment counts in full until a payment or a due month is known. A bill that should have come but did not also counts in full, and is shown as expected.
 
 Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 12 months, €500 must be there.
 
@@ -63,6 +63,7 @@ Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 1
 - A higher yearly amount makes it build up again until the new amount. A lower one makes the rest free to spend.
 - When more is paid than it holds, it is empty and the shortage is shown.
 - At the start the user says how much is already set aside.
+- The start page names each reserve with its amount, under "reserved for emergencies". It is always visible, so nobody takes it for money that is left over.
 
 A new monthly deposit counts from the first day of the next month. The app says when it changes and why.
 
