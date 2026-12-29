@@ -1,12 +1,8 @@
 using Pennywise.Data;
+using Pennywise.Host;
 
 var builder = WebApplication.CreateBuilder(args);
-var folder = builder.Configuration["Data:Folder"];
-if (string.IsNullOrWhiteSpace(folder))
-    folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
-        "pennywise");
-var database = new Database(folder);
+var database = new Database(DataFolder.Resolve(builder.Configuration["Data:Folder"]));
 builder.Services.AddSingleton(database);
 var app = builder.Build();
 

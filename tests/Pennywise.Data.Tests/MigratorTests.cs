@@ -37,6 +37,18 @@ public sealed class MigratorTests : IDisposable
     }
 
     [Fact]
+    public void A_script_that_another_process_ran_in_the_meantime_is_skipped()
+    {
+        Migrator.Run(_database);
+        using var connection = _database.Open();
+
+        var ran = Migrator.Apply(connection, Migrator.Embedded()[0]);
+
+        Assert.False(ran);
+        Assert.Equal(1L, Scalar("SELECT count(*) FROM migration"));
+    }
+
+    [Fact]
     public void A_script_that_fails_halfway_leaves_the_database_at_the_previous_number()
     {
         Migrator.Run(_database);
