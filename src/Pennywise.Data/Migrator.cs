@@ -23,8 +23,8 @@ public static partial class Migrator
         using var connection = database.Open();
         foreach (var script in scripts.Where(script => !applied.Contains(script.Number)).OrderBy(script => script.Number))
         {
-            Apply(connection, script);
-            ran.Add(script.Name);
+            if (Apply(connection, script))
+                ran.Add(script.Name);
         }
 
         return ran;
@@ -77,7 +77,7 @@ public static partial class Migrator
         return applied;
     }
 
-    private static void Apply(SqliteConnection connection, Script script)
+    internal static bool Apply(SqliteConnection connection, Script script)
     {
         try
         {
@@ -88,15 +88,20 @@ public static partial class Migrator
                 "CREATE TABLE IF NOT EXISTS migration(number INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)";
             command.ExecuteNonQuery();
 
+            command.CommandText = "SELECT count(*) FROM migration WHERE number = $number";
+            command.Parameters.AddWithValue("$number", script.Number);
+            if ((long)command.ExecuteScalar()! > 0)
+                return false;
+
             command.CommandText = script.Sql;
             command.ExecuteNonQuery();
 
             command.CommandText =
                 "INSERT INTO migration(number, name, applied_at) VALUES ($number, $name, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))";
-            command.Parameters.AddWithValue("$number", script.Number);
             command.Parameters.AddWithValue("$name", script.Name);
             command.ExecuteNonQuery();
             transaction.Commit();
+            return true;
         }
         catch (SqliteException exception)
         {
