@@ -25,7 +25,7 @@ Only Microsoft accounts on a list get in.
 1. Register an app in Microsoft Entra for accounts in any organisation and personal Microsoft accounts. Add the web redirect URI `http://localhost:5090/signin-oidc` and make a client secret.
 2. Set `Auth__Microsoft__ClientId` and `Auth__Microsoft__ClientSecret` as environment variables. Never put the secret in a file in this repository.
 3. Start Pennywise and sign in. The page `Geen toegang` shows the id of your account, `aad:<tenant id>:<object id>`.
-4. Set `Auth__AllowedUsers__0` to that id and start Pennywise again.
+4. Set `Auth__AllowedUsers__0` to that id and start Pennywise again. For one account, `Auth__AllowedUsers` with that id works too.
 
 `Auth:AllowedUsers` only fills an empty list. After that, the list is the table `app_user` in the database.
 
