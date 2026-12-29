@@ -32,7 +32,7 @@ else
 </form>
 @if (Model.Date < Model.Today)
 {
-<p class="notice">Je ziet het budget zoals het was op @Dutch.Date(Model.Date), niet dat van vandaag.</p>
+<p class="notice">Je ziet het budget zoals het was op @Dutch.Date(Model.Date), niet dat van vandaag. De bedragen zijn van die datum, de namen zijn die van nu.</p>
 }
 else if (Model.Date > Model.Today)
 {
