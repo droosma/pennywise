@@ -5,12 +5,39 @@ var builder = WebApplication.CreateBuilder(args);
 var database = new Database(DataFolder.Resolve(builder.Configuration["Data:Folder"]));
 builder.Services.AddSingleton(database);
 builder.AddSignIn();
+builder.Services.AddRazorPages();
 var app = builder.Build();
 
 foreach (var migration in Migrator.Run(database))
     app.Logger.LogInformation("Ran migration {Migration} on {Database}", migration, database.Path);
 
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler("/Error");
+
+app.Use((context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.ContentSecurityPolicy =
+        "default-src 'self'; frame-ancestors 'none'; form-action 'self' https://login.microsoftonline.com";
+    headers.XContentTypeOptions = "nosniff";
+    headers["Referrer-Policy"] = "no-referrer";
+    return next(context);
+});
+app.UseStaticFiles();
+app.Use((context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return Task.CompletedTask;
+    });
+    return next(context);
+});
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapSignIn();
+app.MapRazorPages();
 app.MapGet("/health", () => Results.Text("ok")).AllowAnonymous();
 
 app.Run();

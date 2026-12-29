@@ -16,7 +16,7 @@ public sealed class SignInTests : IDisposable
     private const string Stranger = "33333333-3333-3333-3333-333333333333";
     private const string ListedId = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
 
-    private static readonly string[] Open = ["/health", "/aanmelden", "/afmelden", "/geen-toegang"];
+    private static readonly string[] Open = ["/health", "/aanmelden", "/afmelden", "/geen-toegang", "Error"];
 
     private readonly TemporaryHost _host = new();
 
@@ -88,7 +88,7 @@ public sealed class SignInTests : IDisposable
             [(ClaimTypes.NameIdentifier, ListedId), ("name", "Sam Voorbeeld")],
             ticket.Principal.Claims.Select(claim => (claim.Type, claim.Value)));
         Assert.DoesNotContain(ticket.Properties.Items.Values, value => value!.Contains("example.com", StringComparison.Ordinal));
-        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/")).StatusCode);
         Assert.Equal(new AppUser(ListedId, "Sam Voorbeeld"), Users.Find(ListedId));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(_host.Folder, "keys")));
     }
@@ -128,7 +128,7 @@ public sealed class SignInTests : IDisposable
     {
         var browser = _host.CreateBrowser();
         await _host.SignIn(browser, Listed);
-        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/")).StatusCode);
 
         using (var connection = _host.Services.GetRequiredService<Database>().Open())
         using (var command = connection.CreateCommand())

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>@ViewData["Title"] - Pennywise</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+<a class="brand" href="/"><img src="/icon.svg" alt="" width="40" height="40">Pennywise</a>
+<nav aria-label="Menu">
+<a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overzicht</a>
+</nav>
+</header>
+<main>
+<h1>@ViewData["Title"]</h1>
+@RenderBody()
+</main>
+</body>
+</html>
