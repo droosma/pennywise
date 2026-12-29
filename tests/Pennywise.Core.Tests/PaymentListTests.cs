@@ -53,6 +53,19 @@ public sealed class PaymentListTests
             Assert.Equal((long)found, Assert.Single(list.Rows).Payment.Id);
     }
 
+    [Fact]
+    public void The_list_of_a_rule_has_only_the_payments_that_the_rule_placed()
+    {
+        var list = PaymentList.Of(
+        [
+            Payment(1, new DateOnly(2026, 1, 1), -30m, Part(-30m, 1) with { UserId = null, RuleId = 7 }),
+            Payment(2, new DateOnly(2026, 2, 1), -5m, Part(-5m, 1)),
+        ], new PaymentFilter(RuleId: 7));
+
+        Assert.Equal([1L], list.Rows.Select(row => row.Payment.Id));
+        Assert.Equal(-30m, list.Total);
+    }
+
     private static PlacedPart Part(decimal amount, long line) => new(amount, line, null, null, "aad:test:sam", null);
 
     private static Payment Payment(long id, DateOnly date, decimal amount, params PlacedPart[] parts) =>

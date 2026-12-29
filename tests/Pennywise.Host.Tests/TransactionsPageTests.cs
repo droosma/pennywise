@@ -136,6 +136,62 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_list_of_a_rule_shows_and_counts_only_what_the_rule_placed()
+    {
+        var browser = await SignedIn();
+        var rule = Rules.Add(new Rule(0, Shop, null, null, null, false, new RuleTarget.Outside("cadeau")), User);
+        var byRule = Add("2026-03-01", -30m, "Door regel");
+        var byHand = Add("2026-02-01", -20m, "Met de hand");
+        Store.Place(byRule, new Placement.Outside("cadeau"), new PlacedBy.Rule(rule));
+        Store.Place(byHand, new Placement.Outside("cadeau"), new PlacedBy.Person(User));
+
+        var page = await Get(browser, $"{Page}?door={rule}");
+
+        Assert.Contains("1 betaling</span><strong>Samen -€ 30,00</strong>", page);
+        Assert.Contains("Door regel", page);
+        Assert.DoesNotContain("Met de hand", page);
+    }
+
+    [Fact]
+    public async Task A_payment_to_an_own_account_cannot_be_made_into_a_rule()
+    {
+        const string savings = "NL00TEST0000000002";
+        var browser = await SignedIn();
+        var bills = Store.AddAccount(Bills, "Lasten", AccountKind.Bills, "joint");
+        Store.AddAccount(savings, "Sparen", AccountKind.Pot, "joint");
+        var row = new BankTransaction(Bills, "S1", new DateOnly(2026, 3, 1), -30m, savings, "Sparen", "Overschrijving",
+            "Inleg", null, null);
+        var payment = Store.Import([row], "knab.csv", User).Added.Single().Id;
+        Assert.Equal(bills, Store.Payments().Single().AccountId);
+        var url = $"/transacties/anders/{payment}";
+
+        var form = await Get(browser, url);
+
+        Assert.Contains("Pennywise herkent de eigen rekening en ziet zulke betalingen als overboeking.", form);
+        Assert.DoesNotContain("name=\"Always\"", form);
+        Assert.DoesNotContain("Voortaan altijd zo", form);
+
+        var saved = await Place(browser, url, ("Kind", "outside"), ("Reason", "cadeau"), ("Always", "true"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Empty(Rules.All());
+        Assert.Equal("cadeau", Store.Payments().Single().Parts.Single().Reason);
+    }
+
+    [Fact]
+    public async Task After_saving_an_address_outside_the_list_is_not_followed()
+    {
+        var browser = await SignedIn();
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+
+        var saved = await Place(browser, $"/transacties/anders/{payment}?terug=https%3A%2F%2Fexample.com",
+            ("Kind", "outside"), ("Reason", "cadeau"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.StartsWith("/transacties?melding=", saved.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
     public async Task Removing_a_rule_with_back_to_the_questions_puts_exactly_its_payments_there()
     {
         var browser = await SignedIn();
