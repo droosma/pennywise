@@ -2,13 +2,14 @@
 
 A self-hosted budget app for a household. It answers one question first: **how much of the money in the bills account must stay there, and how much is free to spend?**
 
-Each topic is marked **Decided**, **Proposed** or **Open**. Do not build on an Open topic.
+Each topic is marked **Decided**, **Proposed** or **Open**. Build only on what is Decided. Proposed topics are for later steps and need the owner first.
 This repo is public. All amounts and names in it are made up.
 
 ## Principles
 
 - **Decided:** no financial data leaves the house. No bank link through a third party, no cloud AI, no telemetry.
-- **Decided:** the data stays usable without the app.
+- **Decided:** the data stays usable without the app: an Excel file with working formulas follows every change.
+- **Decided:** the screens are in Dutch and work on a phone. Code, issues and documentation are in English.
 - **Decided:** the software is public, the data never is. Real data lives outside the repo. `scripts/check-private.sh` refuses data files, bank account numbers and a private list of words, in the commit hook, in `factory verify` and in CI.
 - **Decided:** both partners can see everything, including each other's personal budget.
 
@@ -24,39 +25,54 @@ This repo is public. All amounts and names in it are made up.
 
 ## Budget
 
-**Proposed.** Three budgets: joint, and one for each partner. A budget has groups, a group has lines, and a line can have parts (a mortgage has interest and repayment).
+**Decided.** Three budgets: joint, and one for each partner. A budget has groups, a group has lines, and a line can have parts (a mortgage has interest and repayment).
 
 Each line has:
 
 - an amount and a **rhythm**: every month, every N months, every N weeks, or once a year in a given month;
-- a **start date**. A new amount is a new row with a new start date. Old rows are never changed, so any past year can be shown as it was;
+- a **start date**. A new amount is a new row with a new start date. Old rows are never changed, so any past date can be shown as it was. The history starts with the first budget in the app; each change keeps who made it, when, and from which date it counts;
 - a **kind**:
   - `bill`: it will come (insurance, tax);
   - `usage`: amount = usage × price + fixed costs (power, gas, water, fuel);
-  - `reserve`: only if needed (health insurance excess, repairs). It builds up to one year's amount and then stops;
+  - `reserve`: only if needed (health insurance excess, pest control, repairs). See [Reserves](#reserves);
   - `saving`: goes to a pot;
   - `refund`: money that comes back (tax);
   - `reimbursement`: money from outside for costs that are in the budget, such as charging a work car at home. It has a rate rule: a base price plus a surcharge.
 
 ### Who pays what
 
-**Proposed:** each partner's share of the joint costs follows their share of the joint income. The app calculates it in one place, so both partners always see the same number.
+**Decided:** each partner's share of the joint costs follows their share of the joint income. The app calculates it in one place, so both partners always see the same number.
 
 ## Float
 
-**Proposed.** For each line that is not monthly:
+**Decided.** For each `bill` that does not come every month:
 
-    float = amount × months since last payment ÷ months between payments
+    float = amount × months started since the last payment ÷ months between payments, at most the amount
 
-A `reserve` line counts what has built up, up to one year's amount. The float is the sum of all lines.
+A started month counts as a whole month. Deposits come once a month, so counting only full months ends one deposit short. A bill without a known payment counts in full until a payment or a due month is known. A bill that should have come but did not also counts in full, and is shown as expected.
 
-Example: insurance of €600 a year, last paid 9 months ago: €450 must be there.
+Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 12 months, €500 must be there.
 
-A 12-month forecast checks the result: with the normal monthly deposits, the bills account may never go below the safety buffer.
+### Reserves
+
+**Decided.** A reserve is money for something that may not happen. It always counts as money that must stay.
+
+- It builds up by 1/12 of the yearly amount each month.
+- When it holds a full year's amount it is **full**: it stays at that amount and drops out of the monthly deposit.
+- When something is paid from it, it builds up again from what is left, until it is full.
+- A higher yearly amount makes it build up again until the new amount. A lower one makes the rest free to spend.
+- When more is paid than it holds, it is empty and the shortage is shown.
+- At the start the user says how much is already set aside.
+
+A new monthly deposit counts from the first day of the next month. The app says when it changes and why.
+
+### Forecast
+
+**Decided.** A 12-month forecast checks the result: with the normal monthly deposits, the bills account may never go below the safety buffer.
 
 ### Monthly routine
 
-**Proposed:** on a fixed day the app shows how much to move from the joint account to the bills account:
+**Decided:** on a fixed day the app shows how much to move from the joint account to the bills account:
 
     joint account − buffer − expected costs until the next deposit
 
@@ -100,7 +116,7 @@ When a non-monthly bill is paid from the joint account, the app shows how much t
 
 ## Bank statements
 
-**Decided:** the first banks are Knab and ING. **Proposed:** statements are downloaded by hand and dropped in the app. Importing the same file twice changes nothing.
+**Decided:** the first banks are Knab and ING. **Decided:** statements are downloaded by hand and dropped in the app. Importing the same file twice changes nothing.
 
 Knab's CSV export (December 2026):
 
@@ -115,8 +131,10 @@ Transactions get a budget line in this order:
 
 1. **Transfers** between own accounts are recognised and never count as spending.
 2. **Rules** on the other party's account number, the direct debit ID and text.
-3. **A local model** picks from the budget lines, with a probability. This comes last.
+3. **A local model** (later) picks from the budget lines, with a probability. This comes last.
 4. **The user**, when nothing is certain enough. The answer can become a rule.
+
+One payment can cover several budget lines: a yearly tax bill, or one insurance package. A rule can name more than one line. The payment is then split in proportion to the budgeted amounts, to the cent. A payment that has nothing to do with the budget is marked as outside the budget, with a reason.
 
 A model never changes an amount, and the app works fully without one.
 
@@ -124,21 +142,26 @@ A model never changes an amount, and the app works fully without one.
 
 ## Storage
 
-**Proposed.** CSV files are the real data. The app reads them into memory and writes them back.
+**Decided.** The app is the source of truth. The data is one SQLite file in the data folder, with numbered migrations. Amounts are stored in whole cents.
 
-    data/
-      accounts.csv      balances.csv      rules.csv
-      budget-lines.csv  assets.csv        prices.csv
-      meters/<meter>.csv
-      transactions/<account>/<year>.csv
-
-- One export button makes an Excel file with **working formulas**, so the budget can go on without the app.
-- Every change keeps the previous version of the file.
-- **Open:** CSV with a comma and decimal point, or in the Dutch Excel format (semicolon, decimal comma).
+- **Excel follows.** After every change the app writes `Pennywise.xlsx` again, with working formulas. It never reads that file. The folder is a setting, and it stays on the own machine unless the user picks a synced folder.
+- **Start sheet.** An empty budget can be filled once from an Excel file with fixed columns.
+- The app keeps a daily copy of the database, and one from before each migration.
 
 ## Technology
 
-**Proposed.** .NET with a small web interface, in an unprivileged Proxmox container, only reachable at home. Two users, each with their own login. The container must be in the backup job from the first day.
+**Decided.** .NET with Razor Pages: the server makes the pages, and there is no JavaScript build. Projects:
+
+| Project | Holds |
+|---|---|
+| `Pennywise.Core` | All rules and calculations. No I/O, no clock |
+| `Pennywise.Data` | SQLite |
+| `Pennywise.Excel` | The Excel file and the start sheet |
+| `Pennywise.Host` | Pages and sign-in |
+
+- **Sign-in:** a Microsoft account, from the first version. Only accounts on a list get in, by their immutable id. Microsoft learns that somebody signs in, and nothing else. A fake sign-in exists only in Debug builds.
+- **Where:** first on the owner's own machine at `localhost`. Later in an unprivileged Proxmox container behind a proxy with a certificate, only reachable at home, in the backup job from the first day.
+- **Who:** one user first, the second partner later. Each line and income belongs to `joint` or to one person from the start.
 
 ## Build order
 

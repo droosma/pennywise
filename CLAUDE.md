@@ -19,5 +19,7 @@ This repo is public and the app is about somebody's money.
 - Nothing disappears silently: an import accounts for every row, and a total shows the part that it cannot explain.
 - The business logic is in `src/Pennywise.Core` and does no I/O. It gets the date passed in and never reads the clock.
 - Each new way to fail gets a test that shows what the person sees.
+- Screens are in Dutch, and every page works at a width of 390 px. Everything else is in English.
+- Tasks that add a migration take the next free number in `src/Pennywise.Data/Migrations` and renumber after a rebase if needed.
 - LF line endings. No secrets in files. Conventional Commits.
 - Rebase your branch onto main. Never merge main into it.
