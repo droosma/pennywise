@@ -61,6 +61,8 @@ public static partial class Dutch
         return fraction > 0 && text != Percent(0m) ? $"+{text}" : text;
     }
 
+    public static string Month(int month) => Months[month - 1];
+
     public static string Date(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{date.Day} {Months[date.Month - 1]} {date.Year}");
 

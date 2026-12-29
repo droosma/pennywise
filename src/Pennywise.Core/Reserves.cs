@@ -51,5 +51,11 @@ public static class Reserves
         return new ReserveState(balance, target, perMonth, fullOn, shortage);
     }
 
+    public static decimal FullYear(BudgetLine line, DateOnly today)
+    {
+        var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);
+        return Math.Floor(line.PerYear(today >= firstFrom ? today : firstFrom) * 100) / 100;
+    }
+
     private static decimal UpTo(decimal target, decimal balance) => target - balance < DivisionError ? target : balance;
 }

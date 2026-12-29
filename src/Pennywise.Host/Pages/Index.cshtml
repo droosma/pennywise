@@ -6,6 +6,11 @@
 @inject Pennywise.Data.Copies Copies
 @inject Pennywise.Host.AccessRequests AccessRequests
 @inject Pennywise.Host.ExcelFollower Excel
+@inject Pennywise.Data.BalanceStore Balances
+@if (Balances.BillsAccount is null)
+{
+<p class="notice">Pennywise weet nog niet wat de lastenrekening is. <a href="/instellingen">Kies de lastenrekening</a></p>
+}
 @if (AccessRequests.Waiting.Count is var waiting and > 0)
 {
 <p class="notice">@(waiting == 1 ? "Er wacht iemand" : $"Er wachten {waiting} mensen") op toegang. <a href="/instellingen/toegang">Bekijk wie</a></p>

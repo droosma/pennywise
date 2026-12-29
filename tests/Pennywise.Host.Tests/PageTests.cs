@@ -26,7 +26,7 @@ public sealed partial class PageTests : IDisposable
         Assert.Contains("aria-current=\"page\">Overzicht</a>", page);
         Assert.Contains("<a href=\"/budget\">Budget</a>", page);
         Assert.Contains(">Transacties</a>", page);
-        Assert.DoesNotContain(">Instellingen</a>", page);
+        Assert.Contains("<a href=\"/instellingen\">Instellingen</a>", page);
     }
 
     [Theory]

@@ -20,6 +20,7 @@ builder.Services.AddSingleton<SavedNotices>();
 builder.AddSignIn();
 builder.Services.AddSingleton<TransactionStore>();
 builder.Services.AddSingleton<RuleStore>();
+builder.Services.AddSingleton<BalanceStore>();
 builder.Services.AddSingleton<Importer>();
 builder.Services.AddSingleton<OpenQuestions>();
 builder.Services.AddRazorPages();
