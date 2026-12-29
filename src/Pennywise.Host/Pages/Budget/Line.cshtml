@@ -8,7 +8,10 @@
     ViewData["Title"] = line is null ? "Regel toevoegen" : "Regel wijzigen";
     var action = line is null ? "/budget/regel" : $"/budget/regel/{line.Id}";
 }
-<p class="links"><a href="/budget">Terug naar het budget</a></p>
+<p class="links"><a href="/budget">Terug naar het budget</a>@if (line is not null)
+{
+<a href="/transacties?regel=@line.Id">Betalingen van deze regel</a>
+}</p>
 @await Html.PartialAsync("_Notice", Model.Notice)
 @if (Model.Errors.Count > 0)
 {

@@ -1,0 +1,56 @@
+@page "/transacties/regels"
+@using Pennywise.Host.Pages.Transactions
+@model RulesModel
+@{
+    ViewData["Title"] = "Regels";
+}
+<p class="links"><a href="/transacties">Terug naar de transacties</a></p>
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Rules.Count == 0)
+{
+<section class="card">
+<p>Er zijn nog geen regels. Een regel maak je met “Voortaan altijd zo” bij een <a href="/transacties/vragen">vraag</a>.</p>
+</section>
+}
+@foreach (var used in Model.Rules)
+{
+<section class="card question" id="regel-@used.Rule.Id">
+<p>@used.Sentence</p>
+@if (used.Used == 0)
+{
+<p>Heeft zelf nog geen betaling geplaatst.</p>
+}
+else
+{
+<p class="links"><a href="/transacties?door=@used.Rule.Id">Gebruikt voor @AnswerPageModel.Count(used.Used)</a></p>
+}
+@if (Model.Removing == used.Rule.Id)
+{
+<form method="post" action="/transacties/regels">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@used.Rule.Id">
+@if (used.Used == 0)
+{
+<p><strong>Wil je deze regel verwijderen?</strong></p>
+<div class="actions">
+<button name="back" value="false">Verwijderen</button>
+<a href="/transacties/regels">Niet verwijderen</a>
+</div>
+}
+else
+{
+<p><strong>Moeten de betalingen van deze regel terug naar de vragen?</strong> Betalingen die iemand zelf heeft geplaatst, veranderen niet.</p>
+<div class="actions">
+<button name="back" value="true">Verwijderen, terug naar de vragen</button>
+<button class="secondary" name="back" value="false">Verwijderen, laten staan</button>
+<a href="/transacties/regels">Niet verwijderen</a>
+</div>
+}
+</form>
+}
+else
+{
+<p class="links"><a href="/transacties/regels?weg=@used.Rule.Id#regel-@used.Rule.Id">Verwijderen</a></p>
+}
+</section>
+}

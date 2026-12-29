@@ -1,0 +1,64 @@
+namespace Pennywise.Core.Tests;
+
+public sealed class PaymentListTests
+{
+    [Fact]
+    public void The_total_of_a_line_is_the_sum_of_its_parts_of_the_payments()
+    {
+        var list = PaymentList.Of(
+        [
+            Payment(1, new DateOnly(2026, 1, 1), -30m, Part(-10m, 1), Part(-20m, 2)),
+            Payment(2, new DateOnly(2026, 2, 1), -5m, Part(-5m, 1)),
+            Payment(3, new DateOnly(2026, 3, 1), -7m, Part(-7m, 2)),
+            Payment(4, new DateOnly(2026, 4, 1), -9m),
+        ], new PaymentFilter(LineId: 1));
+
+        Assert.Equal([2L, 1L], list.Rows.Select(row => row.Payment.Id));
+        Assert.Equal([-5m, -10m], list.Rows.Select(row => row.Amount));
+        Assert.Equal(-15m, list.Total);
+    }
+
+    [Fact]
+    public void A_period_includes_both_its_ends_and_payments_that_are_not_placed_are_counted_apart()
+    {
+        var list = PaymentList.Of(
+        [
+            Payment(1, new DateOnly(2025, 12, 31), -1m),
+            Payment(2, new DateOnly(2026, 1, 1), -2m),
+            Payment(3, new DateOnly(2026, 12, 31), -4m, Part(-4m, 1)),
+            Payment(4, new DateOnly(2027, 1, 1), -8m),
+        ], new PaymentFilter(From: new DateOnly(2026, 1, 1), Until: new DateOnly(2026, 12, 31)));
+
+        Assert.Equal(-6m, list.Total);
+        Assert.Equal([2L], list.Unplaced.Select(row => row.Payment.Id));
+    }
+
+    [Theory]
+    [InlineData("%", 1)]
+    [InlineData("_", 2)]
+    [InlineData("WINKEL", 3)]
+    [InlineData("test0000", 3)]
+    public void A_search_takes_every_sign_as_it_is(string search, int found)
+    {
+        var list = PaymentList.Of(
+        [
+            Payment(1, new DateOnly(2026, 1, 1), -1m, "10% korting"),
+            Payment(2, new DateOnly(2026, 1, 1), -1m, "order_1"),
+            Payment(3, new DateOnly(2026, 1, 1), -1m, "gewoon"),
+        ], new PaymentFilter(Search: search));
+
+        if (found == 3)
+            Assert.Equal(3, list.Rows.Count);
+        else
+            Assert.Equal((long)found, Assert.Single(list.Rows).Payment.Id);
+    }
+
+    private static PlacedPart Part(decimal amount, long line) => new(amount, line, null, null, "aad:test:sam", null);
+
+    private static Payment Payment(long id, DateOnly date, decimal amount, params PlacedPart[] parts) =>
+        Payment(id, date, amount, "", parts);
+
+    private static Payment Payment(long id, DateOnly date, decimal amount, string description, params PlacedPart[] parts) =>
+        new(id, 1, new BankTransaction("NL00TEST0123456789", $"R{id}", date, amount, "NL00TEST0000000001", "Winkel", "",
+            description, null, null), parts);
+}

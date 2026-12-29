@@ -113,15 +113,7 @@ public sealed class TransactionStore(Database database)
                 Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
 
             if (rule is not null)
-            {
-                foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.SameConditions(old, rule)))
-                {
-                    using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", old.Id));
-                    delete.ExecuteNonQuery();
-                }
-
-                RuleStore.Add(connection, transaction, rule, userId);
-            }
+                Replace(connection, transaction, rule, userId);
 
             return true;
         });
@@ -177,26 +169,96 @@ public sealed class TransactionStore(Database database)
         return lines;
     }
 
+    public IReadOnlyList<Payment> Payments()
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        var parts = Parts(connection, transaction, null);
+        return Transactions(connection, transaction, "")
+            .Select(stored => new Payment(stored.Id, stored.AccountId, stored.Transaction, parts[stored.Id].ToList()))
+            .ToList();
+    }
+
+    public bool Correct(Payment seen, Placement placement, Rule? rule, string userId) => Write((connection, transaction) =>
+    {
+        if (!Parts(connection, transaction, seen.Id)[seen.Id].SequenceEqual(seen.Parts))
+            return false;
+
+        Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
+        if (rule is not null)
+            Replace(connection, transaction, rule, userId);
+
+        return true;
+    });
+
+    public bool RemoveRule(long ruleId, bool backToQuestions) => Write((connection, transaction) =>
+    {
+        if (backToQuestions)
+        {
+            using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
+                ("$rule", ruleId));
+            unplace.ExecuteNonQuery();
+        }
+
+        using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", ruleId));
+        return delete.ExecuteNonQuery() > 0;
+    });
+
     public IReadOnlyList<StoredTransaction> Unplaced()
     {
         using var connection = database.Open();
-        using var command = Command(connection, null,
+        return Transactions(connection, null, "WHERE NOT EXISTS (SELECT 1 FROM allocation WHERE transaction_id = t.id) ");
+    }
+
+    private static List<StoredTransaction> Transactions(SqliteConnection connection, SqliteTransaction? transaction, string where)
+    {
+        using var command = Command(connection, transaction,
             "SELECT t.id, t.account_id, a.number, t.reference, t.date, t.cents, t.counter_account, t.counter_name, " +
             "t.method, t.description, t.mandate, t.creditor_id " +
-            "FROM bank_transaction t JOIN account a ON a.id = t.account_id " +
-            "WHERE NOT EXISTS (SELECT 1 FROM allocation WHERE transaction_id = t.id) ORDER BY t.date, t.id");
+            "FROM bank_transaction t JOIN account a ON a.id = t.account_id " + where + "ORDER BY t.date, t.id");
         using var reader = command.ExecuteReader();
-        var unplaced = new List<StoredTransaction>();
+        var transactions = new List<StoredTransaction>();
         while (reader.Read())
         {
-            unplaced.Add(new StoredTransaction(reader.GetInt64(0), reader.GetInt64(1), new BankTransaction(
+            transactions.Add(new StoredTransaction(reader.GetInt64(0), reader.GetInt64(1), new BankTransaction(
                 reader.GetString(2), reader.GetString(3), Date(reader, 4)!.Value, Euros(reader.GetInt64(5)),
                 reader.GetString(6), reader.GetString(7), reader.GetString(8), reader.GetString(9),
                 reader.IsDBNull(10) ? null : reader.GetString(10),
                 reader.IsDBNull(11) ? null : reader.GetString(11))));
         }
 
-        return unplaced;
+        return transactions;
+    }
+
+    private static ILookup<long, PlacedPart> Parts(SqliteConnection connection, SqliteTransaction transaction, long? transactionId)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule " +
+            "FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
+        using var reader = command.ExecuteReader();
+        var parts = new List<(long Transaction, PlacedPart Part)>();
+        while (reader.Read())
+        {
+            parts.Add((reader.GetInt64(0), new PlacedPart(Euros(reader.GetInt64(1)),
+                reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                reader.IsDBNull(3) ? null : reader.GetInt64(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetInt64(6))));
+        }
+
+        return parts.ToLookup(part => part.Transaction, part => part.Part);
+    }
+
+    private static void Replace(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId)
+    {
+        foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.SameConditions(old, rule)))
+        {
+            using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", old.Id));
+            delete.ExecuteNonQuery();
+        }
+
+        RuleStore.Add(connection, transaction, rule, userId);
     }
 
     private T Write<T>(Func<SqliteConnection, SqliteTransaction, T> write)

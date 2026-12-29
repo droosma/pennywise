@@ -1,0 +1,118 @@
+@page "/transacties"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model IndexModel
+@{
+    ViewData["Title"] = "Transacties";
+    var filter = Model.Filter;
+}
+<p class="links"><a href="/transacties/inlezen">Bestand inlezen</a> <a href="/transacties/regels">Regels voor betalingen</a> <a href="/transacties/rekeningen">Eigen rekeningen</a></p>
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@foreach (var warning in Model.Warnings)
+{
+<p class="notice" role="alert">@warning</p>
+}
+@if (Model.Empty)
+{
+<section class="card">
+<p>Er zijn nog geen betalingen. <a href="/transacties/inlezen">Bestand inlezen</a></p>
+</section>
+}
+else
+{
+<form class="filter" method="get" action="/transacties">
+<label>Budgetregel
+<select name="regel">
+<option value="">Alle budgetregels</option>
+@foreach (var line in Model.Words.Lines)
+{
+<option value="@line.Id" selected="@(line.Id == filter.LineId)">@Model.Words.Line(line.Id)</option>
+}
+</select>
+</label>
+<label>Van <input type="date" name="van" value="@(filter.From is { } from ? BudgetForms.Input(from) : "")"></label>
+<label>Tot en met <input type="date" name="tot" value="@(filter.Until is { } until ? BudgetForms.Input(until) : "")"></label>
+<label>Zoek <input type="search" name="zoek" value="@filter.Search"></label>
+@if (filter.RuleId is { } rule)
+{
+<input type="hidden" name="door" value="@rule">
+}
+<button>Toon</button>
+</form>
+@if (filter != new PaymentFilter())
+{
+<p class="links"><a href="/transacties">Alles tonen</a></p>
+}
+@if (filter.RuleId is not null)
+{
+<p class="notice">Je ziet alleen betalingen die door één regel geplaatst zijn.</p>
+}
+<div class="total sum">
+<div class="row"><span class="name">@AnswerPageModel.Count(Model.List.Rows.Count)@(filter.LineId is { } chosen ? $" op {Model.Words.Line(chosen)}" : "")</span><strong>Samen @Dutch.Euro(Model.List.Total)</strong></div>
+@if (filter.LineId is not null)
+{
+<p class="hint">Van een verdeelde betaling telt alleen het deel op deze budgetregel.</p>
+}
+@if (Model.List.Unplaced is { Count: > 0 } unplaced)
+{
+<p class="hint">Daarvan nog niet geplaatst: @AnswerPageModel.Count(unplaced.Count), samen @Dutch.Euro(unplaced.Sum(row => row.Amount)). <a href="/transacties/vragen">Naar de vragen</a></p>
+}
+</div>
+@if (Model.List.Rows.Count > 0)
+{
+<ul class="payments list">
+@foreach (var row in Model.Shown)
+{
+    var payment = row.Payment.Transaction;
+<li class="card">
+<div class="row"><span class="name"><strong>@PlacementWords.Who(payment)</strong><small>@Dutch.Date(payment.Date)</small></span><strong class="amount">@Dutch.Euro(row.Amount)</strong></div>
+@if (payment.Description.Length > 0)
+{
+<small>@payment.Description</small>
+}
+@if (row.Amount != payment.Amount)
+{
+<small>Deel van @Dutch.Euro(payment.Amount)</small>
+}
+@if (row.Parts.Count == 0)
+{
+<p>Nog niet geplaatst. <a href="/transacties/vragen">Beantwoorden</a></p>
+}
+else if (row.Parts.Count == 1)
+{
+<p>@Model.Words.Belongs(row.Parts[0])</p>
+}
+else
+{
+<ul>
+@foreach (var part in row.Parts)
+{
+<li>@Model.Words.Belongs(part): @Dutch.Euro(part.Amount)</li>
+}
+</ul>
+}
+@if (Model.PlacedBy(row) is var (text, link))
+{
+<small>@if (link is null) { @text } else { <a href="@link">@text</a> }</small>
+<p class="links"><a href="/transacties/anders/@(row.Payment.Id)?terug=@Uri.EscapeDataString(Model.ListUrl(Model.Number))">Anders plaatsen</a></p>
+}
+</li>
+}
+</ul>
+}
+@if (Model.Pages > 1)
+{
+<nav class="links" aria-label="Bladzijden">
+@if (Model.Number > 1)
+{
+<a href="@Model.ListUrl(Model.Number - 1)">Vorige</a>
+}
+<span>Bladzijde @Model.Number van @Model.Pages</span>
+@if (Model.Number < Model.Pages)
+{
+<a href="@Model.ListUrl(Model.Number + 1)">Volgende</a>
+}
+</nav>
+}
+}

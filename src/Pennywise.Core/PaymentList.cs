@@ -1,0 +1,43 @@
+namespace Pennywise.Core;
+
+public sealed record PlacedPart(decimal Amount, long? LineId, long? OtherAccountId, string? Reason, string? UserId, long? RuleId);
+
+public sealed record Payment(long Id, long AccountId, BankTransaction Transaction, IReadOnlyList<PlacedPart> Parts);
+
+public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, DateOnly? From = null, DateOnly? Until = null, string? Search = null);
+
+public sealed record ListedPayment(Payment Payment, IReadOnlyList<PlacedPart> Parts, decimal Amount);
+
+public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
+{
+    public decimal Total => Rows.Sum(row => row.Amount);
+
+    public IReadOnlyList<ListedPayment> Unplaced => Rows.Where(row => row.Parts.Count == 0).ToList();
+
+    public static PaymentList Of(IEnumerable<Payment> payments, PaymentFilter filter) => new(
+        payments
+            .Where(payment => !(payment.Transaction.Date < filter.From) && !(payment.Transaction.Date > filter.Until))
+            .Where(payment => Found(payment.Transaction, filter.Search))
+            .Where(payment => filter.RuleId is not { } rule || payment.Parts.Any(part => part.RuleId == rule))
+            .Where(payment => filter.LineId is not { } line || payment.Parts.Any(part => part.LineId == line))
+            .Select(payment => Listed(payment, filter.LineId))
+            .OrderByDescending(row => row.Payment.Transaction.Date)
+            .ThenByDescending(row => row.Payment.Id)
+            .ToList());
+
+    private static ListedPayment Listed(Payment payment, long? lineId)
+    {
+        if (lineId is null)
+        {
+            return new ListedPayment(payment, payment.Parts, payment.Transaction.Amount);
+        }
+
+        var parts = payment.Parts.Where(part => part.LineId == lineId).ToList();
+        return new ListedPayment(payment, parts, parts.Sum(part => part.Amount));
+    }
+
+    private static bool Found(BankTransaction transaction, string? search) =>
+        string.IsNullOrWhiteSpace(search)
+        || new[] { transaction.CounterName, transaction.Description, transaction.CounterAccount }
+            .Any(text => text.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+}

@@ -43,11 +43,10 @@ else
     async Task Show(Pennywise.Host.Pages.Transactions.Card card)
     {
         var question = card.Question;
-        var answer = card.Answer;
         var latest = question.Latest.Transaction;
         var open = card.Problem is not null || card.Split.Count > 0 || ReferenceEquals(card, Model.Active);
 <section class="question card">
-<h2>@Who(latest)</h2>
+<h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
 <p>@(question.Payments.Count == 1 ? "1 betaling" : $"{question.Payments.Count} betalingen"), samen <strong>@Dutch.Euro(question.Total)</strong></p>
 <ul class="payments">
 @foreach (var payment in question.Payments.Take(3))
@@ -69,85 +68,13 @@ else
 }
 <details open="@open">
 <summary>Beantwoorden</summary>
-<form method="post">
-<input type="hidden" name="ids" value="@string.Join(',', question.Payments.Select(payment => payment.Id))">
-@if (card.Problem is { } problem)
-{
-<p role="alert"><strong>@problem</strong></p>
-}
-<label class="choice"><input type="radio" name="Kind" value="lines" checked="@(answer.Kind == "lines")"> Op een of meer posten</label>
-<div class="choices">
-<details open="@(open && answer.Kind == "lines")">
-<summary>Posten</summary>
-@if (Model.Choices(question).Count == 0)
-{
-<p>Er zijn nog geen posten. <a href="/budget">Naar het budget</a></p>
-}
-@foreach (var line in Model.Choices(question))
-{
-<label class="choice"><input type="checkbox" name="Lines" value="@line.Id" checked="@answer.Lines.Contains(line.Id)"> @Model.Label(line.Id)</label>
-}
-</details>
-</div>
-@if (card.Split.Count > 0)
-{
-<fieldset>
-<legend>Verdeling van @Dutch.Euro(Math.Abs(latest.Amount)) op @Dutch.Date(latest.Date)</legend>
-<p>Er is nog niets opgeslagen. Pas de delen aan als dat nodig is en kies Opslaan.</p>
-@foreach (var lineId in card.Split)
-{
-<label>@Model.Label(lineId) <input type="text" inputmode="decimal" name="Parts[@lineId]" value="@answer.Parts.GetValueOrDefault(lineId)"></label>
-}
-@if (question.Payments.Count > 1)
-{
-<p>Pas je de delen niet aan, dan volgt elke andere betaling het budget op haar eigen datum. Aangepaste delen gelden in dezelfde verhouding voor de andere betalingen.</p>
-}
-@if (answer.Always)
-{
-<p>Aangepaste delen gelden alleen nu. Volgende betalingen verdeelt de regel naar de gebudgetteerde bedragen.</p>
-}
-</fieldset>
-}
-<label class="choice"><input type="radio" name="Kind" value="transfer" checked="@(answer.Kind == "transfer")"> Overboeking naar of van een eigen rekening</label>
-<div class="choices">
-<label>Eigen rekening
-<select name="Account">
-<option value="">Kies een rekening</option>
-@foreach (var account in Model.Others(question))
-{
-    <option value="@account.Id" selected="@(account.Id == answer.Account)">@account.Name</option>
-}
-</select>
-</label>
-</div>
-<label class="choice"><input type="radio" name="Kind" value="outside" checked="@(answer.Kind == "outside")"> Buiten het budget</label>
-<div class="choices">
-<label>Reden <input type="text" name="Reason" value="@answer.Reason"></label>
-</div>
-@if (question.Conditions is not null)
-{
-<label class="choice"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Voortaan altijd zo</label>
-<p><small>@Model.RuleSentence(question, card.Target)</small></p>
-}
-else
-{
-<p><small>Deze betaling heeft niets om een regel op te maken. Pennywise vraagt het de volgende keer weer.</small></p>
-}
-<p><button>Opslaan</button></p>
-</form>
+@{ await Html.RenderPartialAsync("_AnswerForm", ((Pennywise.Host.Pages.Transactions.AnswerPageModel)Model, card)); }
 </details>
 </section>
     }
 
     void Row(BankTransaction row)
     {
-    <li>@Dutch.Date(row.Date) · <strong>@Dutch.Euro(row.Amount)</strong><small>@Who(row)@(row.Description.Length > 0 ? $" · {row.Description}" : "")</small></li>
+    <li>@Dutch.Date(row.Date) · <strong>@Dutch.Euro(row.Amount)</strong><small>@Pennywise.Host.PlacementWords.Who(row)@(row.Description.Length > 0 ? $" · {row.Description}" : "")</small></li>
     }
-}
-@functions {
-    private static string Who(BankTransaction row) =>
-        row.CounterName.Length > 0 ? row.CounterName
-        : row.CounterAccount.Length > 0 ? row.CounterAccount
-        : row.Description.Length > 0 ? row.Description
-        : "Onbekende partij";
 }

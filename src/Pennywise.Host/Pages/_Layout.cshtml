@@ -19,7 +19,7 @@
 <nav aria-label="Menu">
 <a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overzicht</a>
 <a href="/budget" aria-current="@(page?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
-<a href="/transacties/inlezen" aria-current="@(page?.StartsWith("/Transactions/") == true && page != "/Transactions/Questions" ? "page" : null)">Transacties</a>
+<a href="/transacties" aria-current="@(page?.StartsWith("/Transactions/") == true && page != "/Transactions/Questions" ? "page" : null)">Transacties</a>
 <a href="/transacties/vragen" aria-current="@(page == "/Transactions/Questions" ? "page" : null)">Vragen@(questions is { } count ? $" ({count})" : "")</a>
 <a href="/instellingen" aria-current="@(page == "/Settings/Index" ? "page" : null)">Instellingen</a>
 <a href="/instellingen/toegang" aria-current="@(ViewContext.RouteData.Values["page"] is "/Settings/Access" ? "page" : null)">Toegang</a>
