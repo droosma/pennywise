@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
@@ -115,10 +116,96 @@ public sealed class BudgetPageTests : IDisposable
         Assert.DoesNotContain("Totaal", page);
     }
 
+    [Fact]
+    public async Task A_line_with_parts_shows_each_part_under_the_line()
+    {
+        var browser = await SignedIn();
+        Add("Wonen", "Hypotheek", 600, Rhythm.Monthly, part: "Rente");
+        Add("Wonen", "Hypotheek", 400, Rhythm.Monthly, part: "Aflossing");
+        Add("Wonen", "Hypotheek", 10, Rhythm.Monthly);
+
+        var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
+
+        Assert.Contains(
+            "<span class=\"name\">Hypotheek</span>" + Sums("€ 1.010,00", "€ 12.120,00") + "</div><ul class=\"lines\">"
+            + Line("Rente", "€ 600,00 per maand", "€ 600,00", "€ 7.200,00")
+            + Line("Aflossing", "€ 400,00 per maand", "€ 400,00", "€ 4.800,00")
+            + Line("Zonder onderdeel", "€ 10,00 per maand", "€ 10,00", "€ 120,00")
+            + "</ul>",
+            page);
+    }
+
+    [Fact]
+    public async Task A_refund_says_so_and_lowers_the_total()
+    {
+        var browser = await SignedIn();
+        Add("Belasting", "Aanslag", 50, Rhythm.Monthly);
+        Add("Belasting", "Aangifte", 120, Rhythm.EveryMonths(12), kind: LineKind.Refund);
+
+        var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
+
+        Assert.Contains(Line("Aangifte", "Teruggave: € 120,00 per jaar", "-€ 10,00", "-€ 120,00"), page);
+        Assert.Contains("<strong class=\"name\">Totaal</strong>" + Sums("€ 40,00", "€ 480,00"), page);
+    }
+
+    [Fact]
+    public async Task Groups_that_do_not_add_up_to_the_total_show_the_rounding_difference()
+    {
+        var browser = await SignedIn();
+        Add("Eerste", "Een", 100, Rhythm.EveryMonths(12));
+        Add("Tweede", "Twee", 100, Rhythm.EveryMonths(12));
+        Add("Derde", "Drie", 100, Rhythm.EveryMonths(12));
+
+        var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
+
+        Assert.Contains(
+            "<div class=\"row\"><span class=\"name\">Afrondingsverschil</span>" + Sums("€ 0,01", "€ 0,00") + "</div>"
+            + "<div class=\"row\"><strong class=\"name\">Totaal</strong>" + Sums("€ 25,00", "€ 300,00"),
+            page);
+    }
+
+    [Fact]
+    public async Task A_future_date_shows_the_amounts_that_start_later_and_says_so()
+    {
+        var browser = await SignedIn();
+        var id = Add("Wonen", "Water", 20, Rhythm.Monthly);
+        Store.ChangeAmount(id, new AmountVersion(35, Rhythm.Monthly, new DateOnly(2999, 1, 1)), null, User);
+
+        var future = await Page(browser, "/budget?datum=2999-01-01");
+        var now = await Page(browser, "/budget");
+
+        Assert.Contains("zoals het wordt op 1 januari 2999, niet dat van vandaag", future);
+        Assert.Contains("€ 35,00 per maand", future);
+        Assert.DoesNotContain("€ 20,00", future);
+        Assert.DoesNotContain("€ 35,00", now);
+    }
+
+    [Fact]
+    public async Task A_date_without_lines_says_that_the_budget_holds_nothing()
+    {
+        var browser = await SignedIn();
+        var id = Add("Wonen", "Water", 20, Rhythm.Monthly);
+        Store.StopLine(id, new DateOnly(2026, 7, 1), User);
+
+        var page = await Page(browser, "/budget?datum=2026-07-01");
+
+        Assert.Contains("In dit budget staat op deze datum niets.", page);
+        Assert.DoesNotContain("Totaal", page);
+    }
+
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();
 
-    private long Add(string group, string name, decimal amount, Rhythm rhythm, string owner = BudgetView.Joint) =>
-        Store.AddLine(new NewLine(owner, group, name, null, LineKind.Bill, new AmountVersion(amount, rhythm, null)), User);
+    private long Add(string group, string name, decimal amount, Rhythm rhythm, string owner = BudgetView.Joint,
+        string? part = null, LineKind kind = LineKind.Bill) =>
+        Store.AddLine(new NewLine(owner, group, name, part, kind, new AmountVersion(amount, rhythm, null)), User);
+
+    private static string Sums(string perMonth, string perYear) =>
+        $"<span class=\"sums\"><span>{perMonth} per maand</span><span>{perYear} per jaar</span></span>";
+
+    private static string Line(string name, string amount, string perMonth, string perYear) =>
+        $"<li><div class=\"row\"><span class=\"name\">{name}<small>{amount}</small></span>{Sums(perMonth, perYear)}</div></li>";
+
+    private static string WithoutSpaceAroundTags(string page) => Regex.Replace(page, @"(?<=>)\s+|\s+(?=<)", "");
 
     private static async Task<string> Page(HttpClient browser, string path) =>
         WebUtility.HtmlDecode(await browser.GetStringAsync(path));
