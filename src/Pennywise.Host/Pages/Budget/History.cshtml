@@ -1,0 +1,70 @@
+@page "/budget/geschiedenis"
+@using Pennywise.Host.Pages.Budget
+@model HistoryModel
+@{
+    ViewData["Title"] = "Geschiedenis";
+    var filter = Model.Line is { } chosen ? $"regel={chosen.Id}&" : "";
+}
+<p class="links"><a href="/budget">Terug naar het budget</a></p>
+@foreach (var warning in Model.Warnings)
+{
+<p class="notice" role="alert">@warning</p>
+}
+@if (Model.Line is { } line)
+{
+<p>Alleen de regel @BudgetForms.Title(new(Group: line.Group, Name: line.Name, Part: line.Part)) (@IndexModel.Label(line.Owner)).</p>
+<p class="links"><a href="/budget/regel/@line.Id">Regel wijzigen</a> <a href="/budget/geschiedenis">Alle wijzigingen</a></p>
+}
+@if (Model.Rows.Count == 0)
+{
+<p>Er is nog niets gewijzigd.</p>
+}
+else
+{
+<p class="hint">@(Model.Total == 1 ? "1 wijziging" : $"{Model.Total} wijzigingen"), de nieuwste bovenaan. Regels staan hier met de naam van nu.</p>
+<ol class="changes">
+@foreach (var row in Model.Rows)
+{
+<li class="card" id="wijziging-@row.Id">
+<h2><a href="@row.Url">@row.Subject</a></h2>
+<p>@row.When, @row.Who: @row.What</p>
+<dl>
+@if (row.Old is not null)
+{
+<div><dt>Oud bedrag</dt><dd>@row.Old</dd></div>
+}
+@if (row.New is not null)
+{
+<div><dt>Nieuw bedrag</dt><dd>@row.New</dd></div>
+}
+@if (row.From is not null)
+{
+<div><dt>Vanaf</dt><dd>@row.From</dd></div>
+}
+@if (row.PerYear is not null)
+{
+<div><dt>Verschil per jaar</dt><dd>@row.PerYear</dd></div>
+}
+@if (row.Note is not null)
+{
+<div><dt>Notitie</dt><dd>@row.Note</dd></div>
+}
+</dl>
+</li>
+}
+</ol>
+}
+@if (Model.Pages > 1)
+{
+<nav class="links" aria-label="Bladzijden">
+@if (Model.Number > 1)
+{
+<a href="/budget/geschiedenis?@(filter)pagina=@(Model.Number - 1)">Nieuwer</a>
+}
+<span>Bladzijde @Model.Number van @Model.Pages</span>
+@if (Model.Number < Model.Pages)
+{
+<a href="/budget/geschiedenis?@(filter)pagina=@(Model.Number + 1)">Ouder</a>
+}
+</nav>
+}

@@ -67,6 +67,8 @@ textarea { max-width: 100%; padding: 8px 12px; border: 1px solid var(--hairline)
 .error { margin: 0; color: var(--link); font-weight: 600; }
 .hint { margin: 0; font-size: .875rem; }
 .history { max-width: 40rem; padding-left: 20px; }
+.changes .card { max-width: none; }
+.changes .card + .card { margin-top: 0; }
 [role="status"] { margin-bottom: 16px; }
 .card label.choice { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; }
 .choice input { flex: none; width: 1.25rem; min-height: 1.25rem; margin: 0; }
@@ -76,3 +78,11 @@ textarea { max-width: 100%; padding: 8px 12px; border: 1px solid var(--hairline)
 .payments { list-style: none; margin: 8px 0; padding: 0; }
 .payments li { border-top: 1px solid var(--hairline); padding: 6px 0; }
 .payments small { display: block; opacity: .8; }
+.changes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.changes h2 { margin: 0; font-size: 1.0625rem; }
+.changes h2 a { display: inline-flex; align-items: center; min-height: 44px; }
+.changes dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 8px 16px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+.changes dt { font-size: .875rem; opacity: .8; }
+.changes dd { margin: 0; }
+.changes + .links { margin-top: 16px; }
+nav.links { align-items: center; }
