@@ -8,6 +8,7 @@ This repo is public and the app is about somebody's money.
 
 - Never read, copy or name anything from `~/pennywise-private`. It holds real bank statements. Only the owner uses it.
 - Use made-up people, amounts and accounts in code, tests, samples, screenshots, issues, commit messages and pull requests. Test account numbers use the bank code `TEST`, for example `NL00TEST0123456789`.
+- The owner runs a real Pennywise on this machine, on port 5090, with his own money in it. **Always start the app with your own data folder and your own port**, for example `Data__Folder=$(mktemp -d) ASPNETCORE_URLS=http://localhost:5190 dotnet run ...`. Never use port 5090. Never open `~/.local/share/pennywise*`. Stop only a process that you started, by its process id: never `pkill dotnet` or everything on a port. (A worker did this wrong on 2026-12-30: it updated the owner's database with an unfinished version and stopped his app.)
 - `scripts/check-private.sh` refuses data files outside `samples/`, real account numbers and a private word list. Never work around it. If it refuses something that is harmless, change the text.
 
 ## Rules

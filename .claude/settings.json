@@ -3,7 +3,12 @@
     "deny": [
       "Read(~/pennywise-private/**)",
       "Edit(~/pennywise-private/**)",
-      "Bash(*pennywise-private*)"
+      "Bash(*pennywise-private*)",
+      "Read(~/.local/share/pennywise*/**)",
+      "Edit(~/.local/share/pennywise*/**)",
+      "Bash(*localhost:5090*)",
+      "Bash(pkill *)",
+      "Bash(killall *)"
     ]
   }
 }
