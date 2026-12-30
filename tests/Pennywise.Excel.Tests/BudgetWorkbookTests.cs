@@ -136,6 +136,20 @@ public sealed class BudgetWorkbookTests
     }
 
     [Fact]
+    public void A_later_line_is_listed_with_its_kind_and_the_same_rhythm_words_as_the_rest()
+    {
+        var line = Line(1, "joint", "Belasting", "Aangifte", null, 1200m, Rhythm.Yearly, LineKind.Refund) with
+        {
+            Versions = [new(1200m, Rhythm.Yearly, new DateOnly(2027, 4, 1))],
+        };
+        using var workbook = Written(new BudgetSnapshot(Day, [line], [], []));
+
+        var row = Row(workbook.Worksheet(BudgetWorkbook.BudgetSheet), 3, "Aangifte");
+        Assert.Equal(("1", "jaar", "Teruggave"),
+            (row.Cell(7).Value.ToString(), row.Cell(8).GetString(), row.Cell(9).GetString()));
+    }
+
+    [Fact]
     public void A_budget_without_joint_lines_or_incomes_can_be_written()
     {
         using var workbook = Written(new BudgetSnapshot(Day, [], [], []));

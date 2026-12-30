@@ -3,7 +3,7 @@
 @model Pennywise.Host.Pages.Budget.IndexModel
 @{
     ViewData["Title"] = "Budget";
-    var date = Model.Date.ToString(Pennywise.Host.Pages.Budget.IndexModel.DateFormat, System.Globalization.CultureInfo.InvariantCulture);
+    var date = Pennywise.Host.BudgetForms.Input(Model.Date);
 }
 @foreach (var warning in Model.Warnings)
 {

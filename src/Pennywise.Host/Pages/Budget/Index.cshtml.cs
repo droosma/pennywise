@@ -7,8 +7,6 @@ namespace Pennywise.Host.Pages.Budget;
 
 public sealed class IndexModel(BudgetStore store, TimeProvider time) : PageModel
 {
-    public const string DateFormat = "yyyy-MM-dd";
-
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
     public DateOnly Date { get; private set; }
@@ -23,12 +21,12 @@ public sealed class IndexModel(BudgetStore store, TimeProvider time) : PageModel
         var incomes = store.Incomes();
         Empty = lines.Count == 0;
         Owners = BudgetView.Owners(lines, incomes);
-        Today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        Today = BudgetForms.Today(time);
         Date = Today;
 
         if (!string.IsNullOrEmpty(datum))
         {
-            if (DateOnly.TryParseExact(datum, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            if (DateOnly.TryParseExact(datum, BudgetForms.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                 Date = date;
             else
                 Warnings.Add($"Die datum klopt niet: “{datum}”. Je ziet het budget van vandaag.");
