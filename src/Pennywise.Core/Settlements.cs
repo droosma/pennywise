@@ -1,0 +1,268 @@
+using System.Text.RegularExpressions;
+
+namespace Pennywise.Core;
+
+public enum PaidWith { PaidBack, FromPot, FromBills, PassedOn }
+
+public sealed record Together(
+    StoredTransaction Payment, IReadOnlyList<StoredTransaction> Others, PaidWith With, long? AccountId,
+    decimal Difference, string? Person = null);
+
+public static partial class Settlements
+{
+    private const decimal Smallest = 10m;
+    private const int MostDays = 30;
+    private const int Standing = 3;
+
+    public static IReadOnlyList<Together> Suggest(
+        IReadOnlyList<StoredTransaction> open, IReadOnlyList<Account> own, long? billsAccount)
+    {
+        var household = own
+            .Select(account => account.Owner.Trim())
+            .Where(owner => owner.Length > 0 && !owner.Equals(BudgetView.Joint, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var numbers = own.ToDictionary(account => Account.Normalize(account.Number), account => account.Id);
+        var candidates = LookedAt(open);
+        var taken = new HashSet<long>();
+        var found = new List<Together>();
+
+        foreach (var count in new[] { 1, 2 })
+        {
+            var free = candidates.Where(payment => !taken.Contains(payment.Id)).ToList();
+            var groups = free
+                .GroupBy(payment => payment.AccountId)
+                .SelectMany(account => Groups(account.ToList(), count))
+                .Select(group => (group.Payment, group.Others, Source: Source(group.Payment, group.Others)))
+                .Where(group => group.Source is not null)
+                .GroupBy(group => (Days: group.Others.Sum(other => Days(group.Payment, other)),
+                    Difference: Math.Abs(Difference(group.Payment, group.Others))))
+                .OrderBy(tier => tier.Key.Days)
+                .ThenBy(tier => tier.Key.Difference);
+
+            foreach (var tier in groups)
+            {
+                var equal = tier.Where(group => !Members(group.Payment, group.Others).Any(taken.Contains)).ToList();
+                var contested = equal
+                    .SelectMany(group => Members(group.Payment, group.Others))
+                    .GroupBy(id => id)
+                    .Where(uses => uses.Count() > 1)
+                    .Select(uses => uses.Key)
+                    .ToHashSet();
+
+                foreach (var (payment, others, source) in equal)
+                {
+                    if (Members(payment, others).Any(contested.Contains))
+                        continue;
+
+                    var (with, accountId) = source!.Value;
+                    found.Add(new Together(payment, others, with, accountId, Difference(payment, others),
+                        with is PaidWith.PaidBack or PaidWith.PassedOn ? Person(payment, others, household) : null));
+                    taken.UnionWith(Members(payment, others));
+                }
+
+                taken.UnionWith(contested);
+            }
+        }
+
+        return found
+            .OrderBy(together => together.Payment.Transaction.Date)
+            .ThenBy(together => together.Payment.Id)
+            .ToList();
+
+        (PaidWith With, long? AccountId)? Source(StoredTransaction payment, IReadOnlyList<StoredTransaction> others)
+        {
+            var all = others.Prepend(payment).ToList();
+            var outgoing = all.Where(row => row.Transaction.Amount < 0).ToList();
+            var sources = all
+                .Where(row => row.Transaction.Amount > 0)
+                .Select(incoming => SourceOf(incoming, outgoing))
+                .Distinct()
+                .ToList();
+            return sources.Count == 1 ? sources[0] : null;
+        }
+
+        (PaidWith With, long? AccountId) SourceOf(StoredTransaction incoming, IReadOnlyList<StoredTransaction> outgoing)
+        {
+            if (OwnAccount(incoming) is { } from)
+                return (from == billsAccount ? PaidWith.FromBills : PaidWith.FromPot, from);
+
+            var later = outgoing.Where(row => row.Transaction.Date >= incoming.Transaction.Date).ToList();
+            var onTo = later.Select(OwnAccount).Distinct().ToList();
+            if (later.Count == outgoing.Count && later.All(row => OwnAccount(row) is not null
+                    || HouseholdName(row.Transaction.CounterName, household) is not null))
+                return (PaidWith.PassedOn, onTo.Count == 1 ? onTo[0] : null);
+
+            return (PaidWith.PaidBack, null);
+        }
+
+        long? OwnAccount(StoredTransaction row) =>
+            numbers.TryGetValue(Account.Normalize(row.Transaction.CounterAccount), out var id) && id != row.AccountId
+                ? id
+                : null;
+    }
+
+    public static bool Near(decimal one, decimal other) =>
+        Math.Abs(one - other) <= Tolerance(Math.Max(Math.Abs(one), Math.Abs(other)));
+
+    private static decimal Tolerance(decimal amount) => Math.Clamp(amount * 0.002m, 1m, 5m);
+
+    private static List<StoredTransaction> LookedAt(IReadOnlyList<StoredTransaction> open)
+    {
+        var standing = open
+            .GroupBy(payment => (Party(payment.Transaction), payment.Transaction.Amount))
+            .Where(same => same.Count() >= Standing)
+            .SelectMany(same => same.Select(payment => payment.Id))
+            .ToHashSet();
+        return open
+            .Where(payment => Math.Abs(payment.Transaction.Amount) >= Smallest
+                && !OwnAccounts.DirectDebit([payment.Transaction])
+                && !standing.Contains(payment.Id))
+            .OrderBy(payment => payment.Transaction.Date)
+            .ThenBy(payment => payment.Id)
+            .ToList();
+    }
+
+    private static string Party(BankTransaction row)
+    {
+        var number = Account.Normalize(row.CounterAccount);
+        var party = number.Length > 0 ? number : row.CounterName.Trim().ToUpperInvariant();
+        if (party.Length == 0)
+            return row.Description.Trim().ToUpperInvariant();
+
+        return IsBank(row.CounterName) ? $"{party}|{NameAfterVan(row.Description)?.ToUpperInvariant()}" : party;
+    }
+
+    private static IEnumerable<(StoredTransaction Payment, IReadOnlyList<StoredTransaction> Others)> Groups(
+        List<StoredTransaction> payments, int count)
+    {
+        var moneyIn = payments.Where(payment => payment.Transaction.Amount > 0).ToList();
+        var moneyOut = payments.Where(payment => payment.Transaction.Amount < 0).ToList();
+        var singles = count == 1 ? moneyOut : payments;
+
+        foreach (var payment in singles)
+        {
+            var amount = Math.Abs(payment.Transaction.Amount);
+            var tolerance = Tolerance(amount + 5m);
+            var opposite = (payment.Transaction.Amount < 0 ? moneyIn : moneyOut)
+                .Where(other => Days(payment, other) <= MostDays)
+                .OrderBy(other => Math.Abs(other.Transaction.Amount))
+                .ToList();
+            var amounts = opposite.Select(other => Math.Abs(other.Transaction.Amount)).ToArray();
+
+            if (count == 1)
+            {
+                for (var index = From(amounts, amount - tolerance, 0);
+                    index < amounts.Length && amounts[index] <= amount + tolerance;
+                    index++)
+                {
+                    if (Near(amount, amounts[index]))
+                        yield return (payment, [opposite[index]]);
+                }
+
+                continue;
+            }
+
+            for (var first = 0; first < amounts.Length; first++)
+            {
+                for (var second = From(amounts, amount - tolerance - amounts[first], first + 1);
+                    second < amounts.Length && amounts[first] + amounts[second] <= amount + tolerance;
+                    second++)
+                {
+                    if (Near(amount, amounts[first] + amounts[second]))
+                        yield return (payment, InOrder(opposite[first], opposite[second]));
+                }
+            }
+        }
+    }
+
+    private static int From(decimal[] sorted, decimal least, int start)
+    {
+        var (low, high) = (start, sorted.Length);
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (sorted[middle] < least)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        return low;
+    }
+
+    private static StoredTransaction[] InOrder(StoredTransaction one, StoredTransaction other) =>
+        (one.Transaction.Date, one.Id).CompareTo((other.Transaction.Date, other.Id)) <= 0 ? [one, other] : [other, one];
+
+    private static int Days(StoredTransaction one, StoredTransaction other) =>
+        Math.Abs(one.Transaction.Date.DayNumber - other.Transaction.Date.DayNumber);
+
+    private static decimal Difference(StoredTransaction payment, IReadOnlyList<StoredTransaction> others) =>
+        -(payment.Transaction.Amount + others.Sum(other => other.Transaction.Amount));
+
+    private static IEnumerable<long> Members(StoredTransaction payment, IReadOnlyList<StoredTransaction> others) =>
+        others.Select(other => other.Id).Prepend(payment.Id);
+
+    private static string? Person(
+        StoredTransaction payment, IReadOnlyList<StoredTransaction> others, IReadOnlyList<string> household)
+    {
+        var persons = others.Prepend(payment)
+            .Select(row => row.Transaction)
+            .Where(row => row.Amount > 0)
+            .Select(row => PaidBy(row, household))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return persons.Count == 1 ? persons[0] : null;
+    }
+
+    private static string? PaidBy(BankTransaction row, IReadOnlyList<string> household)
+    {
+        var sender = row.CounterName.Trim();
+        var named = NameAfterVan(row.Description);
+        var mentioned = household.Where(person => Mentions(sender, person) || Mentions(row.Description, person)).ToList();
+        if (mentioned.Count == 1)
+            return mentioned[0];
+
+        var bank = IsBank(sender);
+        return HouseholdName(named ?? (bank ? "" : sender), household)
+            ?? named
+            ?? (bank || sender.Length == 0 ? null : sender);
+    }
+
+    private static string? HouseholdName(string name, IReadOnlyList<string> household)
+    {
+        var matches = household.Where(person => Mentions(name, person)).ToList();
+        if (matches.Count == 0 && InitialAndSurname().Match(name.Trim()) is { Success: true } written)
+        {
+            matches = household
+                .Where(person => !person.Contains(' ')
+                    && person.StartsWith(written.Groups["initial"].Value, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    private static bool Mentions(string text, string person) =>
+        Regex.IsMatch(text, $@"(?<!\w){Regex.Escape(person)}(?!\w)", RegexOptions.IgnoreCase);
+
+    private static bool IsBank(string name) => Bank().IsMatch(name);
+
+    private static string? NameAfterVan(string description)
+    {
+        var match = AfterVan().Match(description);
+        return match.Success ? match.Groups["name"].Value.Trim() : null;
+    }
+
+    [GeneratedRegex(@"\w+bank\b|\bbank n\.?v\.?|\b(ING|Knab|bunq|SNS|ASN|ABN AMRO|Triodos|Tikkie)\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex Bank();
+
+    [GeneratedRegex(@"\b[Vv][Aa][Nn]\s+(?<name>\p{Lu}.*?)(?=\s*(?:[,;:/(]|\s-\s|\s(?:voor|for)\s|\d|$))")]
+    private static partial Regex AfterVan();
+
+    [GeneratedRegex(
+        @"^(?:(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+)?(?<initial>\p{Lu})(?:\.\s*|\s+)(?!.*(?:\ben\b|&|\be/o\b))\p{L}[\p{L}' -]+$",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex InitialAndSurname();
+}
