@@ -182,6 +182,68 @@ public sealed class AccountsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bills_account_that_becomes_a_savings_account_leaves_no_bills_account()
+    {
+        var browser = await SignedIn();
+        var bills = Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+
+        var saved = await Send(browser, "Change", ("id", $"{bills}"), ("Name", "Vast"), ("Kind", "Pot"),
+            ("Owner", "joint"));
+
+        Assert.Contains("Pennywise has no bills account now. Choose one under Own accounts.", saved);
+        Assert.Null(Balances.BillsAccount);
+        Assert.Equal(AccountKind.Pot, Stored(bills).Kind);
+    }
+
+    [Fact]
+    public async Task Saving_a_row_of_kind_bills_that_is_not_the_stored_bills_account_makes_it_the_bills_account()
+    {
+        var browser = await SignedIn();
+        var joint = Store.AddAccount(Household, "Samen", AccountKind.Joint, "joint");
+        var bills = Store.AddAccount(Savings, "Vast", AccountKind.Pot, "joint");
+        Store.ChooseBillsAccount(joint);
+        using (var connection = _host.Services.GetRequiredService<Database>().Open())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"UPDATE account SET kind = 'Bills' WHERE id = {bills}";
+            command.ExecuteNonQuery();
+        }
+
+        var saved = await Send(browser, "Change", ("id", $"{bills}"), ("Name", "Vast"), ("Kind", "Bills"),
+            ("Owner", "joint"));
+
+        Assert.Contains("Vast is now the bills account, not Samen.", saved);
+        Assert.Equal(bills, Balances.BillsAccount);
+    }
+
+    [Fact]
+    public async Task An_unknown_account_is_refused_as_bills_account()
+    {
+        var browser = await SignedIn();
+        var bills = Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+
+        var page = await Send(browser, "Bills", ("bills", $"{bills + 98}"));
+
+        Assert.Contains("Choose an account from the list. Nothing is saved.", page);
+        Assert.Equal(bills, Balances.BillsAccount);
+    }
+
+    [Fact]
+    public async Task An_owner_that_is_not_in_the_list_is_not_replaced_by_another_one()
+    {
+        var browser = await SignedIn();
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "Noor");
+
+        var page = await Read(await browser.GetAsync(Page));
+        var refused = await Send(browser, "Change", ("id", $"{savings}"), ("Name", "New name"), ("Kind", "Pot"),
+            ("Owner", ""));
+
+        Assert.Matches("<select name=\"Owner\" required>\\s*<option value=\"\">Choose whose account</option>", page);
+        Assert.Contains($"Choose whose account {Savings} is.", refused);
+        Assert.Equal(("Sparen", "Noor"), (Stored(savings).Name, Stored(savings).Owner));
+    }
+
+    [Fact]
     public async Task An_account_with_a_typed_balance_cannot_be_removed()
     {
         var browser = await SignedIn();

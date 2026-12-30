@@ -12,6 +12,7 @@
 </label>
 <label>Whose
 <select name="Owner" required>
+<option value="">Choose whose account</option>
 @foreach (var (value, label) in Model.Owners)
 {
     <option value="@value" selected="@(value == Model.Form.Owner)">@label</option>
