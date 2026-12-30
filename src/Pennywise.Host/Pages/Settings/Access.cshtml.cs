@@ -10,8 +10,9 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     private const string NotWaiting =
         "Dit account wacht niet op toegang. Vraag de persoon om af te melden en opnieuw aan te melden.";
 
-    public IReadOnlyList<AppUser> Listed { get; private set; } = [];
+    public IReadOnlyList<User> Listed { get; private set; } = [];
     public IReadOnlyList<AccessRequest> Waiting { get; private set; } = [];
+    public IReadOnlyList<string> Persons { get; private set; } = [];
     public AccessRequest? Asked { get; private set; }
     public string? Message { get; private set; }
     public string Me => CurrentUser.From(User)!.Id;
@@ -55,6 +56,27 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
         return RedirectToPage();
     }
 
+    public IActionResult OnPostPersoon(string? id, string? person, string? van)
+    {
+        if (users.Find(id ?? "") is not { } user)
+            return Show("Dit account staat niet meer op de lijst. Er is niets veranderd.");
+        if (person is null || !users.Persons().Contains(person))
+            return Show("Kies een persoon uit het budget. Er is niets veranderd.");
+
+        try
+        {
+            users.SetPerson(user.Id, person);
+        }
+        catch (PersonTakenException taken)
+        {
+            return Show(
+                $"{person} is al gekozen door {Name(taken.Holder.Name)}. Een persoon hoort bij één account. " +
+                "Er is niets veranderd.");
+        }
+
+        return van == "start" ? Redirect("/") : RedirectToPage();
+    }
+
     public string When(DateTimeOffset at)
     {
         var local = TimeZoneInfo.ConvertTime(at, time.LocalTimeZone);
@@ -73,6 +95,7 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     private void Load()
     {
         Listed = users.All();
+        Persons = users.Persons();
         Waiting = requests.Waiting;
     }
 }

@@ -7,6 +7,35 @@
 @inject Pennywise.Host.AccessRequests AccessRequests
 @inject Pennywise.Host.ExcelFollower Excel
 @inject Pennywise.Data.BalanceStore Balances
+@inject Pennywise.Data.Users Users
+@{
+    var me = Users.Find(Pennywise.Host.CurrentUser.From(User)!.Id);
+    var free = me is { Person: null }
+        ? Users.Persons().Except(Users.All().Select(user => user.Person!)).ToList()
+        : [];
+}
+@if (free.Count > 0)
+{
+<section class="card">
+<h2>Wie ben jij?</h2>
+<p>Zeg één keer wie je bent. Dan horen je eigen rekening en je eigen budget bij elkaar.</p>
+<form method="post" action="/instellingen/toegang?handler=Persoon">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@me!.Id">
+<input type="hidden" name="van" value="start">
+<label>Dit is
+<select name="person" required>
+<option value="">Kies wie</option>
+@foreach (var person in free)
+{
+<option value="@person">@person</option>
+}
+</select>
+</label>
+<p><button>Opslaan</button></p>
+</form>
+</section>
+}
 @if (Balances.BillsAccount is null)
 {
 <p class="notice">Pennywise weet nog niet wat de lastenrekening is. <a href="/instellingen">Kies de lastenrekening</a></p>

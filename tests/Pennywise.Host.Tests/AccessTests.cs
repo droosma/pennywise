@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
 using Pennywise.Data;
 
 namespace Pennywise.Host.Tests;
@@ -41,7 +42,7 @@ public sealed class AccessTests : IDisposable
         var added = await Post(owner, "Toevoegen", StrangerId);
 
         Assert.Equal(Page, added.Headers.Location!.OriginalString);
-        Assert.Equal(new AppUser(StrangerId, "Kim Voorbeeld"), Users.Find(StrangerId));
+        Assert.Equal(new User(StrangerId, "Kim Voorbeeld", null), Users.Find(StrangerId));
         Assert.Empty(Requests.Waiting);
         Assert.Equal(HttpStatusCode.OK, (await stranger.GetAsync("/")).StatusCode);
     }
@@ -153,6 +154,82 @@ public sealed class AccessTests : IDisposable
         Assert.Equal("/geen-toegang", (await other.GetAsync("/")).Headers.Location!.AbsolutePath);
         Assert.Null(Users.Find(StrangerId));
     }
+
+    [Fact]
+    public async Task After_choosing_Dit_is_an_account_and_a_budget_line_of_that_person_have_the_same_owner()
+    {
+        var owner = await SignedIn(Owner, "Robin Voorbeeld");
+        AddLine("Sam");
+        AddLine("Kim");
+        var start = await owner.GetStringAsync("/");
+
+        var chosen = await TemporaryHost.Submit(
+            owner, "/", $"{Page}?handler=Persoon", ("id", OwnerId), ("person", "Sam"), ("van", "start"));
+        var added = await TemporaryHost.Submit(
+            owner, "/transacties/rekeningen", "/transacties/rekeningen",
+            ("Number", "NL00TEST0123456789"), ("Name", "Eigen"), ("Kind", "Personal"), ("Owner", "Sam"));
+        await TemporaryHost.Submit(
+            owner, "/transacties/rekeningen", "/transacties/rekeningen",
+            ("Number", "1000001"), ("Name", "Van Kim"), ("Kind", "Personal"), ("Owner", "Kim"));
+
+        Assert.Contains("Wie ben jij?", start);
+        Assert.Equal("/", chosen.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.Redirect, added.StatusCode);
+        Assert.DoesNotContain("Wie ben jij?", await owner.GetStringAsync("/"));
+        Assert.Contains("value=\"Sam\" selected", await owner.GetStringAsync(Page));
+        var accounts = _host.Services.GetRequiredService<TransactionStore>().Accounts();
+        Assert.Equal(["Sam", "Kim"], accounts.Select(account => account.Owner));
+        Assert.Equal(["Sam", "Kim"], _host.Services.GetRequiredService<BudgetStore>().Lines().Select(line => line.Owner));
+    }
+
+    [Fact]
+    public async Task A_person_who_is_taken_is_refused_with_the_reason()
+    {
+        var owner = await SignedIn(Owner, "Robin Voorbeeld");
+        AddLine("Sam");
+        AddLine("Kim");
+        Users.Add(StrangerId, "Kim Voorbeeld", DateTimeOffset.UnixEpoch);
+        await Choose(owner, OwnerId, "Sam");
+        var other = await SignedIn(Stranger, "Kim Voorbeeld");
+        var start = await other.GetStringAsync("/");
+
+        var response = await Choose(other, StrangerId, "Sam");
+
+        Assert.DoesNotContain("value=\"Sam\"", start);
+        Assert.Contains("Sam is al gekozen door Robin Voorbeeld.", await Text(response));
+        Assert.Null(Users.Find(StrangerId)!.Person);
+    }
+
+    [Theory]
+    [InlineData(OwnerId, "Noor", "Kies een persoon uit het budget.")]
+    [InlineData(OwnerId, "joint", "Kies een persoon uit het budget.")]
+    [InlineData(StrangerId, "Sam", "Dit account staat niet meer op de lijst.")]
+    public async Task A_choice_that_cannot_be_made_changes_nothing(string id, string person, string message)
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Sam");
+
+        var response = await Choose(owner, id, person);
+
+        Assert.Contains(message, await Text(response));
+        Assert.Null(Users.Find(OwnerId)!.Person);
+    }
+
+    [Fact]
+    public async Task An_empty_budget_asks_nothing_on_the_start_page()
+    {
+        var owner = await SignedIn(Owner);
+
+        Assert.DoesNotContain("Wie ben jij?", await owner.GetStringAsync("/"));
+        Assert.DoesNotContain("Dit is", await owner.GetStringAsync(Page));
+    }
+
+    private void AddLine(string person) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
+        new NewLine(person, "Vrij", "Hobby", null, LineKind.Bill, new AmountVersion(10m, Rhythm.EveryMonths(1), null)),
+        OwnerId);
+
+    private static Task<HttpResponseMessage> Choose(HttpClient browser, string id, string person) =>
+        TemporaryHost.Submit(browser, Page, $"{Page}?handler=Persoon", ("id", id), ("person", person));
 
     private async Task<HttpClient> SignedIn(string objectId, string name = "Sam Voorbeeld")
     {

@@ -26,7 +26,7 @@ public sealed class AccountForm
     public static IReadOnlyList<(string Value, string Label)> Owners(Users users) =>
     [
         (Joint, "Gezamenlijk"),
-        .. users.All().Select(user => (user.Id, user.Name.Length > 0 ? user.Name : user.Id)),
+        .. users.Persons().Select(person => (person, person)),
     ];
 
     public static string Label(IReadOnlyList<(string Value, string Label)> options, string value) =>

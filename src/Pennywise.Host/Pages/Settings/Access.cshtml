@@ -66,6 +66,23 @@ else
 <li class="card">
 <h3><bdi>@AccessModel.Name(user.Name)</bdi>@(user.Id == Model.Me ? " (jij)" : "")</h3>
 <p><code>@user.Id</code></p>
+@if (Model.Persons.Count > 0)
+{
+<form method="post" action="/instellingen/toegang?handler=Persoon">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@user.Id">
+<label>Dit is
+<select name="person" required>
+<option value="">Kies wie</option>
+@foreach (var person in Model.Persons)
+{
+<option value="@person" selected="@(person == user.Person)">@person</option>
+}
+</select>
+</label>
+<p><button>Opslaan</button></p>
+</form>
+}
 <div class="actions">
 <form method="post" action="/instellingen/toegang?handler=Verwijderen">
 @Html.AntiForgeryToken()

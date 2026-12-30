@@ -107,7 +107,7 @@ public sealed class SignInTests : IDisposable
             ticket.Principal.Claims.Select(claim => (claim.Type, claim.Value)));
         Assert.DoesNotContain(ticket.Properties.Items.Values, value => value!.Contains("example.com", StringComparison.Ordinal));
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/")).StatusCode);
-        Assert.Equal(new AppUser(ListedId, "Sam Voorbeeld"), Users.Find(ListedId));
+        Assert.Equal(new User(ListedId, "Sam Voorbeeld", null), Users.Find(ListedId));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(_host.Folder, "keys")));
     }
 
@@ -296,7 +296,7 @@ public sealed class SignInTests : IDisposable
 
         _host.CreateClient();
 
-        Assert.Equal([new AppUser(ListedId, "")], Users.All());
+        Assert.Equal([new User(ListedId, "", null)], Users.All());
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public sealed class SignInTests : IDisposable
 
         _host.CreateClient();
 
-        Assert.Equal([new AppUser("aad:kept", "Robin")], Users.All());
+        Assert.Equal([new User("aad:kept", "Robin", null)], Users.All());
     }
 
     [Theory]

@@ -212,7 +212,7 @@ So the model thinks first, in the background. One household is a small test: the
 
 - **Sign-in:** a Microsoft account, from the first version. Only accounts on a list get in, by their immutable id. Microsoft learns that somebody signs in, and nothing else. A fake sign-in exists only in Debug builds.
 - **Where:** first on the owner's own machine at `localhost`. Later in an unprivileged Proxmox container behind a proxy with a certificate, only reachable at home, in the backup job from the first day.
-- **Who:** one user first, the second partner later. Each line and income belongs to `joint` or to one person from the start.
+- **Who:** one user first, the second partner later. Each line, income and account belongs to `joint` or to one person from the start. A sign-in is linked to one person.
 
 ## Build order
 
