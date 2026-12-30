@@ -69,8 +69,7 @@
         <ul>
         @foreach (var (lineId, amount) in parts)
         {
-            var line = Model.Lines[lineId];
-            <li>@Name(line): @Dutch.Euro(amount)</li>
+            <li>@Model.Words.Line(lineId): @Dutch.Euro(amount)</li>
         }
         </ul>
     </li>
@@ -82,8 +81,8 @@
 <ul>
 @foreach (var row in transfers)
 {
-    var other = Model.Accounts[((Placement.Transfer)result.Placed[row.Id]).OtherAccountId];
-    <li>@Describe(row.Transaction) (eigen rekening: @other.Name)</li>
+    var other = ((Placement.Transfer)result.Placed[row.Id]).OtherAccountId;
+    <li>@Describe(row.Transaction) (eigen rekening: @Model.Words.Account(other))</li>
 }
 </ul>
 </details>
@@ -174,8 +173,6 @@
 </section>
 
 @functions {
-    private static string Name(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
-
     private static string Describe(BankTransaction row) =>
-        $"{Dutch.Date(row.Date)} · {(row.CounterName.Length > 0 ? row.CounterName : row.CounterAccount)} · {Dutch.Euro(row.Amount)}";
+        $"{Dutch.Date(row.Date)} · {PlacementWords.Who(row)} · {Dutch.Euro(row.Amount)}";
 }

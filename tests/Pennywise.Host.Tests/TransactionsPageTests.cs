@@ -248,6 +248,23 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Single(Store.Unplaced());
     }
 
+    [Fact]
+    public async Task A_payment_placed_by_hand_names_who_placed_it()
+    {
+        var browser = await SignedIn();
+        var users = _host.Services.GetRequiredService<Users>();
+        var signedIn = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+        users.Rename(signedIn, "Noor Voorbeeld");
+        var water = AddLine("Water");
+        Store.Place(Add("2026-03-01", -30m, "Winkel"), new Placement.OnLines([(water, -30m)]), new PlacedBy.Person(signedIn));
+        Store.Place(Add("2026-02-01", -10m, "Winkel"), new Placement.OnLines([(water, -10m)]), new PlacedBy.Person(User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("Placed by Noor Voorbeeld", page);
+        Assert.Contains("Placed by somebody who is no longer on the list", page);
+    }
+
     [Theory]
     [InlineData("%25", "10% korting")]
     [InlineData("_", "order_1")]
