@@ -74,6 +74,15 @@ public sealed class SettlementsTests
     }
 
     [Fact]
+    public void Money_from_a_personal_account_of_the_household_is_from_that_account()
+    {
+        var found = Assert.Single(Suggest(
+            Row(-45m, Company, "Voorbeeld Parkeren"), Row(45m, "NL00TEST0000000005", "Kim Voorbeeld")));
+
+        Assert.Equal((PaidWith.FromPot, (long?)4, (string?)null), (found.With, found.AccountId, found.Person));
+    }
+
+    [Fact]
     public void Money_from_outside_that_goes_on_to_savings_is_passed_on()
     {
         var received = Row(500m, Friend, "Noor Voorbeeld");
@@ -176,7 +185,11 @@ public sealed class SettlementsTests
     [Theory]
     [InlineData("TESTBANK", "Betaalverzoek", null)]
     [InlineData("TESTBANK", "van Mw N Anders voor parkeren", "Mw N Anders")]
+    [InlineData("TESTBANK", "van Mw N Anders voor parkeren met Sam", "Mw N Anders")]
     [InlineData("TESTBANK", "Parkeren met Sam", "Sam")]
+    [InlineData("ING", "Betaalverzoek", null)]
+    [InlineData("Ing Bank", "Betaalverzoek", null)]
+    [InlineData("Ing. P. Voorbeeld", "Etentje", "Ing. P. Voorbeeld")]
     [InlineData("Noor Voorbeeld", "Deel van de boodschappen", "Noor Voorbeeld")]
     [InlineData("Noor Voorbeeld", "Deel van Voorbeeld Winkel", "Noor Voorbeeld")]
     [InlineData("Noor Voorbeeld", "Etentje met Sam", "Noor Voorbeeld")]
