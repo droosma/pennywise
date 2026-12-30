@@ -16,6 +16,7 @@ This repo is public and the app is about somebody's money.
 - No network calls with financial data, no telemetry, no cloud AI. The only exception is the local model of `DESIGN.md`, at an address that the app checks to be private. A download of public data (price indexes) sends nothing about the user.
 - `site/privacystatement.html` is a promise. A change that stores or sends something new changes that page in the same pull request.
 - Money is `decimal`, never `double`. Round only when showing an amount.
+- A page follows `docs/design/README.md`. Look at the example pages there before you build one, and use the classes of `docs/design/theme.css`. Compare your screenshot with them before you finish.
 - Every number on a screen can be opened to the transactions or budget lines behind it.
 - Nothing disappears silently: an import accounts for every row, and a total shows the part that it cannot explain.
 - The business logic is in `src/Pennywise.Core` and does no I/O. It gets the date passed in and never reads the clock.

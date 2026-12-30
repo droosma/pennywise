@@ -13,6 +13,8 @@ This repo is public. All amounts and names in it are made up.
 - **Decided:** the software is public, the data never is. Real data lives outside the repo. `scripts/check-private.sh` refuses data files, bank account numbers and a private list of words, in the commit hook, in `factory verify` and in CI.
 - **Decided:** both partners can see everything, including each other's personal budget.
 
+The look of the app, with example pages: [docs/design](docs/design/README.md).
+
 ## Words
 
 | Word | Meaning |
