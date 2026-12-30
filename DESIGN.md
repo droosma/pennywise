@@ -9,7 +9,7 @@ This repo is public. All amounts and names in it are made up.
 
 - **Decided:** no financial data leaves the house. No bank link through a third party, no cloud AI, no telemetry.
 - **Decided:** the data stays usable without the app: an Excel file with working formulas follows every change.
-- **Decided:** the screens are in Dutch and work on a phone. Code, issues and documentation are in English.
+- **Decided (2026-12-30):** the screens are in English for now and work on a phone. Dutch comes back later as a translation, when the second partner starts to use the app. Amounts keep the Dutch notation, because the bank and the typed amounts use it.
 - **Decided:** the software is public, the data never is. Real data lives outside the repo. `scripts/check-private.sh` refuses data files, bank account numbers and a private list of words, in the commit hook, in `factory verify` and in CI.
 - **Decided:** both partners can see everything, including each other's personal budget.
 

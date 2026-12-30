@@ -20,7 +20,8 @@ This repo is public and the app is about somebody's money.
 - Nothing disappears silently: an import accounts for every row, and a total shows the part that it cannot explain.
 - The business logic is in `src/Pennywise.Core` and does no I/O. It gets the date passed in and never reads the clock.
 - Each new way to fail gets a test that shows what the person sees.
-- Screens are in Dutch, and every page works at a width of 390 px. Everything else is in English.
+- Screens are in English for now (owner, 2026-12-30), and every page works at a width of 390 px. Many issues still give labels in Dutch: use a plain English text with the same meaning. Keep amounts as `€ 1.234,50` and existing addresses such as `/budget/regel`. Write dates as `24 February 2026`. Words that the user reads in a file stay as they are in that file, such as the columns of the start sheet and of Knab.
+- When you change a page that still has Dutch text, translate the text that you touch.
 - Tasks that add a migration take the next free number in `src/Pennywise.Data/Migrations` and renumber after a rebase if needed.
 - LF line endings. No secrets in files. Conventional Commits.
 - Rebase your branch onto main. Never merge main into it.
