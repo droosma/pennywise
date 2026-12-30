@@ -205,6 +205,33 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 - **An advance that is not paid back yet** can be marked as `Paid for <person>`. The overview shows what is still open, and for whom, until it comes back. Part of it may come back.
 - A small difference is shown and stays with the account that paid.
 
+### What is in one bill
+
+**Decided (2026-12-30).** One payment can hold several things: an insurance package, a yearly tax bill, an invoice of a health insurer for two persons. Dividing it in proportion to the budget is only a guess. The user can say what is in it. Example: [docs/design/package.html](docs/design/package.html).
+
+- `There is more in this bill` opens the parts: budget lines, each with its amount in this bill. Personal lines that are paid through the joint account can be in it.
+- **For every time or for once.** The parts of a package are kept with the company, from a date, and divide each next bill. The parts of a single invoice count only for that payment.
+- When a next bill has another amount, the app does not divide the difference in silence. It places the parts that it knows, and asks once: `This bill is € 2,10 higher since March. Which part is it?` Until then the difference is shown as unknown.
+- The same page shows when a part differs from its budget line, with one button that changes the budget from that date.
+
+### Text from the bank that people can read
+
+**Decided (2026-12-30).** The text of a bank is full of codes, and with a direct debit the name is that of the household itself.
+
+- A payment has a **title** and one line below it. The original text is always there, behind `What the bank says`.
+- The user can give a company a name, `Call this: Insurance package`. It is kept with the creditor id, or with the account number when there is none, and is used everywhere from then on.
+- Without such a name the app makes one from the text: words without codes, references, collection numbers, mandate numbers and postal codes. A date becomes `due 1 December`. When nothing readable is left: `Direct debit of <creditor id>`.
+- The search looks in the original text too.
+
+### Details behind an amount
+
+**Decided (2026-12-30).** The budget needs only one number per line. Behind that number there can be details: a calculation, the parts of a package, and later others, such as the write-off of an appliance or the cost of a car per kilometre.
+
+- Every kind of detail follows one contract: it has a type, its own data, and gives an amount per year. The budget, the pot, the shares and the scenarios know only that amount.
+- A calculation page is **data, not code**: a template is a file with blocks, rows, units and hints. A new template needs no new page and no new migration.
+- The user can make a calculation with own rows, and keep it as a template under an own name.
+- A type that the app does not know (an older version, a damaged file) shows its amount and says that the details cannot be opened. It never changes the amount.
+
 ### Help from a local model
 
 **Decided (2026-12-29).** The user does not go through a year of payments by hand.

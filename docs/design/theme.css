@@ -109,6 +109,14 @@ input.n { font-weight: 650; }
 .calc .sub { font-weight: 650; border-bottom: 0; }
 .calc .name small { display: block; color: var(--muted); font-size: .8125rem; }
 
+/* What is in one bill */
+.inside { --cols: minmax(0, 1fr) 9.5rem 9rem 2.75rem; }
+.inside .drop { min-height: 36px; padding: 0 10px; border: 0; background: none; color: var(--muted); font-weight: 400; }
+.calc .diff .name { grid-column: 1 / -1; } .calc .diff strong small { display: inline; color: inherit; font-size: .8125em; } .calc .diff .name > small { max-width: 38rem; font-size: .875rem; }
+.inside .r.diff { background: var(--band); border-radius: 0 0 8px 8px; border-bottom: 0; min-height: 52px; }
+.inside .add { border-bottom: 0; } .inside .add select { width: 100%; }
+.rawtext { margin-top: 6px; grid-column: 1 / -1; font-size: .875rem; color: var(--muted); } .rawtext summary { cursor: pointer; min-height: 32px; } .rawtext code { overflow-wrap: anywhere; }
+
 /* The pot */
 .pot { display: grid; gap: 32px 56px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
 .split { display: flex; gap: 2px; height: 12px; margin: 18px 0 28px; }
@@ -185,6 +193,7 @@ input.n { font-weight: 650; }
   .ledger .edit form { padding-left: 12px; }
   .update { --cols: minmax(0, 1fr) 7.5rem; } .update .r > :nth-child(2) { display: none; } .update .r > :nth-child(3) { display: block; } .update .cap > :nth-child(4), .update summary > :nth-child(4) { display: none; }
   .update .leaf { padding-block: 6px; } .update .leaf .how { display: block; grid-column: 1; grid-row: 2; } .update .leaf input { grid-column: 2; grid-row: 1 / span 2; }
+  .calc.inside { --cols: minmax(0, 1fr) 7.5rem 2.5rem; } .calc.inside .r > :nth-child(2) { display: none; } .calc.inside .r > .n, .calc.inside .r > .field { grid-column: 2; grid-row: 1; } .calc.inside .r > .drop { grid-column: 3; grid-row: 1; }
   .calc { --cols: minmax(0, 1fr) minmax(0, 1fr); } .calc .r { gap: 6px 12px; padding: 10px 4px; } .calc .r > .name { grid-column: 1; } .calc .r > .n { grid-column: 2; grid-row: 1; } .calc .cap > :nth-child(2), .calc .cap > :nth-child(3), .calc .r > span:empty { display: none; }
   .for li { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; padding: 6px 0; }
   .for .meter { grid-column: 1 / -1; order: 4; height: 4px; }
