@@ -28,9 +28,10 @@ For your payments, you can:
 - have transfers between own accounts recognised;
 - answer once for payments that look alike, and make a rule from the answer;
 - split one payment over more budget lines, to the cent;
-- find payments and correct where they belong.
+- find payments and correct where they belong;
+- connect a model in your own house that proposes where the open payments belong. You approve.
 
-[docs/import.md](docs/import.md) explains these.
+[docs/import.md](docs/import.md) explains these. [docs/model.md](docs/model.md) explains the model: how to connect it, what it gets and how to measure it.
 
 For a “what if”, such as a lost job, you can keep scenarios with other incomes, one-off amounts and savings. A scenario never changes the budget. Pennywise does not show a result for it yet. [docs/scenarios.md](docs/scenarios.md) explains these.
 
@@ -54,7 +55,7 @@ Set these as environment variables before you start Pennywise.
 |---|---|
 | `Data__Folder` | The folder for the data. See [Data folder](#data-folder) |
 | `Excel__Folder` | The folder for the Excel file. Without it, the data folder. See [The Excel file](docs/budget.md#the-excel-file) |
-| `Model__Url` | The address of a model in your own network. See [Local model](docs/local-model.md) |
+| `Model__Url` | The address of a model in your own network. See [Local model](docs/model.md) |
 | `Model__Name` | The name of the model at that address |
 | `Model__Key` | The key of that server, if it asks for one. Never put it in a file in this repository |
 | `Model__Think` | `false` lets the model answer without thinking first. Without it, `true` |
