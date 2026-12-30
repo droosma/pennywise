@@ -81,7 +81,7 @@ public sealed partial class BudgetEnglishTests : IDisposable
         return StartSheetQuote().Replace(text, " ");
     }
 
-    [GeneratedRegex(@"\b(niet|geen|kies|maand|regel|opslaan)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(niet|geen|kies|maand|regel|opslaan|bedrag|notitie|vanaf|groep|totaal|inkomen|jaar|weken)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Dutch();
 
     [GeneratedRegex("“(Budget|Inkomen|Van|Groep|Regel|Onderdeel|Soort|Bedrag|Elke|Eenheid|Gezamenlijk|Rekening|Reservering|Sparen|Teruggave|maand|jaar|week|=AFRONDEN\\(…;2\\))”")]

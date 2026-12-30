@@ -5,6 +5,7 @@ using ClosedXML.Excel;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Excel;
 
 namespace Pennywise.Host.Tests;
 
@@ -106,6 +107,41 @@ public sealed class StartPageTests : IDisposable
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    public async Task Each_owner_on_the_check_page_has_a_tab_that_shows_their_lines(int owners)
+    {
+        var browser = await SignedIn();
+
+        var check = await Check(browser, SheetWithOwners(owners));
+        var styles = await browser.GetStringAsync("/app.css");
+
+        var tabs = Regex.Matches(check,
+            "<input type=\"radio\" name=\"whose\" id=\"whose-(\\d+)\"( checked=\"checked\")?\\s*/?>\\s*" +
+            "<label for=\"whose-\\1\">([^<]*)</label>\\s*<section aria-label=\"\\3\">");
+        Assert.Equal(Names(owners), tabs.Select(tab => tab.Groups[3].Value));
+        Assert.Equal(Enumerable.Range(0, owners).Select(index => $"{index}"), tabs.Select(tab => tab.Groups[1].Value));
+        Assert.Equal("0", Assert.Single(tabs, tab => tab.Groups[2].Success).Groups[1].Value);
+        Assert.Equal(owners, Regex.Count(check, "<section aria-label="));
+        Assert.Contains("<div class=\"switch\">", check);
+        Assert.All(Enumerable.Range(1, owners), number => Assert.Contains(
+            $".switch > input:nth-of-type({number}):checked ~ section:nth-of-type({number})", styles));
+    }
+
+    [Fact]
+    public async Task With_more_than_eight_owners_the_check_page_shows_each_one_under_a_heading()
+    {
+        var browser = await SignedIn();
+
+        var check = await Check(browser, SheetWithOwners(9));
+
+        Assert.DoesNotContain("name=\"whose\"", check);
+        Assert.DoesNotContain("class=\"switch\"", check);
+        Assert.Equal(Names(9), Regex.Matches(check, "<section aria-label=\"([^\"]*)\">\\s*<h2>\\1</h2>")
+            .Select(section => section.Groups[1].Value));
+    }
+
+    [Theory]
     [InlineData(10, "cannot be read as an Excel file")]
     [InlineData(5 * 1024 * 1024 + 1, "The file is larger than 5 MB.")]
     public async Task A_file_that_cannot_be_used_gives_a_message(int size, string message)
@@ -115,6 +151,7 @@ public sealed class StartPageTests : IDisposable
         var page = await Check(browser, new byte[size]);
 
         Assert.Contains(message, page);
+        Assert.DoesNotContain("This is what Pennywise read", page);
         Assert.Empty(Store.Lines());
     }
 
@@ -163,6 +200,24 @@ public sealed class StartPageTests : IDisposable
     {
         using var workbook = new XLWorkbook(new MemoryStream(Sample()));
         workbook.Worksheet("Budget").Cell(cell).Value = value;
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
+    }
+
+    private static IEnumerable<string> Names(int owners) =>
+        Enumerable.Range(1, owners - 1).Select(number => $"Person {number}").Prepend("Joint");
+
+    private static byte[] SheetWithOwners(int owners)
+    {
+        using var workbook = new XLWorkbook(new MemoryStream(StartSheet.Template()));
+        for (var index = 0; index < owners; index++)
+        {
+            object[] row = [index == 0 ? "Gezamenlijk" : $"Person {index}", "Home", "Power", "", "Rekening", 10, "", "maand"];
+            for (var column = 0; column < row.Length; column++)
+                workbook.Worksheet("Budget").Cell(index + 2, column + 1).Value = XLCellValue.FromObject(row[column]);
+        }
+
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
