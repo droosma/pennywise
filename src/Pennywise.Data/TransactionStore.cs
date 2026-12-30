@@ -53,12 +53,9 @@ public sealed class TransactionStore(Database database)
         var old = ReadAccounts(connection, transaction).Single(account => account.Id == id);
         Execute(connection, transaction, "UPDATE account SET name = $name, kind = $kind, owner = $owner WHERE id = $id",
             ("$name", name), ("$kind", kind.ToString()), ("$owner", owner), ("$id", id));
-        if (old.Kind == kind)
-            return id;
-
         if (kind == AccountKind.Bills)
             MakeBillsAccount(connection, transaction, id);
-        else
+        else if (old.Kind != kind)
             Execute(connection, transaction,
                 "UPDATE pot_setting SET bills_account_id = NULL WHERE bills_account_id = $id", ("$id", id));
 
