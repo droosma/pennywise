@@ -43,7 +43,7 @@ public sealed class IndexModel(BudgetStore store, ReserveReader reserves, SavedN
                 Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
         }
 
-        View = BudgetView.Of(lines, incomes, Owner, Date, reserves.Full(lines, Date));
+        View = BudgetView.Of(lines, incomes, Owner, Date, reserves.Added(lines, Date));
         Lines = lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
     }
 

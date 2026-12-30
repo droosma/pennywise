@@ -29,9 +29,9 @@ public sealed class DepositModel(BudgetStore store, BalanceStore balances, Reser
             .ToList();
 
         var next = Outlook.Next.Month;
-        var full = reserves.Full(lines, next);
+        var added = reserves.Added(lines, next);
         FullNext = lines
-            .Where(line => full.Contains(line.Id))
+            .Where(line => added.TryGetValue(line.Id, out var perMonth) && perMonth == 0m)
             .Select(line => new FullReserve(line.Id, Title(line), line.PerMonth(next)))
             .OrderBy(reserve => reserve.Name, StringComparer.Ordinal)
             .ToList();
@@ -40,8 +40,7 @@ public sealed class DepositModel(BudgetStore store, BalanceStore balances, Reser
         Unsaid = balances.BillsAccount is null
             ? []
             : lines
-                .Where(line => full.Contains(line.Id) && !starts.ContainsKey(line.Id)
-                    && Pennywise.Core.Reserves.Begins(line) is null)
+                .Where(line => added.TryGetValue(line.Id, out var perMonth) && perMonth == 0m && !starts.ContainsKey(line.Id))
                 .Select(Title)
                 .Order(StringComparer.Ordinal)
                 .ToList();

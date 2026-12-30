@@ -25,7 +25,7 @@ public static class Reserves
         {
             var started = day >= firstFrom;
             target = line.PerYear(started ? day : firstFrom);
-            balance = Math.Min(balance, target);
+            balance = UpTo(target, balance);
 
             if (started && day > start && day.Day == 1)
             {
@@ -54,23 +54,21 @@ public static class Reserves
     public static ReserveStart StartOf(BudgetLine line, ReserveStart? known,
         IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date)
     {
-        var firstSpent = spent.Count == 0 ? date : spent.Min(payment => payment.Date);
         if (known is not null)
         {
             return known;
         }
 
-        if (Begins(line) is not { } begins)
+        var start = spent.Select(payment => payment.Date).Append(date).Min();
+        var dayBefore = line.Versions.Min(version => version.From)?.AddDays(-1);
+        if (dayBefore < start)
         {
-            return new ReserveStart(firstSpent, line.On(date) is null ? 0m : FullYear(line, firstSpent));
+            start = dayBefore.Value;
         }
 
-        var dayBefore = begins.AddDays(-1);
-        return new ReserveStart(firstSpent < dayBefore ? firstSpent : dayBefore, 0m);
+        var notYet = line.Versions.All(version => version.From is not null) && date < dayBefore;
+        return new ReserveStart(start, notYet ? 0m : FullYear(line, DateOnly.MinValue));
     }
-
-    public static DateOnly? Begins(BudgetLine line) =>
-        line.Versions.Any(version => version.From is null) ? null : line.Versions.Min(version => version.From);
 
     public static IReadOnlyDictionary<long, ReserveState> States(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
         ILookup<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date)
@@ -104,5 +102,6 @@ public static class Reserves
         return Math.Floor(line.PerYear(today >= firstFrom ? today : firstFrom) * 100) / 100;
     }
 
-    private static decimal UpTo(decimal target, decimal balance) => target - balance < DivisionError ? target : balance;
+    private static decimal UpTo(decimal target, decimal balance) =>
+        Math.Round(balance, 2, MidpointRounding.AwayFromZero) >= Math.Floor(target * 100) / 100 ? target : balance;
 }
