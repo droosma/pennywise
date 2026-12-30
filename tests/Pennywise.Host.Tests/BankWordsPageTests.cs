@@ -1,0 +1,151 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed partial class BankWordsPageTests : IDisposable
+{
+    private const string Listed = "22222222-2222-2222-2222-222222222222";
+    private const string Bills = "NL00TEST0123456789";
+    private const string Company = "NL00TEST0000000002";
+    private const string Creditor = "NL00ZZZ000000000001";
+    private const string Coded =
+        "KENMERK 1000001 Diverse verzekeringen Verzamelnr. 1000002 Vvd. 01-12-2026 TST01122026";
+
+    private const string Header =
+        "Rekeningnummer;Transactiedatum;Valutacode;CreditDebet;Bedrag;Tegenrekeningnummer;Tegenrekeninghouder;" +
+        "Betaalwijze;Omschrijving;Machtigingsnummer;Incassant ID;Referentie";
+
+    private readonly TemporaryHost _host = new();
+
+    public BankWordsPageTests() => _host.Settings["Auth:AllowedUsers:0"] = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+
+    public void Dispose() => _host.Dispose();
+
+    private TransactionStore Store => _host.Services.GetRequiredService<TransactionStore>();
+
+    [Theory]
+    [InlineData("/transacties")]
+    [InlineData("/transacties/vragen")]
+    [InlineData("/transacties/anders/1")]
+    [InlineData("/transacties/regels")]
+    public async Task No_page_shows_a_reference_or_a_mandate_number_outside_what_the_bank_says(string path)
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("REF-900001", Coded));
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, Company, Creditor, "MND-TEST-001", null, false, new RuleTarget.Outside("gift")), "aad:test:sam");
+
+        var page = await Get(browser, path);
+
+        var shown = BankSays().Replace(page, "");
+        Assert.DoesNotContain("1000001", shown);
+        Assert.DoesNotContain("1000002", shown);
+        Assert.DoesNotContain("TST01122026", shown);
+        Assert.DoesNotContain("MND-TEST-001", shown);
+        Assert.DoesNotContain("REF-900001", shown);
+    }
+
+    [Fact]
+    public async Task A_name_is_given_once_and_used_everywhere_also_for_a_later_file()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", Coded));
+        var id = Assert.Single(Store.Unplaced()).Id;
+        var asked = await Get(browser, "/transacties/vragen");
+        Assert.Contains("<h2>Diverse verzekeringen</h2>", asked);
+        Assert.Contains("due 1 December", asked);
+        Assert.Contains("from Diverse verzekeringen", asked);
+
+        var saved = await Call(browser, "/transacties/vragen", id, "Insurance package", "/transacties/vragen");
+
+        var after = await Get(browser, saved);
+        Assert.Contains("Saved: this company is now called Insurance package, on every payment.", after);
+        Assert.Contains("<h2>Insurance package</h2>", after);
+        Assert.Contains("money you pay from Insurance package", after);
+        Assert.DoesNotContain($"creditor ID {Creditor}", after);
+
+        await Import(browser, Row("R2", "Premie", "NL00TEST0000000009"));
+
+        var list = await Get(browser, "/transacties?zoek=insurance+pack");
+        Assert.Contains("2 payments</span>", list);
+        Assert.Equal(2, Regex.Count(list, "<strong>Insurance package</strong>"));
+        Assert.Contains("<h2>Insurance package</h2>", await Get(browser, $"/transacties/anders/{id}"));
+
+        await Call(browser, $"/transacties/anders/{id}", id, "", "/transacties");
+
+        Assert.Empty(Store.PartyNames());
+        Assert.Contains("<strong>Diverse verzekeringen</strong>", await Get(browser, "/transacties"));
+    }
+
+    [Fact]
+    public async Task The_original_text_is_on_the_page_as_text_only()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", "<script>alert(1)</script>"));
+
+        var page = await Get(browser, "/transacties");
+
+        Assert.Contains("<summary>What the bank says</summary>", page);
+        Assert.Contains("<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>", page);
+        Assert.DoesNotContain("<script>alert", page);
+    }
+
+    [Fact]
+    public async Task A_search_for_the_reference_number_finds_the_payment()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", Coded), Row("R2", "Something else", "NL00TEST0000000009"));
+
+        var list = await Get(browser, "/transacties?zoek=1000001");
+
+        Assert.Contains("1 payment</span>", list);
+    }
+
+    [Fact]
+    public async Task A_name_for_a_payment_without_a_company_is_refused_and_says_so()
+    {
+        var browser = await SignedIn();
+        await Import(browser, $"{Bills};01-12-2026;EUR;Afschrijvingen;5,00;;;Betaalautomaat;Kiosk;;;R1");
+        var id = Assert.Single(Store.Unplaced()).Id;
+        Assert.DoesNotContain("<summary>Call this</summary>", await Get(browser, "/transacties/vragen"));
+
+        var saved = await Call(browser, "/transacties/vragen", id, "Kiosk", "https://example.test/away");
+
+        Assert.StartsWith("/transacties?melding=", saved);
+        Assert.Empty(Store.PartyNames());
+    }
+
+    private static string Row(string reference, string text, string account = Company) =>
+        $"{Bills};01-12-2026;EUR;Afschrijvingen;20,00;{account};Sam Voorbeeld;Incasso;{text};MND-TEST-001;{Creditor};{reference}";
+
+    private async Task<string> Call(HttpClient browser, string page, long id, string name, string back)
+    {
+        var response = await TemporaryHost.Submit(browser, page, "/transacties/naam",
+            ("id", $"{id}"), ("name", name), ("back", back));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return response.Headers.Location!.ToString();
+    }
+
+    private async Task Import(HttpClient browser, params string[] rows)
+    {
+        var response = await TemporaryHost.Upload(browser, "/transacties/inlezen", string.Join('\n', [Header, .. rows]));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static Task<string> Get(HttpClient browser, string path) => browser.GetStringAsync(path);
+
+    private async Task<HttpClient> SignedIn()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+        Store.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
+        return browser;
+    }
+
+    [GeneratedRegex("<details class=\"behind bank\">.*?</details>", RegexOptions.Singleline)]
+    private static partial Regex BankSays();
+}

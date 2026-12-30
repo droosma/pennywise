@@ -8,8 +8,9 @@ namespace Pennywise.Host.Pages.Transactions;
 [ExpiredForm]
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
-    OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers)
-    : AnswerPageModel(store, budget, rules, users, importer)
+    OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
+    BankNames names)
+    : AnswerPageModel(store, budget, rules, users, importer, names)
 {
     private readonly RuleStore _rules = rules;
 

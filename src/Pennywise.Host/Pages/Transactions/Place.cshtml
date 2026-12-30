@@ -18,13 +18,16 @@
 <p><strong>@message</strong></p>
 </section>
 }
+<div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)</div>
 <section class="question card">
-<h2>@PlacementWords.Who(row)</h2>
+<h2>@Model.Words.Read(row).Title</h2>
 <p>@Dutch.Date(row.Date) · <strong>@Dutch.Euro(row.Amount)</strong></p>
-@if (row.Description.Length > 0)
+@if (Model.Words.Read(row).Line is { Length: > 0 } line)
 {
-<p>@row.Description</p>
+<p>@line</p>
 }
+<partial name="_BankSays" model="row" />
+@{ await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, Model.Payment.Id, row, $"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}")); }
 <table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {

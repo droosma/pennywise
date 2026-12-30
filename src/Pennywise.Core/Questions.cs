@@ -11,14 +11,14 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
 
     public decimal Total => Payments.Sum(payment => payment.Transaction.Amount);
 
-    public PaymentGroup ForModel() => new(
-        Latest.Transaction.CounterName,
+    public PaymentGroup ForModel(Naming? naming = null) => new(
+        (naming ?? Naming.None).Of(Latest.Transaction).Title,
         Latest.Transaction.Amount > 0,
         Latest.Transaction.Method,
         Payments.Count,
         Payments.Select(payment => payment.Transaction.Amount).ToList(),
         Payments.Select(payment => payment.Transaction.Date.Month).ToList(),
-        Payments.Select(payment => payment.Transaction.Description).ToList(),
+        Payments.Select(payment => BankWords.Words(payment.Transaction)).ToList(),
         Latest.Transaction.CreditorId);
 }
 
@@ -39,7 +39,7 @@ public static class Questions
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             Alike(question.Latest).ToString())));
 
-    public static IReadOnlyList<PlacedExample> Examples(IReadOnlyList<Payment> payments)
+    public static IReadOnlyList<PlacedExample> Examples(IReadOnlyList<Payment> payments, Naming? naming = null)
     {
         var byUser = payments
             .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null))
@@ -49,7 +49,7 @@ public static class Questions
             {
                 var lines = byUser[question.Latest.Id].Parts.Select(part => part.LineId).OfType<long>().ToList();
                 return new PlacedExample(
-                    question.ForModel(), lines.Count > 0 ? ProposalKind.Lines : ProposalKind.Outside, lines);
+                    question.ForModel(naming), lines.Count > 0 ? ProposalKind.Lines : ProposalKind.Outside, lines);
             })
             .ToList();
     }

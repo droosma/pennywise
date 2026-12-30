@@ -64,7 +64,7 @@ public static partial class OwnAccounts
             -counter.Where(row => row.Amount < 0).Sum(row => row.Amount),
             descriptions,
             AccountKind.Pot,
-            descriptions.FirstOrDefault() ?? counter.Key[^Math.Min(4, counter.Key.Length)..]);
+            descriptions.Select(BankWords.Words).FirstOrDefault(words => words.Length > 0) ?? counter.Key[^Math.Min(4, counter.Key.Length)..]);
     }
 
     private static List<string> MostUsed(IEnumerable<string> texts) =>

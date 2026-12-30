@@ -7,8 +7,9 @@ namespace Pennywise.Host.Pages.Transactions;
 
 [ExpiredForm]
 public sealed class PlaceModel(
-    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices)
-    : AnswerPageModel(store, budget, rules, users, importer)
+    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices,
+    BankNames names)
+    : AnswerPageModel(store, budget, rules, users, importer, names)
 {
     private const string Changed =
         "This payment was placed differently in the meantime. Nothing is saved. Below is how it is placed now.";
@@ -27,6 +28,8 @@ public sealed class PlaceModel(
 
     public Payment Payment => _payment;
 
+    public Notice? Notice { get; private set; }
+
     public override string? Seen => string.Join(';', _payment.Parts);
 
     public override string? ReturnTo => Back;
@@ -35,8 +38,9 @@ public sealed class PlaceModel(
         ? "Pennywise recognises the own account and sees such payments as a transfer. A rule does not change that."
         : base.NoRule;
 
-    public IActionResult OnGet(long id, string? terug, string? fout, bool split)
+    public IActionResult OnGet(long id, string? terug, string? fout, bool split, string? melding)
     {
+        Notice = notices.Find(melding);
         if (!Load(id, terug))
             return Missing();
 
@@ -100,7 +104,7 @@ public sealed class PlaceModel(
         var now = parts.Count == 1 ? $": {Words.Belongs(parts[0])}" : $" {parts.Count} lines";
         var text = new List<string>
         {
-            $"Saved: {PlacementWords.Who(row)}, {Dutch.Euro(row.Amount)}, {Dutch.Date(row.Date)}",
+            $"Saved: {Words.Read(row).Title}, {Dutch.Euro(row.Amount)}, {Dutch.Date(row.Date)}",
             $"It is now on{now}.",
         };
 

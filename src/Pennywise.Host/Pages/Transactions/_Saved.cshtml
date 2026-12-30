@@ -12,7 +12,7 @@
 }
 <section class="saved" id="saved" role="status">
 <div>
-<p class="what">Saved: @PlacementWords.Who(saved.Latest.Transaction), @AnswerPageModel.Count(saved.Answered.Count) @where</p>
+<p class="what">Saved: @words.Read(saved.Latest.Transaction).Title, @AnswerPageModel.Count(saved.Answered.Count) @where</p>
 @foreach (var sentence in saved.Done)
 {
 <p class="muted">@sentence</p>

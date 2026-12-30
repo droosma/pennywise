@@ -49,7 +49,7 @@ else
 <ul>
 @foreach (var payment in line.Payments)
 {
-    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @payment.Transaction.Description</li>
+    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @Model.Naming.Of(payment.Transaction).Line<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
 </details>

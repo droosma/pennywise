@@ -96,7 +96,7 @@ public sealed partial class ProposalsPageTests : IDisposable
         Assert.Contains("Outside the budget", listed);
         Assert.Contains("1 payment, 1 November 2026", listed);
         Assert.Contains("2 payments from -€ 10,00 to -€ 12,00", listed);
-        Assert.Contains("<li>1 October 2026 · <span class=\"n\">-€ 10,00</span> Term</li>", listed);
+        Assert.Contains("<li>1 October 2026 · <span class=\"n\">-€ 10,00</span> Term<details class=\"behind bank\">", listed);
 
         var saved = await Approve(browser, Shown(listed), Shown(listed));
 

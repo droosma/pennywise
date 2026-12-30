@@ -1,0 +1,22 @@
+@model Pennywise.Core.BankTransaction
+<details class="behind bank">
+<summary>What the bank says</summary>
+@if (Model.Description.Length > 0)
+{
+<p>@Model.Description</p>
+}
+<dl>
+@foreach (var (label, value) in new[]
+{
+    ("Name", Model.CounterName), ("Account", Model.CounterAccount), ("Mandate", Model.Mandate),
+    ("Creditor ID", Model.CreditorId), ("Reference", Model.Reference),
+})
+{
+    if (!string.IsNullOrEmpty(value))
+    {
+<dt>@label</dt>
+<dd>@value</dd>
+    }
+}
+</dl>
+</details>

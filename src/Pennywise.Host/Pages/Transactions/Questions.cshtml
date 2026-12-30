@@ -71,12 +71,12 @@ else
         var open = card.Unsaved || ReferenceEquals(card, Model.Active);
         var thought = ReferenceEquals(card, Model.Active) ? null : Model.Thought(question);
 <section class="question card" id="@(card.Change is null ? null : "split")">
-<h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
+<h2>@Model.Words.Read(latest).Title</h2>
 <p>@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments"), total <strong>@Dutch.Euro(question.Total)</strong></p>
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var payment in question.Payments.Take(3))
 {
-    Row(payment.Transaction);
+    await Row(payment.Transaction);
 }
 </tbody></table>
 @if (question.Payments.Count > 3)
@@ -86,7 +86,7 @@ else
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var payment in question.Payments.Skip(3))
 {
-    Row(payment.Transaction);
+    await Row(payment.Transaction);
 }
 </tbody></table>
 </details>
@@ -95,6 +95,8 @@ else
 {
 <p>@Model.Thinks(thought)<br><small>@thought.Reason</small></p>
 }
+@{ await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, question.Latest.Id, latest,
+    card.Change is null ? $"/transacties/vragen?bij={Pennywise.Core.Questions.Key(question)}" : $"/transacties/vragen?split={card.Change}")); }
 <details open="@(open || thought is not null)">
 <summary>Answer</summary>
 @{ await Html.RenderPartialAsync("_AnswerForm", ((Pennywise.Host.Pages.Transactions.AnswerPageModel)Model, card)); }
@@ -102,9 +104,10 @@ else
 </section>
     }
 
-    void Row(BankTransaction row)
+    async Task Row(BankTransaction row)
     {
-    <tr><td class="what">@Pennywise.Host.PlacementWords.Who(row)<small>@Dutch.Date(row.Date)@(row.Description.Length > 0 ? $" · {row.Description}" : "")</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
+        var read = Model.Words.Read(row);
+    <tr><td class="what">@read.Title<small>@Dutch.Date(row.Date)@(read.Line.Length > 0 ? $" · {read.Line}" : "")</small>@{ await Html.RenderPartialAsync("_BankSays", row); }</td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
     }
 }
 <script src="/answer.js" defer></script>
