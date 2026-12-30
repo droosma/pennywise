@@ -22,7 +22,8 @@ public sealed record Approval(
         {
             Placement.OnLines lines =>
                 $"{placement.Id}:{string.Join(';', lines.Parts.Select(part => FormattableString.Invariant($"{part.LineId}={part.Amount}")))}",
-            _ => $"{placement.Id}:outside",
+            Placement.Outside outside => $"{placement.Id}:outside:{outside.Reason}",
+            _ => throw new InvalidOperationException("A proposal places a payment on lines or outside the budget."),
         }),
     })));
 

@@ -13,6 +13,8 @@ public sealed class ProposalsModel(
 {
     public IReadOnlyList<Approval> Approvals { get; private set; } = [];
 
+    private HashSet<long> unticked = [];
+
     public PlacementWords Words { get; private set; } = null!;
 
     public string? Message { get; private set; }
@@ -21,6 +23,12 @@ public sealed class ProposalsModel(
 
     public static string Value(Approval approval) =>
         $"{string.Join(',', approval.Question.Payments.Select(payment => payment.Id))}|{approval.Stamp}";
+
+    public bool Unticked(Approval approval) =>
+        approval.Question.Payments.Any(payment => unticked.Contains(payment.Id));
+
+    private static IEnumerable<long> PaymentIds(string value) =>
+        value.Split('|')[0].Split(',').Select(id => long.TryParse(id, out var number) ? number : 0);
 
     public static string Payments(Question question)
     {
@@ -44,6 +52,7 @@ public sealed class ProposalsModel(
 
     public IActionResult OnPost(List<string> shown, List<string> ticked)
     {
+        unticked = shown.Except(ticked).SelectMany(PaymentIds).ToHashSet();
         Show();
         var listed = Approvals.ToDictionary(Value);
         var unknown = ticked.Where(value => !listed.ContainsKey(value)).ToList();
@@ -57,7 +66,7 @@ public sealed class ProposalsModel(
         foreach (var approval in chosen)
             proposals.Forget(Questions.Key(approval.Question));
 
-        var declined = shown.Except(ticked).Where(listed.ContainsKey).Select(value => listed[value]).ToList();
+        var declined = listed.Values.Except(chosen).Where(Unticked).ToList();
         proposals.Decline(declined.Select(approval => Questions.Key(approval.Question)).ToList());
 
         var rules = chosen.Count(approval => approval.Rule is not null);
@@ -76,10 +85,7 @@ public sealed class ProposalsModel(
 
     private PageResult Refuse(IReadOnlyList<string> values)
     {
-        var asked = values
-            .SelectMany(value => value.Split('|')[0].Split(','))
-            .Select(id => long.TryParse(id, out var number) ? number : 0)
-            .ToHashSet();
+        var asked = values.SelectMany(PaymentIds).ToHashSet();
         var placed = store.Payments().Where(payment => payment.Parts.Count > 0).Select(payment => payment.Id).ToHashSet();
         Message = asked.Overlaps(placed)
             ? "This was already done. Nothing is placed twice. Check the list and try again."
