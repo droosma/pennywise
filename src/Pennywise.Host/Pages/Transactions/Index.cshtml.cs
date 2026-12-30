@@ -42,7 +42,7 @@ public sealed class IndexModel(
         var from = Day(van);
         var until = Day(tot);
         if (from > until)
-            Warnings.Add("“Van” ligt na “Tot en met”, dus er valt niets in deze periode.");
+            Warnings.Add("“From” is after “Up to and including”, so nothing falls in this period.");
 
         long? line = null;
         if (!string.IsNullOrEmpty(regel))
@@ -50,7 +50,7 @@ public sealed class IndexModel(
             if (long.TryParse(regel, out var id) && Words.Lines.Any(known => known.Id == id))
                 line = id;
             else
-                Warnings.Add("Deze budgetregel bestaat niet. Je ziet de betalingen van alle budgetregels.");
+                Warnings.Add("This budget line does not exist. You see the payments of all budget lines.");
         }
 
         long? rule = long.TryParse(door, out var number) ? number : null;
@@ -91,15 +91,15 @@ public sealed class IndexModel(
         if (part.UserId is { } user)
         {
             var name = _owners.FirstOrDefault(owner => owner.Value == user).Label;
-            return ($"Geplaatst door {name ?? "iemand die niet meer op de lijst staat"}", null);
+            return ($"Placed by {name ?? "somebody who is no longer on the list"}", null);
         }
 
         if (part.RuleId is not { } id)
-            return ("Herkend als eigen rekening", null);
+            return ("Recognised as an own account", null);
 
         return _rules.TryGetValue(id, out var rule)
-            ? ($"Door de regel: {PlacementWords.Conditions(rule)}", $"/transacties/regels#regel-{id}")
-            : ("Door een regel die er niet meer is", null);
+            ? ($"By the rule: {PlacementWords.Conditions(rule)}", $"/transacties/regels#regel-{id}")
+            : ("By a rule that no longer exists", null);
     }
 
     private DateOnly? Day(string? text)
@@ -110,7 +110,7 @@ public sealed class IndexModel(
         if (DateOnly.TryParseExact(text, BudgetForms.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             return date;
 
-        Warnings.Add($"Die datum klopt niet: “{text}”. Pennywise kijkt er niet naar.");
+        Warnings.Add($"That date is not right: “{text}”. Pennywise ignores it.");
         return null;
     }
 }

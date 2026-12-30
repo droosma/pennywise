@@ -19,13 +19,13 @@
 {
 <p role="alert"><strong>@problem</strong></p>
 }
-<label class="choice"><input type="radio" name="Kind" value="lines" checked="@(answer.Kind == "lines")"> Op een of meer posten</label>
+<label class="choice"><input type="radio" name="Kind" value="lines" checked="@(answer.Kind == "lines")"> On one or more budget lines</label>
 <div class="choices">
 <details open="@(open && answer.Kind == "lines")">
-<summary>Posten</summary>
+<summary>Budget lines</summary>
 @if (host.Choices(question).Count == 0)
 {
-<p>Er zijn nog geen posten. <a href="/budget">Naar het budget</a></p>
+<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
 }
 @foreach (var line in host.Choices(question))
 {
@@ -36,27 +36,27 @@
 @if (card.Split.Count > 0)
 {
 <fieldset>
-<legend>Verdeling van @Dutch.Euro(Math.Abs(latest.Amount)) op @Dutch.Date(latest.Date)</legend>
-<p>Er is nog niets opgeslagen. Pas de delen aan als dat nodig is en kies Opslaan.</p>
+<legend>Split of @Dutch.Euro(Math.Abs(latest.Amount)) on @Dutch.Date(latest.Date)</legend>
+<p>Nothing is saved yet. Change the parts if needed and choose Save.</p>
 @foreach (var lineId in card.Split)
 {
 <label>@host.Words.Line(lineId) <input type="text" inputmode="decimal" name="Parts[@lineId]" value="@answer.Parts.GetValueOrDefault(lineId)"></label>
 }
 @if (question.Payments.Count > 1)
 {
-<p>Pas je de delen niet aan, dan volgt elke andere betaling het budget op haar eigen datum. Aangepaste delen gelden in dezelfde verhouding voor de andere betalingen.</p>
+<p>If you do not change the parts, each other payment follows the budget on its own date. Changed parts apply to the other payments in the same proportion.</p>
 }
 @if (answer.Always)
 {
-<p>Aangepaste delen gelden alleen nu. Volgende betalingen verdeelt de regel naar de gebudgetteerde bedragen.</p>
+<p>Changed parts apply only now. The rule divides later payments by the budgeted amounts.</p>
 }
 </fieldset>
 }
-<label class="choice"><input type="radio" name="Kind" value="transfer" checked="@(answer.Kind == "transfer")"> Overboeking naar of van een eigen rekening</label>
+<label class="choice"><input type="radio" name="Kind" value="transfer" checked="@(answer.Kind == "transfer")"> Transfer to or from an own account</label>
 <div class="choices">
-<label>Eigen rekening
+<label>Own account
 <select name="Account">
-<option value="">Kies een rekening</option>
+<option value="">Choose an account</option>
 @foreach (var account in host.Others(question))
 {
     <option value="@account.Id" selected="@(account.Id == answer.Account)">@account.Name</option>
@@ -64,18 +64,18 @@
 </select>
 </label>
 </div>
-<label class="choice"><input type="radio" name="Kind" value="outside" checked="@(answer.Kind == "outside")"> Buiten het budget</label>
+<label class="choice"><input type="radio" name="Kind" value="outside" checked="@(answer.Kind == "outside")"> Outside the budget</label>
 <div class="choices">
-<label>Reden <input type="text" name="Reason" value="@answer.Reason"></label>
+<label>Reason <input type="text" name="Reason" value="@answer.Reason"></label>
 </div>
 @if (question.Conditions is not null)
 {
-<label class="choice"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Voortaan altijd zo</label>
+<label class="choice"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Always do this from now on</label>
 <p><small>@host.RuleSentence(question, card.Target)</small></p>
 }
 else
 {
 <p><small>@host.NoRule</small></p>
 }
-<p><button>Opslaan</button></p>
+<p><button>Save</button></p>
 </form>

@@ -4,10 +4,10 @@
 @using Pennywise.Host.Pages.Transactions
 @model PlaceModel
 @{
-    ViewData["Title"] = "Anders plaatsen";
+    ViewData["Title"] = "Place differently";
     var row = Model.Payment.Transaction;
 }
-<p class="links"><a href="@Model.Back">Terug naar de lijst</a></p>
+<p class="links"><a href="@Model.Back">Back to the list</a></p>
 @if (Model.Message is { } message)
 {
 <section class="card" role="alert">
@@ -21,7 +21,7 @@
 {
 <p>@row.Description</p>
 }
-<p>Nu:</p>
+<p>Now:</p>
 <ul>
 @foreach (var part in Model.Payment.Parts)
 {
@@ -29,7 +29,7 @@
 }
 @if (Model.Payment.Parts.Count == 0)
 {
-<li>Nog niet geplaatst</li>
+<li>Not placed yet</li>
 }
 </ul>
 @{ await Html.RenderPartialAsync("_AnswerForm", ((AnswerPageModel)Model, Model.Active!)); }

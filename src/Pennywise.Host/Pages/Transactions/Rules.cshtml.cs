@@ -23,21 +23,21 @@ public sealed class RulesModel(
         Removing = weg;
         Notice = fout == "verlopen" ? Notice.Expired : notices.Find(melding);
         if (weg is not null && Rules.All(used => used.Rule.Id != weg))
-            Notice = new Notice(["Deze regel is al verwijderd."]);
+            Notice = new Notice(["This rule is already removed."]);
     }
 
     public IActionResult OnPost(long id, bool? back)
     {
         var payments = store.Payments().Where(payment => payment.Parts.Any(part => part.RuleId == id)).ToList();
         if (back is not { } backToQuestions || !store.RemoveRule(id, backToQuestions))
-            return Redirected(["Er is niets veranderd. Deze regel is al verwijderd, of de keuze ontbrak."]);
+            return Redirected(["Nothing changed. This rule is already removed, or the choice was missing."]);
 
-        var text = new List<string> { "De regel is verwijderd." };
+        var text = new List<string> { "The rule is removed." };
         if (payments.Count > 0)
         {
             text.Add(backToQuestions
-                ? $"Terug naar de vragen: {AnswerPageModel.Count(payments.Count)}."
-                : $"Blijven staan waar ze stonden: {AnswerPageModel.Count(payments.Count)}.");
+                ? $"Back to the questions: {AnswerPageModel.Count(payments.Count)}."
+                : $"Left where they were: {AnswerPageModel.Count(payments.Count)}.");
         }
 
         if (backToQuestions)
@@ -47,8 +47,8 @@ public sealed class RulesModel(
             var lines = budget.Lines();
             var matched = payments.Count(payment => Core.Rules.Place(payment.Transaction, own, known, lines) is not null);
             if (matched > 0)
-                text.Add($"Let op: een andere regel past ook bij {AnswerPageModel.Count(matched)} hiervan. " +
-                    "Die plaatst ze weer bij het volgende bestand dat je inleest.");
+                text.Add($"Note: another rule also matches {AnswerPageModel.Count(matched)} of these. " +
+                    "It places them again at the next file that you import.");
         }
 
         return Redirected(text);

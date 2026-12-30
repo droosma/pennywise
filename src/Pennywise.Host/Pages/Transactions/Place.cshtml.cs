@@ -11,7 +11,7 @@ public sealed class PlaceModel(
     : AnswerPageModel(store, budget, rules, users, importer)
 {
     private const string Changed =
-        "Deze betaling is intussen anders geplaatst. Er is niets opgeslagen. Hieronder staat hoe ze nu staat.";
+        "This payment was placed differently in the meantime. Nothing is saved. Below is how it is placed now.";
 
     private readonly RuleStore _rules = rules;
 
@@ -30,7 +30,7 @@ public sealed class PlaceModel(
     public override string? Seen => string.Join(';', _payment.Parts);
 
     public override string NoRule => _ownAccount
-        ? "Pennywise herkent de eigen rekening en ziet zulke betalingen als overboeking. Een regel verandert dat niet."
+        ? "Pennywise recognises the own account and sees such payments as a transfer. A rule does not change that."
         : base.NoRule;
 
     public IActionResult OnGet(long id, string? terug, string? fout)
@@ -39,7 +39,7 @@ public sealed class PlaceModel(
             return Missing();
 
         if (fout == "verlopen")
-            Message = "De pagina was verlopen. Er is niets opgeslagen. Probeer het opnieuw.";
+            Message = "The page had expired. Nothing is saved. Try again.";
         Active = new Card(Question, Current(), null, [], null);
         return Page();
     }
@@ -86,23 +86,23 @@ public sealed class PlaceModel(
         var row = _payment.Transaction;
         var text = new List<string>
         {
-            $"Opgeslagen: de betaling van {Dutch.Date(row.Date)} ({PlacementWords.Who(row)}, {Dutch.Euro(row.Amount)}) " +
-            $"staat nu op: {string.Join(", ", parts.Select(Words.Belongs))}.",
+            $"Saved: the payment of {Dutch.Date(row.Date)} ({PlacementWords.Who(row)}, {Dutch.Euro(row.Amount)}) " +
+            $"is now on: {string.Join(", ", parts.Select(Words.Belongs))}.",
         };
 
         if (rule is not null)
         {
             text.AddRange(Followed(Question, target, replaces));
-            text.Add("Andere betalingen die al geplaatst waren, blijven staan.");
+            text.Add("Other payments that were already placed stay where they are.");
         }
 
         var old = _rules.All().FirstOrDefault(known => known.Id == previous);
         NoticeLink? link = null;
         if (old is not null && old.Target != target)
         {
-            text.Add($"De regel die deze betaling eerst plaatste, bestaat nog: {PlacementWords.Conditions(old)}, " +
+            text.Add($"The rule that placed this payment before still exists: {PlacementWords.Conditions(old)}, " +
                 $"{Words.Goes(old.Target)}.");
-            link = new NoticeLink("Bekijk de regels", $"/transacties/regels#regel-{old.Id}");
+            link = new NoticeLink("See the rules", $"/transacties/regels#regel-{old.Id}");
         }
 
         var key = notices.Add(new Notice(text, link));
@@ -152,6 +152,6 @@ public sealed class PlaceModel(
     {
         StatusCode = StatusCodes.Status404NotFound,
         ContentType = "text/plain; charset=utf-8",
-        Content = "Deze betaling bestaat niet.",
+        Content = "This payment does not exist.",
     };
 }
