@@ -223,9 +223,9 @@ public static partial class Settlements
             return HouseholdName(sender, household) ?? sender;
 
         var named = NameAfterVan(row.Description);
-        return HouseholdName($"{sender}\n{row.Description}", household)
-            ?? (named is null ? null : HouseholdName(named, household) ?? HouseholdInitial(named, household))
-            ?? named;
+        return named is null
+            ? HouseholdName($"{sender}\n{row.Description}", household)
+            : HouseholdName(named, household) ?? HouseholdInitial(named, household) ?? named;
     }
 
     private static string? HouseholdName(string text, IReadOnlyList<string> household) =>
@@ -254,7 +254,7 @@ public static partial class Settlements
         return match.Success ? match.Groups["name"].Value.Trim() : null;
     }
 
-    [GeneratedRegex(@"\w+bank\b|\bbank n\.?v\.?|\b(ING|Knab|bunq|SNS|ASN|ABN AMRO|Triodos|Tikkie)\b",
+    [GeneratedRegex(@"\w+bank\b|\bbank n\.?v\.?|\b((?-i:ING)|ING Bank|Knab|bunq|SNS|ASN|ABN AMRO|Triodos|Tikkie)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex Bank();
 
