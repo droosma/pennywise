@@ -38,7 +38,7 @@ public sealed class DailyCopyTests : IDisposable
         Assert.Equal(["2027-01-04-daily.db"], Names());
 
         _time.Advance(TimeSpan.FromDays(1));
-        await Until(() => Names().Count == 2);
+        await Until(() => _copies.Has(Copies.Daily, _time.GetUtcNow()));
 
         Assert.Equal(["2027-01-04-daily.db", "2027-01-05-daily.db"], Names());
         await service.StopAsync(CancellationToken.None);
