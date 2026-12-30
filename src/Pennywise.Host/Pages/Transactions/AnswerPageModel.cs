@@ -144,8 +144,9 @@ public abstract class AnswerPageModel(
             return null;
         }
 
-        var budgeted = Split.ByBudget(latest.Amount, chosen, latest.Date).Select(part => Math.Abs(part.Amount));
-        var unchanged = parts.Select(part => part.Amount).SequenceEqual(budgeted);
+        var budgeted = Split.ByBudget(latest.Amount, chosen, latest.Date)
+            .ToDictionary(part => part.LineId, part => Math.Abs(part.Amount));
+        var unchanged = parts.All(part => budgeted[part.LineId] == part.Amount);
         return Same(question, payment => new Placement.OnLines(
             unchanged || due == 0m
                 ? Split.ByBudget(payment.Amount, chosen, payment.Date)

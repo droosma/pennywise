@@ -8,7 +8,7 @@
     ViewData["Title"] = line is null ? "Regel toevoegen" : "Regel wijzigen";
     var action = line is null ? "/budget/regel" : $"/budget/regel/{line.Id}";
 }
-<p class="links"><a href="/budget">Terug naar het budget</a>@if (line is not null)
+<p class="links"><a href="/budget">Back to the budget</a>@if (line is not null)
 {
 <a href="/transacties?regel=@line.Id">Payments of this line</a>
 }</p>
