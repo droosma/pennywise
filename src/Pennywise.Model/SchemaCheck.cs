@@ -4,14 +4,20 @@ namespace Pennywise.Model;
 
 internal static class SchemaCheck
 {
+    private static readonly string?[] TypeNames =
+        ["object", "array", "string", "number", "integer", "boolean", "null"];
+
     public static void EnsureSupported(JsonElement schema)
     {
         foreach (var keyword in schema.EnumerateObject())
         {
             switch (keyword.Name)
             {
-                case "type" or "required" or "enum" or "minimum" or "maximum" or "minItems" or "maxItems"
+                case "required" or "enum" or "minimum" or "maximum" or "minItems" or "maxItems"
                     or "title" or "description":
+                    break;
+                case "type" when keyword.Value.ValueKind == JsonValueKind.String
+                    && TypeNames.Contains(keyword.Value.GetString()):
                     break;
                 case "additionalProperties" when keyword.Value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     break;
@@ -33,8 +39,10 @@ internal static class SchemaCheck
         {
             "type" => IsType(value, keyword.Value.GetString()),
             "enum" => keyword.Value.EnumerateArray().Any(choice => JsonElement.DeepEquals(choice, value)),
-            "minimum" => value.ValueKind != JsonValueKind.Number || value.GetDecimal() >= keyword.Value.GetDecimal(),
-            "maximum" => value.ValueKind != JsonValueKind.Number || value.GetDecimal() <= keyword.Value.GetDecimal(),
+            "minimum" => value.ValueKind != JsonValueKind.Number
+                || value.TryGetDecimal(out var low) && low >= keyword.Value.GetDecimal(),
+            "maximum" => value.ValueKind != JsonValueKind.Number
+                || value.TryGetDecimal(out var high) && high <= keyword.Value.GetDecimal(),
             "minItems" => value.ValueKind != JsonValueKind.Array || value.GetArrayLength() >= keyword.Value.GetInt32(),
             "maxItems" => value.ValueKind != JsonValueKind.Array || value.GetArrayLength() <= keyword.Value.GetInt32(),
             "items" => value.ValueKind != JsonValueKind.Array

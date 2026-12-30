@@ -25,23 +25,29 @@ internal static class ModelSetup
         if (!string.IsNullOrWhiteSpace(thinkSetting) && !bool.TryParse(thinkSetting, out think))
             return "Model:Think is not true or false";
 
-        if (IsKnownToBeOutside(url.IdnHost))
-            return "Model:Url is not in a private network";
+        if (CheckHost(url.IdnHost) is { } problem)
+            return problem;
 
         var options = new ModelOptions { Url = url, Name = name, Key = configuration["Model:Key"], Think = think };
         builder.Services.AddSingleton(_ => new ModelClient(options));
         return null;
     }
 
-    private static bool IsKnownToBeOutside(string host)
+    private static string? CheckHost(string host)
     {
         try
         {
-            return !Dns.GetHostAddresses(host).All(PrivateAddress.IsPrivate);
+            return Dns.GetHostAddresses(host).All(PrivateAddress.IsPrivate)
+                ? null
+                : "Model:Url is not in a private network";
         }
         catch (SocketException)
         {
-            return false;
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return "Model:Url is not the address of a server";
         }
     }
 }

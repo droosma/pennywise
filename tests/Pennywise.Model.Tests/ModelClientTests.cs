@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 
 namespace Pennywise.Model.Tests;
@@ -234,11 +238,78 @@ public sealed class ModelClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_number_that_is_too_large_is_unusable()
+    {
+        var schema = JsonDocument.Parse("""{"type":"number","maximum":1}""").RootElement;
+        _server.Response = FakeModelServer.Reply("1e40");
+        using var client = new ModelClient(Options());
+
+        Assert.Equal(
+            new ModelAnswer.Unusable("the answer of the model does not fit the schema"),
+            await client.Ask("system", "user", schema, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_missing_certificate_is_not_downloaded()
+    {
+        using var issuerServer = new FakeModelServer();
+        using var rootKey = RSA.Create(2048);
+        using var issuerKey = RSA.Create(2048);
+        using var serverKey = RSA.Create(2048);
+        var from = DateTimeOffset.UtcNow.AddDays(-1);
+        var until = from.AddDays(2);
+        using var root = Authority("CN=Made-up root", rootKey).CreateSelfSigned(from, until);
+        using var issuer = Authority("CN=Made-up issuer", issuerKey).Create(root, from, until, [1]);
+        using var issuerWithKey = issuer.CopyWithPrivateKey(issuerKey);
+        var request = new CertificateRequest(
+            "CN=127.0.0.1", serverKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(
+            null, [new Uri(issuerServer.Url, "issuer.cer").AbsoluteUri]));
+        using var unsigned = request.Create(issuerWithKey, from, until, [2]);
+        using var certificate = unsigned.CopyWithPrivateKey(serverKey);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var serving = Serve(listener, certificate);
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        var answer = await Ask(new ModelOptions { Url = new Uri($"https://127.0.0.1:{port}/v1"), Name = "test-model" });
+        await serving;
+        listener.Stop();
+
+        Assert.Equal(new ModelAnswer.Away(Away), answer);
+        Assert.Equal(0, issuerServer.Connections);
+    }
+
+    [Fact]
     public async Task An_ipv6_address_works()
     {
         using var server = new FakeModelServer(IPAddress.IPv6Loopback);
 
         Assert.IsType<ModelAnswer.Json>(await Ask(new ModelOptions { Url = server.Url, Name = "test-model" }));
+    }
+
+    private static CertificateRequest Authority(string name, RSA key)
+    {
+        var request = new CertificateRequest(name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        return request;
+    }
+
+    private static async Task Serve(TcpListener listener, X509Certificate2 certificate)
+    {
+        using var connection = await listener.AcceptTcpClientAsync();
+        await using var tls = new SslStream(connection.GetStream());
+        try
+        {
+            await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+            {
+                ServerCertificateContext = SslStreamCertificateContext.Create(certificate, null, offline: true),
+            });
+            await tls.ReadAtLeastAsync(new byte[1], 1, throwOnEndOfStream: false);
+        }
+        catch (IOException)
+        {
+        }
     }
 
     private ModelOptions Options() => new() { Url = _server.Url, Name = "test-model", Key = "test-key" };
