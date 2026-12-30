@@ -208,7 +208,12 @@ else
 <text>No payment or month is known for @for (var index = 0; index < unknown.Bills.Count; index++) {<a href="/transacties?regel=@unknown.Bills[index].LineId">@unknown.Bills[index].Name</a>@(index < unknown.Bills.Count - 1 ? ", " : "")}. @(unknown.Bills.Count == 1 ? "It counts" : "They count") in full. <a href="/instellingen">Give the month</a></text>
         break;
     case Doubt.StartUnknown start:
-<text>Nobody said what is already set aside for @string.Join(", ", start.Reserves.Select(reserve => reserve.Name)), so @(start.Reserves.Count == 1 ? "it counts" : "they count") as full before the first payment. <a href="/instellingen">Say what is set aside</a></text>
+<text>@string.Join(" ", start.Reserves
+    .GroupBy(reserve => reserve.Begins is not null)
+    .OrderBy(group => group.Key)
+    .Select(group => $"Nobody said what is already set aside for {string.Join(", ", group.Select(reserve => reserve.Name))}, so " + (group.Key
+        ? $"{(group.Count() == 1 ? "it starts" : "they start")} at nothing on the start date."
+        : $"{(group.Count() == 1 ? "it counts" : "they count")} as full before the first payment."))) <a href="/instellingen">Say what is set aside</a></text>
         break;
 }
 </li>

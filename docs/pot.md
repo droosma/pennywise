@@ -15,7 +15,7 @@ The four parts add up to the balance. They include only the lines of the joint b
 | Buffer | The buffer of the settings page |
 | No purpose yet | The rest. When the balance is too small, the line shows how much is short |
 
-If nobody typed what is already set aside for a reserve, Pennywise counts it as full before its first payment.
+If nobody typed what is already set aside for a reserve, Pennywise counts it as full before its first payment. A reserve that has a start date is different: it starts at nothing on that date and builds up from its first month.
 
 Select the name of a bill or a reserve to see its payments.
 

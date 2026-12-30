@@ -186,6 +186,29 @@ public sealed class DepositPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_reserve_with_a_start_date_starts_at_nothing_on_every_page()
+    {
+        var browser = await SignedIn();
+        _host.Services.GetRequiredService<TransactionStore>()
+            .AddAccount("NL00TEST0123456789", "Bills account", AccountKind.Bills, "joint");
+        var pests = Budget.AddLine(new NewLine("joint", "Home", "Pest control", null, LineKind.Reserve,
+            new AmountVersion(200, Rhythm.Yearly, new(2027, 1, 1))), User);
+
+        var settings = await Get(browser, "/instellingen");
+        var start = await Get(browser, "/");
+        _clock.Fixed = new DateTimeOffset(new DateOnly(2027, 2, 1), new TimeOnly(12, 0), TimeSpan.Zero);
+        var deposit = await Get(browser, "/budget/inleg");
+        var later = await Get(browser, "/instellingen");
+
+        Assert.Contains($"name=\"Reserves[{pests}]\" value=\"0,00\"", settings);
+        Assert.Contains("Nobody said what is already set aside for Pest control, so it starts at nothing on the start date.", start);
+        Assert.DoesNotContain("as full before the first payment", start);
+        Assert.Contains("datum=2027-02-01\">€ 16<small>,67</small></a>", deposit);
+        Assert.DoesNotContain("does not count", deposit);
+        Assert.Contains($"name=\"Reserves[{pests}]\" value=\"33,33\"", later);
+    }
+
+    [Fact]
     public async Task Without_a_budget_or_without_incomes_the_page_says_what_to_do()
     {
         var browser = await SignedIn();
