@@ -36,6 +36,17 @@ Open the pages in a browser: [overview.html](overview.html), [budget.html](budge
 - One filled button per page: the thing to do now. The others are plain.
 - After saving, the next page says what was saved, with the numbers.
 
+## Rules for messages
+
+Example: [saved.html](saved.html). The first version of the message after saving had five sentences and nine amounts for a change of € 1,25.
+
+1. **Say what changed, not how it was calculated:** the name of the line, the old amount, the new amount, and from when.
+2. **One effect, in one unit:** the total of the budget per month, with the difference. Not also per year, and not the difference of the line when it is the same number.
+3. **At most three short lines and one link.** What somebody can look up on the page behind the link is not in the message.
+4. **Repeat what was typed only when it could be read in two ways**, for example `1.234`. `400` cannot.
+5. A message that asks for something starts with what to do.
+6. No difference: only `Saved. Nothing changed.`
+
 ## Limits
 
 No script, no font or picture from elsewhere. Every page works at 390 px without scrolling sideways.
