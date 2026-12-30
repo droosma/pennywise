@@ -176,6 +176,7 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 - Another amount from the same person is something else, such as a repayment. So payments of one party with clearly different amounts are separate questions.
 - **The month.** A deposit usually comes at the end of the month before. From the 16th it counts for the next month, before that for the month itself. A name of a month in the description decides when it is there.
 - For each month the app shows what each person should deposit, what came in, and the difference. It says when a standing order has to change because the share changes.
+- **A personal cost in a joint bill.** One bill can hold a cost of one person, such as a personal insurance in the package of the household. The line stays in the budget of that person and is marked `Paid through the joint account`. Then three things follow: the joint payment is split over the joint lines and this one; that person deposits the share plus this amount; and the joint budget and the shares do not change. It may come in as one amount or as two.
 - Deposits are in no total of costs and in no comparison with the budget.
 
 ### Paid first, paid back later
