@@ -84,7 +84,8 @@ public sealed class OwnAccountsPageTests : IDisposable
             Account(Iban, "Sparen"));
         var again = await Import(browser, Row("T6", "1000001", Household, "Sparen"), Row("T7", "1000002", Household, "Eten"));
 
-        Assert.Contains("1 account not ticked", saved);
+        Assert.Contains("Not ticked: Dieren (1 payment, € 10,00).", saved);
+        Assert.Contains("href=\"/transacties/rekeningen\">Find them under Own accounts</a>", saved);
         Assert.Equal(["T3", "T5", "T7"], Store.Unplaced().Select(row => row.Transaction.Reference).Order());
         Assert.DoesNotContain("like your own", again);
         Assert.Contains("No account is waiting to be confirmed.", await Read(await browser.GetAsync(Page)));

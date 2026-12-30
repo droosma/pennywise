@@ -13,7 +13,10 @@ public static partial class OwnAccounts
     public static IReadOnlyList<OwnAccountGuess> Suggest(
         IReadOnlyList<StoredTransaction> transactions, IReadOnlyList<Account> known)
     {
-        var counters = Counters(transactions);
+        var counters = Counters(transactions)
+            .Where(counter => !NoHousehold(counter))
+            .SelectMany(counter => counter, (counter, row) => (counter.Key, Row: row))
+            .ToLookup(counter => counter.Key, counter => counter.Row);
         var household = counters
             .Where(counter => Savings(counter.Key) && !DirectDebit(counter))
             .SelectMany(counter => counter.Select(Holder))
@@ -27,6 +30,7 @@ public static partial class OwnAccounts
             .ToList();
 
         var bills = guesses
+            .Where(guess => known.All(account => account.Kind != AccountKind.Bills))
             .Where(guess => guess is { In: > 0, Out: > 0 } && TopUps(counters[guess.Number]) > 0)
             .MaxBy(guess => TopUps(counters[guess.Number]));
         return guesses.Select(guess => guess == bills ? guess with { Kind = AccountKind.Bills } : guess).ToList();
@@ -38,6 +42,14 @@ public static partial class OwnAccounts
         var wanted = Account.Normalize(number);
         return Open(Counters(transactions), known).Where(counter => counter.Key == wanted).Select(Guess).SingleOrDefault();
     }
+
+    public static OwnAccountGuess Summarize(IReadOnlyList<StoredTransaction> transactions, string number)
+    {
+        var wanted = Account.Normalize(number);
+        return Guess(wanted, Counters(transactions)[wanted]);
+    }
+
+    public static string LastFour(string number) => number[^Math.Min(4, number.Length)..];
 
     public static IReadOnlySet<string> Candidates(
         IReadOnlyList<StoredTransaction> transactions, IReadOnlyList<Account> known) =>
@@ -53,18 +65,20 @@ public static partial class OwnAccounts
         ILookup<string, BankTransaction> counters, IReadOnlyList<Account> known) =>
         counters.Where(counter => Unknown(counter.Key, known) && !DirectDebit(counter));
 
-    private static OwnAccountGuess Guess(IGrouping<string, BankTransaction> counter)
+    private static OwnAccountGuess Guess(IGrouping<string, BankTransaction> counter) => Guess(counter.Key, counter);
+
+    private static OwnAccountGuess Guess(string number, IEnumerable<BankTransaction> counter)
     {
         var descriptions = MostUsed(counter.Select(row => row.Description.Trim()));
         return new OwnAccountGuess(
-            counter.Key,
+            number,
             MostUsed(counter.Select(Holder)).FirstOrDefault() ?? "",
             counter.Count(),
             counter.Where(row => row.Amount > 0).Sum(row => row.Amount),
             -counter.Where(row => row.Amount < 0).Sum(row => row.Amount),
             descriptions,
             AccountKind.Pot,
-            descriptions.FirstOrDefault() ?? counter.Key[^Math.Min(4, counter.Key.Length)..]);
+            descriptions.FirstOrDefault() ?? LastFour(number));
     }
 
     private static List<string> MostUsed(IEnumerable<string> texts) =>
@@ -86,6 +100,10 @@ public static partial class OwnAccounts
     internal static bool DirectDebit(IEnumerable<BankTransaction> rows) =>
         rows.Any(row => !string.IsNullOrWhiteSpace(row.CreditorId) || !string.IsNullOrWhiteSpace(row.Mandate)
             || row.Method.Contains("incasso", StringComparison.OrdinalIgnoreCase));
+
+    private static bool NoHousehold(IEnumerable<BankTransaction> rows) =>
+        rows.Any(row => row.Method.Contains("Pakketkosten", StringComparison.OrdinalIgnoreCase))
+        || rows.All(row => row.Amount > 0 && row.Method.Contains("iDEAL", StringComparison.OrdinalIgnoreCase));
 
     private static bool HeldBy(IEnumerable<BankTransaction> rows, HashSet<string> household)
     {

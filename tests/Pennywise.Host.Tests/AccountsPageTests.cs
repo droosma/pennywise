@@ -1,0 +1,207 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class AccountsPageTests : IDisposable
+{
+    private const string Listed = "22222222-2222-2222-2222-222222222222";
+    private const string User = "aad:test:sam";
+    private const string Page = "/transacties/rekeningen";
+    private const string Household = "NL00TEST0123456789";
+    private const string Savings = "1000001";
+    private const string Other = "1000002";
+    private const string Question = "Are the yearly bills really paid from the joint account?";
+
+    private readonly TemporaryHost _host = new();
+
+    public AccountsPageTests() => _host.Settings["Auth:AllowedUsers:0"] = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+
+    public void Dispose() => _host.Dispose();
+
+    private TransactionStore Store => _host.Services.GetRequiredService<TransactionStore>();
+
+    private BalanceStore Balances => _host.Services.GetRequiredService<BalanceStore>();
+
+    private Account Stored(long id) => Store.Accounts().Single(account => account.Id == id);
+
+    [Fact]
+    public async Task A_change_of_kind_to_bills_moves_the_pot_and_the_one_before_is_a_savings_account_again()
+    {
+        var browser = await SignedIn();
+        _host.Services.GetRequiredService<BudgetStore>().AddLine(
+            new NewLine("joint", "Home", "Water", null, LineKind.Bill, new AmountVersion(20m, Rhythm.Monthly, null)), User);
+        var old = Store.AddAccount(Household, "Old bills", AccountKind.Bills, "joint");
+        var savings = Store.AddAccount(Savings, "Rainy day", AccountKind.Pot, "joint");
+
+        var saved = await Send(browser, "Change", ("id", $"{savings}"), ("Name", "New bills"), ("Kind", "Bills"),
+            ("Owner", "joint"));
+
+        Assert.Contains("Saved: New bills.", saved);
+        Assert.Contains("New bills is now the bills account, not Old bills.", saved);
+        Assert.Equal((AccountKind.Bills, "New bills", Savings), (Stored(savings).Kind, Stored(savings).Name, Stored(savings).Number));
+        Assert.Equal(AccountKind.Pot, Stored(old).Kind);
+        Assert.Equal(savings, Balances.BillsAccount);
+        Assert.Contains("<h1>New bills</h1>", await Read(await browser.GetAsync("/")));
+    }
+
+    [Fact]
+    public async Task The_stored_bills_account_is_chosen_in_the_list_and_not_in_the_settings()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        var joint = Store.AddAccount(Savings, "Samen", AccountKind.Joint, "joint");
+        Store.ChooseBillsAccount(joint);
+
+        var page = await Read(await browser.GetAsync(Page));
+        var settings = await Read(await browser.GetAsync("/instellingen"));
+        await TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "300"));
+
+        Assert.Contains($"<option value=\"{joint}\" selected=\"selected\">", page);
+        Assert.Contains(Question, page);
+        Assert.Contains("Joint account · bills account", page);
+        Assert.DoesNotContain("BillsAccount", settings);
+        Assert.Equal((300m, joint), (Balances.Buffer, Balances.BillsAccount));
+    }
+
+    [Fact]
+    public async Task A_joint_account_as_bills_account_is_asked_about_first()
+    {
+        var browser = await SignedIn();
+        var bills = Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        var joint = Store.AddAccount(Savings, "Samen", AccountKind.Joint, "joint");
+
+        var asked = await Send(browser, "Bills", ("bills", $"{joint}"));
+
+        Assert.Contains(Question, asked);
+        Assert.Equal(bills, Balances.BillsAccount);
+
+        var saved = await Send(browser, "Bills", ("bills", $"{joint}"), ("confirmed", "true"));
+
+        Assert.Contains("Saved: Samen is the bills account.", saved);
+        Assert.Equal(joint, Balances.BillsAccount);
+        Assert.Equal((AccountKind.Joint, AccountKind.Pot), (Stored(joint).Kind, Stored(bills).Kind));
+    }
+
+    [Fact]
+    public async Task An_account_that_was_not_ticked_is_found_and_added_and_its_payments_are_transfers()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        Import(("T1", Savings, "Bank costs"), ("T2", Savings, "Bank costs"), ("T3", Other, "Shop"));
+        Store.ConfirmOwnAccounts([], [Savings], User);
+
+        var page = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains("Not my accounts", page);
+        Assert.Contains("Voorbeeld", page);
+        Assert.Contains("<span>2 payments, <span class=\"n\">€ 20,00</span></span>", page);
+        Assert.Contains("Bank costs", page);
+        Assert.Contains("It is mine after all", page);
+        Assert.Contains("value=\"Bank costs\"", page);
+
+        var saved = await Send(browser, null, ("other", "true"), ("Number", Savings), ("Name", "Bank costs"),
+            ("Kind", "Pot"), ("Owner", "joint"));
+
+        Assert.Contains("Saved: Bank costs. 2 payments placed as transfer.", saved);
+        Assert.DoesNotContain("Not my accounts", saved);
+        Assert.Equal(["T3"], Store.Unplaced().Select(row => row.Transaction.Reference));
+        Assert.Empty(Store.NotOwnAccounts());
+    }
+
+    [Fact]
+    public async Task An_account_that_is_not_mine_after_all_goes_away_after_the_question_and_its_transfers_are_questions()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+        Import([.. Enumerable.Range(1, 12).Select(row => ($"T{row}", Savings, "Opzij"))]);
+        _host.Services.GetRequiredService<Importer>().PlaceUnplaced();
+        Assert.Empty(Store.Unplaced());
+
+        var asked = await Read(await browser.GetAsync($"{Page}?remove={savings}"));
+
+        Assert.Contains("Remove Sparen? 12 payments to and from it become questions again.", asked);
+        Assert.Equal(2, Store.Accounts().Count);
+
+        var saved = await Send(browser, "Remove", ("id", $"{savings}"));
+
+        Assert.Contains("Removed: Sparen. 12 payments are questions again.", saved);
+        Assert.Equal(12, Store.Unplaced().Count);
+        Assert.Single(Store.Accounts());
+        Assert.Equal([Savings], Store.NotOwnAccounts());
+        Assert.Contains("It is mine after all", saved);
+    }
+
+    [Fact]
+    public async Task An_account_with_an_imported_statement_cannot_be_removed()
+    {
+        var browser = await SignedIn();
+        var bills = Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        Import(("T1", Savings, "Opzij"));
+
+        var page = await Read(await browser.GetAsync($"{Page}?remove={bills}"));
+        var refused = await Send(browser, "Remove", ("id", $"{bills}"));
+
+        Assert.Contains("Its own statement was imported, so it cannot be removed.", page);
+        Assert.DoesNotContain("Yes, remove it", page);
+        Assert.Contains("This account cannot be removed. Nothing is saved.", refused);
+        Assert.Single(Store.Accounts());
+    }
+
+    [Fact]
+    public async Task A_change_without_a_name_is_refused_in_its_row_and_nothing_is_saved()
+    {
+        var browser = await SignedIn();
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+
+        var page = await Read(await TemporaryHost.Submit(browser, Page, $"{Page}?handler=Change",
+            ("id", $"{savings}"), ("Name", " "), ("Kind", "Joint"), ("Owner", "joint")));
+
+        Assert.Contains($"Give account {Savings} a name.", page);
+        Assert.Contains($"id=\"account-{savings}\" open=\"open\"", page);
+        Assert.Contains($"<button form=\"change-{savings}\">Save</button>", page);
+        Assert.Equal(("Sparen", AccountKind.Pot), (Stored(savings).Name, Stored(savings).Kind));
+    }
+
+    [Fact]
+    public async Task A_name_with_HTML_is_shown_as_text()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Savings, "<b>Pot</b>", AccountKind.Pot, "joint");
+
+        var page = await (await browser.GetAsync(Page)).Content.ReadAsStringAsync();
+
+        Assert.DoesNotContain("<b>Pot</b>", page);
+        Assert.Contains("&lt;b&gt;Pot&lt;/b&gt;", page);
+    }
+
+    private void Import(params (string Reference, string Counter, string Description)[] rows) => Store.Import(
+        [.. rows.Select(row => new BankTransaction(Household, row.Reference, new DateOnly(2026, 12, 1), -10m,
+            row.Counter, "Voorbeeld", "Overboeking", row.Description, null, null))],
+        "knab.csv", User);
+
+    private static async Task<string> Send(HttpClient browser, string? handler, params (string Name, string Value)[] fields)
+    {
+        var response = await TemporaryHost.Submit(
+            browser, Page, handler is null ? Page : $"{Page}?handler={handler}", fields);
+        return response.StatusCode == HttpStatusCode.Redirect
+            ? await Read(await browser.GetAsync(response.Headers.Location))
+            : await Read(response);
+    }
+
+    private static async Task<string> Read(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<HttpClient> SignedIn()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+        return browser;
+    }
+}
