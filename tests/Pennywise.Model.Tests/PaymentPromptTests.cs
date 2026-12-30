@@ -116,6 +116,8 @@ public sealed class PaymentPromptTests
     [InlineData("Machtiging voor hypotheek december 2026")]
     [InlineData("Termijn 12 van 2026, klant 123")]
     [InlineData("Periode 01-12-2026 tot 2026-12-31.")]
+    [InlineData("Termijn 12 2026")]
+    [InlineData("Van 1-2-2026 tot 28/02/2026 (31.03.2026)")]
     public void Ordinary_words_short_numbers_years_and_dates_stay(string text)
     {
         var (_, user, _) = PaymentPrompt.Make(Group(text), Lines, [], Today);
@@ -127,6 +129,14 @@ public sealed class PaymentPromptTests
     [InlineData("/EREF/Factuur 12345", "/EREF/Factuur #")]
     [InlineData("Kenmerk: 1234 AB 5678", "Kenmerk: # AB #")]
     [InlineData("Betaling 9999 8888 7777 6666.", "Betaling #.")]
+    [InlineData("Factuur 2026-52-07", "Factuur #")]
+    [InlineData("Kenmerk 12-34-5678", "Kenmerk #")]
+    [InlineData("Polis 1234-56-78", "Polis #")]
+    [InlineData("Datum 31-02-2026", "Datum #")]
+    [InlineData("Rekening:123 456 789", "Rekening:#")]
+    [InlineData("Rekening (123 456 789)", "Rekening (#)")]
+    [InlineData("Order 12345 2026", "Order # 2026")]
+    [InlineData("Kenmerk:2026 123", "# 123")]
     public void A_word_with_four_or_more_digits_is_hidden(string text, string sent)
     {
         var (_, user, _) = PaymentPrompt.Make(Group(text), Lines, [], Today);
