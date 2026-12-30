@@ -224,6 +224,17 @@ public sealed class AccessTests : IDisposable
         Assert.DoesNotContain("Dit is", await owner.GetStringAsync(Page));
     }
 
+    [Fact]
+    public async Task The_account_page_says_that_the_budget_needs_a_person_first()
+    {
+        var owner = await SignedIn(Owner);
+        const string Hint = "Voor een persoonlijke rekening moet die persoon eerst in het budget staan.";
+
+        Assert.Contains(Hint, await owner.GetStringAsync("/transacties/rekeningen"));
+        AddLine("Sam");
+        Assert.DoesNotContain(Hint, await owner.GetStringAsync("/transacties/rekeningen"));
+    }
+
     private void AddLine(string person) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
         new NewLine(person, "Vrij", "Hobby", null, LineKind.Bill, new AmountVersion(10m, Rhythm.EveryMonths(1), null)),
         OwnerId);

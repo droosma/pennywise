@@ -97,6 +97,60 @@ public sealed class UsersTests : IDisposable
         Assert.Equal("Sam", Assert.Single(_accounts.Accounts()).Owner);
     }
 
+    [Fact]
+    public void Choosing_a_person_moves_the_accounts_under_the_own_sign_in_id()
+    {
+        AddLine("Sam");
+        _users.Add("aad:t:a", "", DateTimeOffset.UnixEpoch);
+        _accounts.AddAccount("1000001", "Eigen", AccountKind.Personal, "aad:t:a");
+
+        _users.SetPerson("aad:t:a", "Sam");
+
+        Assert.Equal("Sam", Assert.Single(_accounts.Accounts()).Owner);
+    }
+
+    [Fact]
+    public void Accounts_under_a_sign_in_name_of_two_users_stay()
+    {
+        AddLine("Kim");
+        _users.Add("aad:t:a", "Sam Voorbeeld", DateTimeOffset.UnixEpoch);
+        _users.Add("aad:t:b", "Sam Voorbeeld", DateTimeOffset.UnixEpoch);
+        _accounts.AddAccount("1000001", "Eigen", AccountKind.Personal, "Sam Voorbeeld");
+
+        _users.Rename("aad:t:a", "Sam de Vries");
+        _users.Rename("aad:t:a", "Sam Voorbeeld");
+        _users.SetPerson("aad:t:a", "Kim");
+
+        Assert.Equal("Sam Voorbeeld", Assert.Single(_accounts.Accounts()).Owner);
+    }
+
+    [Fact]
+    public void A_new_sign_in_name_takes_the_accounts_along_until_a_person_is_chosen()
+    {
+        AddLine("Sam");
+        _users.Add("aad:t:a", "Robin Voorbeeld", DateTimeOffset.UnixEpoch);
+        _accounts.AddAccount("1000001", "Eigen", AccountKind.Personal, "Robin Voorbeeld");
+
+        _users.Rename("aad:t:a", "Robin de Vries");
+
+        Assert.Equal("Robin de Vries", Assert.Single(_accounts.Accounts()).Owner);
+        _users.SetPerson("aad:t:a", "Sam");
+        Assert.Equal("Sam", Assert.Single(_accounts.Accounts()).Owner);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("joint")]
+    public void A_new_sign_in_name_that_cannot_own_an_account_leaves_the_accounts(string name)
+    {
+        _users.Add("aad:t:a", "Robin Voorbeeld", DateTimeOffset.UnixEpoch);
+        _accounts.AddAccount("1000001", "Eigen", AccountKind.Personal, "Robin Voorbeeld");
+
+        _users.Rename("aad:t:a", name);
+
+        Assert.Equal("Robin Voorbeeld", Assert.Single(_accounts.Accounts()).Owner);
+    }
+
     private void AddLine(string owner) => _budget.AddLine(
         new NewLine(owner, "Vrij", "Hobby", null, LineKind.Bill, new AmountVersion(10m, Rhythm.EveryMonths(1), null)),
         "aad:t:a");

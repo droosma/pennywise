@@ -16,6 +16,10 @@ public sealed class Users(Database database)
         "UNION SELECT owner FROM income WHERE owner <> 'joint' " +
         "UNION SELECT person FROM app_user WHERE person IS NOT NULL";
 
+    private const string UnderOwnSignInName =
+        "owner = (SELECT name FROM app_user WHERE id = $id) AND owner NOT IN ('joint', '') " +
+        $"AND owner NOT IN ({PersonsQuery}) AND (SELECT count(*) FROM app_user WHERE name = account.owner) = 1";
+
     public IReadOnlyList<User> All() => Read("SELECT id, name, person FROM app_user ORDER BY id");
 
     public User? Find(string id) =>
@@ -41,9 +45,8 @@ public sealed class Users(Database database)
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         using var command = Sql.Command(connection, transaction,
-            "UPDATE account SET owner = $person WHERE EXISTS (SELECT 1 FROM app_user WHERE id = $id) AND (owner = $id " +
-            $"OR (owner = (SELECT name FROM app_user WHERE id = $id) AND owner NOT IN ('joint', '') AND owner NOT IN ({PersonsQuery}) " +
-            "AND (SELECT count(*) FROM app_user WHERE name = account.owner) = 1)); " +
+            "UPDATE account SET owner = $person WHERE EXISTS (SELECT 1 FROM app_user WHERE id = $id) " +
+            $"AND (owner = $id OR ({UnderOwnSignInName})); " +
             "UPDATE app_user SET person = $person WHERE id = $id",
             ("$id", id), ("$person", person));
         command.ExecuteNonQuery();
@@ -59,8 +62,18 @@ public sealed class Users(Database database)
 
     public void Remove(string id) => Execute("DELETE FROM app_user WHERE id = $id", ("$id", id));
 
-    public void Rename(string id, string name) =>
-        Execute("UPDATE app_user SET name = $name WHERE id = $id", ("$id", id), ("$name", name));
+    public void Rename(string id, string name)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = Sql.Command(connection, transaction,
+            "UPDATE account SET owner = $name WHERE $name NOT IN ('joint', '') " +
+            $"AND (SELECT person FROM app_user WHERE id = $id) IS NULL AND {UnderOwnSignInName}; " +
+            "UPDATE app_user SET name = $name WHERE id = $id",
+            ("$id", id), ("$name", name));
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
 
     private List<User> Read(string sql, params (string Name, object? Value)[] parameters)
     {
