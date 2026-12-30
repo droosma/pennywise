@@ -5,7 +5,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Budget;
 
-public sealed class IndexModel(BudgetStore store, SavedNotices notices, TimeProvider time) : PageModel
+public sealed class IndexModel(BudgetStore store, ReserveReader reserves, SavedNotices notices, TimeProvider time) : PageModel
 {
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
@@ -43,7 +43,7 @@ public sealed class IndexModel(BudgetStore store, SavedNotices notices, TimeProv
                 Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
         }
 
-        View = BudgetView.Of(lines, incomes, Owner, Date);
+        View = BudgetView.Of(lines, incomes, Owner, Date, reserves.Full(lines, Date));
         Lines = lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
     }
 

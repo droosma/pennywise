@@ -58,6 +58,10 @@
     void Line(BudgetRow row, string level)
     {
         var name = row.Name ?? "No part";
+        if (row.Full)
+        {
+            level += " full";
+        }
         if (row.LineId is { } id && ViewData["Checking"] is not true)
         {
 <a href="/budget/regel/@id" class="r @level"><span class="name">@name</span><span class="how">@How(row)</span>@{ Sums(row.Total); }</a>
@@ -71,6 +75,11 @@
     string How(BudgetRow row)
     {
         var version = row.Version!;
+        if (row.Full)
+        {
+            return $"{Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)} · reserve · full, does not count";
+        }
+
         var often = (version.Rhythm.Months, version.Rhythm.Weeks) switch
         {
             (1, _) => null,

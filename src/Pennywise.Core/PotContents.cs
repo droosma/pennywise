@@ -107,9 +107,7 @@ public static class Pots
     private static ReserveLine Reserve(BudgetLine line, ReserveStart? known,
         IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly today)
     {
-        var firstSpent = spent.Count == 0 ? today : spent.Min(payment => payment.Date);
-        var start = known
-            ?? new ReserveStart(firstSpent, line.On(today) is null ? 0m : Reserves.FullYear(line, firstSpent));
+        var start = Reserves.StartOf(line, known, spent, today);
         var state = Reserves.On(line, start.Date, start.Amount, spent, today);
         var use = spent
             .Where(payment => payment.Amount > 0 && payment.Date >= start.Date)

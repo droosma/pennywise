@@ -15,6 +15,7 @@ The start page shows the bills account as a pot: the balance that you type, the 
 For the budget, you can:
 
 - keep a joint budget and a budget for each person, and see each share of the joint costs by income;
+- see what each person deposits this month and next month, and why it changes: a full reserve does not count;
 - fill an empty budget once from an Excel file;
 - change amounts from a date, and see the budget of any date;
 - see every change, with who made it and when;

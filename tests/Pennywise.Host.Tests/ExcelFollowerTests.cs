@@ -195,7 +195,8 @@ public sealed class ExcelFollowerTests : IDisposable
             services => services.AddSingleton<TimeProvider>(_time)));
 
     private ExcelFollower Follower() =>
-        new(_folder, _store, new Users(_database), _time, NullLogger<ExcelFollower>.Instance);
+        new(_folder, _store, new Users(_database), new BalanceStore(_database), new TransactionStore(_database), _time,
+            NullLogger<ExcelFollower>.Instance);
 
     private long Add(string name) => Add(_store, name);
 

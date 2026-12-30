@@ -14,6 +14,7 @@
 @inject Pennywise.Data.BalanceStore Balances
 @inject Pennywise.Data.Users Users
 @inject Pennywise.Data.BudgetStore Budget
+@inject Pennywise.Host.ReserveReader Reserves
 @inject TimeProvider Time
 @{
     var me = Users.Find(Pennywise.Host.CurrentUser.From(User)!.Id);
@@ -21,7 +22,10 @@
         ? Users.Persons().Except(Users.All().Select(user => user.Person!)).ToList()
         : [];
     var lines = Budget.Lines();
-    var view = lines.Count == 0 ? null : BudgetView.Of(lines, Budget.Incomes(), BudgetView.Joint, BudgetForms.Today(Time));
+    var today = BudgetForms.Today(Time);
+    var incomes = Budget.Incomes();
+    var view = lines.Count == 0 ? null : BudgetView.Of(lines, incomes, BudgetView.Joint, today, Reserves.Full(lines, today));
+    var outlook = lines.Count == 0 ? null : Reserves.Outlook(lines, incomes, today);
 }
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (free.Count > 0)
@@ -78,6 +82,10 @@
 }
 else
 {
+if (outlook is { Differs: true })
+{
+<p class="notice">From @Dutch.Date(outlook.Next.Month) the deposit changes. @foreach (var reason in outlook.Next.Reasons) {<text>@(reason). </text>}<a href="/budget/inleg">See the deposit</a></p>
+}
 var shares = view.Members.Where(member => member.Share is not null).ToList();
 if (pot is null)
 {

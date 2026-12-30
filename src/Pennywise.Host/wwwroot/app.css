@@ -326,3 +326,14 @@ nav.links { align-items: center; }
   .entry > button { justify-self: start; align-self: end; margin-top: 0; }
   .quick > * { flex: 1 1 100%; }
 }
+
+/* The deposit of this month and the next, and a reserve that does not count: its reason shows on a phone too */
+.ledger.deposit { --cols: minmax(0, 1fr) 9rem 9rem; }
+.ledger.deposit a.n { text-decoration: none; }
+.ledger.deposit a.n:hover { text-decoration: underline; }
+@media (max-width: 44rem) {
+  .ledger.deposit { --cols: minmax(0, 1fr) 6.5rem 6.5rem; font-size: .875rem; }
+  .ledger.deposit .r { gap: 0 8px; }
+  .ledger.deposit .r > :nth-child(2) { display: block; }
+  .ledger .r.full > .how { display: block; grid-column: 1 / -1; grid-row: 2; }
+}
