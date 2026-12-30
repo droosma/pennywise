@@ -11,4 +11,6 @@ public abstract record Placement
     public sealed record Transfer(long OtherAccountId) : Placement;
 
     public sealed record Outside(string Reason) : Placement;
+
+    public sealed record Settled(long GroupId, decimal Difference) : Placement;
 }

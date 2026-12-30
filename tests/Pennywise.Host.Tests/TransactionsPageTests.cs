@@ -87,6 +87,24 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_settled_payment_says_so_and_can_be_placed_somewhere_else()
+    {
+        var browser = await SignedIn();
+        var paid = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        var back = Add("2026-03-02", 30m, "Kim Voorbeeld");
+        var open = Store.Unplaced().ToDictionary(payment => payment.Id);
+        _host.Services.GetRequiredService<SettlementStore>()
+            .Settle([new Together(open[paid], [open[back]], PaidWith.PaidBack, null, 0m)], User);
+
+        var list = await Get(browser, Page);
+        var form = await Get(browser, $"{Page}/anders/{paid}");
+
+        Assert.Contains("Settled, outside the budget", list);
+        Assert.DoesNotContain("Outside the budget:", list);
+        Assert.DoesNotContain("value=\"lines\" checked", form);
+    }
+
+    [Fact]
     public async Task A_corrected_payment_is_on_the_new_line_and_no_longer_on_the_old_one()
     {
         var browser = await SignedIn();

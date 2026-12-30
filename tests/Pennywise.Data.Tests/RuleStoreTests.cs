@@ -60,7 +60,14 @@ public sealed class RuleStoreTests : IDisposable
         var payment = store.Import(
             [new BankTransaction("NL00TEST0123456789", "T1", new DateOnly(2026, 12, 1), -10m, "", "Voorbeeld", "", "", null, null)],
             "knab.csv", Sam).Added.Single();
-        store.Place(payment.Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+        using (var old = _database.Open())
+        using (var insert = old.CreateCommand())
+        {
+            insert.CommandText =
+                "INSERT INTO allocation(transaction_id, cents, outside_reason, placed_by_user) " +
+                $"VALUES ({payment.Id}, -1000, 'gift', '{Sam}')";
+            insert.ExecuteNonQuery();
+        }
 
         Migrator.Run(_database, development: false);
 
