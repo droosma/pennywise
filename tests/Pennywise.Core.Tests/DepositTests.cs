@@ -81,33 +81,64 @@ public class DepositTests
     [InlineData(false, 16.67)]
     public void A_reserve_that_nobody_said_anything_about_counts_as_the_pot_shows_it(bool unsaidIsFull, double total)
     {
-        var reserves = Reserves.States([Pests], [], new Dictionary<long, ReserveStart>(), unsaidIsFull, new(2027, 5, 31));
+        var reserves = Reserves.States([Pests], [], Starts(), unsaidIsFull, new(2027, 5, 31));
 
         Assert.Equal((decimal)total, Deposits.For(new(2027, 6, 1), [Pests], reserves, Incomes).Total);
     }
 
-    [Fact]
-    public void An_amount_said_to_be_set_aside_counts_from_the_next_month()
+    [Theory]
+    [InlineData(false, null, 200, 916.67, 900)]
+    [InlineData(true, null, 100, 900, 916.67)]
+    [InlineData(true, 100.0, 200, 916.67, 900)]
+    [InlineData(true, 200.0, 100, 900, 916.67)]
+    public void A_typed_amount_leaves_this_month_alone_and_counts_from_the_next(bool unsaidIsFull, double? earlier,
+        double typed, double june, double july)
     {
-        var starts = new Dictionary<long, ReserveStart> { [2] = new(new(2027, 6, 15), 200) };
-        var june = Reserves.States([Pests], [], starts, true, Deposits.ReserveDate(new(2027, 6, 20)));
-        var july = Reserves.States([Pests], [], starts, true, Deposits.ReserveDate(new(2027, 7, 1)));
+        var starts = new List<ReserveStart>();
+        if (earlier is { } amount)
+        {
+            starts.Add(new(new(2027, 5, 15), (decimal)amount));
+        }
 
-        Assert.Empty(Deposits.Full([Pests], june, new(2027, 6, 20)));
-        Assert.Equal([2L], Deposits.Full([Pests], july, new(2027, 7, 1)));
+        var before = Month(6, unsaidIsFull, [.. starts]);
+        starts.Add(new(new(2027, 6, 15), (decimal)typed));
+
+        Assert.Equal(before.Total, Month(6, unsaidIsFull, [.. starts]).Total);
+        Assert.Equal(((decimal)june, (decimal)july), (before.Total, Month(7, unsaidIsFull, [.. starts]).Total));
     }
+
+    [Fact]
+    public void A_lower_typed_amount_of_a_full_reserve_is_not_called_use()
+    {
+        var starts = Starts(new ReserveStart(new(2027, 6, 15), 100));
+        var before = Reserves.States([Pests], [], starts, true, Deposits.ReserveDate(new(2027, 6, 20)));
+        var after = Reserves.States([Pests], [], starts, true, Deposits.ReserveDate(new(2027, 7, 1)));
+
+        var july = Deposits.For(new(2027, 7, 1), [Pests], after, Incomes, new DepositBasis(new(2027, 6, 20), before, []));
+
+        Assert.Equal(["Pest control is not full any more: € 16,67 more"], july.Reasons);
+    }
+
+    private static DepositMonth Month(int month, bool unsaidIsFull, ReserveStart[] starts)
+    {
+        var date = new DateOnly(2027, month, 1);
+        var reserves = Reserves.States([Pests], [], Starts(starts), unsaidIsFull, Deposits.ReserveDate(date));
+        return Deposits.For(date, [Rent, Pests], reserves, Incomes);
+    }
+
+    private static ILookup<long, ReserveStart> Starts(params ReserveStart[] starts) => starts.ToLookup(_ => 2L);
 
     private static (DepositMonth Now, DepositMonth Next) Months(int month, IReadOnlyList<BudgetLine> lines,
         IReadOnlyList<Income> incomes, IReadOnlyList<Payment> payments)
     {
-        var starts = new Dictionary<long, ReserveStart> { [2] = new(new(2027, 5, 15), 183.34m) };
+        var starts = Starts(new ReserveStart(new(2027, 5, 15), 183.34m));
         var now = new DateOnly(2027, month, 20);
         var next = new DateOnly(2027, month + 1, 1);
         var before = Reserves.States(lines, payments, starts, false, Deposits.ReserveDate(now));
         var after = Reserves.States(lines, payments, starts, false, Deposits.ReserveDate(next));
 
         return (Deposits.For(now, lines, before, incomes),
-            Deposits.For(next, lines, after, incomes, new DepositBasis(now, before)));
+            Deposits.For(next, lines, after, incomes, new DepositBasis(now, before, payments)));
     }
 
     private static BudgetLine Line(long id, string name, LineKind kind, decimal amount, Rhythm rhythm) =>

@@ -164,10 +164,10 @@ public sealed class ExcelFollower : IHostedService, IDisposable
 
     private Dictionary<long, ReserveHolding> Holdings(IReadOnlyList<BudgetLine> lines, DateOnly today)
     {
-        var held = _reserves.On(lines, today);
-        return _reserves.ForDeposit(lines, today).ToDictionary(state => state.Key, state => new ReserveHolding(
-            Math.Round(held[state.Key].Balance, 2, MidpointRounding.AwayFromZero),
-            Math.Floor(state.Value.Balance * 100) / 100));
+        var forDeposit = _reserves.ForDeposit(lines, today);
+        return _reserves.On(lines, today).ToDictionary(held => held.Key, held => new ReserveHolding(
+            Math.Round(held.Value.Balance, 2, MidpointRounding.AwayFromZero),
+            forDeposit.TryGetValue(held.Key, out var before) ? Math.Floor(before.Balance * 100) / 100 : null));
     }
 
     private void Replace(BudgetSnapshot snapshot)

@@ -106,6 +106,75 @@ public sealed class DepositPageTests : IDisposable
     }
 
     [Fact]
+    public async Task An_amount_typed_this_month_shows_in_the_excel_file_and_leaves_the_deposit_of_this_month()
+    {
+        var browser = await SignedIn();
+        var pests = Sample(setAside: null);
+        var before = await Get(browser, "/budget/inleg");
+
+        Balances.Save(new PotSettings(250, Balances.BillsAccount,
+            new Dictionary<long, ReserveStart> { [pests] = new(new(2026, 12, 15), 100) }, new Dictionary<long, int?>()),
+            Balances.Revision);
+        var after = await Get(browser, "/budget/inleg");
+
+        Assert.Contains("datum=2026-12-30\">€ 900<small>,00</small></a>", before);
+        Assert.Contains("datum=2026-12-30\">€ 900<small>,00</small></a>", after);
+        Assert.Contains("datum=2027-01-01\">€ 916<small>,67</small></a>", after);
+        var reserve = await ExcelReserve();
+        Assert.Equal((0d, 100d), reserve);
+    }
+
+    [Fact]
+    public async Task An_amount_typed_this_month_is_in_the_excel_file_also_without_a_bills_account()
+    {
+        await SignedIn();
+        var pests = Sample(setAside: null);
+
+        Balances.Save(new PotSettings(250, null,
+            new Dictionary<long, ReserveStart> { [pests] = new(new(2026, 12, 15), 200) }, new Dictionary<long, int?>()),
+            Balances.Revision);
+        _host.Services.GetRequiredService<TransactionStore>()
+            .AddAccount("NL00TEST0123456780", "Other bills account", AccountKind.Bills, "joint");
+
+        var (perMonth, held) = await ExcelReserve();
+        Assert.Equal((16.67d, 200d), (Math.Round(perMonth, 2), held));
+    }
+
+    [Fact]
+    public async Task A_payment_from_a_reserve_writes_the_excel_file_again()
+    {
+        await SignedIn();
+        var pests = Sample(setAside: 200);
+        var transactions = _host.Services.GetRequiredService<TransactionStore>();
+        var id = transactions.Import(
+            [new BankTransaction("NL00TEST0123456789", "ref-1", new(2026, 12, 20), -50, "NL00TEST0000000001",
+                "Sample shop", "Transfer", "Sample", null, null)],
+            "knab.csv", User).Added.Single().Id;
+        var follower = _host.Services.GetRequiredService<ExcelFollower>();
+        await follower.StopAsync(CancellationToken.None);
+        Assert.Null(follower.State.BehindSince);
+
+        transactions.Place(id, new Placement.OnLines([(pests, -50)]), new PlacedBy.Person(User));
+
+        Assert.NotNull(follower.State.BehindSince);
+        Assert.Equal(150d, (await ExcelReserve()).Held);
+    }
+
+    [Fact]
+    public async Task A_difference_of_rounding_only_is_not_called_the_same()
+    {
+        var browser = await SignedIn();
+        Line("Rent", LineKind.Bill, 900, Rhythm.Monthly);
+        var insurance = Line("Insurance", LineKind.Bill, 100, Rhythm.Yearly);
+        Budget.ChangeAmount(insurance, new AmountVersion(100.05m, Rhythm.Yearly, new(2027, 1, 1)), null, User);
+
+        var page = await Get(browser, "/budget/inleg");
+
+        Assert.Contains("The amounts differ by cents only, because of rounding.", page);
+        Assert.DoesNotContain("It is the same as", page);
+    }
+
+    [Fact]
     public async Task A_full_reserve_that_nobody_said_anything_about_is_named()
     {
         var browser = await SignedIn();
@@ -128,6 +197,16 @@ public sealed class DepositPageTests : IDisposable
 
         Assert.Contains("There is no income yet, so the total is not divided.", page);
         Assert.Contains("€ 900<small>,00</small></a>", page);
+    }
+
+    private async Task<(double PerMonth, double Held)> ExcelReserve()
+    {
+        var follower = _host.Services.GetRequiredService<ExcelFollower>();
+        await follower.StopAsync(CancellationToken.None);
+        using var workbook = new XLWorkbook(follower.FilePath);
+        workbook.RecalculateAllFormulas();
+        var row = workbook.Worksheet("Budget").RowsUsed().Single(row => row.Cell(3).GetString() == "Pest control");
+        return (row.Cell(9).Value.GetNumber(), row.Cell(11).Value.GetNumber());
     }
 
     private long Sample(decimal? setAside, DateOnly? asOf = null)

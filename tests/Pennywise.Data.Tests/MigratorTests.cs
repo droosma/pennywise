@@ -20,9 +20,9 @@ public sealed class MigratorTests : IDisposable
     {
         var ran = Migrator.Run(_database, development: true);
 
-        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person", "0007_signed_out", "0008_not_own_account", "0009_build", "0010_scenario", "0011_proposal"], ran);
+        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person", "0007_signed_out", "0008_not_own_account", "0009_build", "0010_scenario", "0011_proposal", "0012_reserve_start_history"], ran);
         Assert.Equal(
-            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person,7 0007_signed_out,8 0008_not_own_account,9 0009_build,10 0010_scenario,11 0011_proposal",
+            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person,7 0007_signed_out,8 0008_not_own_account,9 0009_build,10 0010_scenario,11 0011_proposal,12 0012_reserve_start_history",
             Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }
@@ -42,6 +42,19 @@ public sealed class MigratorTests : IDisposable
         Assert.Equal(
             "1000001 Sam,1000002 joint,1000003 aad:t:b,1000004 aad:t:gone",
             Scalar("SELECT group_concat(number || ' ' || owner) FROM (SELECT * FROM account ORDER BY number)"));
+    }
+
+    [Fact]
+    public void A_set_aside_amount_of_an_older_version_is_kept()
+    {
+        Migrator.Run(_database, [.. Migrator.Embedded().Where(script => script.Number < 11)]);
+        Scalar(
+            "INSERT INTO budget_line(id, owner, group_name, name, kind) VALUES (1, 'joint', 'Home', 'Repairs', 'Reserve'); " +
+            "INSERT INTO reserve_start(line_id, date, cents) VALUES (1, '2026-05-01', 15000)");
+
+        Migrator.Run(_database, development: false);
+
+        Assert.Equal("1 2026-05-01 15000", Scalar("SELECT line_id || ' ' || date || ' ' || cents FROM reserve_start"));
     }
 
     [Theory]
