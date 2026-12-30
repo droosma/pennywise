@@ -117,6 +117,27 @@ input.n { font-weight: 650; }
 .side dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; }
 .side dd { margin: 0; }
 
+/* Answer a question about a payment */
+.paidfor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 24px; align-items: baseline; padding: 18px 20px; border-radius: 12px; background: var(--band); margin-bottom: 28px; }
+.paidfor strong { font-size: 1.25rem; font-weight: 650; } .paidfor .n { font-size: 1.75rem; font-weight: 650; } .paidfor .muted.n { font-size: .9375rem; font-weight: 400; }
+.answer h2 { margin: 24px 0 8px; } .answer > h2:first-child { margin-top: 0; }
+.answer .find { width: 100%; font-size: 1.0625rem; } .answer label:has(.find) { display: block; margin-bottom: 14px; }
+.option { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 0 8px; align-items: center; min-height: 46px; padding: 6px 14px 6px 10px; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.option[hidden], .lines details[hidden], .none[hidden] { display: none; }
+.option input { position: absolute; opacity: 0; width: 100%; height: 100%; inset: 0; margin: 0; cursor: pointer; }
+.option::before { content: ""; width: 12px; height: 6px; margin: 0 0 4px 6px; border: solid transparent; border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+.option:hover { background: var(--band); }
+.option:has(:checked) { background: var(--action); color: var(--on-action); border-radius: 8px; border-color: transparent; }
+.option:has(:checked)::before { border-color: currentColor; } .option:has(:checked) .muted, .option:has(:checked) small { color: inherit; }
+.option:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 1px; border-radius: 8px; }
+.option .where { display: block; font-size: .875rem; }
+.lines details { border-bottom: 1px solid var(--rule); } .lines summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 14px 0 10px; font-weight: 600; cursor: pointer; } .lines details .option { padding-left: 24px; }
+.reasons { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 22px; cursor: pointer; }
+.chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; } .chip:hover { background: var(--band); }
+.chip:has(:checked) { color: var(--on-action); background: var(--action); border-color: var(--action); font-weight: 600; } .chip:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.next { display: flex; align-items: center; gap: 10px; min-height: 32px; } .next input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--action); }
+
 /* A list to approve */
 .pick { width: 100%; border-collapse: collapse; }
 .pick th { text-align: left; font-weight: 400; font-size: .875rem; color: var(--muted); padding: 8px 12px; border-bottom: 2px solid var(--rule-strong); }
@@ -143,6 +164,7 @@ input.n { font-weight: 650; }
 .saved p { max-width: none; }
 
 @media (max-width: 44rem) {
+  .paidfor { grid-template-columns: minmax(0, 1fr); } .paidfor .n { text-align: left; } .paidfor > .n:not(.muted) { order: -1; }
   .top .who { display: none; }
   .pot { grid-template-columns: minmax(0, 1fr); }
   .ledger { --cols: minmax(0, 1fr) 7.5rem; }

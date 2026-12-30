@@ -50,6 +50,18 @@ Examples: [edit.html](edit.html) and [update.html](update.html). Before, one amo
 8. A refused form keeps everything that was typed, and goes to the first field that is wrong.
 9. The keyboard is enough: Tab goes from amount to amount, in the order of the page.
 
+## Rules for answering a question
+
+Example: [question.html](question.html). Before, every question had the same list of 57 lines with small boxes.
+
+1. **One question at a time**, with how many are left. `Save and next` goes on; `Skip` leaves it for later.
+2. **The payment first:** who, how much, when, and what the bank says about it. It stays the same size, whatever is chosen.
+3. **At most four lines that fit best**, on top, each with the reason in words: `same amount`, `chosen last time`, `the name fits`. The guess of the model is one of them.
+4. **A line with parts is one choice:** `Local taxes, all 7 parts`. The parts themselves are in the full list.
+5. **Type to find** any other line. Enter takes the first one. Without script, the full list in closed groups does the same.
+6. **The whole row is the button.** What is chosen is a filled row with a check mark, not only a small box.
+7. What is chosen is repeated in the bar at the bottom, beside the button.
+
 ## Rules for messages
 
 Example: [saved.html](saved.html). The first version of the message after saving had five sentences and nine amounts for a change of € 1,25.
