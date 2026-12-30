@@ -42,7 +42,8 @@ public static class Questions
     public static IReadOnlyList<PlacedExample> Examples(IReadOnlyList<Payment> payments)
     {
         var byUser = payments
-            .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null))
+            .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null
+                && part.SettlementId is null))
             .ToDictionary(payment => payment.Id);
         return Group(byUser.Values.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
             .OrderByDescending(question => question.Latest.Transaction.Date)

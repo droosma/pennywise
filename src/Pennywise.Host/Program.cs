@@ -24,6 +24,7 @@ builder.Services.AddSingleton<SavedNotices>();
 builder.Services.AddSingleton<SavedAnswers>();
 builder.AddSignIn(folder);
 builder.Services.AddSingleton<TransactionStore>();
+builder.Services.AddSingleton<SettlementStore>();
 builder.Services.AddSingleton<RuleStore>();
 builder.Services.AddSingleton<BalanceStore>();
 builder.Services.AddSingleton<Importer>();
