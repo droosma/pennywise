@@ -23,7 +23,11 @@ public sealed class QuestionsModel(
 
     public string? SavedKey { get; private set; }
 
-    public Question? Before { get; private set; }
+    private List<long> _later = [];
+
+    public override string? Later => _later.Count == 0 ? null : string.Join(',', _later);
+
+    public override string SaveLabel => "Save and next";
 
     public IReadOnlyList<Question> Questions { get; private set; } = [];
 
@@ -41,22 +45,14 @@ public sealed class QuestionsModel(
         return _possiblyOwn.Contains(number) ? number : null;
     }
 
-    public Card Fresh(Question question)
-    {
-        var answer = new Answer();
-        if (Thought(question) is { } proposal)
-        {
-            if (proposal.Kind == ProposalKind.Outside)
-                (answer.Kind, answer.Reason) = (Answer.Outside, proposal.Reason);
-            else
-                answer.Lines = [.. proposal.LineIds];
-        }
-
-        return new Card(question, answer, null, [], null);
-    }
-
-    public Proposal? Thought(Question question) =>
+    public override Proposal? Thought(Question question) =>
         Thoughts.TryGetValue(Core.Questions.Key(question), out var proposal) && !proposed.Ready(proposal) ? proposal : null;
+
+    public override string Why(Fit fit) => fit.Why == Fits.Guess ? $"the guess of {proposed.ModelName}" : fit.Why;
+
+    public string? SkipLink => Active is null || Active.Change is not null || Questions.Count < 2
+        ? null
+        : $"/transacties/vragen?later={string.Join(',', _later.Where(id => !Holds(Active.Question, id)).Append(Active.Question.Latest.Id))}";
 
     public string Thinks(Proposal proposal)
     {
@@ -66,29 +62,59 @@ public sealed class QuestionsModel(
         return $"{proposed.ModelName} thinks: {target} ({proposal.Chance}%)";
     }
 
-    public void OnGet(string? fout, string? melding, string? bij, string? split)
+    public void OnGet(string? fout, string? melding, string? bij, string? split, long? vraag, string? later)
     {
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";
+        ReadLater(later);
         Show();
 
         if (answers.Find(melding) is { } saved)
-        {
             (Saved, SavedKey) = (saved, melding);
-            Before = Questions.FirstOrDefault(question => saved.Following.Contains(Core.Questions.Key(question)));
-        }
         else if (notices.Find(melding) is { } notice)
-        {
             Notice = notice;
-            Before = Questions.FirstOrDefault(question => Core.Questions.Key(question) == bij);
-        }
 
         if (split is not null)
+        {
             ShowSplit(split);
+            if (Active is not null)
+                return;
+        }
+
+        var asked = Questions.FirstOrDefault(question => vraag is { } id && Holds(question, id))
+            ?? Questions.FirstOrDefault(question => Notice is not null && Core.Questions.Key(question) == bij)
+            ?? Next();
+        if (asked is not null)
+            Active = Fresh(asked);
     }
 
-    public IActionResult OnPost(string? ids, Answer answer)
+    private Card Fresh(Question question)
     {
+        var answer = new Answer { Always = ByItself(question) };
+        if (Thought(question) is { } proposal)
+        {
+            if (proposal.Kind == ProposalKind.Outside)
+                answer.Outside(proposal.Reason);
+            else
+                answer.Lines = [.. proposal.LineIds];
+        }
+
+        return new Card(question, answer, null, [], null);
+    }
+
+    private static bool Holds(Question question, long id) => question.Payments.Any(payment => payment.Id == id);
+
+    private Question? Next() => Questions.OrderBy(question => _later.FindLastIndex(id => Holds(question, id))).FirstOrDefault();
+
+    private void ReadLater(string? later) => _later = (later ?? "")
+        .Split(',')
+        .Select(id => long.TryParse(id, out var number) ? number : 0)
+        .Where(number => number > 0)
+        .ToList();
+
+    public IActionResult OnPost(string? ids, Answer answer, string? later)
+    {
+        ReadLater(later);
         Show();
         var asked = (ids ?? "").Split(',').Select(id => long.TryParse(id, out var number) ? number : 0).ToHashSet();
         var payments = open.Payments().Where(payment => asked.Contains(payment.Id)).ToList();
@@ -96,31 +122,32 @@ public sealed class QuestionsModel(
             || Core.Questions.Group(payments) is not [var question])
         {
             Message = AlreadyAnswered;
-            return Page();
+            return ShowNext();
         }
 
         if (Save(question, answer) is { } done)
             return done;
 
-        return Refused();
+        return Active is null ? ShowNext() : Page();
     }
 
-    public IActionResult OnPostSplit(string? key, Answer answer)
+    public IActionResult OnPostSplit(string? key, Answer answer, string? later)
     {
+        ReadLater(later);
         Show();
         if (Unchanged(key) is not var (saved, question))
-            return Page();
+            return ShowNext();
 
         if (Read(question, answer) is not var (_, placements))
         {
             Active = Active! with { Change = key };
-            return Refused();
+            return Page();
         }
 
         if (!Store.PlaceAgain(Answered(saved), placements, UserId))
         {
             Message = ChangedMeanwhile;
-            return Page();
+            return ShowNext();
         }
 
         var now = Store.Payments().ToDictionary(payment => payment.Id);
@@ -133,8 +160,9 @@ public sealed class QuestionsModel(
         return ToSaved(key!);
     }
 
-    public IActionResult OnPostUndo(string? key)
+    public IActionResult OnPostUndo(string? key, string? later)
     {
+        ReadLater(later);
         if (answers.Find(key) is not { } saved)
             return ToNotice("This answer can no longer be undone here. Nothing is changed.");
 
@@ -164,10 +192,6 @@ public sealed class QuestionsModel(
         if (Read(question, answer) is not var (target, placements))
             return null;
 
-        var following = Questions.Select(Core.Questions.Key)
-            .SkipWhile(key => key != Core.Questions.Key(question))
-            .Skip(1)
-            .ToList();
         var (rule, replaces) = NewRule(question, target, answer.Always);
         if (Store.Answer(placements, rule, UserId) is not { } answered)
         {
@@ -184,7 +208,7 @@ public sealed class QuestionsModel(
                 || (made is not null && payment.Parts.Any(part => part.RuleId == made)))
             .ToList();
         return ToSaved(answers.Add(
-            new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done, following)));
+            new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done)));
     }
 
     private void ShowSplit(string key)
@@ -198,7 +222,6 @@ public sealed class QuestionsModel(
 
         var answer = new Answer
         {
-            Kind = Answer.OnLines,
             Lines = parts.Select(part => part.LineId!.Value).ToList(),
             Parts = parts.ToDictionary(part => part.LineId!.Value, part => (string?)BudgetForms.Input(Math.Abs(part.Amount))),
         };
@@ -228,18 +251,19 @@ public sealed class QuestionsModel(
     private static List<Payment> Answered(SavedAnswer saved) =>
         saved.AsSaved.Where(payment => saved.Answered.Contains(payment.Id)).ToList();
 
-    private PageResult Refused()
+    private PageResult ShowNext()
     {
-        var shown = Active?.Question.Payments.Select(payment => payment.Id).ToHashSet() ?? [];
-        Questions = Core.Questions.Group(open.Payments().Where(payment => !shown.Contains(payment.Id)));
-        ReadThoughts();
+        Show();
+        Active = Next() is { } question ? Fresh(question) : null;
         return Page();
     }
 
-    private RedirectResult ToSaved(string key) => Redirect($"/transacties/vragen?melding={key}#saved");
+    private string Keep => Later is { } later ? $"&later={later}" : "";
+
+    private RedirectResult ToSaved(string key) => Redirect($"/transacties/vragen?melding={key}{Keep}#saved");
 
     private RedirectResult ToNotice(string text, string? question = null) => Redirect(
-        $"/transacties/vragen?melding={notices.Add(new Notice([text]))}&bij={Uri.EscapeDataString(question ?? "")}#saved");
+        $"/transacties/vragen?melding={notices.Add(new Notice([text]))}&bij={Uri.EscapeDataString(question ?? "")}{Keep}#saved");
 
     private void Show()
     {

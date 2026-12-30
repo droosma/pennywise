@@ -18,13 +18,9 @@
 <p><strong>@message</strong></p>
 </section>
 }
-<section class="question card">
-<h2>@PlacementWords.Who(row)</h2>
-<p>@Dutch.Date(row.Date) · <strong>@Dutch.Euro(row.Amount)</strong></p>
-@if (row.Description.Length > 0)
-{
-<p>@row.Description</p>
-}
+<div class="sheet narrow">
+<section class="question">
+<partial name="_PaidFor" model="Model.Question" />
 <table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {
@@ -41,11 +37,9 @@
 }
 @{ await Html.RenderPartialAsync("_AnswerForm", ((AnswerPageModel)Model, Model.Active!)); }
 </section>
+</div>
 <script src="/answer.js" defer></script>
 
 @section Savebar {
-@if (Model.Active is { Unsaved: true })
-{
-<div class="savebar"><div class="wrap"><p><strong>@Model.Active.Problem!.Todo</strong></p><button form="pending">@Model.Active.Button</button></div></div>
-}
+@{ await Html.RenderPartialAsync("_AnswerBar", ((AnswerPageModel)Model, Model.Active!)); }
 }

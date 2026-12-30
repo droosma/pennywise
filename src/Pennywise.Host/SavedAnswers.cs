@@ -8,8 +8,7 @@ public sealed record SavedAnswer(
     IReadOnlyList<long> Answered,
     IReadOnlyList<Payment> AsSaved,
     MadeRule? Rule,
-    IReadOnlyList<string> Done,
-    IReadOnlyList<string> Following)
+    IReadOnlyList<string> Done)
 {
     public Payment Latest => AsSaved.Single(payment => payment.Id == Answered[0]);
 }

@@ -7,12 +7,16 @@
     var question = card.Question;
     var answer = card.Answer;
     var latest = question.Latest.Transaction;
-    var open = card.Unsaved || ReferenceEquals(card, host.Active);
-    var elsewhere = !card.Unsaved && host.Active is { Unsaved: true };
     var splitting = card.Split.Count > 0;
     var handler = card.Change is null ? null : "Split";
+    var choices = splitting ? [] : host.LineChoices(question);
+    var fits = splitting ? [] : host.FitsFor(question);
+    var wholes = choices.Select(choice => choice.LineIds).Concat(fits.Select(fit => fit.LineIds))
+        .Where(ids => ids.Count > 1 && ids.All(answer.Lines.Contains))
+        .ToList();
+    var covered = wholes.SelectMany(ids => ids).ToHashSet();
 }
-<form id="@(card.Unsaved ? "pending" : null)" method="post" asp-page-handler="@handler" asp-route-key="@card.Change" data-answer="@(splitting ? null : "")">
+<form class="answer" id="@(card.Unsaved ? "pending" : "answer")" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
 @if (host.Seen is { } seen)
 {
 <input type="hidden" name="seen" value="@seen">
@@ -21,10 +25,13 @@
 {
 <input type="hidden" name="terug" value="@back">
 }
+@if (host.Later is { } later)
+{
+<input type="hidden" name="later" value="@later">
+}
 <input type="hidden" name="ids" value="@string.Join(',', question.Payments.Select(payment => payment.Id))">
 @if (splitting)
 {
-<input type="hidden" name="Kind" value="lines">
 @foreach (var lineId in card.Split)
 {
 <input type="hidden" name="Lines" value="@lineId">
@@ -48,10 +55,6 @@
 <p>Changed parts apply only now. A rule divides later payments by the budgeted amounts.</p>
 }
 </fieldset>
-@if (answer.Always)
-{
-<input type="hidden" name="Always" value="true">
-}
 }
 else
 {
@@ -59,26 +62,30 @@ else
 {
 <p class="error" role="alert">@which</p>
 }
-<label class="choice"><input type="radio" name="Kind" value="lines" checked="@(answer.Kind == "lines")" autofocus="@(card.Wrong(Field.Kind) is not null)"> On one or more budget lines</label>
-<div class="choices">
 @if (card.Wrong(Field.Lines) is { } noLines)
 {
 <p class="error" role="alert">@noLines</p>
 }
-<details open="@(open && (answer.Lines.Count > 0 || card.Wrong(Field.Lines) is not null))">
-<summary>Budget lines</summary>
-@if (host.Choices(question).Count == 0)
+@if (fits.Count > 0)
 {
-<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
-}
-@foreach (var line in host.Choices(question))
+<h2>Fits best</h2>
+@foreach (var fit in fits)
 {
-<label class="choice"><input type="checkbox" name="Lines" value="@line.Id" checked="@answer.Lines.Contains(line.Id)" autofocus="@(card.Wrong(Field.Lines) is not null && line.Id == host.Choices(question)[0].Id)"> @host.Words.Line(line.Id)</label>
+    var choice = choices.FirstOrDefault(choice => choice.LineIds.SequenceEqual(fit.LineIds));
+    var first = host.Words.Lines.First(line => line.Id == fit.LineIds[0]);
+    Option(fit.LineIds, fit.Name, first.Group, $"{Where(first.Group, first.Owner)} · {host.Why(fit)}", choice?.Amount);
 }
-</details>
+}
+<h2>Not in the budget</h2>
+<div class="reasons">
+@{ Chip(Answer.Transfer, "Between our own accounts"); }
+@foreach (var reason in Answer.Reasons)
+{
+    Chip(reason, reason);
+}
+@{ Chip(Answer.Else, "Something else"); }
 </div>
-<label class="choice"><input type="radio" name="Kind" value="transfer" checked="@(answer.Kind == "transfer")"> Transfer to or from an own account</label>
-<div class="choices">
+<div class="for-own">
 @if (card.Wrong(Field.Account) is { } noAccount)
 {
 <p class="error" role="alert">@noAccount</p>
@@ -97,30 +104,62 @@ else
 <p><a class="button plain" href="/transacties/eigen-rekeningen?number=@number">Also an own account</a></p>
 }
 </div>
-<label class="choice"><input type="radio" name="Kind" value="outside" checked="@(answer.Kind == "outside")"> Outside the budget</label>
-<div class="choices">
+<div class="for-else">
 @if (card.Wrong(Field.Reason) is { } noReason)
 {
 <p class="error" role="alert">@noReason</p>
 }
 <label>Reason <input type="text" name="Reason" value="@answer.Reason" autofocus="@(card.Wrong(Field.Reason) is not null)" aria-invalid="@(card.Wrong(Field.Reason) is null ? null : "true")"></label>
 </div>
-@if (answer.Was is not null)
+<h2>Another budget line</h2>
+@if (choices.Count == 0)
 {
-<input type="hidden" name="Was" value="@answer.Was">
-}
-@if (question.Conditions is not null)
-{
-<label class="choice"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Always do this from now on</label>
-<p><small>@host.RuleSentence(question, card.Target)</small></p>
+<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
 }
 else
 {
-<p><small>@host.NoRule</small></p>
-}
-}
-@if (!card.Unsaved)
+<label hidden><input class="find" type="text" placeholder="Type to find it, for example insurance" aria-label="Find a budget line" autocomplete="off"></label>
+<div class="lines">
+@foreach (var group in choices.GroupBy(choice => (choice.Owner, choice.Group)))
 {
-<p><button class="@(elsewhere ? "plain" : null)">@card.Button</button></p>
+<details open="@group.Any(choice => choice.LineIds.All(answer.Lines.Contains))">
+<summary><span>@Where(group.Key.Group, group.Key.Owner)</span><span class="muted">@group.Count()</span></summary>
+@foreach (var choice in group)
+{
+    Option(choice.LineIds, choice.Name, choice.Group, Where(choice.Group, choice.Owner), choice.Amount);
+}
+</details>
+}
+</div>
+<p class="none muted" hidden>No line has that name.</p>
+}
+@if (question.Conditions is not null)
+{
+<details class="more">
+<summary>What is done by itself next time</summary>
+<p>@host.RuleSentence(question, card.Target)</p>
+</details>
+}
+}
+@if (splitting && answer.Always)
+{
+<input type="hidden" name="Always" value="true">
 }
 </form>
+
+@{
+    string Where(string group, string owner) =>
+        owner == BudgetView.Joint ? group : $"{group} · {host.OwnerLabel(owner)}";
+
+    void Option(IReadOnlyList<long> ids, string name, string group, string where, AmountVersion? amount)
+    {
+        var whole = ids.Count > 1;
+        var chosen = whole ? ids.All(answer.Lines.Contains) : answer.Lines.Contains(ids[0]) && !covered.Contains(ids[0]);
+<label class="option" data-name="@name" data-find="@name @group"><input type="checkbox" name="@(whole ? "Whole" : "Lines")" value="@string.Join(',', ids)" checked="@chosen"><span>@name<small class="where muted">@where</small></span><span class="n">@if (amount is not null) {@Dutch.Amount(Math.Abs(amount.Amount)) @Dutch.Rhythm(amount.Rhythm)}</span></label>
+    }
+
+    void Chip(string value, string label)
+    {
+<label class="chip"><input type="checkbox" name="Other" value="@value" checked="@answer.Other.Contains(value)">@label</label>
+    }
+}

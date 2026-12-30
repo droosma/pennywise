@@ -44,7 +44,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Questions (1)</a>", asked);
         Assert.Contains($"From now on: money you pay to account {Water}", asked);
 
-        var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
+        var saved = await Answer(browser, Ids(), ("Lines", $"{line}"), ("Always", "true"));
 
         Assert.Contains("Saved: Voorbeeld, 12 payments on Wonen · Water", saved);
         Assert.Contains("goes to Wonen · Water.", saved);
@@ -65,7 +65,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Import(browser, Row("W1", "01-11-2026", "20,00", Water), Row("T1", "02-11-2026", "5,00", Town));
         var water = Store.Unplaced().Where(row => row.Transaction.Reference == "W1").Select(row => row.Id).ToList();
 
-        var saved = await Answer(browser, water, ("Kind", "lines"), ("Lines", $"{line}"));
+        var saved = await Answer(browser, water, ("Lines", $"{line}"));
 
         Assert.Contains("Questions (1)</a>", saved);
         Assert.Empty(RuleStore.All());
@@ -128,15 +128,15 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("name=\"Reason\" value=\"cadeau\"", asked);
         Assert.Single(Store.Unplaced());
 
-        await Answer(browser, Ids(), ("Kind", "outside"), ("Lines", $"{line}"), ("Reason", "cadeau"));
+        await Answer(browser, Ids(), ("Other", "else"), ("Lines", $"{line}"), ("Reason", "cadeau"));
 
         Assert.Equal("cadeau", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
     }
 
     [Theory]
-    [InlineData("outside", "Lines", "Enter a reason why this is outside the budget.")]
+    [InlineData("else", "Lines", "Enter a reason why this is outside the budget.")]
     [InlineData("transfer", "Lines", "Choose the own account of this transfer.")]
-    [InlineData("lines", "Reason", "Choose at least one budget line.")]
+    [InlineData("Paid back to us", "Lines", "You filled in budget lines and a reason. Choose which one it is.")]
     public async Task A_chosen_kind_with_a_missing_value_is_asked_about_and_not_replaced(
         string kind, string filled, string message)
     {
@@ -144,7 +144,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var line = AddLine("Water", 20m);
         await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
 
-        var asked = await Answer(browser, Ids(), ("Kind", kind), (filled, filled == "Lines" ? $"{line}" : "cadeau"),
+        var asked = await Answer(browser, Ids(), ("Other", kind), (filled, $"{line}"),
             ("Always", "true"));
 
         Assert.Contains(message, asked);
@@ -163,7 +163,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Import(browser, Row("T1", "02-12-2026", "660,00", Town));
         var ids = Ids();
         (string, string)[] chosen =
-            [("Kind", "lines"), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];
+            [("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];
 
         var refused = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "330,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "109,99")]);
@@ -209,12 +209,12 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Save this split</button>", opened);
         Assert.DoesNotContain(">Save</button>", opened);
 
-        var refused = await Post(browser, $"{Page}?handler=Split&key={key}", ("Kind", "lines"), ("Lines", $"{property}"),
+        var refused = await Post(browser, $"{Page}?handler=Split&key={key}", ("Lines", $"{property}"),
             ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "99,99"));
 
         Assert.Contains("The difference is € 0,01 too little.", refused);
 
-        var changed = await Post(browser, $"{Page}?handler=Split&key={key}", ("Kind", "lines"), ("Lines", $"{property}"),
+        var changed = await Post(browser, $"{Page}?handler=Split&key={key}", ("Lines", $"{property}"),
             ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
 
         Assert.Contains("Saved: Voorbeeld, 2 payments on 2 lines", changed);
@@ -241,7 +241,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Store.Place(Assert.Single(seen).Id, new Placement.Outside("feest"), new PlacedBy.Person(User));
 
         var opened = await Read(await browser.GetAsync($"{Page}?split={key}"));
-        var refused = await Post(browser, $"{Page}?handler=Split&key={key}", ("Kind", "lines"), ("Lines", $"{property}"),
+        var refused = await Post(browser, $"{Page}?handler=Split&key={key}", ("Lines", $"{property}"),
             ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
 
         Assert.Contains("Somebody changed a payment of this answer after it. Nothing is changed.", opened);
@@ -261,7 +261,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Always", "true"));
         var before = Allocations();
 
-        var split = await Post(browser, $"{Page}?handler=Split&key=0123abcd", ("Kind", "lines"), ("Lines", $"{property}"),
+        var split = await Post(browser, $"{Page}?handler=Split&key=0123abcd", ("Lines", $"{property}"),
             ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
         var undone = await Post(browser, $"{Page}?handler=Undo", ("key", "0123abcd"));
 
@@ -371,7 +371,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var waste = AddLine("Afvalstoffenheffing", 100m);
         await Import(browser, Row("T1", "02-11-2026", "330,00", Town), Row("T2", "02-12-2026", "660,00", Town));
 
-        var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{property}"), ("Lines", $"{sewer}"),
+        var saved = await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"),
             ("Lines", $"{waste}"), ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"),
             ($"Parts[{waste}]", "100,00"), ("Always", "true"));
 
@@ -396,7 +396,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Import(browser, Row("T1", "02-11-2026", "660,00", Town), Row("T2", "02-12-2026", "900,00", Town));
         var ids = Ids();
         (string, string)[] chosen =
-            [("Kind", "lines"), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];
+            [("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];
 
         var saved = await Answer(browser, ids, chosen);
         var split = await Read(await browser.GetAsync($"{Page}?split={Key(saved)}"));
@@ -420,7 +420,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         _host.Services.GetRequiredService<BudgetStore>().StopLine(old, new DateOnly(2026, 1, 1), User);
         await Import(browser, Row("W1", "01-12-2026", "20,00", Water));
 
-        var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{current}"), ("Always", "true"));
+        var saved = await Answer(browser, Ids(), ("Lines", $"{current}"), ("Always", "true"));
 
         Assert.Contains("Note: another rule says something else. Pennywise asks this again next time.", saved);
 
@@ -438,7 +438,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Questions (2)</a>", await Read(await browser.GetAsync(Page)));
         var first = Store.Unplaced().Where(row => row.Transaction.Reference == "W1").Select(row => row.Id).ToList();
 
-        var saved = await Answer(browser, first, ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
+        var saved = await Answer(browser, first, ("Lines", $"{line}"), ("Always", "true"));
 
         Assert.Contains("Saved: Voorbeeld, 1 payment on Wonen · Water", saved);
         Assert.Contains("Also placed at once from other open questions: 1 payment.", saved);
@@ -455,8 +455,8 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Import(first, Row("T1", "02-12-2026", "5,00", Town));
         var ids = Ids();
 
-        await Answer(first, ids, ("Kind", "outside"), ("Reason", "cadeau"));
-        var page = await Answer(second, ids, ("Kind", "outside"), ("Reason", "iets anders"), ("Always", "true"));
+        await Answer(first, ids, ("Other", "else"), ("Reason", "cadeau"));
+        var page = await Answer(second, ids, ("Other", "else"), ("Reason", "iets anders"), ("Always", "true"));
 
         Assert.Contains("This question is already answered. Nothing is saved.", page);
         Assert.Empty(RuleStore.All());
@@ -473,7 +473,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Import(browser, Row("W0", "01-12-2025", "20,00", Water), Row("W1", "01-12-2026", "20,00", Water));
         Assert.Equal($"W0 {old} -2000", Allocations());
 
-        var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{current}"), ("Always", "true"));
+        var saved = await Answer(browser, Ids(), ("Lines", $"{current}"), ("Always", "true"));
 
         Assert.Contains("This replaces an earlier rule", saved);
         Assert.DoesNotContain("Note:", saved);
@@ -490,23 +490,23 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
         var savings = Store.AddAccount("1000001", "Sparen", AccountKind.Pot, "joint");
 
-        var saved = await Answer(browser, Ids(), ("Kind", "transfer"), ("Account", $"{savings}"), ("Always", "true"));
+        var saved = await Answer(browser, Ids(), ("Other", "transfer"), ("Account", $"{savings}"), ("Always", "true"));
 
         Assert.Contains("counts as a transfer between own accounts (Sparen).", saved);
         Assert.Empty(Store.Unplaced());
     }
 
     [Theory]
-    [InlineData("lines", "Choose at least one budget line.")]
-    [InlineData("transfer", "Choose the own account of this transfer.")]
-    [InlineData("outside", "Enter a reason")]
-    [InlineData("", "Choose what kind of payment this is.")]
-    public async Task An_incomplete_answer_says_what_is_missing(string kind, string message)
+    [InlineData("Lines", "999", "Choose at least one budget line.")]
+    [InlineData("Other", "transfer", "Choose the own account of this transfer.")]
+    [InlineData("Other", "else", "Enter a reason")]
+    [InlineData("Other", "", "Choose a budget line, or why it is not in the budget.")]
+    public async Task An_incomplete_answer_says_what_is_missing(string field, string value, string message)
     {
         var browser = await SignedIn();
         await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
 
-        var page = await Answer(browser, Ids(), ("Kind", kind));
+        var page = await Answer(browser, Ids(), (field, value));
 
         Assert.Contains(message, page);
         Assert.Single(Store.Unplaced());
@@ -518,7 +518,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var browser = await SignedIn();
         await Import(browser, [.. Enumerable.Range(1, 1100).Select(number => Row($"T{number}", "02-12-2026", "1,00", Town))]);
 
-        var page = await Answer(browser, Ids(), ("Kind", "outside"), ("Reason", "cadeau"));
+        var page = await Answer(browser, Ids(), ("Other", "else"), ("Reason", "cadeau"));
 
         Assert.Contains("Saved: Voorbeeld, 1100 payments outside the budget (cadeau)", page);
         Assert.Empty(Store.Unplaced());

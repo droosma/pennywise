@@ -6,15 +6,16 @@ namespace Pennywise.Host.Pages.Transactions;
 
 public sealed class Answer
 {
-    public const string OnLines = "lines";
     public const string Transfer = "transfer";
-    public const string Outside = "outside";
+    public const string Else = "else";
 
-    public string? Kind { get; set; }
-
-    public string? Was { get; set; }
+    public static readonly IReadOnlyList<string> Reasons = ["Holiday or day out", "One-time purchase", "Paid back to us"];
 
     public List<long> Lines { get; set; } = [];
+
+    public List<string> Whole { get; set; } = [];
+
+    public List<string> Other { get; set; } = [];
 
     public Dictionary<long, string?> Parts { get; set; } = [];
 
@@ -23,6 +24,14 @@ public sealed class Answer
     public string? Reason { get; set; }
 
     public bool Always { get; set; }
+
+    public void Outside(string reason)
+    {
+        if (Reasons.Contains(reason))
+            Other = [reason];
+        else
+            (Other, Reason) = ([Else], reason);
+    }
 }
 
 public enum Field
@@ -42,8 +51,6 @@ public sealed record Card(Question Question, Answer Answer, Problem? Problem, IR
 
     public bool Unsaved => Problem is not null;
 
-    public string Button => Split.Count > 0 ? "Save this split" : "Save";
-
     public string? Wrong(Field field) => Problem?.Field == field ? Problem.Message : null;
 }
 
@@ -58,9 +65,33 @@ public abstract class AnswerPageModel(
 
     public virtual string? ReturnTo => null;
 
+    public virtual string? Later => null;
+
+    public virtual string SaveLabel => "Save";
+
+    public virtual Proposal? Thought(Question question) => null;
+
+    public virtual string Why(Fit fit) => fit.Why;
+
+    public IReadOnlyList<LineChoice> LineChoices(Question question) =>
+        Fits.Choices(Words.Lines, question.Latest.Transaction.Date);
+
+    public IReadOnlyList<Fit> FitsFor(Question question)
+    {
+        var asked = question.Payments.Select(payment => payment.Id).ToHashSet();
+        var earlier = Core.Questions.Examples(store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList());
+        return Fits.For(question, Words.Lines, earlier, Thought(question));
+    }
+
+    protected static bool ByItself(Question question) =>
+        question.Conditions is not null
+        && (question.Payments.Count > 1 || !string.IsNullOrWhiteSpace(question.Latest.Transaction.CreditorId));
+
     public virtual string NoRule => "This payment has nothing to make a rule from. Pennywise asks again next time.";
 
     public virtual string? OwnAccountNumber(Question question) => null;
+
+    public string OwnerLabel(string owner) => AccountForm.Label(AccountForm.Owners(users), owner);
 
     protected TransactionStore Store => store;
 
@@ -83,50 +114,52 @@ public abstract class AnswerPageModel(
 
     protected (RuleTarget Target, List<(long Id, Placement Placement)> Placements)? Read(Question question, Answer answer)
     {
-        if (answer.Kind is null || answer.Kind == answer.Was)
+        answer.Lines = answer.Lines
+            .Concat(answer.Whole.SelectMany(whole => whole.Split(','))
+                .Select(id => long.TryParse(id, out var line) ? line : 0))
+            .Distinct()
+            .ToList();
+
+        var reasons = answer.Other.Where(Answer.Reasons.Contains).Distinct().ToList();
+        if (answer.Other.Contains(Answer.Else) && string.IsNullOrWhiteSpace(answer.Reason))
+            return Ask(question, answer, Field.Reason,
+                "Enter a reason why this is outside the budget.", "Enter a reason to save this");
+        if (answer.Other.Contains(Answer.Transfer) && answer.Account is null)
+            return AskAccount(question, answer);
+
+        var filled = Filled(answer, reasons);
+        if (filled.Count > 1 || reasons.Count > 1)
         {
-            var filled = Filled(answer);
-            if (filled.Count == 1)
-            {
-                answer.Kind = filled[0].Kind;
-            }
-            else if (filled.Count > 1)
-            {
-                answer.Kind = answer.Was = null;
-                return Ask(question, answer, Field.Kind,
-                    $"You filled in {string.Join(" and ", filled.Select(kind => kind.Name))}. Choose which one it is.",
-                    "Choose one kind of payment to save this");
-            }
+            var both = filled.Count > 1 ? string.Join(" and ", filled) : "more than one reason";
+            return Ask(question, answer, Field.Kind,
+                $"You filled in {both}. Choose which one it is.", "Choose one kind of payment to save this");
         }
 
-        switch (answer.Kind)
+        if (answer.Lines.Count > 0)
         {
-            case Answer.OnLines:
-                var chosen = Choices(question).Where(line => answer.Lines.Contains(line.Id)).ToList();
-                if (chosen.Count == 0 || chosen.Count != answer.Lines.Distinct().Count())
-                    return Ask(question, answer, Field.Lines,
-                        "Choose at least one budget line.", "Choose a budget line to save this");
+            var chosen = Choices(question).Where(line => answer.Lines.Contains(line.Id)).ToList();
+            if (chosen.Count == 0 || chosen.Count != answer.Lines.Count)
+                return Ask(question, answer, Field.Lines,
+                    "Choose at least one budget line.", "Choose a budget line to save this");
 
-                var lines = new RuleTarget.Lines(chosen.Select(line => line.Id).ToList());
-                return Divide(question, answer, chosen, lines) is { } divided ? (lines, divided) : null;
-            case Answer.Transfer:
-                if (Others(question).All(account => account.Id != answer.Account))
-                    return Ask(question, answer, Field.Account,
-                        "Choose the own account of this transfer.", "Choose an own account to save this");
-
-                return (new RuleTarget.Transfer(answer.Account!.Value),
-                    Same(question, new Placement.Transfer(answer.Account.Value)));
-            case Answer.Outside:
-                if (string.IsNullOrWhiteSpace(answer.Reason))
-                    return Ask(question, answer, Field.Reason,
-                        "Enter a reason why this is outside the budget.", "Enter a reason to save this");
-
-                return (new RuleTarget.Outside(answer.Reason.Trim()),
-                    Same(question, new Placement.Outside(answer.Reason.Trim())));
-            default:
-                return Ask(question, answer, Field.Kind,
-                    "Choose what kind of payment this is.", "Choose a kind of payment to save this");
+            var lines = new RuleTarget.Lines(chosen.Select(line => line.Id).ToList());
+            return Divide(question, answer, chosen, lines) is { } divided ? (lines, divided) : null;
         }
+
+        if (answer.Account is { } account)
+        {
+            if (Others(question).All(other => other.Id != account))
+                return AskAccount(question, answer);
+
+            return (new RuleTarget.Transfer(account), Same(question, new Placement.Transfer(account)));
+        }
+
+        var reason = reasons.FirstOrDefault() ?? answer.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+            return Ask(question, answer, Field.Kind,
+                "Choose a budget line, or why it is not in the budget.", "Choose a budget line or a reason to save this");
+
+        return (new RuleTarget.Outside(reason), Same(question, new Placement.Outside(reason)));
     }
 
     protected (Rule? Rule, bool Replaces) NewRule(Question question, RuleTarget target, bool always)
@@ -203,15 +236,15 @@ public abstract class AnswerPageModel(
         }
     }
 
-    private static List<(string Kind, string Name)> Filled(Answer answer)
+    private static List<string> Filled(Answer answer, List<string> reasons)
     {
-        var filled = new List<(string, string)>();
+        var filled = new List<string>();
         if (answer.Lines.Count > 0)
-            filled.Add((Answer.OnLines, "budget lines"));
+            filled.Add("budget lines");
         if (answer.Account is not null)
-            filled.Add((Answer.Transfer, "an own account"));
-        if (!string.IsNullOrWhiteSpace(answer.Reason))
-            filled.Add((Answer.Outside, "a reason"));
+            filled.Add("an own account");
+        if (reasons.Count > 0 || !string.IsNullOrWhiteSpace(answer.Reason))
+            filled.Add("a reason");
 
         return filled;
     }
@@ -224,6 +257,10 @@ public abstract class AnswerPageModel(
 
     private static List<(long, Placement)> Same(Question question, Func<BankTransaction, Placement> placement) =>
         question.Payments.Select(payment => (payment.Id, placement(payment.Transaction))).ToList();
+
+    private (RuleTarget, List<(long, Placement)>)? AskAccount(Question question, Answer answer) =>
+        Ask(question, answer, Field.Account,
+            "Choose the own account of this transfer.", "Choose an own account to save this");
 
     private (RuleTarget, List<(long, Placement)>)? Ask(
         Question question, Answer answer, Field field, string message, string todo)

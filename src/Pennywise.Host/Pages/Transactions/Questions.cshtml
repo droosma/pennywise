@@ -1,10 +1,24 @@
 @page "/transacties/vragen"
 @using Pennywise.Core
 @using Pennywise.Host
-@model Pennywise.Host.Pages.Transactions.QuestionsModel
+@using Pennywise.Host.Pages.Transactions
+@model QuestionsModel
 @{
     ViewData["Title"] = "Questions";
+    ViewData["OwnHead"] = true;
 }
+<div class="sheet narrow">
+<div class="head"><div><h1>@(Model.Active is null ? "Questions" : "What was this for?")</h1>
+@if (Model.Questions.Count > 0)
+{
+<p class="muted"><a href="/transacties/vragen/lijst">@(Model.Questions.Count == 1 ? "1 question left" : $"{Model.Questions.Count} questions left")</a></p>
+}
+</div>
+@if (Model.SkipLink is { } skip)
+{
+<div class="tools"><a class="button plain" href="@skip">Skip</a></div>
+}
+</div>
 @if (Model.Active is { Unsaved: true })
 {
 <p><span class="state">Not saved</span></p>
@@ -23,95 +37,37 @@
 <p><a href="/transacties/voorstellen">@(Model.Ready == 1 ? "1 proposal" : $"{Model.Ready} proposals") to approve at once</a></p>
 </section>
 }
-@if (Model.Active is null && Model.Questions.Count == 0)
+@if (Model.Saved is { } saved)
 {
-    await Message();
+    await Html.RenderPartialAsync("_Saved", (Model.Words, saved, Model.SavedKey!, Model.Later));
+}
+else if (Model.Notice is { } notice)
+{
+<div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
+}
+@if (Model.Active is { } active)
+{
+<section class="question" id="@(active.Change is null ? null : "split")">
+<partial name="_PaidFor" model="active.Question" />
+@if (!active.Unsaved && active.Change is null && Model.Thought(active.Question) is { } thought)
+{
+<p>@Model.Thinks(thought)<br><small>@thought.Reason</small></p>
+}
+@{ await Html.RenderPartialAsync("_AnswerForm", ((AnswerPageModel)Model, active)); }
+</section>
+}
+else if (Model.Questions.Count == 0)
+{
 <section class="card">
 <p>There are no open questions. <a href="/transacties/inlezen">Import a file</a></p>
 </section>
 }
-else
-{
-<p class="notice">Payments that look alike are one question together. The largest amount is at the top.</p>
-}
-@if (Model.Active is { } active)
-{
-    await Show(active);
-}
-@foreach (var question in Model.Questions)
-{
-    if (ReferenceEquals(question, Model.Before))
-    {
-        await Message();
-    }
-    await Show(Model.Fresh(question));
-}
-@if (Model.Before is null && Model.Questions.Count > 0)
-{
-    await Message();
-}
-
-@{
-    async Task Message()
-    {
-        if (Model.Saved is { } saved)
-        {
-            await Html.RenderPartialAsync("_Saved", (Model.Words, saved, Model.SavedKey!));
-        }
-        else if (Model.Notice is { } notice)
-        {
-<div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
-        }
-    }
-
-    async Task Show(Pennywise.Host.Pages.Transactions.Card card)
-    {
-        var question = card.Question;
-        var latest = question.Latest.Transaction;
-        var open = card.Unsaved || ReferenceEquals(card, Model.Active);
-        var thought = ReferenceEquals(card, Model.Active) ? null : Model.Thought(question);
-<section class="question card" id="@(card.Change is null ? null : "split")">
-<h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
-<p>@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments"), total <strong>@Dutch.Euro(question.Total)</strong></p>
-<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var payment in question.Payments.Take(3))
-{
-    Row(payment.Transaction);
-}
-</tbody></table>
-@if (question.Payments.Count > 3)
-{
-<details>
-<summary>Earlier payments: @(question.Payments.Count - 3)</summary>
-<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var payment in question.Payments.Skip(3))
-{
-    Row(payment.Transaction);
-}
-</tbody></table>
-</details>
-}
-@if (thought is not null)
-{
-<p>@Model.Thinks(thought)<br><small>@thought.Reason</small></p>
-}
-<details open="@(open || thought is not null)">
-<summary>Answer</summary>
-@{ await Html.RenderPartialAsync("_AnswerForm", ((Pennywise.Host.Pages.Transactions.AnswerPageModel)Model, card)); }
-</details>
-</section>
-    }
-
-    void Row(BankTransaction row)
-    {
-    <tr><td class="what">@Pennywise.Host.PlacementWords.Who(row)<small>@Dutch.Date(row.Date)@(row.Description.Length > 0 ? $" · {row.Description}" : "")</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
-    }
-}
+</div>
 <script src="/answer.js" defer></script>
 
 @section Savebar {
-@if (Model.Active is { Unsaved: true })
+@if (Model.Active is { } active)
 {
-<div class="savebar"><div class="wrap"><p><strong>@Model.Active.Problem!.Todo</strong></p><button form="pending">@Model.Active.Button</button></div></div>
+    await Html.RenderPartialAsync("_AnswerBar", ((AnswerPageModel)Model, active));
 }
 }

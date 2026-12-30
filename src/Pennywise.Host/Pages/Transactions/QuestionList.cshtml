@@ -1,0 +1,22 @@
+@page "/transacties/vragen/lijst"
+@using Pennywise.Host
+@model QuestionListModel
+@{
+    ViewData["Title"] = "All questions";
+}
+<div class="sheet narrow">
+@if (Model.Questions.Count == 0)
+{
+<p>There are no open questions.</p>
+}
+else
+{
+<p class="muted">The largest total is at the top. Pick one to answer it.</p>
+<ul class="rows">
+@foreach (var question in Model.Questions)
+{
+<li><a href="/transacties/vragen?vraag=@question.Latest.Id"><span>@PlacementWords.Who(question.Latest.Transaction)<small class="muted">@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments") · @Dutch.Date(question.Latest.Transaction.Date)</small></span><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span></a></li>
+}
+</ul>
+}
+</div>
