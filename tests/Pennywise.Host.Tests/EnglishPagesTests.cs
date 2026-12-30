@@ -37,7 +37,13 @@ public sealed partial class EnglishPagesTests : IDisposable
         AddLine("Insurance", LineKind.Bill);
         var pages = new List<string>();
         async Task Get(string url) => pages.Add(await Read(await browser.GetAsync(url)));
-        async Task Send(Task<HttpResponseMessage> response) => pages.Add(await Read(await response));
+        async Task Send(Task<HttpResponseMessage> response)
+        {
+            var sent = await response;
+            pages.Add(await Read(sent.StatusCode == HttpStatusCode.Redirect
+                ? await browser.GetAsync(sent.Headers.Location)
+                : sent));
+        }
 
         await Get("/transacties");
         await Get("/transacties/regels");
@@ -60,16 +66,21 @@ public sealed partial class EnglishPagesTests : IDisposable
         var ids = string.Join(',', Store.Unplaced().Select(row => row.Id));
         (string, string)[] split = [("ids", ids), ("Kind", "lines"), ("Lines", $"{water}"), ("Lines", $"{sewer}")];
         await Get(QuestionsPage);
-        await Send(TemporaryHost.Submit(browser, ImportPage, QuestionsPage, split));
-        await Send(TemporaryHost.Submit(browser, ImportPage, QuestionsPage, [.. split, ("Always", "true")]));
         await Send(TemporaryHost.Submit(browser, ImportPage, QuestionsPage,
-            [.. split, ($"Parts[{water}]", "10,00"), ($"Parts[{sewer}]", "20,00"), ("Always", "true")]));
+            [("ids", ids), ("Lines", $"{water}"), ("Reason", "gift")]));
+        await Send(TemporaryHost.Submit(browser, ImportPage, QuestionsPage,
+            [.. split, ($"Parts[{water}]", "10,00"), ($"Parts[{sewer}]", "10,00")]));
+        await Send(TemporaryHost.Submit(browser, ImportPage, QuestionsPage, [.. split, ("Always", "true")]));
+        var key = Regex.Match(pages[^1], "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
+        await Get($"{QuestionsPage}?split={key}");
 
         var payment = Store.Payments()[0].Id;
         await Get("/transacties");
         await Get($"/transacties/anders/{payment}");
+        await Get($"/transacties/anders/{payment}?split=true");
         await Get("/transacties/regels");
         await Get($"/transacties/regels?weg={_host.Services.GetRequiredService<RuleStore>().All()[0].Id}");
+        await Send(TemporaryHost.Submit(browser, ImportPage, $"{QuestionsPage}?handler=Undo", ("key", key)));
         await Send(TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "much")));
         var saved = await TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "100"));
         await Get(saved.Headers.Location!.ToString());

@@ -57,6 +57,11 @@ else if (Model is Pennywise.Host.Notice notice)
 {
 <p>@line</p>
 }
+@if (notice.Split is { } split)
+{
+    await Html.RenderPartialAsync("/Pages/Transactions/_Split.cshtml", split);
+<p class="links"><a href="@split.ChangeUrl">Change the split</a></p>
+}
 @if (notice.Link is { } link)
 {
 <p class="links"><a href="@link.Url">@link.Text</a></p>

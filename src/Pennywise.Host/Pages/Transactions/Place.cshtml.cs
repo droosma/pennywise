@@ -33,14 +33,25 @@ public sealed class PlaceModel(
         ? "Pennywise recognises the own account and sees such payments as a transfer. A rule does not change that."
         : base.NoRule;
 
-    public IActionResult OnGet(long id, string? terug, string? fout)
+    public IActionResult OnGet(long id, string? terug, string? fout, bool split)
     {
         if (!Load(id, terug))
             return Missing();
 
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";
-        Active = new Card(Question, Current(), null, [], null);
+        var answer = Current();
+        if (split && answer.Lines.Count > 1)
+        {
+            answer.Parts = _payment.Parts.ToDictionary(
+                part => part.LineId!.Value, part => (string?)BudgetForms.Input(Math.Abs(part.Amount)));
+            Active = new Card(Question, answer, null, answer.Lines.Order().ToList(), null);
+        }
+        else
+        {
+            Active = new Card(Question, answer, null, [], null);
+        }
+
         return Page();
     }
 
@@ -84,10 +95,11 @@ public sealed class PlaceModel(
     {
         var parts = Store.Payments().Single(payment => payment.Id == id).Parts;
         var row = _payment.Transaction;
+        var now = parts.Count == 1 ? $": {Words.Belongs(parts[0])}" : $" {parts.Count} lines";
         var text = new List<string>
         {
             $"Saved: {PlacementWords.Who(row)}, {Dutch.Euro(row.Amount)}, {Dutch.Date(row.Date)}",
-            $"It is now on: {string.Join(", ", parts.Select(Words.Belongs))}.",
+            $"It is now on{now}.",
         };
 
         var then = new List<string>();
@@ -112,7 +124,13 @@ public sealed class PlaceModel(
         if (then.Count > 0)
             text.Add(string.Join(' ', then));
 
-        var key = notices.Add(new Notice(text, link));
+        var change = $"/transacties/anders/{id}?split=true&terug={Uri.EscapeDataString(Back)}";
+        var key = notices.Add(new Notice(text, link)
+        {
+            Split = parts.Count > 1
+                ? new SplitShown(parts.Select(part => (Words.Belongs(part), part.Amount)).ToList(), change)
+                : null,
+        });
         return Redirect($"{Back}{(Back.Contains('?') ? '&' : '?')}melding={key}");
     }
 
@@ -127,11 +145,14 @@ public sealed class PlaceModel(
     private Answer Current()
     {
         var first = _payment.Parts.FirstOrDefault();
+        var kind = first?.OtherAccountId is not null ? Answer.Transfer
+            : first?.Reason is not null ? Answer.Outside
+            : first is not null ? Answer.OnLines
+            : null;
         return new Answer
         {
-            Kind = first?.OtherAccountId is not null ? Answer.Transfer
-                : first?.Reason is not null ? Answer.Outside
-                : Answer.OnLines,
+            Kind = kind,
+            Was = kind,
             Lines = _payment.Parts.Where(part => part.LineId is not null).Select(part => part.LineId!.Value).ToList(),
             Account = first?.OtherAccountId,
             Reason = first?.Reason,

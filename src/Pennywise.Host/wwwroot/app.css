@@ -342,3 +342,10 @@ nav.links { align-items: center; }
 /* Proposals: the payments behind a count */
 .behind summary { cursor: pointer; font-size: .875rem; color: var(--muted); padding: 4px 0; }
 .behind ul { margin: 0 0 4px; padding-left: 18px; font-size: .875rem; }
+
+/* After an answer: the split behind the message, and Undo as a link */
+.saved p.what { margin: 0 0 4px; }
+.saved td.what { font-weight: 400; }
+.saved details summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
+.saved .links { margin: 0; }
+button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400; color: var(--ink); background: none; text-decoration: underline; text-underline-offset: 3px; }

@@ -169,7 +169,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var url = $"/transacties/anders/{payment}";
         (string, string)[] chosen = [("Kind", "lines"), ("Lines", $"{water}"), ("Lines", $"{sewer}")];
 
-        var split = await Read(await Place(browser, url, chosen));
+        var split = await Get(browser, $"{url}?split=true");
 
         Assert.Contains($"name=\"Parts[{water}]\" value=\"7,00\"", split);
         Assert.Contains($"name=\"Parts[{sewer}]\" value=\"23,00\"", split);
@@ -177,6 +177,30 @@ public sealed partial class TransactionsPageTests : IDisposable
         await Place(browser, url, [.. chosen, ($"Parts[{water}]", "7,00"), ($"Parts[{sewer}]", "23,00")]);
 
         Assert.Equal([-7m, -23m], Store.Payments().Single().Parts.Select(part => part.Amount));
+    }
+
+    [Fact]
+    public async Task A_correction_on_several_lines_is_saved_at_once_and_its_split_can_be_changed()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Store.Place(payment, new Placement.Outside("cadeau"), new PlacedBy.Person(User));
+        var url = $"/transacties/anders/{payment}";
+
+        var asked = await Read(await Place(browser, url, ("Was", "outside"), ("Kind", "outside"), ("Reason", "cadeau"),
+            ("Lines", $"{water}")));
+
+        Assert.Contains("You filled in budget lines and a reason.", asked);
+
+        var saved = await Place(browser, url, ("Lines", $"{water}"), ("Lines", $"{sewer}"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        var after = await Get(browser, saved.Headers.Location!.ToString());
+        Assert.Contains("is now on 2 lines.", after);
+        Assert.Contains($"href=\"{url}?split=true&terug=%2Ftransacties\">Change the split</a>", after);
+        Assert.Equal([-15m, -15m], Store.Payments().Single().Parts.Select(part => part.Amount));
     }
 
     [Fact]

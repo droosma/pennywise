@@ -1,0 +1,10 @@
+@model Pennywise.Host.SplitShown
+<details>
+<summary>Split</summary>
+<table class="pick paid"><tbody>
+@foreach (var (line, amount) in Model.Parts)
+{
+<tr><td class="what">@line</td><td class="n amount">@Pennywise.Host.Dutch.Amount(amount)</td></tr>
+}
+</tbody></table>
+</details>

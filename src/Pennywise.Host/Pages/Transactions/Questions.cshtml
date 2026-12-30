@@ -15,15 +15,6 @@
 <p><strong>@message</strong></p>
 </section>
 }
-@if (Model.Done.Count > 0)
-{
-<section class="card" role="status">
-@foreach (var sentence in Model.Done)
-{
-<p>@sentence</p>
-}
-</section>
-}
 <partial name="_OwnAccountsFirst" model="Model.Guessed" />
 <partial name="_ModelState" />
 @if (Model.Ready > 0)
@@ -34,6 +25,7 @@
 }
 @if (Model.Active is null && Model.Questions.Count == 0)
 {
+    await Message();
 <section class="card">
 <p>There are no open questions. <a href="/transacties/inlezen">Import a file</a></p>
 </section>
@@ -48,17 +40,37 @@ else
 }
 @foreach (var question in Model.Questions)
 {
+    if (ReferenceEquals(question, Model.Before))
+    {
+        await Message();
+    }
     await Show(Model.Fresh(question));
+}
+@if (Model.Before is null && Model.Questions.Count > 0)
+{
+    await Message();
 }
 
 @{
+    async Task Message()
+    {
+        if (Model.Saved is { } saved)
+        {
+            await Html.RenderPartialAsync("_Saved", (Model.Words, saved, Model.SavedKey!));
+        }
+        else if (Model.Notice is { } notice)
+        {
+<div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
+        }
+    }
+
     async Task Show(Pennywise.Host.Pages.Transactions.Card card)
     {
         var question = card.Question;
         var latest = question.Latest.Transaction;
         var open = card.Unsaved || ReferenceEquals(card, Model.Active);
         var thought = ReferenceEquals(card, Model.Active) ? null : Model.Thought(question);
-<section class="question card">
+<section class="question card" id="@(card.Change is null ? null : "split")">
 <h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
 <p>@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments"), total <strong>@Dutch.Euro(question.Total)</strong></p>
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
@@ -95,10 +107,11 @@ else
     <tr><td class="what">@Pennywise.Host.PlacementWords.Who(row)<small>@Dutch.Date(row.Date)@(row.Description.Length > 0 ? $" · {row.Description}" : "")</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
     }
 }
+<script src="/answer.js" defer></script>
 
 @section Savebar {
 @if (Model.Active is { Unsaved: true })
 {
-<div class="savebar"><div class="wrap"><p><strong>Your answer is not saved yet.</strong></p><button form="pending">Save</button></div></div>
+<div class="savebar"><div class="wrap"><p><strong>@Model.Active.Problem!.Todo</strong></p><button form="pending">@Model.Active.Button</button></div></div>
 }
 }

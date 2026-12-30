@@ -10,7 +10,9 @@ public sealed class Answer
     public const string Transfer = "transfer";
     public const string Outside = "outside";
 
-    public string? Kind { get; set; } = OnLines;
+    public string? Kind { get; set; }
+
+    public string? Was { get; set; }
 
     public List<long> Lines { get; set; } = [];
 
@@ -23,9 +25,26 @@ public sealed class Answer
     public bool Always { get; set; }
 }
 
-public sealed record Card(Question Question, Answer Answer, string? Problem, IReadOnlyList<long> Split, RuleTarget? Target)
+public enum Field
 {
-    public bool Unsaved => Problem is not null || Split.Count > 0;
+    Kind,
+    Lines,
+    Account,
+    Reason,
+    Split,
+}
+
+public sealed record Problem(Field Field, string Message, string Todo);
+
+public sealed record Card(Question Question, Answer Answer, Problem? Problem, IReadOnlyList<long> Split, RuleTarget? Target)
+{
+    public string? Change { get; init; }
+
+    public bool Unsaved => Problem is not null;
+
+    public string Button => Split.Count > 0 ? "Save this split" : "Save";
+
+    public string? Wrong(Field field) => Problem?.Field == field ? Problem.Message : null;
 }
 
 public abstract class AnswerPageModel(
@@ -62,29 +81,44 @@ public abstract class AnswerPageModel(
 
     protected (RuleTarget Target, List<(long Id, Placement Placement)> Placements)? Read(Question question, Answer answer)
     {
+        var filled = Filled(answer);
+        if (filled.Count == 1)
+            answer.Kind = filled[0].Kind;
+        else if (filled.Count > 1 && (answer.Kind == answer.Was || filled.All(kind => kind.Kind != answer.Kind)))
+        {
+            answer.Kind = answer.Was = null;
+            return Ask(question, answer, Field.Kind,
+                $"You filled in {string.Join(" and ", filled.Select(kind => kind.Name))}. Choose which one it is.",
+                "Choose one kind of payment to save this");
+        }
+
         switch (answer.Kind)
         {
             case Answer.OnLines:
                 var chosen = Choices(question).Where(line => answer.Lines.Contains(line.Id)).ToList();
                 if (chosen.Count == 0 || chosen.Count != answer.Lines.Distinct().Count())
-                    return Ask(question, answer, "Choose at least one budget line.");
+                    return Ask(question, answer, Field.Lines,
+                        "Choose at least one budget line.", "Choose a budget line to save this");
 
                 var lines = new RuleTarget.Lines(chosen.Select(line => line.Id).ToList());
                 return Divide(question, answer, chosen, lines) is { } divided ? (lines, divided) : null;
             case Answer.Transfer:
                 if (Others(question).All(account => account.Id != answer.Account))
-                    return Ask(question, answer, "Choose the own account of this transfer.");
+                    return Ask(question, answer, Field.Account,
+                        "Choose the own account of this transfer.", "Choose an own account to save this");
 
                 return (new RuleTarget.Transfer(answer.Account!.Value),
                     Same(question, new Placement.Transfer(answer.Account.Value)));
             case Answer.Outside:
                 if (string.IsNullOrWhiteSpace(answer.Reason))
-                    return Ask(question, answer, "Enter a reason why this is outside the budget.");
+                    return Ask(question, answer, Field.Reason,
+                        "Enter a reason why this is outside the budget.", "Enter a reason to save this");
 
                 return (new RuleTarget.Outside(answer.Reason.Trim()),
                     Same(question, new Placement.Outside(answer.Reason.Trim())));
             default:
-                return Ask(question, answer, "Choose what kind of payment this is.");
+                return Ask(question, answer, Field.Kind,
+                    "Choose what kind of payment this is.", "Choose a kind of payment to save this");
         }
     }
 
@@ -127,32 +161,25 @@ public abstract class AnswerPageModel(
         var latest = question.Latest.Transaction;
         var suggested = Suggested(latest, chosen);
         var ids = suggested.Select(part => part.LineId).ToList();
-        if (!answer.Parts.Keys.ToHashSet().SetEquals(ids))
+        var parts = suggested.Select(part => (part.LineId, Amount: Math.Abs(part.Amount))).ToList();
+        if (answer.Parts.Count > 0)
         {
-            answer.Parts = suggested.ToDictionary(part => part.LineId, part => (string?)BudgetForms.Input(Math.Abs(part.Amount)));
-            Active = new Card(question, answer, null, ids, target);
-            return null;
+            var typed = ids.Select(id => (LineId: id, Amount: ReadPart(answer.Parts.GetValueOrDefault(id)))).ToList();
+            if (typed.Any(part => part.Amount is null) || answer.Parts.Count != ids.Count)
+                return Refuse("Enter an amount for each budget line, such as 1.234,56.",
+                    "Enter an amount for each line to save this");
+
+            parts = typed.Select(part => (part.LineId, Amount: part.Amount!.Value)).ToList();
         }
 
-        var typed = ids.Select(id => (LineId: id, Amount: ReadPart(answer.Parts[id]))).ToList();
-        if (typed.Any(part => part.Amount is null))
-        {
-            Active = new Card(question, answer, "Enter an amount for each budget line, such as 1.234,56.", ids, target);
-            return null;
-        }
-
-        var parts = typed.Select(part => (part.LineId, Amount: part.Amount!.Value)).ToList();
         var total = parts.Sum(part => part.Amount);
         var due = Math.Abs(latest.Amount);
         if (total != due)
-        {
-            Active = new Card(question, answer,
+            return Refuse(
                 $"The parts add up to {Dutch.Euro(total)}, but the payment is {Dutch.Euro(due)}. " +
                 $"The difference is {Dutch.Euro(Math.Abs(due - total))} {(total < due ? "too little" : "too much")}. " +
                 "Nothing is saved.",
-                ids, target);
-            return null;
-        }
+                "Make the parts add up to save this");
 
         var budgeted = Split.ByBudget(latest.Amount, chosen, latest.Date)
             .ToDictionary(part => part.LineId, part => Math.Abs(part.Amount));
@@ -161,6 +188,25 @@ public abstract class AnswerPageModel(
             unchanged || due == 0m
                 ? Split.ByBudget(payment.Amount, chosen, payment.Date)
                 : Split.InProportion(payment.Amount, parts)));
+
+        List<(long, Placement)>? Refuse(string message, string todo)
+        {
+            Active = new Card(question, answer, new Problem(Field.Split, message, todo), ids, target);
+            return null;
+        }
+    }
+
+    private static List<(string Kind, string Name)> Filled(Answer answer)
+    {
+        var filled = new List<(string, string)>();
+        if (answer.Lines.Count > 0)
+            filled.Add((Answer.OnLines, "budget lines"));
+        if (answer.Account is not null)
+            filled.Add((Answer.Transfer, "an own account"));
+        if (!string.IsNullOrWhiteSpace(answer.Reason))
+            filled.Add((Answer.Outside, "a reason"));
+
+        return filled;
     }
 
     private static decimal? ReadPart(string? text) =>
@@ -172,9 +218,10 @@ public abstract class AnswerPageModel(
     private static List<(long, Placement)> Same(Question question, Func<BankTransaction, Placement> placement) =>
         question.Payments.Select(payment => (payment.Id, placement(payment.Transaction))).ToList();
 
-    private (RuleTarget, List<(long, Placement)>)? Ask(Question question, Answer answer, string problem)
+    private (RuleTarget, List<(long, Placement)>)? Ask(
+        Question question, Answer answer, Field field, string message, string todo)
     {
-        Active = new Card(question, answer, problem, [], null);
+        Active = new Card(question, answer, new Problem(field, message, todo), [], null);
         return null;
     }
 }

@@ -46,13 +46,14 @@ public sealed class RuleStore(Database database)
         return id;
     }
 
-    internal static long Add(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId)
+    internal static long Add(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId,
+        long? keptId = null, string? createdAt = null)
     {
         var id = Insert(connection, transaction,
-            "INSERT INTO rule(counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +
-            "outside_reason, user_id, created_at) VALUES ($counter, $creditor, $mandate, $text, $moneyIn, $other, $reason, " +
-            "$user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
-            ("$counter", rule.CounterAccount), ("$creditor", rule.CreditorId), ("$mandate", rule.Mandate),
+            "INSERT INTO rule(id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +
+            "outside_reason, user_id, created_at) VALUES ($id, $counter, $creditor, $mandate, $text, $moneyIn, $other, " +
+            "$reason, $user, coalesce($at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))",
+            ("$id", keptId), ("$at", createdAt), ("$counter", rule.CounterAccount), ("$creditor", rule.CreditorId), ("$mandate", rule.Mandate),
             ("$text", rule.TextContains), ("$moneyIn", rule.MoneyIn),
             ("$other", (rule.Target as RuleTarget.Transfer)?.AccountId),
             ("$reason", (rule.Target as RuleTarget.Outside)?.Reason), ("$user", userId));
@@ -62,6 +63,18 @@ public sealed class RuleStore(Database database)
 
         return id;
     }
+
+    internal static ReplacedRule Keep(SqliteConnection connection, SqliteTransaction transaction, Rule rule)
+    {
+        using var command = Command(connection, transaction, "SELECT user_id, created_at FROM rule WHERE id = $id",
+            ("$id", rule.Id));
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return new ReplacedRule(rule, reader.GetString(0), reader.GetString(1));
+    }
+
+    internal static void Restore(SqliteConnection connection, SqliteTransaction transaction, ReplacedRule old) =>
+        Add(connection, transaction, old.Rule, old.UserId, old.Rule.Id, old.CreatedAt);
 
     private static ILookup<long, long> Lines(SqliteConnection connection, SqliteTransaction transaction)
     {

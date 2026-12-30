@@ -46,7 +46,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
 
-        Assert.Contains("Saved: 12 payments placed.", saved);
+        Assert.Contains("Saved: Voorbeeld, 12 payments on Wonen · Water", saved);
         Assert.Contains("goes to Wonen · Water.", saved);
         Assert.Contains("There are no open questions.", saved);
         Assert.Contains("Questions (0)</a>", saved);
@@ -76,7 +76,65 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task Several_lines_show_the_split_first_and_a_split_that_does_not_add_up_is_refused()
+    public async Task Seven_ticked_lines_are_saved_with_one_press_and_the_parts_add_up_to_the_cent()
+    {
+        var browser = await SignedIn();
+        var lines = Enumerable.Range(1, 7).Select(number => AddLine($"Tax {number}", 100m)).ToList();
+        await Import(browser, Row("T1", "02-12-2026", "100,00", Town));
+
+        var saved = await Answer(browser, Ids(), [.. lines.Select(line => ("Lines", $"{line}"))]);
+
+        Assert.Contains("Saved: Voorbeeld, 1 payment on 7 lines", saved);
+        Assert.Contains("<summary>Split</summary>", saved);
+        Assert.Contains(">Change the split</a>", saved);
+        Assert.Contains(">Undo</button>", saved);
+        var parts = Assert.Single(Store.Payments()).Parts;
+        Assert.Equal(7, parts.Count);
+        Assert.Equal(-100m, parts.Sum(part => part.Amount));
+    }
+
+    [Theory]
+    [InlineData("Lines", null)]
+    [InlineData("Account", "transfer")]
+    [InlineData("Reason", "outside")]
+    public async Task What_somebody_clearly_means_is_enough_without_a_chosen_kind(string field, string? kind)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 20m);
+        await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
+        var savings = Store.AddAccount("1000001", "Sparen", AccountKind.Pot, "joint");
+        var value = field switch { "Lines" => $"{line}", "Account" => $"{savings}", _ => "cadeau" };
+
+        await Answer(browser, Ids(), (field, value));
+
+        var part = Assert.Single(Assert.Single(Store.Payments()).Parts);
+        Assert.Equal(kind == "transfer" ? savings : null, part.OtherAccountId);
+        Assert.Equal(kind == "outside" ? "cadeau" : null, part.Reason);
+        Assert.Equal(kind is null ? line : null, part.LineId);
+    }
+
+    [Fact]
+    public async Task A_line_and_a_reason_are_asked_about_and_both_stay()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 20m);
+        await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
+
+        var asked = await Answer(browser, Ids(), ("Lines", $"{line}"), ("Reason", "cadeau"));
+
+        Assert.Contains("You filled in budget lines and a reason. Choose which one it is.", asked);
+        Assert.Contains("Choose one kind of payment to save this", asked);
+        Assert.Contains($"name=\"Lines\" value=\"{line}\" checked=\"checked\"", asked);
+        Assert.Contains("name=\"Reason\" value=\"cadeau\"", asked);
+        Assert.Single(Store.Unplaced());
+
+        await Answer(browser, Ids(), ("Kind", "outside"), ("Lines", $"{line}"), ("Reason", "cadeau"));
+
+        Assert.Equal("cadeau", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
+    }
+
+    [Fact]
+    public async Task A_split_that_does_not_add_up_is_refused_with_the_difference()
     {
         var browser = await SignedIn();
         var property = AddLine("Onroerendezaakbelasting", 300m);
@@ -87,24 +145,13 @@ public sealed partial class QuestionsPageTests : IDisposable
         (string, string)[] chosen =
             [("Kind", "lines"), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];
 
-        var split = await Answer(browser, ids, chosen);
-
-        Assert.Contains("Split of € 660,00 on 2 December 2026", split);
-        Assert.Contains($"name=\"Parts[{property}]\" value=\"330,00\"", split);
-        Assert.Contains($"name=\"Parts[{sewer}]\" value=\"220,00\"", split);
-        Assert.Contains($"name=\"Parts[{waste}]\" value=\"110,00\"", split);
-        Assert.Single(Store.Unplaced());
-
-        var sentence = await Answer(browser, ids, [.. chosen, ("Always", "true")]);
-
-        Assert.Contains(
-            "divided over Wonen · Afvalstoffenheffing, Wonen · Onroerendezaakbelasting and Wonen · Rioolheffing,", sentence);
-
         var refused = await Answer(browser, ids,
-            [.. chosen, ($"Parts[{property}]", "330,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "100,00")]);
+            [.. chosen, ($"Parts[{property}]", "330,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "109,99")]);
 
-        Assert.Contains("add up to € 650,00, but the payment is € 660,00. The difference is € 10,00 too little.", refused);
-        Assert.Contains($"name=\"Parts[{waste}]\" value=\"100,00\"", refused);
+        Assert.Contains("add up to € 659,99, but the payment is € 660,00. The difference is € 0,01 too little.", refused);
+        Assert.Contains($"name=\"Parts[{waste}]\" value=\"109,99\"", refused);
+        Assert.Contains("Make the parts add up to save this", refused);
+        Assert.Contains("Save this split</button>", refused);
         Assert.Single(Store.Unplaced());
 
         var unreadable = await Answer(browser, ids,
@@ -121,9 +168,115 @@ public sealed partial class QuestionsPageTests : IDisposable
         var saved = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "100,00")]);
 
-        Assert.Contains("Saved: 1 payment placed.", saved);
+        Assert.Contains("Saved: Voorbeeld, 1 payment on 3 lines", saved);
         Assert.Empty(Store.Unplaced());
         Assert.Equal($"T1 {property} -34000,T1 {sewer} -22000,T1 {waste} -10000", Allocations());
+    }
+
+    [Fact]
+    public async Task Change_the_split_saves_new_amounts_and_undo_still_takes_the_answer_back()
+    {
+        var browser = await SignedIn();
+        var property = AddLine("Onroerendezaakbelasting", 300m);
+        var sewer = AddLine("Rioolheffing", 200m);
+        await Import(browser, Row("T1", "02-11-2026", "250,00", Town), Row("T2", "02-12-2026", "500,00", Town));
+        var saved = await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Always", "true"));
+        var key = Key(saved);
+
+        var opened = await Read(await browser.GetAsync($"{Page}?split={key}"));
+
+        Assert.Contains($"name=\"Parts[{property}]\" value=\"300,00\"", opened);
+        Assert.Contains("Save this split</button>", opened);
+        Assert.DoesNotContain(">Save</button>", opened);
+
+        var refused = await Post(browser, $"{Page}?handler=Split&key={key}", ("Kind", "lines"), ("Lines", $"{property}"),
+            ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "99,99"));
+
+        Assert.Contains("The difference is € 0,01 too little.", refused);
+
+        var changed = await Post(browser, $"{Page}?handler=Split&key={key}", ("Kind", "lines"), ("Lines", $"{property}"),
+            ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
+
+        Assert.Contains("Saved: Voorbeeld, 2 payments on 2 lines", changed);
+        Assert.Equal(
+            $"T1 {property} -20000,T1 {sewer} -5000,T2 {property} -40000,T2 {sewer} -10000", Allocations());
+
+        var undone = await Post(browser, $"{Page}?handler=Undo", ("key", key));
+
+        Assert.Contains("Undone: 2 payments are questions again. The rule of this answer is gone.", undone);
+        Assert.Equal(2, Store.Unplaced().Count);
+        Assert.Empty(RuleStore.All());
+    }
+
+    [Fact]
+    public async Task Undo_also_puts_back_what_the_rule_placed_and_removes_the_rule()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 20m);
+        await Import(browser,
+            [
+                Row("W0", "01-12-2026", "20,00", Water),
+                .. Enumerable.Range(1, 11).Select(number => Row($"W{number}", "01-11-2026", "20,00", Water, "NL00ZZZ000000000000")),
+            ]);
+        var first = Store.Unplaced().Where(row => row.Transaction.Reference == "W0").Select(row => row.Id).ToList();
+        var saved = await Answer(browser, first, ("Lines", $"{line}"), ("Always", "true"));
+        Assert.Contains("Also placed at once from other open questions: 11 payments.", saved);
+
+        var undone = await Post(browser, $"{Page}?handler=Undo", ("key", Key(saved)));
+
+        Assert.Contains("Undone: 12 payments are questions again. The rule of this answer is gone.", undone);
+        Assert.Equal(12, Store.Unplaced().Count);
+        Assert.Empty(RuleStore.All());
+    }
+
+    [Fact]
+    public async Task Undo_restores_the_rule_that_the_answer_replaced()
+    {
+        var browser = await SignedIn();
+        var old = AddLine("Oud water", 20m);
+        var current = AddLine("Water", 20m);
+        var oldRule = RuleStore.Add(new Rule(0, Water, null, null, null, false, new RuleTarget.Lines([old])), User);
+        _host.Services.GetRequiredService<BudgetStore>().StopLine(old, new DateOnly(2026, 1, 1), User);
+        await Import(browser, Row("W1", "01-12-2026", "20,00", Water));
+        var saved = await Answer(browser, Ids(), ("Lines", $"{current}"), ("Always", "true"));
+
+        var undone = await Post(browser, $"{Page}?handler=Undo", ("key", Key(saved)));
+
+        Assert.Contains("The earlier rule is back.", undone);
+        var rule = Assert.Single(RuleStore.All());
+        Assert.Equal(oldRule, rule.Id);
+        Assert.Equal(new RuleTarget.Lines([old]), rule.Target);
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task Undo_is_refused_when_somebody_changed_a_payment_after_the_answer()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
+        var saved = await Answer(browser, Ids(), ("Reason", "cadeau"));
+        Store.Place(Assert.Single(Store.Payments()).Id, new Placement.Outside("feest"), new PlacedBy.Person(User));
+
+        var refused = await Post(browser, $"{Page}?handler=Undo", ("key", Key(saved)));
+
+        Assert.Contains("Not undone: somebody changed a payment of this answer after it. Nothing is changed.", refused);
+        Assert.Equal("feest", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
+    }
+
+    [Fact]
+    public async Task After_saving_the_message_is_where_the_question_was_just_above_the_next_one()
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            [.. Enumerable.Range(1, 10).Select(number =>
+                Row($"T{number}", "02-12-2026", $"{110 - number},00", $"NL00TEST00000001{number:00}"))]);
+        var third = Store.Unplaced().Where(row => row.Transaction.Reference == "T3").Select(row => row.Id).ToList();
+
+        var page = await Answer(browser, third, ("Reason", "cadeau"));
+
+        var message = page.IndexOf("id=\"saved\"", StringComparison.Ordinal);
+        Assert.True(page.IndexOf("-€ 108,00", StringComparison.Ordinal) < message);
+        Assert.True(message < page.IndexOf("-€ 106,00", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -139,7 +292,7 @@ public sealed partial class QuestionsPageTests : IDisposable
             ("Lines", $"{waste}"), ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"),
             ($"Parts[{waste}]", "100,00"), ("Always", "true"));
 
-        Assert.Contains("Saved: 2 payments placed.", saved);
+        Assert.Contains("Saved: Voorbeeld, 2 payments on 3 lines", saved);
         Assert.DoesNotContain("Note:", saved);
         Assert.Equal(
             $"T1 {property} -17000,T1 {sewer} -11000,T1 {waste} -5000," +
@@ -162,13 +315,11 @@ public sealed partial class QuestionsPageTests : IDisposable
         (string, string)[] chosen =
             [("Kind", "lines"), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];
 
-        var split = await Answer(browser, ids, chosen);
+        var saved = await Answer(browser, ids, chosen);
+        var split = await Read(await browser.GetAsync($"{Page}?split={Key(saved)}"));
 
         Assert.Contains("each other payment follows the budget on its own date.", split);
         Assert.Contains($"name=\"Parts[{property}]\" value=\"600,00\"", split);
-
-        await Answer(browser, ids,
-            [.. chosen, ($"Parts[{property}]", "600,00"), ($"Parts[{sewer}]", "200,00"), ($"Parts[{waste}]", "100,00")]);
 
         Assert.Equal(
             $"T1 {property} -33000,T1 {sewer} -22000,T1 {waste} -11000," +
@@ -206,7 +357,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, first, ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
 
-        Assert.Contains("Saved: 1 payment placed.", saved);
+        Assert.Contains("Saved: Voorbeeld, 1 payment on Wonen · Water", saved);
         Assert.Contains("Also placed at once from other open questions: 1 payment.", saved);
         Assert.Contains("There are no open questions.", saved);
         Assert.Contains("Questions (0)</a>", saved);
@@ -286,7 +437,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var page = await Answer(browser, Ids(), ("Kind", "outside"), ("Reason", "cadeau"));
 
-        Assert.Contains("Saved: 1100 payments placed.", page);
+        Assert.Contains("Saved: Voorbeeld, 1100 payments outside the budget (cadeau)", page);
         Assert.Empty(Store.Unplaced());
     }
 
@@ -341,8 +492,18 @@ public sealed partial class QuestionsPageTests : IDisposable
             .Append(KeyValuePair.Create("ids", string.Join(',', ids)))
             .Append(KeyValuePair.Create("__RequestVerificationToken", token.Groups[1].Value));
 
-        return await Read(await browser.PostAsync(Page, new FormUrlEncodedContent(form)));
+        return await Followed(browser, await browser.PostAsync(Page, new FormUrlEncodedContent(form)));
     }
+
+    private static async Task<string> Followed(HttpClient browser, HttpResponseMessage response) =>
+        await Read(response.StatusCode == HttpStatusCode.Redirect
+            ? await browser.GetAsync(response.Headers.Location)
+            : response);
+
+    private async Task<string> Post(HttpClient browser, string url, params (string, string)[] fields) =>
+        await Followed(browser, await TemporaryHost.Submit(browser, ImportPage, url, fields));
+
+    private static string Key(string page) => Regex.Match(page, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
 
     private static async Task<string> Read(HttpResponseMessage response)
     {

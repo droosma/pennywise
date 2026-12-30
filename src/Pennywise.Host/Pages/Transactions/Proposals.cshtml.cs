@@ -60,7 +60,7 @@ public sealed class ProposalsModel(
             return Refuse(unknown);
 
         var chosen = ticked.Distinct().Select(value => listed[value]).ToList();
-        if (!store.Answer(chosen.Select(approval => (approval.Placements, approval.Rule)).ToList(), CurrentUser.From(User)!.Id))
+        if (store.Answer(chosen.Select(approval => (approval.Placements, approval.Rule)).ToList(), CurrentUser.From(User)!.Id) is null)
             return Refuse(ticked);
 
         foreach (var approval in chosen)
