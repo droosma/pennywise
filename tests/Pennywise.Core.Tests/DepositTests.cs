@@ -119,6 +119,22 @@ public class DepositTests
         Assert.Equal(["Pest control is not full any more: € 16,67 more"], july.Reasons);
     }
 
+    [Fact]
+    public void A_new_reserve_with_a_start_date_counts_until_twelve_deposits_filled_it()
+    {
+        var first = new DateOnly(2027, 1, 1);
+        var line = Pests with { Versions = [new(200, Rhythm.Yearly, first)] };
+
+        decimal Total(int month) => Deposits.For(first.AddMonths(month), [line],
+            Reserves.States([line], [], Starts(), true, Deposits.ReserveDate(first.AddMonths(month))), Incomes).Total;
+        decimal Held(int month) =>
+            Reserves.States([line], [], Starts(), true, first.AddMonths(month))[line.Id].Balance;
+
+        Assert.All(Enumerable.Range(0, 12), month => Assert.Equal(16.67m, Total(month)));
+        Assert.Equal(0m, Total(12));
+        Assert.Equal((16.67m, 33.33m), (Math.Round(Held(0), 2), Math.Round(Held(1), 2)));
+    }
+
     private static DepositMonth Month(int month, bool unsaidIsFull, ReserveStart[] starts)
     {
         var date = new DateOnly(2027, month, 1);

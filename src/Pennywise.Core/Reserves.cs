@@ -55,8 +55,22 @@ public static class Reserves
         IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date)
     {
         var firstSpent = spent.Count == 0 ? date : spent.Min(payment => payment.Date);
-        return known ?? new ReserveStart(firstSpent, line.On(date) is null ? 0m : FullYear(line, firstSpent));
+        if (known is not null)
+        {
+            return known;
+        }
+
+        if (Begins(line) is not { } begins)
+        {
+            return new ReserveStart(firstSpent, line.On(date) is null ? 0m : FullYear(line, firstSpent));
+        }
+
+        var dayBefore = begins.AddDays(-1);
+        return new ReserveStart(firstSpent < dayBefore ? firstSpent : dayBefore, 0m);
     }
+
+    public static DateOnly? Begins(BudgetLine line) =>
+        line.Versions.Any(version => version.From is null) ? null : line.Versions.Min(version => version.From);
 
     public static IReadOnlyDictionary<long, ReserveState> States(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
         ILookup<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date)

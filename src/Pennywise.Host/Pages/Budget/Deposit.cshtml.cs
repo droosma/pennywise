@@ -40,7 +40,8 @@ public sealed class DepositModel(BudgetStore store, BalanceStore balances, Reser
         Unsaid = balances.BillsAccount is null
             ? []
             : lines
-                .Where(line => full.Contains(line.Id) && !starts.ContainsKey(line.Id))
+                .Where(line => full.Contains(line.Id) && !starts.ContainsKey(line.Id)
+                    && Pennywise.Core.Reserves.Begins(line) is null)
                 .Select(Title)
                 .Order(StringComparer.Ordinal)
                 .ToList();
