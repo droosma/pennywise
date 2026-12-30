@@ -32,12 +32,14 @@ public sealed class ModelSetupTests : IDisposable
     [InlineData("127.0.0.1:8080", "test-model", "", "Model:Url is not an http or https address")]
     [InlineData("http://127.0.0.1:8080/v1", "", "", "Model:Name is missing")]
     [InlineData("http://127.0.0.1:8080/v1", "test-model", "yes", "Model:Think is not true or false")]
+    [InlineData("http://127.0.0.1:8080/v1", "test-model", "", "Model:Limit is not a number from 0 to 100", "101")]
     public async Task A_wrong_setting_is_logged_and_the_app_works_without_a_model(
-        string url, string name, string think, string problem)
+        string url, string name, string think, string problem, string limit = "")
     {
         _host.Settings["Model:Url"] = url;
         _host.Settings["Model:Name"] = name;
         _host.Settings["Model:Think"] = think;
+        _host.Settings["Model:Limit"] = limit;
 
         var response = await _host.CreateClient().GetAsync("/health");
 

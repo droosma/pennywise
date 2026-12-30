@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
 namespace Pennywise.Core;
 
 public sealed record OpenPayment(long Id, long AccountId, BankTransaction Transaction);
@@ -7,6 +10,16 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
     public OpenPayment Latest => Payments[0];
 
     public decimal Total => Payments.Sum(payment => payment.Transaction.Amount);
+
+    public PaymentGroup ForModel() => new(
+        Latest.Transaction.CounterName,
+        Latest.Transaction.Amount > 0,
+        Latest.Transaction.Method,
+        Payments.Count,
+        Payments.Select(payment => payment.Transaction.Amount).ToList(),
+        Payments.Select(payment => payment.Transaction.Date.Month).ToList(),
+        Payments.Select(payment => payment.Transaction.Description).ToList(),
+        Latest.Transaction.CreditorId);
 }
 
 public static class Questions
@@ -22,13 +35,32 @@ public static class Questions
             .ThenBy(question => question.Latest.Id)
             .ToList();
 
+    public static string Key(Question question) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            Alike(question.Latest).ToString())));
+
+    public static IReadOnlyList<PlacedExample> Examples(IReadOnlyList<Payment> payments)
+    {
+        var byUser = payments
+            .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null))
+            .ToDictionary(payment => payment.Id);
+        return Group(byUser.Values.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
+            .Select(question =>
+            {
+                var lines = byUser[question.Latest.Id].Parts.Select(part => part.LineId).OfType<long>().ToList();
+                return new PlacedExample(
+                    question.ForModel(), lines.Count > 0 ? ProposalKind.Lines : ProposalKind.Outside, lines);
+            })
+            .ToList();
+    }
+
     private static (string Counter, string Creditor, string Mandate, string Text, bool MoneyIn, long Alone) Alike(OpenPayment payment)
     {
         var rule = Rules.Suggest(payment.Transaction, new RuleTarget.Outside(""));
         var alone = Rules.Identifies(rule) ? 0 : payment.Id;
-        return (Key(rule.CounterAccount), Key(rule.CreditorId), Key(rule.Mandate), Key(rule.TextContains),
+        return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains),
             rule.MoneyIn == true, alone);
     }
 
-    private static string Key(string? value) => value?.ToUpperInvariant() ?? "";
+    private static string Upper(string? value) => value?.ToUpperInvariant() ?? "";
 }

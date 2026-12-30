@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Pennywise.Model;
@@ -6,6 +7,8 @@ namespace Pennywise.Host;
 
 internal static class ModelSetup
 {
+    private const int DefaultLimit = 80;
+
     public static string? AddModel(this WebApplicationBuilder builder)
     {
         var configuration = builder.Configuration;
@@ -25,11 +28,21 @@ internal static class ModelSetup
         if (!string.IsNullOrWhiteSpace(thinkSetting) && !bool.TryParse(thinkSetting, out think))
             return "Model:Think is not true or false";
 
+        var limit = DefaultLimit;
+        var limitSetting = configuration["Model:Limit"];
+        if (!string.IsNullOrWhiteSpace(limitSetting)
+            && (!int.TryParse(limitSetting, NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit > 100))
+        {
+            return "Model:Limit is not a number from 0 to 100";
+        }
+
         if (CheckHost(url.IdnHost) is { } problem)
             return problem;
 
         var options = new ModelOptions { Url = url, Name = name, Key = configuration["Model:Key"], Think = think };
         builder.Services.AddSingleton(_ => new ModelClient(options));
+        builder.Services.AddSingleton(services =>
+            new ProposingModel(name, limit, services.GetRequiredService<ModelClient>().Ask));
         return null;
     }
 
