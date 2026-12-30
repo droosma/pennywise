@@ -2,7 +2,6 @@
 @using Pennywise.Host.Pages.Budget
 @model BudgetRow
 @{
-    var checking = ViewData["Checking"] is true;
     var groups = Model.Rows.OrderByDescending(group => group.Total.PerYear).ToList();
     var largest = groups.Select(group => group.Total.PerYear).DefaultIfEmpty().Max();
 }

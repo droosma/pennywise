@@ -22,7 +22,7 @@
 <span class="state">Not saved yet</span>
 }
 <h1>@ViewData["Title"]</h1>
-@if (checkedSheet)
+@if (checkedSheet && Model.Views.Count > 0)
 {
 <p class="muted">This is what Pennywise read from <strong><bdi>@Model.FileName</bdi></strong>.@(Model.Payload is null ? "" : " Open a group to see its lines, then save it at the bottom of the screen.")</p>
 }
