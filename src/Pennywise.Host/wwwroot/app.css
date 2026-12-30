@@ -240,7 +240,7 @@ fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--rule); borde
 .tabs { max-width: 100%; overflow-x: auto; }
 .tabs a { white-space: nowrap; }
 .sheet > .notice, .sheet > .card { margin-bottom: 24px; }
-.sheet > section:not(.card) { margin-top: 32px; }
+.sheet > section:not(.card, .saved) { margin-top: 32px; }
 .sheet > [role="status"]:not(.saved) { margin: -12px 0 12px; padding: 6px 16px; }
 .sheet h2 { margin-bottom: 8px; }
 .ledger.incomes { --cols: minmax(0, 1fr) 4rem 9rem 9rem; }

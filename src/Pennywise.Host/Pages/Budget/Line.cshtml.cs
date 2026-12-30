@@ -281,13 +281,10 @@ public sealed class LineModel(
         var lines = store.Lines();
         var after = lines.Single(line => line.Id == before.Id);
         var from = version.From!.Value;
-        var later = after.Versions.Select(other => other.From)
-            .Where(date => date > from && !(date >= after.StoppedFrom))
-            .Min();
         var old = before.IgnoringStop(from);
         return Redirected(before.Id, new ChangeNotice(
             $"Saved: {Named(after.Name, after.Part)}", old is null ? null : AmountText.Of(old), AmountText.Of(version),
-            From(from, later), Total(after.Owner, Replaced(lines, before), lines, from),
+            From(from, after.NextChangeAfter(from)), Total(after.Owner, Replaced(lines, before), lines, from),
             ChangeNotice.See(after.Owner, from), OtherReading(before.Id, version.Amount, from)));
     }
 

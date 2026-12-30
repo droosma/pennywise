@@ -258,6 +258,18 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_amount_for_a_line_that_stops_shows_the_last_day()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+        Store.StopLine(id, new DateOnly(2027, 7, 1), User);
+
+        var page = await Saved(browser, $"/budget/regel/{id}", Fields(Seen(id), "25", "2027-03-01"));
+
+        Assert.Contains("From 1 March 2027 until 30 June 2027", Message(page));
+    }
+
+    [Fact]
     public async Task A_new_amount_after_the_stop_date_is_refused_at_the_date()
     {
         var browser = await SignedIn();
@@ -690,6 +702,8 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Equal(
             "Saved: Water € 385,00 → € 400,00 per year From 1 January 2027 Joint: € 33,33 per month € 1,25 more See January 2027",
             Message(page));
+        Assert.Equal(3, Regex.Count(page[..page.IndexOf("<div class=\"effect\">", StringComparison.Ordinal)]
+            .Split("<section class=\"saved\"")[1], "<p\\b"));
         Assert.Contains("href=\"/budget?van=joint&datum=2027-01-01\">See January 2027</a>", page);
     }
 
