@@ -14,7 +14,7 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     public IReadOnlyList<AccessRequest> Waiting { get; private set; } = [];
     public IReadOnlyList<string> Persons { get; private set; } = [];
     public AccessRequest? Asked { get; private set; }
-    public AppUser? Removing { get; private set; }
+    public User? Removing { get; private set; }
     public string? Message { get; private set; }
     public string Me => CurrentUser.From(User)!.Id;
 
