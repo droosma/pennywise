@@ -36,6 +36,20 @@ Open the pages in a browser: [overview.html](overview.html), [budget.html](budge
 - One filled button per page: the thing to do now. The others are plain.
 - After saving, the next page says what was saved, with the numbers.
 
+## Rules for editing
+
+Examples: [edit.html](edit.html) and [update.html](update.html). Before, one amount took five clicks and three pages, and the group was closed again afterwards.
+
+1. **Change it where you see it.** A line in the budget opens under itself, with the amount selected. Enter saves, Escape closes. The page comes back at the same place, with the same groups open and the line marked.
+2. **What changes often is in the row; the rest is one link away.** In the row: amount, rhythm, from when. On the page of the line: name, group, stop, note, history.
+3. **Many amounts are one task, not many.** `Update all amounts` has a field for every amount, one date for all, and one button. Each amount is as the bill has it, per month or per year, with the old one beside it.
+4. **Show the result before saving:** how many amounts changed, and the new total. Changed rows are marked.
+5. **The same change is made once.** Two lines with the same name, amount and rhythm for two people, such as a health insurance, usually change together. The form of the one offers `Same for Sam, now also € 1.986,00`, with the tick on. The message after saving names both.
+6. **Undo instead of "Are you sure?"** for a change that can be taken back. Undo adds the old amount to the history; it removes nothing.
+7. A default that is right most of the time: a change counts from the first day of the next month, and in November and December from 1 January.
+8. A refused form keeps everything that was typed, and goes to the first field that is wrong.
+9. The keyboard is enough: Tab goes from amount to amount, in the order of the page.
+
 ## Rules for messages
 
 Example: [saved.html](saved.html). The first version of the message after saving had five sentences and nine amounts for a change of € 1,25.
@@ -49,4 +63,4 @@ Example: [saved.html](saved.html). The first version of the message after saving
 
 ## Limits
 
-No script, no font or picture from elsewhere. Every page works at 390 px without scrolling sideways.
+No script, font or picture from elsewhere. Our own small scripts, such as [edit.js](edit.js), only add comfort: focus, a live count, a live total. Every page works without them. Every page works at 390 px without scrolling sideways.

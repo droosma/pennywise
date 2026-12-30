@@ -74,6 +74,30 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 .share { height: 6px; border-radius: 3px; background: var(--track); }
 .share i { display: block; height: 100%; border-radius: 3px; background: var(--bill); }
 
+/* Change an amount in its own row: a line opens under itself */
+.ledger .edit { border: 0; }
+.ledger .edit > summary { min-height: 34px; font-weight: 400; background: none; }
+.ledger .edit > summary .name::before { display: none; }
+.ledger .edit > summary:hover { background: var(--band); }
+.ledger .edit[open] { margin: 6px 0 10px; border: 1px solid var(--rule-strong); border-radius: 10px; }
+.ledger .edit[open] > summary { background: none; font-weight: 650; }
+.ledger .edit form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; margin: 0; padding: 6px 12px 14px 53px; }
+.ledger .edit label { display: grid; gap: 2px; font-size: .875rem; color: var(--muted); }
+input, select { min-height: 44px; max-width: 100%; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; font: inherit; font-size: 1rem; color: var(--ink); background: var(--ground); }
+input.n { font-weight: 650; }
+[aria-invalid="true"] { border: 2px solid var(--trouble); }
+.ledger .edit label.also { display: flex; align-items: center; gap: 10px; min-height: 44px; flex: 1 0 100%; font-size: 1rem; color: var(--ink); } .also input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--action); }
+.edit input[name=Amount] { width: 8.5rem; } .edit .more { margin-left: auto; min-height: 44px; display: inline-flex; align-items: center; }
+
+/* Go through all amounts at once */
+.update { --cols: minmax(0, 1fr) 8.5rem 9.5rem 10rem; }
+.update .r { min-height: 44px; }
+.update input.n { width: 100%; min-height: 36px; border-color: var(--rule); font-weight: 400; }
+.update input.n:focus { border-color: var(--focus); }
+.update .changed { background: var(--band); } .update .changed .name { font-weight: 650; }
+.update .changed input.n { font-weight: 650; border-color: var(--ink); }
+.update .changed .name::after { content: " changed"; font-size: .8125rem; font-weight: 400; color: var(--muted); }
+
 /* The pot */
 .pot { display: grid; gap: 32px 56px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
 .split { display: flex; gap: 2px; height: 12px; margin: 18px 0 28px; }
@@ -125,6 +149,9 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
   .ledger .r { min-height: 44px; padding-inline: 8px; }
   .ledger .r > :nth-child(2), .ledger .r > :nth-child(4) { display: none; }   /* share and per year: one tap away on the line */
   .ledger .line, .ledger .leaf { padding-left: 27px; } .ledger .part { padding-left: 41px; }
+  .ledger .edit form { padding-left: 12px; }
+  .update { --cols: minmax(0, 1fr) 7.5rem; } .update .r > :nth-child(2) { display: none; } .update .r > :nth-child(3) { display: block; } .update .cap > :nth-child(4), .update summary > :nth-child(4) { display: none; }
+  .update .leaf { padding-block: 6px; } .update .leaf .how { display: block; grid-column: 1; grid-row: 2; } .update .leaf input { grid-column: 2; grid-row: 1 / span 2; }
   .for li { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; padding: 6px 0; }
   .for .meter { grid-column: 1 / -1; order: 4; height: 4px; }
   .for .of { font-size: .8125rem; order: 3; text-align: left; } .for .when { display: none; }
