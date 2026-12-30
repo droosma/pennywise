@@ -6,6 +6,8 @@ namespace Pennywise.Model;
 internal static partial class BankText
 {
     private const int Longest = 300;
+    private const string YearGroup = @"(?:199\d|20\d\d)(?!\d)";
+    private const string OtherGroup = "(?!" + YearGroup + @")\d+";
 
     private static readonly string[] Dates = ["d-M-yyyy", "d/M/yyyy", "d.M.yyyy", "yyyy-M-d"];
 
@@ -29,10 +31,12 @@ internal static partial class BankText
     {
         var bare = Punctuation().Replace(word, "");
         return Year().IsMatch(bare)
-            || DateOnly.TryParseExact(bare, Dates, CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+            || DateOnly.TryParseExact(bare, Dates, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            && date.Year is >= 1990 and <= 2099;
     }
 
-    [GeneratedRegex(@"(?<!\S)(?<before>[^\d\s]*)(?<number>(?:(?!(?:199\d|20\d\d)(?!\d))\d+\s+)+(?!(?:199\d|20\d\d)(?!\d))\d+)(?=\p{P}*(?!\S))|\S+")]
+    [GeneratedRegex(@"(?<!\S)(?<before>[^\d\s]*)(?<number>" + OtherGroup + @"(?:(?:\s+" + YearGroup + @")*\s+" + OtherGroup
+        + @")+)(?![\p{L}\p{Nd}]|\p{P}\p{Nd})|\S+")]
     private static partial Regex Word();
 
     [GeneratedRegex(@"^\p{P}+|\p{P}+$")]

@@ -117,6 +117,7 @@ public sealed class PaymentPromptTests
     [InlineData("Termijn 12 van 2026, klant 123")]
     [InlineData("Periode 01-12-2026 tot 2026-12-31.")]
     [InlineData("Termijn 12 2026")]
+    [InlineData("Termijn 3 01-12-2026")]
     [InlineData("Van 1-2-2026 tot 28/02/2026 (31.03.2026)")]
     public void Ordinary_words_short_numbers_years_and_dates_stay(string text)
     {
@@ -137,6 +138,11 @@ public sealed class PaymentPromptTests
     [InlineData("Rekening (123 456 789)", "Rekening (#)")]
     [InlineData("Order 12345 2026", "Order # 2026")]
     [InlineData("Kenmerk:2026 123", "# 123")]
+    [InlineData("Kenmerk 12-10-5678", "Kenmerk #")]
+    [InlineData("Polis 1234-10-12", "Polis #")]
+    [InlineData("Rekening 123 2045 678", "Rekening #")]
+    [InlineData("/EREF/123 456/REMI/Huur", "/EREF/#/REMI/Huur")]
+    [InlineData("<123 456>", "<#>")]
     public void A_word_with_four_or_more_digits_is_hidden(string text, string sent)
     {
         var (_, user, _) = PaymentPrompt.Make(Group(text), Lines, [], Today);
@@ -190,6 +196,23 @@ public sealed class PaymentPromptTests
     }
 
     [Fact]
+    public void An_example_goes_along_with_its_answer()
+    {
+        var examples = new[]
+        {
+            Example("lines", 100m, "c1"),
+            new PlacedExample(
+                Group() with { Holder = "outside", MoneyIn = true, Amounts = [200m] }, ProposalKind.Outside, []),
+        };
+
+        var (_, user, _) = PaymentPrompt.Make(Group() with { CreditorId = "C1" }, Lines, examples, Today);
+
+        var sent = Json(user).GetProperty("voorbeelden");
+        AssertExample(sent[0], true, "betaald", "posten", [1]);
+        AssertExample(sent[1], false, "ontvangen", "buiten", []);
+    }
+
+    [Fact]
     public void A_question_has_at_most_24_amounts_5_descriptions_and_300_characters_per_text()
     {
         var group = Group() with
@@ -205,6 +228,15 @@ public sealed class PaymentPromptTests
         Assert.Equal(24, payment.GetProperty("bedragen").GetArrayLength());
         Assert.Equal(5, payment.GetProperty("omschrijvingen").GetArrayLength());
         Assert.Equal(new string('a', 300), payment.GetProperty("naam").GetString());
+    }
+
+    private static void AssertExample(JsonElement sent, bool sameCreditor, string direction, string word, long[] ids)
+    {
+        Assert.Equal(sameCreditor, sent.GetProperty("zelfde_incassant").GetBoolean());
+        Assert.Equal(direction, sent.GetProperty("betaling").GetProperty("richting").GetString());
+        var answer = sent.GetProperty("antwoord");
+        Assert.Equal(word, answer.GetProperty("soort").GetString());
+        Assert.Equal(ids, answer.GetProperty("posten").EnumerateArray().Select(id => id.GetInt64()));
     }
 
     private static PlacedExample Example(string holder, decimal amount, string? creditor) =>
