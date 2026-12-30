@@ -5,7 +5,8 @@ namespace Pennywise.Host.Pages.Transactions;
 
 [ExpiredForm]
 public sealed class QuestionsModel(
-    OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer)
+    OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
+    OwnAccountGuesses guesses)
     : AnswerPageModel(store, budget, rules, users, importer)
 {
     private const string AlreadyAnswered = "This question is already answered. Nothing is saved.";
@@ -15,6 +16,16 @@ public sealed class QuestionsModel(
     public IReadOnlyList<string> Done { get; private set; } = [];
 
     public IReadOnlyList<Question> Questions { get; private set; } = [];
+
+    public int Guessed { get; private set; }
+
+    private IReadOnlySet<string> _possiblyOwn = new HashSet<string>();
+
+    public override string? OwnAccountNumber(Question question)
+    {
+        var number = Account.Normalize(question.Latest.Transaction.CounterAccount);
+        return _possiblyOwn.Contains(number) ? number : null;
+    }
 
     public void OnGet(string? fout)
     {
@@ -36,6 +47,7 @@ public sealed class QuestionsModel(
         }
 
         Save(question, answer);
+        ReadOwn();
         var shown = Active?.Question.Payments.Select(payment => payment.Id).ToHashSet() ?? [];
         Questions = Core.Questions.Group(open.Payments().Where(payment => !shown.Contains(payment.Id)));
     }
@@ -62,6 +74,14 @@ public sealed class QuestionsModel(
     private void Show()
     {
         ReadWords();
+        ReadOwn();
         Questions = Core.Questions.Group(open.Payments());
+    }
+
+    private void ReadOwn()
+    {
+        var found = guesses.Read();
+        Guessed = found.Guesses.Count;
+        _possiblyOwn = found.Candidates();
     }
 }

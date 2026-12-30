@@ -36,6 +36,8 @@ public abstract class AnswerPageModel(
 
     public virtual string NoRule => "This payment has nothing to make a rule from. Pennywise asks again next time.";
 
+    public virtual string? OwnAccountNumber(Question question) => null;
+
     protected TransactionStore Store => store;
 
     protected string UserId => CurrentUser.From(User)!.Id;

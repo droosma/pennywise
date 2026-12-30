@@ -63,6 +63,10 @@
 }
 </select>
 </label>
+@if (host.OwnAccountNumber(question) is { } number)
+{
+<p><a class="button plain" href="/transacties/eigen-rekeningen?number=@number">Also an own account</a></p>
+}
 </div>
 <label class="choice"><input type="radio" name="Kind" value="outside" checked="@(answer.Kind == "outside")"> Outside the budget</label>
 <div class="choices">
