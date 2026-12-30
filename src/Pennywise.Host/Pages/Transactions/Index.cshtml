@@ -48,7 +48,8 @@ else
 {
 <p class="notice">You only see payments that one rule placed.</p>
 }
-<div class="total sum">
+<div class="sheet">
+<div class="total">
 <div class="row"><span class="name">@AnswerPageModel.Count(Model.List.Rows.Count)@(filter.LineId is { } chosen ? $" on {Model.Words.Line(chosen)}" : "")</span><strong>Total @Dutch.Euro(Model.List.Total)</strong></div>
 @if (filter.LineId is not null)
 {
@@ -61,12 +62,13 @@ else
 </div>
 @if (Model.List.Rows.Count > 0)
 {
-<ul class="payments list">
+<table class="pick paid"><thead><tr><th>Payment</th><th>Belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var row in Model.Shown)
 {
     var payment = row.Payment.Transaction;
-<li class="card">
-<div class="row"><span class="name"><strong>@PlacementWords.Who(payment)</strong><small>@Dutch.Date(payment.Date)</small></span><strong class="amount">@Dutch.Euro(row.Amount)</strong></div>
+<tr class="payment">
+<td class="what"><strong>@PlacementWords.Who(payment)</strong>
+<small>@Dutch.Date(payment.Date)</small>
 @if (payment.Description.Length > 0)
 {
 <small>@payment.Description</small>
@@ -75,31 +77,33 @@ else
 {
 <small>Part of @Dutch.Euro(payment.Amount)</small>
 }
+</td>
+<td class="belongs">
 @if (row.Parts.Count == 0)
 {
-<p>Not placed yet. <a href="/transacties/vragen">Answer</a></p>
+<div>Not placed yet. <a href="/transacties/vragen">Answer</a></div>
 }
 else if (row.Parts.Count == 1)
 {
-<p>@Model.Words.Belongs(row.Parts[0])</p>
+<div>@Model.Words.Belongs(row.Parts[0])</div>
 }
 else
 {
-<ul>
 @foreach (var part in row.Parts)
 {
-<li>@Model.Words.Belongs(part): @Dutch.Euro(part.Amount)</li>
+<div>@Model.Words.Belongs(part): @Dutch.Euro(part.Amount)</div>
 }
-</ul>
 }
 @if (Model.PlacedBy(row) is var (text, link))
 {
 <small>@if (link is null) { @text } else { <a href="@link">@text</a> }</small>
-<p class="links"><a href="/transacties/anders/@(row.Payment.Id)?terug=@Uri.EscapeDataString(Model.ListUrl(Model.Number))">Place differently</a></p>
+<div class="links"><a href="/transacties/anders/@(row.Payment.Id)?terug=@Uri.EscapeDataString(Model.ListUrl(Model.Number))">Place differently</a></div>
 }
-</li>
+</td>
+<td class="n amount">@Dutch.Amount(row.Amount)</td>
+</tr>
 }
-</ul>
+</tbody></table>
 }
 @if (Model.Pages > 1)
 {
@@ -115,4 +119,5 @@ else
 }
 </nav>
 }
+</div>
 }

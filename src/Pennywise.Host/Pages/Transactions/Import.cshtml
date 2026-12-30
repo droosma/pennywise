@@ -1,9 +1,10 @@
 @page "/transacties/inlezen"
 @using Pennywise.Core
+@using Pennywise.Data
 @using Pennywise.Host
 @model Pennywise.Host.Pages.Transactions.ImportModel
 @{
-    ViewData["Title"] = "Bestand inlezen";
+    ViewData["Title"] = "Import a file";
 }
 @if (Model.Message is { } message)
 {
@@ -11,11 +12,15 @@
 <p><strong>@message</strong></p>
 </section>
 }
+@if (Model.Unknown.Count > 0)
+{
+<p><span class="state">Not saved</span></p>
+}
 @if (Model.Errors.Count > 0)
 {
 <section class="card" role="alert">
-<h2>Er is niets opgeslagen</h2>
-<p>Pennywise slaat een bestand alleen op als het helemaal te lezen is.</p>
+<h2>Nothing is saved</h2>
+<p>Pennywise only saves a file when all of it can be read.</p>
 <ul>
 @foreach (var error in Model.Errors)
 {
@@ -36,124 +41,144 @@
     @if (Model.MayBeCutOff)
     {
 <section class="card" role="alert">
-<h2>Misschien ontbreken er betalingen</h2>
-<p>Dit bestand heeft 2.000 regels of meer. Knab zet hoogstens 2.000 betalingen in een export. Download ook een kortere periode en lees die in.</p>
+<h2>Payments may be missing</h2>
+<p>This file has 2.000 rows or more. Knab puts at most 2.000 payments in an export. Also download a shorter period and import it.</p>
 </section>
     }
     @foreach (var gap in result.Gaps)
     {
 <section class="card" role="alert">
-<h2>Er zit een gat tussen de bestanden</h2>
-<p>Van @gap.Account.Name is er geen betaling tussen @Dutch.Date(gap.Without.First) en @Dutch.Date(gap.Without.Last). Download die periode bij Knab en lees die ook in.</p>
+<h2>There is a gap between the files</h2>
+<p>@gap.Account.Name has no payment between @Dutch.Date(gap.Without.First) and @Dutch.Date(gap.Without.Last). Download that period at Knab and import it too.</p>
 </section>
     }
 <section class="card">
-<h2>Ingelezen</h2>
-<p>Periode: @Dutch.Date(Model.Period!.First) tot en met @Dutch.Date(Model.Period.Last).</p>
+<h2>Imported</h2>
+<p>Period: @Dutch.Date(Model.Period!.First) up to and including @Dutch.Date(Model.Period.Last).</p>
     @if (result.Counts.New == 0 && result.Counts.Changed.Count == 0)
     {
-<p><strong>Er staat niets nieuws in dit bestand.</strong></p>
+<p><strong>There is nothing new in this file.</strong></p>
     }
-<p>Regels in het bestand: <strong>@Model.Rows</strong>. Dat is nieuw, al bekend en fouten samen.</p>
+<p>Rows in the file: <strong>@Model.Rows</strong>. That is new, already known and errors together.</p>
 <details>
-<summary>Nieuw: @result.Counts.New</summary>
-<p>Nieuw is op posten, overboekingen, buiten het budget en vragen samen.</p>
+<summary>New: @result.Counts.New</summary>
+<p>New is budget lines, transfers, outside the budget and questions together.</p>
 </details>
 <div class="parts">
 <details>
-<summary>Op posten: @onLines.Count</summary>
-<ul>
-@foreach (var row in onLines)
-{
-    var parts = ((Placement.OnLines)result.Placed[row.Id]).Parts;
-    <li>@Describe(row.Transaction)
-        <ul>
-        @foreach (var (lineId, amount) in parts)
-        {
-            <li>@Model.Words.Line(lineId): @Dutch.Euro(amount)</li>
-        }
-        </ul>
-    </li>
-}
-</ul>
+<summary>On budget lines: @onLines.Count</summary>
+@{ await Payments(onLines); }
 </details>
 <details>
-<summary>Overboekingen: @transfers.Count</summary>
-<ul>
-@foreach (var row in transfers)
-{
-    var other = ((Placement.Transfer)result.Placed[row.Id]).OtherAccountId;
-    <li>@Describe(row.Transaction) (eigen rekening: @Model.Words.Account(other))</li>
-}
-</ul>
+<summary>Transfers: @transfers.Count</summary>
+@{ await Payments(transfers); }
 </details>
 <details>
-<summary>Buiten het budget: @outside.Count</summary>
-<ul>
-@foreach (var row in outside)
-{
-    <li>@Describe(row.Transaction) (@(((Placement.Outside)result.Placed[row.Id]).Reason))</li>
-}
-</ul>
+<summary>Outside the budget: @outside.Count</summary>
+@{ await Payments(outside); }
 </details>
 <details>
-<summary>Vragen: @questions.Count</summary>
-<ul>
-@foreach (var row in questions)
+<summary>Questions: @questions.Count</summary>
+@if (questions.Count > 0)
 {
-    <li>@Describe(row.Transaction)</li>
+<p><a href="/transacties/vragen">Go to the questions</a></p>
 }
-</ul>
+@{ await Payments(questions); }
 </details>
 </div>
 <details>
-<summary>Al bekend: @result.Counts.Known</summary>
-<ul>
+<summary>Already known: @result.Counts.Known</summary>
+@if (result.Counts.Known > 0)
+{
+<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var row in result.Counts.AlreadyKnown)
 {
-    <li>@Describe(row)</li>
+<tr><td class="what">@PlacementWords.Who(row)<small>@Dutch.Date(row.Date)</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
-</ul>
+</tbody></table>
+}
 </details>
 <details>
-<summary>Fouten: @result.Counts.Changed.Count</summary>
+<summary>Errors: @result.Counts.Changed.Count</summary>
 @if (result.Counts.Changed.Count > 0)
 {
-<p>Deze regels hebben het kenmerk van een betaling die al bekend is, maar een andere datum, een ander bedrag of een andere tegenrekening. Ze zijn niet opgeslagen.</p>
-}
-<ul>
+<p>These rows have the reference of a payment that is already known, but another date, amount or counter account. They are not saved.</p>
+<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var row in result.Counts.Changed)
 {
-    <li>@Describe(row) (kenmerk @row.Reference)</li>
+<tr><td class="what">@PlacementWords.Who(row)<small>@Dutch.Date(row.Date) · reference @row.Reference</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
-</ul>
+</tbody></table>
+}
 </details>
 </section>
+
+    async Task Payments(List<StoredTransaction> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+<table class="pick paid"><thead><tr><th>Payment</th><th>Belongs to</th><th class="n">Amount</th></tr></thead><tbody>
+@foreach (var row in rows)
+{
+var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
+<tr>
+<td class="what">@PlacementWords.Who(row.Transaction)<small>@Dutch.Date(row.Transaction.Date)</small></td>
+<td class="belongs">
+@switch (placement)
+{
+    case Placement.OnLines { Parts.Count: 1 } one:
+        @Model.Words.Line(one.Parts[0].LineId)
+        break;
+    case Placement.OnLines many:
+        foreach (var (lineId, amount) in many.Parts)
+        {
+            <div>@Model.Words.Line(lineId): @Dutch.Euro(amount)</div>
+        }
+        break;
+    case Placement.Transfer transfer:
+        @($"Transfer, own account {Model.Words.Account(transfer.OtherAccountId)}")
+        break;
+    case Placement.Outside other:
+        @($"Outside the budget: {other.Reason}")
+        break;
+    default:
+        @("Question")
+        break;
+}
+</td>
+<td class="n amount">@Dutch.Amount(row.Transaction.Amount)</td>
+</tr>
+}
+</tbody></table>
+    }
 }
 <section class="card">
-<h2>Kies een bestand van Knab</h2>
-<form method="post" enctype="multipart/form-data">
+<h2>Choose a file of Knab</h2>
+<form id="import" method="post" enctype="multipart/form-data">
 @if (Model.Unknown.Count > 0)
 {
-<p role="alert"><strong>Dit bestand is van een rekening die Pennywise nog niet kent. Er is nog niets opgeslagen.</strong> Vul de gegevens in en kies het bestand opnieuw.</p>
+<p role="alert"><strong>This file is from an account that Pennywise does not know yet. Nothing is saved yet.</strong> Fill in the details and choose the file again.</p>
 }
 @for (var index = 0; index < Model.Unknown.Count; index++)
 {
     var account = Model.Unknown[index];
 <fieldset>
-<legend>Rekening @account.Number</legend>
+<legend>Account @account.Number</legend>
 <input type="hidden" name="accounts[@index].Number" value="@account.Number">
-<label>Naam <input type="text" name="accounts[@index].Name" value="@account.Name" required></label>
-<label>Soort
+<label>Name <input type="text" name="accounts[@index].Name" value="@account.Name" required></label>
+<label>Kind
 <select name="accounts[@index].Kind" required>
-<option value="">Kies een soort</option>
+<option value="">Choose a kind</option>
 @foreach (var (value, label) in AccountForm.Kinds)
 {
     <option value="@value" selected="@(value == account.Kind)">@label</option>
 }
 </select>
 </label>
-<label>Van wie
+<label>Whose
 <select name="accounts[@index].Owner" required>
 @foreach (var (value, label) in Model.Owners)
 {
@@ -167,13 +192,18 @@
 {
 <p>A personal account needs that person in the budget first. Add a <a href="/budget/regel">budget line</a> or an <a href="/budget/inkomen">income</a> for that person.</p>
 }
-<label>Bestand (CSV, hoogstens 10 MB) <input type="file" name="file" accept=".csv,text/csv" required></label>
-<p><button>Inlezen</button></p>
+<label>File (CSV, at most 10 MB) <input type="file" name="file" accept=".csv,text/csv" required></label>
+@if (Model.Unknown.Count == 0)
+{
+<p><button>Import</button></p>
+}
 </form>
-<p>Het bestand zelf wordt niet bewaard. <a href="/transacties/rekeningen">Eigen rekeningen</a></p>
+<p>The file itself is not kept. <a href="/transacties/rekeningen">Own accounts</a></p>
 </section>
 
-@functions {
-    private static string Describe(BankTransaction row) =>
-        $"{Dutch.Date(row.Date)} · {PlacementWords.Who(row)} · {Dutch.Euro(row.Amount)}";
+@section Savebar {
+@if (Model.Unknown.Count > 0)
+{
+<div class="savebar"><div class="wrap"><p><strong>Nothing is saved yet.</strong></p><button form="import">Import</button></div></div>
+}
 }

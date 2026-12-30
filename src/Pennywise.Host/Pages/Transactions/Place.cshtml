@@ -8,6 +8,13 @@
     var row = Model.Payment.Transaction;
 }
 <p class="links"><a href="@Model.Back">Back to the list</a></p>
+@{
+    var pending = Model.Active is { } unsaved && (unsaved.Problem is not null || unsaved.Split.Count > 0);
+}
+@if (pending)
+{
+<p><span class="state">Not saved</span></p>
+}
 @if (Model.Message is { } message)
 {
 <section class="card" role="alert">
@@ -21,16 +28,22 @@
 {
 <p>@row.Description</p>
 }
-<p>Now:</p>
-<ul>
+<table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {
-<li>@Model.Words.Belongs(part): @Dutch.Euro(part.Amount)</li>
+<tr><td class="what">@Model.Words.Belongs(part)</td><td class="n amount">@Dutch.Amount(part.Amount)</td></tr>
 }
 @if (Model.Payment.Parts.Count == 0)
 {
-<li>Not placed yet</li>
+<tr><td class="what">Not placed yet</td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
-</ul>
+</tbody></table>
 @{ await Html.RenderPartialAsync("_AnswerForm", ((AnswerPageModel)Model, Model.Active!)); }
 </section>
+
+@section Savebar {
+@if (pending)
+{
+<div class="savebar"><div class="wrap"><p><strong>Your answer is not saved yet.</strong></p><button form="pending">Save</button></div></div>
+}
+}

@@ -3,20 +3,21 @@
 @using Pennywise.Host.Pages.Settings
 @model IndexModel
 @{
-    ViewData["Title"] = "Instellingen";
+    ViewData["Title"] = "Settings";
     var form = Model.Form;
 }
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Errors.Count > 0)
 {
-<p class="notice" role="alert">Er is niets opgeslagen. Kijk bij de velden met een melding.</p>
+<p><span class="state">Not saved</span></p>
+<p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>
 }
-<form class="form" method="post" action="/instellingen">
+<form id="settings" class="form" method="post" action="/instellingen">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
-<label>Lastenrekening
+<label>Bills account
 <select name="BillsAccount" aria-invalid="@Invalid("BillsAccount")">
-<option value="">Kies een rekening</option>
+<option value="">Choose an account</option>
 @foreach (var account in Model.Accounts)
 {
 <option value="@account.Id" selected="@(form.BillsAccount == account.Id.ToString())">@account.Name (@account.Number)</option>
@@ -26,17 +27,17 @@
 @{ Error("BillsAccount"); }
 @if (Model.Accounts.Count == 0)
 {
-<p class="hint">Er is nog geen rekening. <a href="/transacties/rekeningen">Voeg eerst een rekening toe</a></p>
+<p class="hint">There is no account yet. <a href="/transacties/rekeningen">First add an account</a></p>
 }
 <label>Buffer
 <input type="text" inputmode="decimal" name="Buffer" value="@form.Buffer" aria-invalid="@Invalid("Buffer")">
 </label>
 @{ Error("Buffer"); }
-<p class="hint">Dit bedrag blijft altijd op de lastenrekening staan.</p>
-<h2>Al opzij gezet voor reserves</h2>
+<p class="hint">This amount always stays in the bills account.</p>
+<h2>Already set aside for reserves</h2>
 @if (Model.Reserves.Count == 0)
 {
-<p>Er zijn geen reserves in het gezamenlijke budget.</p>
+<p>There are no reserves in the joint budget.</p>
 }
 @foreach (var reserve in Model.Reserves)
 {
@@ -44,20 +45,20 @@ var key = $"Reserve{reserve.Line.Id}";
 <label>@reserve.Title
 <input type="text" inputmode="decimal" name="Reserves[@reserve.Line.Id]" value="@form.Reserves.GetValueOrDefault(reserve.Line.Id)" aria-invalid="@Invalid(key)">
 </label>
-<p class="hint">Een heel jaar is @Dutch.Euro(reserve.FullYear).@(reserve.Start is { } start ? $" Opgegeven op {Dutch.Date(start.Date)}." : "")</p>
+<p class="hint">A full year is @Dutch.Euro(reserve.FullYear).@(reserve.Start is { } start ? $" Entered on {Dutch.Date(start.Date)}." : "")</p>
 Error(key);
 }
-<h2>Rekeningen zonder bekende betaling</h2>
+<h2>Bills without a known payment</h2>
 @if (Model.Bills.Count == 0)
 {
-<p>Er is geen rekening waarvan je de maand moet opgeven.</p>
+<p>There is no bill that needs a month from you.</p>
 }
 @foreach (var bill in Model.Bills)
 {
 var key = $"Due{bill.Line.Id}";
-<label>@bill.Title: in welke maand komt deze?
+<label>@bill.Title: in which month does it come?
 <select name="Due[@bill.Line.Id]" aria-invalid="@Invalid(key)">
-<option value="">Niet bekend</option>
+<option value="">Not known</option>
 @for (var month = 1; month <= 12; month++)
 {
 <option value="@month" selected="@(form.Due.GetValueOrDefault(bill.Line.Id) == month.ToString())">@Dutch.Month(month)</option>
@@ -66,8 +67,18 @@ var key = $"Due{bill.Line.Id}";
 </label>
 Error(key);
 }
-<button>Opslaan</button>
+@if (Model.Errors.Count == 0)
+{
+<button>Save</button>
+}
 </form>
+
+@section Savebar {
+@if (Model.Errors.Count > 0)
+{
+<div class="savebar"><div class="wrap"><p><strong>Your changes are not saved.</strong></p><button form="settings">Save</button></div></div>
+}
+}
 
 @functions {
     string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;

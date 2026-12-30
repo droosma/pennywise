@@ -36,20 +36,20 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
     public void OnGet(string? fout)
     {
         if (fout == "verlopen")
-            Message = "De pagina was verlopen, of het bestand is groter dan 10 MB. Er is niets opgeslagen. Probeer het opnieuw.";
+            Message = "The page had expired, or the file is larger than 10 MB. Nothing is saved. Try again.";
     }
 
     public void OnPost(IFormFile? file, List<AccountForm> accounts)
     {
         if (file is null)
         {
-            Message = "Kies eerst een bestand.";
+            Message = "Choose a file first.";
             return;
         }
 
         if (file.Length > FileLimit)
         {
-            Message = "Dit bestand is groter dan 10 MB. Er is niets opgeslagen. Download een kortere periode bij Knab.";
+            Message = "This file is larger than 10 MB. Nothing is saved. Download a shorter period at Knab.";
             return;
         }
 
@@ -66,7 +66,7 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
         var rows = read.Transactions.Select(row => row with { Account = Account.Normalize(row.Account) }).ToList();
         if (rows.Count == 0)
         {
-            Message = "Dit bestand heeft geen betalingen. Er is niets opgeslagen.";
+            Message = "This file has no payments. Nothing is saved.";
             return;
         }
 

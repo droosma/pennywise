@@ -73,7 +73,7 @@ public class KnabCsvTests
         var result = Read(Header + ";", shifted);
 
         Assert.Empty(result.Transactions);
-        Assert.Equal(new RowError(2, "Regel 2: 14 velden in plaats van 12."), Assert.Single(result.Errors));
+        Assert.Equal(new RowError(2, "Line 2: 14 fields instead of 12."), Assert.Single(result.Errors));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class KnabCsvTests
 
         Assert.Empty(result.Transactions);
         Assert.Equal(
-            new RowError(1, "Dit is geen volledige export van Knab. Ontbrekende kolommen: Referentie."),
+            new RowError(1, "This is not a full export of Knab. Missing columns: “Referentie”."),
             Assert.Single(result.Errors));
     }
 
@@ -122,7 +122,7 @@ public class KnabCsvTests
         var result = Read("\"Datum\",\"Naam / Omschrijving\",\"Rekening\"", "\"20261203\",\"Test\",\"NL00TEST0123456789\"");
 
         Assert.Empty(result.Transactions);
-        Assert.StartsWith("Dit is geen volledige export van Knab. Ontbrekende kolommen: Rekeningnummer, ", Assert.Single(result.Errors).Message);
+        Assert.StartsWith("This is not a full export of Knab. Missing columns: “Rekeningnummer”, ", Assert.Single(result.Errors).Message);
     }
 
     [Theory]
@@ -134,27 +134,27 @@ public class KnabCsvTests
         var result = KnabCsv.Read(new StringReader(text));
 
         Assert.Empty(result.Transactions);
-        Assert.Equal("Het bestand is leeg.", Assert.Single(result.Errors).Message);
+        Assert.Equal("The file is empty.", Assert.Single(result.Errors).Message);
     }
 
     public static TheoryData<string, string> BrokenRows => new()
     {
-        { Row(direction: "Onbekend"), "CreditDebet 'Onbekend' is niet Bijschrijvingen of Afschrijvingen." },
-        { Row(currency: "USD"), "Valutacode 'USD' is niet EUR." },
-        { Row(date: "2026-12-03"), "Transactiedatum '2026-12-03' is geen datum als dd-mm-jjjj." },
-        { Row(date: "31-02-2026"), "Transactiedatum '31-02-2026' is geen datum als dd-mm-jjjj." },
-        { Row(amount: "12.50"), "Bedrag '12.50' is geen bedrag als 1.234,56." },
-        { Row(amount: "-10,00"), "Bedrag '-10,00' is geen bedrag als 1.234,56." },
-        { Row(amount: "1,234"), "Bedrag '1,234' is geen bedrag als 1.234,56." },
-        { Row(amount: ""), "Bedrag '' is geen bedrag als 1.234,56." },
-        { Row(amount: new string('9', 40)), $"Bedrag '{new string('9', 40)}' is geen bedrag als 1.234,56." },
-        { Row(account: ""), "Rekeningnummer is leeg." },
-        { Row(reference: ""), "Referentie is leeg." },
-        { "NL00TEST0123456789;03-12-2026", "2 velden in plaats van 12." },
-        { Row(description: "een;twee"), "13 velden in plaats van 12." },
-        { ";;;", "4 velden in plaats van 12." },
-        { Row(description: "\"een\" twee"), "Tekst na een afsluitend aanhalingsteken." },
-        { Row(description: "\"niet dicht"), "Een aanhalingsteken wordt niet afgesloten." },
+        { Row(direction: "Onbekend"), "“CreditDebet” is 'Onbekend', not “Bijschrijvingen” or “Afschrijvingen”." },
+        { Row(currency: "USD"), "“Valutacode” is 'USD', not EUR." },
+        { Row(date: "2026-12-03"), "“Transactiedatum” is \'2026-12-03\', not a date as dd-mm-yyyy." },
+        { Row(date: "31-02-2026"), "“Transactiedatum” is \'31-02-2026\', not a date as dd-mm-yyyy." },
+        { Row(amount: "12.50"), "“Bedrag” is \'12.50\', not an amount as 1.234,56." },
+        { Row(amount: "-10,00"), "“Bedrag” is \'-10,00\', not an amount as 1.234,56." },
+        { Row(amount: "1,234"), "“Bedrag” is \'1,234\', not an amount as 1.234,56." },
+        { Row(amount: ""), "“Bedrag” is \'\', not an amount as 1.234,56." },
+        { Row(amount: new string('9', 40)), $"“Bedrag” is '{new string('9', 40)}', not an amount as 1.234,56." },
+        { Row(account: ""), "“Rekeningnummer” is empty." },
+        { Row(reference: ""), "“Referentie” is empty." },
+        { "NL00TEST0123456789;03-12-2026", "2 fields instead of 12." },
+        { Row(description: "een;twee"), "13 fields instead of 12." },
+        { ";;;", "4 fields instead of 12." },
+        { Row(description: "\"een\" twee"), "There is text after a closing quotation mark." },
+        { Row(description: "\"niet dicht"), "A quotation mark is not closed." },
     };
 
     [Theory]
@@ -164,7 +164,7 @@ public class KnabCsvTests
         var result = Read(Header, Row(), row);
 
         Assert.Single(result.Transactions);
-        Assert.Equal(new RowError(3, $"Regel 3: {problem}"), Assert.Single(result.Errors));
+        Assert.Equal(new RowError(3, $"Line 3: {problem}"), Assert.Single(result.Errors));
     }
 
     [Fact]
@@ -177,14 +177,14 @@ public class KnabCsvTests
     }
 
     [Theory]
-    [InlineData("later", "Een aanhalingsteken wordt niet afgesloten.")]
-    [InlineData("\"later\"", "Tekst na een afsluitend aanhalingsteken.")]
+    [InlineData("later", "A quotation mark is not closed.")]
+    [InlineData("\"later\"", "There is text after a closing quotation mark.")]
     public void A_broken_quote_does_not_swallow_the_rows_after_it(string later, string problem)
     {
         var result = Read(Header, Row(description: "\"niet dicht"), Row(reference: "T2"), Row(description: later, reference: "T3"));
 
         Assert.Equal(["T2", "T3"], result.Transactions.Select(t => t.Reference));
-        Assert.Equal(new RowError(2, $"Regel 2: {problem}"), Assert.Single(result.Errors));
+        Assert.Equal(new RowError(2, $"Line 2: {problem}"), Assert.Single(result.Errors));
     }
 
     [Theory]

@@ -22,7 +22,7 @@ public static partial class KnabCsv
         if (records is [{ Fields: ["KNAB EXPORT", ..] }, ..])
             records.RemoveAt(0);
         if (records.Count == 0)
-            return Refused(1, "Het bestand is leeg.");
+            return Refused(1, "The file is empty.");
 
         var header = records[0];
         var positions = new Dictionary<string, int>();
@@ -30,7 +30,7 @@ public static partial class KnabCsv
             positions.TryAdd(header.Fields[i], i);
         var missing = Columns.Where(column => !positions.ContainsKey(column)).ToList();
         if (missing.Count > 0)
-            return Refused(header.Line, $"Dit is geen volledige export van Knab. Ontbrekende kolommen: {string.Join(", ", missing)}.");
+            return Refused(header.Line, $"This is not a full export of Knab. Missing columns: {string.Join(", ", missing.Select(column => $"“{column}”"))}.");
 
         var named = header.Fields.Count;
         while (header.Fields[named - 1].Length == 0)
@@ -50,7 +50,7 @@ public static partial class KnabCsv
             }
 
             if (problem is not null)
-                errors.Add(new RowError(record.Line, $"Regel {record.Line}: {problem}"));
+                errors.Add(new RowError(record.Line, $"Line {record.Line}: {problem}"));
         }
 
         return new KnabResult(transactions, errors, records.Count - 1 >= ExportLimit);
@@ -60,33 +60,33 @@ public static partial class KnabCsv
 
     private static string? Shape(IReadOnlyList<string> fields, int expected) =>
         fields.Count < expected || fields.Skip(expected).Any(field => field.Length > 0)
-            ? $"{fields.Count} velden in plaats van {expected}."
+            ? $"{fields.Count} fields instead of {expected}."
             : null;
 
     private static string? Transaction(Func<string, string> field, out BankTransaction? transaction)
     {
         transaction = null;
         if (field("Rekeningnummer").Length == 0)
-            return "Rekeningnummer is leeg.";
+            return "“Rekeningnummer” is empty.";
         if (field("Referentie").Length == 0)
-            return "Referentie is leeg.";
+            return "“Referentie” is empty.";
         if (!DateOnly.TryParseExact(field("Transactiedatum"), "dd-MM-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-            return $"Transactiedatum '{field("Transactiedatum")}' is geen datum als dd-mm-jjjj.";
+            return $"“Transactiedatum” is '{field("Transactiedatum")}', not a date as dd-mm-yyyy.";
         if (field("Valutacode") != "EUR")
-            return $"Valutacode '{field("Valutacode")}' is niet EUR.";
+            return $"“Valutacode” is '{field("Valutacode")}', not EUR.";
 
         int sign;
         switch (field("CreditDebet"))
         {
             case "Bijschrijvingen": sign = 1; break;
             case "Afschrijvingen": sign = -1; break;
-            default: return $"CreditDebet '{field("CreditDebet")}' is niet Bijschrijvingen of Afschrijvingen.";
+            default: return $"“CreditDebet” is '{field("CreditDebet")}', not “Bijschrijvingen” or “Afschrijvingen”.";
         }
 
         var text = field("Bedrag");
         if (!DutchAmount().IsMatch(text)
             || !decimal.TryParse(text.Replace(".", "").Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
-            return $"Bedrag '{text}' is geen bedrag als 1.234,56.";
+            return $"“Bedrag” is '{text}', not an amount as 1.234,56.";
 
         transaction = new BankTransaction(
             field("Rekeningnummer"), field("Referentie"), date, sign * amount,
@@ -169,13 +169,13 @@ public static partial class KnabCsv
             else
             {
                 if (closed)
-                    problem = "Tekst na een afsluitend aanhalingsteken.";
+                    problem = "There is text after a closing quotation mark.";
                 field.Append(c);
             }
         }
 
         if (quoted)
-            problem = "Een aanhalingsteken wordt niet afgesloten.";
+            problem = "A quotation mark is not closed.";
         if (fields.Count > 0 || field.Length > 0 || closed || quoted)
             EndField();
         return (fields, problem, i, secondLine);
