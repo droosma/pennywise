@@ -26,6 +26,12 @@ public abstract record PlacedBy
     public sealed record OwnAccount : PlacedBy;
 }
 
+public sealed record ReplacedRule(Rule Rule, string UserId, string CreatedAt);
+
+public sealed record MadeRule(long Id, IReadOnlyList<ReplacedRule> Replaced);
+
+public sealed record Answered(MadeRule? Rule);
+
 public sealed class TransactionStore(Database database)
 {
     public IReadOnlyList<Account> Accounts()
@@ -129,32 +135,80 @@ public sealed class TransactionStore(Database database)
         return transactionId;
     });
 
-    public bool Answer(IReadOnlyList<(long TransactionId, Placement Placement)> answers, Rule? rule, string userId) =>
-        Answer([(answers, rule)], userId);
+    public Answered? Answer(IReadOnlyList<(long TransactionId, Placement Placement)> answers, Rule? rule, string userId) =>
+        Answer([(answers, rule)], userId)?[0];
 
-    public bool Answer(
+    public IReadOnlyList<Answered>? Answer(
         IReadOnlyList<(IReadOnlyList<(long TransactionId, Placement Placement)> Answers, Rule? Rule)> groups, string userId) =>
-        Write((connection, transaction) =>
+        Write<IReadOnlyList<Answered>?>((connection, transaction) =>
         {
             foreach (var (transactionId, _) in groups.SelectMany(group => group.Answers))
             {
                 using var placed = Command(connection, transaction,
                     "SELECT count(*) FROM allocation WHERE transaction_id = $id", ("$id", transactionId));
                 if ((long)placed.ExecuteScalar()! > 0)
-                    return false;
+                    return null;
             }
 
+            var answered = new List<Answered>();
             foreach (var (answers, rule) in groups)
             {
                 foreach (var (transactionId, placement) in answers)
                     Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
 
-                if (rule is not null)
-                    Replace(connection, transaction, rule, userId);
+                answered.Add(new Answered(rule is null ? null : Replace(connection, transaction, rule, userId)));
             }
 
-            return true;
+            return answered;
         });
+
+    public bool Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) => Write((connection, transaction) =>
+    {
+        if (!Unchanged(connection, transaction, asSaved))
+            return false;
+
+        foreach (var payment in asSaved)
+        {
+            using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id",
+                ("$id", payment.Id));
+            unplace.ExecuteNonQuery();
+        }
+
+        if (rule is not null)
+            TakeBack(connection, transaction, rule);
+
+        return true;
+    });
+
+    public bool PlaceAgain(IReadOnlyList<Payment> asSaved,
+        IReadOnlyList<(long TransactionId, Placement Placement)> answers, string userId) => Write((connection, transaction) =>
+    {
+        if (!Unchanged(connection, transaction, asSaved))
+            return false;
+
+        foreach (var (transactionId, placement) in answers)
+            Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
+
+        return true;
+    });
+
+    private static bool Unchanged(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<Payment> asSaved) =>
+        asSaved.All(payment => Parts(connection, transaction, payment.Id)[payment.Id].SequenceEqual(payment.Parts));
+
+    private static void TakeBack(SqliteConnection connection, SqliteTransaction transaction, MadeRule made)
+    {
+        using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", made.Id));
+        if (delete.ExecuteNonQuery() == 0)
+            return;
+
+        using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
+            ("$rule", made.Id));
+        unplace.ExecuteNonQuery();
+
+        var current = RuleStore.All(connection, transaction);
+        foreach (var old in made.Replaced.Where(old => !current.Any(rule => Rules.SameConditions(rule, old.Rule))))
+            RuleStore.Restore(connection, transaction, old);
+    }
 
     private static void Place(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
         Placement placement, PlacedBy by)
@@ -291,15 +345,17 @@ public sealed class TransactionStore(Database database)
         return parts.ToLookup(part => part.Transaction, part => part.Part);
     }
 
-    private static void Replace(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId)
+    private static MadeRule Replace(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId)
     {
+        var replaced = new List<ReplacedRule>();
         foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.SameConditions(old, rule)))
         {
+            replaced.Add(RuleStore.Keep(connection, transaction, old));
             using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", old.Id));
             delete.ExecuteNonQuery();
         }
 
-        RuleStore.Add(connection, transaction, rule, userId);
+        return new MadeRule(RuleStore.Add(connection, transaction, rule, userId), replaced);
     }
 
     private T Write<T>(Func<SqliteConnection, SqliteTransaction, T> write)

@@ -1,0 +1,17 @@
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host;
+
+public sealed record SavedAnswer(
+    string Question,
+    IReadOnlyList<long> Answered,
+    IReadOnlyList<Payment> AsSaved,
+    MadeRule? Rule,
+    IReadOnlyList<string> Done,
+    IReadOnlyList<string> Following)
+{
+    public Payment Latest => AsSaved.Single(payment => payment.Id == Answered[0]);
+}
+
+public sealed class SavedAnswers : Kept<SavedAnswer>;

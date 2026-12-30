@@ -8,7 +8,11 @@ public sealed record NoticeLink(string Text, string Url);
 public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null)
 {
     public static Notice Expired { get; } = new(["The page had expired. Nothing is saved. Try again."]);
+
+    public SplitShown? Split { get; init; }
 }
+
+public sealed record SplitShown(IReadOnlyList<(string Line, decimal Amount)> Parts, string ChangeUrl);
 
 public sealed record AmountText(decimal Amount, string Rhythm)
 {
@@ -27,31 +31,41 @@ public sealed record ChangeNotice(
         $"/budget?van={Uri.EscapeDataString(owner)}&datum={BudgetForms.Input(date)}");
 }
 
-public sealed class SavedNotices
+public class Kept<T>
+    where T : class
 {
     private const int Most = 50;
 
-    private readonly ConcurrentDictionary<string, object> _notices = new();
+    private readonly ConcurrentDictionary<string, T> _kept = new();
     private readonly ConcurrentQueue<string> _order = new();
 
-    public string Add(Notice notice) => Keep(notice);
-
-    public string Add(ChangeNotice notice) => Keep(notice);
-
-    private string Keep(object notice)
+    public string Add(T item)
     {
         var key = Guid.NewGuid().ToString("N");
-        _notices[key] = notice;
+        _kept[key] = item;
         _order.Enqueue(key);
         while (_order.Count > Most && _order.TryDequeue(out var oldest))
-            _notices.TryRemove(oldest, out _);
+            _kept.TryRemove(oldest, out _);
 
         return key;
     }
 
-    public Notice? Find(string? key) => Kept(key) as Notice;
+    public T? Find(string? key) => key is null ? null : _kept.GetValueOrDefault(key);
 
-    public ChangeNotice? FindChange(string? key) => Kept(key) as ChangeNotice;
+    public void Change(string key, T item) => _kept.TryUpdate(key, item, _kept.GetValueOrDefault(key)!);
 
-    private object? Kept(string? key) => key is null ? null : _notices.GetValueOrDefault(key);
+    public bool Remove(string key) => _kept.TryRemove(key, out _);
+}
+
+public sealed class SavedNotices
+{
+    private readonly Kept<object> _notices = new();
+
+    public string Add(Notice notice) => _notices.Add(notice);
+
+    public string Add(ChangeNotice notice) => _notices.Add(notice);
+
+    public Notice? Find(string? key) => _notices.Find(key) as Notice;
+
+    public ChangeNotice? FindChange(string? key) => _notices.Find(key) as ChangeNotice;
 }

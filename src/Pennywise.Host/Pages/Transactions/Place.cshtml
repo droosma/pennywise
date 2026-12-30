@@ -35,12 +35,17 @@
 <tr><td class="what">Not placed yet</td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
 </tbody></table>
+@if (Model.Active is { Split.Count: 0 } && Model.Payment.Parts.Count > 1)
+{
+<p class="links"><a href="/transacties/anders/@(Model.Payment.Id)?split=true&terug=@Uri.EscapeDataString(Model.Back)">Change the split</a></p>
+}
 @{ await Html.RenderPartialAsync("_AnswerForm", ((AnswerPageModel)Model, Model.Active!)); }
 </section>
+<script src="/answer.js" defer></script>
 
 @section Savebar {
 @if (Model.Active is { Unsaved: true })
 {
-<div class="savebar"><div class="wrap"><p><strong>Your answer is not saved yet.</strong></p><button form="pending">Save</button></div></div>
+<div class="savebar"><div class="wrap"><p><strong>@Model.Active.Problem!.Todo</strong></p><button form="pending">@Model.Active.Button</button></div></div>
 }
 }

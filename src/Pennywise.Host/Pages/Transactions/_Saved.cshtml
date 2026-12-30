@@ -1,0 +1,38 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model (PlacementWords Words, SavedAnswer Saved, string Key)
+@{
+    var (words, saved, key) = Model;
+    var parts = saved.Latest.Parts;
+    var where = parts[0].LineId is not null
+        ? $"on {(parts.Count == 1 ? words.Line(parts[0].LineId!.Value) : $"{parts.Count} lines")}"
+        : parts[0].OtherAccountId is { } account ? $"as a transfer ({words.Account(account)})"
+        : $"outside the budget ({parts[0].Reason})";
+}
+<section class="saved" id="saved" role="status">
+<div>
+<p class="what">Saved: @PlacementWords.Who(saved.Latest.Transaction), @AnswerPageModel.Count(saved.Answered.Count) @where</p>
+@foreach (var sentence in saved.Done)
+{
+<p class="muted">@sentence</p>
+}
+@if (parts.Count > 1)
+{
+    await Html.RenderPartialAsync("_Split", new SplitShown(
+        parts.Select(part => (words.Belongs(part), part.Amount)).ToList(), $"/transacties/vragen?split={key}#split"));
+    if (saved.Answered.Count > 1)
+    {
+<p class="muted">The split shown is that of the latest payment.</p>
+    }
+}
+<form class="links" method="post" asp-page-handler="Undo">
+<input type="hidden" name="key" value="@key">
+@if (parts.Count > 1)
+{
+<a href="/transacties/vragen?split=@(key)#split">Change the split</a>
+}
+<button class="linkbutton">Undo</button>
+</form>
+</div>
+</section>

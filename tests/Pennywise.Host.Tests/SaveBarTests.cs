@@ -116,7 +116,11 @@ public sealed partial class SaveBarTests : IDisposable
         var water = AddLine("Water");
         var sewer = AddLine("Sewer");
         await Read(await TemporaryHost.Upload(browser, ImportPage, File));
-        return [("Kind", "lines"), ("Lines", $"{water}"), ("Lines", $"{sewer}")];
+        return
+        [
+            ("Kind", "lines"), ("Lines", $"{water}"), ("Lines", $"{sewer}"),
+            ($"Parts[{water}]", "10,00"), ($"Parts[{sewer}]", "10,00"),
+        ];
     }
 
     private long AddLine(string name) => _host.Services.GetRequiredService<BudgetStore>().AddLine(

@@ -21,6 +21,7 @@ builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<Exce
     services, string.IsNullOrWhiteSpace(excelFolder) ? folder : excelFolder));
 builder.Services.AddHostedService(services => services.GetRequiredService<ExcelFollower>());
 builder.Services.AddSingleton<SavedNotices>();
+builder.Services.AddSingleton<SavedAnswers>();
 builder.AddSignIn(folder);
 builder.Services.AddSingleton<TransactionStore>();
 builder.Services.AddSingleton<RuleStore>();

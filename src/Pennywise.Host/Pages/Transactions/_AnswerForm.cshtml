@@ -9,20 +9,59 @@
     var latest = question.Latest.Transaction;
     var open = card.Unsaved || ReferenceEquals(card, host.Active);
     var elsewhere = !card.Unsaved && host.Active is { Unsaved: true };
+    var splitting = card.Split.Count > 0;
+    var handler = card.Change is null ? null : "Split";
 }
-<form id="@(card.Unsaved ? "pending" : null)" method="post">
+<form id="@(card.Unsaved ? "pending" : null)" method="post" asp-page-handler="@handler" asp-route-key="@card.Change" data-answer="@(splitting ? null : "")">
 @if (host.Seen is { } seen)
 {
 <input type="hidden" name="seen" value="@seen">
 }
 <input type="hidden" name="ids" value="@string.Join(',', question.Payments.Select(payment => payment.Id))">
-@if (card.Problem is { } problem)
+@if (splitting)
 {
-<p role="alert"><strong>@problem</strong></p>
+<input type="hidden" name="Kind" value="lines">
+@foreach (var lineId in card.Split)
+{
+<input type="hidden" name="Lines" value="@lineId">
 }
-<label class="choice"><input type="radio" name="Kind" value="lines" checked="@(answer.Kind == "lines")"> On one or more budget lines</label>
+<fieldset>
+<legend>Split of @Dutch.Euro(Math.Abs(latest.Amount)) on @Dutch.Date(latest.Date)</legend>
+@if (card.Wrong(Field.Split) is { } wrong)
+{
+<p class="error" role="alert">@wrong</p>
+}
+@foreach (var lineId in card.Split)
+{
+<label>@host.Words.Line(lineId) <input type="text" inputmode="decimal" name="Parts[@lineId]" value="@answer.Parts.GetValueOrDefault(lineId)" autofocus="@(card.Unsaved && lineId == card.Split[0])" aria-invalid="@(card.Unsaved ? "true" : null)"></label>
+}
+@if (question.Payments.Count > 1)
+{
+<p>If you do not change the parts, each other payment follows the budget on its own date. Changed parts apply to the other payments in the same proportion.</p>
+}
+@if (card.Change is not null || answer.Always)
+{
+<p>Changed parts apply only now. A rule divides later payments by the budgeted amounts.</p>
+}
+</fieldset>
+@if (answer.Always)
+{
+<input type="hidden" name="Always" value="true">
+}
+}
+else
+{
+@if (card.Wrong(Field.Kind) is { } which)
+{
+<p class="error" role="alert">@which</p>
+}
+<label class="choice"><input type="radio" name="Kind" value="lines" checked="@(answer.Kind == "lines")" autofocus="@(card.Wrong(Field.Kind) is not null)"> On one or more budget lines</label>
 <div class="choices">
-<details open="@(open && answer.Kind == "lines")">
+@if (card.Wrong(Field.Lines) is { } noLines)
+{
+<p class="error" role="alert">@noLines</p>
+}
+<details open="@(open && (answer.Lines.Count > 0 || card.Wrong(Field.Lines) is not null))">
 <summary>Budget lines</summary>
 @if (host.Choices(question).Count == 0)
 {
@@ -30,33 +69,18 @@
 }
 @foreach (var line in host.Choices(question))
 {
-<label class="choice"><input type="checkbox" name="Lines" value="@line.Id" checked="@answer.Lines.Contains(line.Id)"> @host.Words.Line(line.Id)</label>
+<label class="choice"><input type="checkbox" name="Lines" value="@line.Id" checked="@answer.Lines.Contains(line.Id)" autofocus="@(card.Wrong(Field.Lines) is not null && line.Id == host.Choices(question)[0].Id)"> @host.Words.Line(line.Id)</label>
 }
 </details>
 </div>
-@if (card.Split.Count > 0)
-{
-<fieldset>
-<legend>Split of @Dutch.Euro(Math.Abs(latest.Amount)) on @Dutch.Date(latest.Date)</legend>
-<p>Nothing is saved yet. Change the parts if needed and choose Save.</p>
-@foreach (var lineId in card.Split)
-{
-<label>@host.Words.Line(lineId) <input type="text" inputmode="decimal" name="Parts[@lineId]" value="@answer.Parts.GetValueOrDefault(lineId)"></label>
-}
-@if (question.Payments.Count > 1)
-{
-<p>If you do not change the parts, each other payment follows the budget on its own date. Changed parts apply to the other payments in the same proportion.</p>
-}
-@if (answer.Always)
-{
-<p>Changed parts apply only now. The rule divides later payments by the budgeted amounts.</p>
-}
-</fieldset>
-}
 <label class="choice"><input type="radio" name="Kind" value="transfer" checked="@(answer.Kind == "transfer")"> Transfer to or from an own account</label>
 <div class="choices">
+@if (card.Wrong(Field.Account) is { } noAccount)
+{
+<p class="error" role="alert">@noAccount</p>
+}
 <label>Own account
-<select name="Account">
+<select name="Account" autofocus="@(card.Wrong(Field.Account) is not null)" aria-invalid="@(card.Wrong(Field.Account) is null ? null : "true")">
 <option value="">Choose an account</option>
 @foreach (var account in host.Others(question))
 {
@@ -71,8 +95,16 @@
 </div>
 <label class="choice"><input type="radio" name="Kind" value="outside" checked="@(answer.Kind == "outside")"> Outside the budget</label>
 <div class="choices">
-<label>Reason <input type="text" name="Reason" value="@answer.Reason"></label>
+@if (card.Wrong(Field.Reason) is { } noReason)
+{
+<p class="error" role="alert">@noReason</p>
+}
+<label>Reason <input type="text" name="Reason" value="@answer.Reason" autofocus="@(card.Wrong(Field.Reason) is not null)" aria-invalid="@(card.Wrong(Field.Reason) is null ? null : "true")"></label>
 </div>
+@if (answer.Was is not null)
+{
+<input type="hidden" name="Was" value="@answer.Was">
+}
 @if (question.Conditions is not null)
 {
 <label class="choice"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Always do this from now on</label>
@@ -82,8 +114,9 @@ else
 {
 <p><small>@host.NoRule</small></p>
 }
+}
 @if (!card.Unsaved)
 {
-<p><button class="@(elsewhere ? "plain" : null)">Save</button></p>
+<p><button class="@(elsewhere ? "plain" : null)">@card.Button</button></p>
 }
 </form>
