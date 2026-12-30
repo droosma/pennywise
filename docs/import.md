@@ -1,6 +1,6 @@
 # Import and rules
 
-This page is about the Knab file, what happens to each payment in it, rules, splits and corrections. The pages to import a file and for your own accounts are in Dutch, so this page gives the Dutch words for those.
+This page is about the Knab file, what happens to each payment in it, rules, splits and corrections.
 
 You find these pages through the menu items `Transactions` (`/transacties`) and `Questions` (`/transacties/vragen`). The number after `Questions` is the number of open questions.
 
@@ -10,11 +10,11 @@ Pennywise reads the CSV export of a Knab payment account. It does not connect to
 
 In Mijn Knab, open the payment account and the tab `Zoeken en downloaden`. Select the period, select `Zoeken`, and then download the selection as CSV. These names come from public guides and Knab can change them.
 
-One export of Knab holds at most 2,000 payments. When a file has 2,000 rows or more, Pennywise imports it and warns that payments can be missing (`Misschien ontbreken er betalingen`). Then also download a shorter period and import that file.
+One export of Knab holds at most 2,000 payments. When a file has 2,000 rows or more, Pennywise imports it and warns that payments can be missing (`Payments may be missing`). Then also download a shorter period and import that file.
 
 ## Import a file
 
-Select `Import a file` on the page `Transactions` (`/transacties/inlezen`), select the file and select `Inlezen`. The file is at most 10 MB. Pennywise stores the payments and the name of the file, not the file itself. [`samples/knab.csv`](../samples/knab.csv) is a made-up example.
+Select `Import a file` on the page `Transactions` (`/transacties/inlezen`), select the file and select `Import`. The file is at most 10 MB. Pennywise stores the payments and the name of the file, not the file itself. [`samples/knab.csv`](../samples/knab.csv) is a made-up example.
 
 Pennywise stores all of a file or nothing. It stores nothing when:
 
@@ -24,14 +24,14 @@ Pennywise stores all of a file or nothing. It stores nothing when:
 
 ### A new account
 
-When the file is of an account that Pennywise does not know, it stores nothing yet and asks for a name (`Naam`), a kind (`Soort`) and whose it is (`Van wie`). Fill these in and select the same file again.
+When the file is of an account that Pennywise does not know, it stores nothing yet and asks for a name (`Name`), a kind (`Kind`) and whose it is (`Whose`). Fill these in and select the same file again.
 
 | Kind | Meaning |
 |---|---|
-| `Gezamenlijke rekening` | Joint account |
-| `Lastenrekening` | Bills account |
-| `Spaarrekening` | Savings account |
-| `Persoonlijke rekening` | Personal account |
+| `Joint account` | Both partners pay in. Monthly bills are paid from it |
+| `Bills account` | Money for bills that do not come every month |
+| `Savings account` | Savings |
+| `Personal account` | The account of one person |
 
 ## Own accounts
 
@@ -47,19 +47,19 @@ A question about one account also has a link to this page, with `Also an own acc
 
 ## What happens to each row
 
-The result of an import (`Ingelezen`) counts the rows of the file. `Nieuw`, `Al bekend` and `Fouten` add up to the rows in the file.
+The result of an import (`Imported`) counts the rows of the file. `New`, `Already known` and `Errors` add up to the rows in the file.
 
 | Count | What it holds |
 |---|---|
-| `Nieuw` | The payments that Pennywise stores now. The next four counts add up to it |
-| `Op posten` | New payments that a rule put on budget lines |
-| `Overboekingen` | New transfers between own accounts |
-| `Buiten het budget` | New payments that a rule put outside the budget, with the reason |
-| `Vragen` | New payments that wait for your answer |
-| `Al bekend` | Rows that are already stored. You can import a file twice, or two files that overlap |
-| `Fouten` | Rows with the reference of a stored payment but another date, amount or other account. Pennywise does not store them |
+| `New` | The payments that Pennywise stores now. The next four counts add up to it |
+| `On budget lines` | New payments that a rule put on budget lines |
+| `Transfers` | New transfers between own accounts |
+| `Outside the budget` | New payments that a rule put outside the budget, with the reason |
+| `Questions` | New payments that wait for your answer |
+| `Already known` | Rows that are already stored. You can import a file twice, or two files that overlap |
+| `Errors` | Rows with the reference of a stored payment but another date, amount or other account. Pennywise does not store them |
 
-When there are more than 7 days between the period of the file and the period that is already stored for the account, the page warns about the gap (`Er zit een gat tussen de bestanden`). Download that period at Knab and import it too.
+When there are more than 7 days between the period of the file and the period that is already stored for the account, the page warns about the gap (`There is a gap between the files`). Download that period at Knab and import it too.
 
 Pennywise keeps each payment as it was imported. You can change where it belongs, but not the payment.
 
