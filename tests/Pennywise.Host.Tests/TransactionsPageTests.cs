@@ -98,6 +98,67 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rule_that_another_rule_contradicts_says_so_before_it_says_what_it_replaces()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        Rules.Add(new Rule(0, Shop, null, null, null, false, new RuleTarget.Lines([water])), User);
+        var stronger = Rules.Add(new Rule(0, Shop, null, null, "Termijn", false, new RuleTarget.Lines([water])), User);
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(stronger));
+
+        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{sewer}"), ("Always", "true"));
+
+        var after = await Get(browser, saved.Headers.Location!.ToString());
+        Assert.Contains(
+            "<p>Another rule says something else, so this is asked again. " +
+            "The rule that placed this payment before still exists.</p>", after);
+        Assert.DoesNotContain("This replaces an earlier rule", after);
+        Assert.DoesNotContain("New payments like this go there too.", after);
+    }
+
+    [Fact]
+    public async Task A_new_rule_says_how_many_other_payments_it_places_at_once()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Add("2026-02-01", -30m, "Gemeente Voorbeeld");
+        Add("2026-01-01", -30m, "Gemeente Voorbeeld");
+
+        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{water}"), ("Always", "true"));
+
+        var after = await Get(browser, saved.Headers.Location!.ToString());
+        Assert.Contains("<p>New payments like this go there too. Also placed now: 2 payments.</p>", after);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_notice_about_an_old_rule_that_still_exists_has_three_lines_and_one_link()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        var old = Rules.Add(new Rule(0, null, null, null, "Voorbeeld", null, new RuleTarget.Lines([water])), User);
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(old));
+        Add("2026-02-01", -30m, "Gemeente Voorbeeld");
+
+        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{sewer}"), ("Always", "true"));
+
+        var after = await Get(browser, saved.Headers.Location!.ToString());
+        var notice = Regex.Match(after, "<section class=\"card\" role=\"status\">(.*?)</section>", RegexOptions.Singleline)
+            .Groups[1].Value;
+        Assert.Contains(
+            "<p>New payments like this go there too. Also placed now: 1 payment. " +
+            "The rule that placed this payment before still exists.</p>", notice);
+        Assert.Equal(3, Regex.Count(notice, "<p>"));
+        Assert.Equal(1, Regex.Count(notice, "<a "));
+        Assert.Contains($"href=\"/transacties/regels#regel-{old}\">See the rules</a>", notice);
+    }
+
+    [Fact]
     public async Task A_split_made_by_hand_is_shown_again_and_stays_when_it_is_not_changed()
     {
         var browser = await SignedIn();
