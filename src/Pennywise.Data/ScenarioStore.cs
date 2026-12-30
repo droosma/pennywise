@@ -147,9 +147,11 @@ public sealed class ScenarioStore(Database database, TimeProvider time)
     private static void CheckName(SqliteConnection connection, SqliteTransaction transaction, string name, long? own)
     {
         using var command = Command(connection, transaction,
-            "SELECT count(*) FROM scenario WHERE name = $name AND id IS NOT $own", ("$name", name), ("$own", own));
-        if ((long)command.ExecuteScalar()! > 0)
-            throw new InvalidOperationException($"There is already a scenario named “{name}”. Choose another name.");
+            "SELECT name FROM scenario WHERE id IS NOT $own", ("$own", own));
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            if (string.Equals(reader.GetString(0), name, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"There is already a scenario named “{name}”. Choose another name.");
     }
 
     private static void InsertIncome(SqliteConnection connection, SqliteTransaction transaction, long id, IncomePeriod income) =>
