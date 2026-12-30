@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Time.Testing;
 using Pennywise.Core;
 
 namespace Pennywise.Data.Tests;
@@ -15,6 +16,7 @@ public sealed class ScenarioStoreTests : IDisposable
     private readonly Database _database;
     private readonly ScenarioStore _store;
     private readonly long _line;
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero));
 
     public ScenarioStoreTests()
     {
@@ -24,7 +26,7 @@ public sealed class ScenarioStoreTests : IDisposable
         _line = budget.AddLine(
             new NewLine("joint", "House", "Water", null, LineKind.Bill, new AmountVersion(20m, Rhythm.Monthly, null)), Sam);
         budget.AddIncome(new Income("Sam", 3000m, null), Sam);
-        _store = new ScenarioStore(_database, TimeProvider.System);
+        _store = new ScenarioStore(_database, _time);
     }
 
     public void Dispose()
@@ -70,6 +72,23 @@ public sealed class ScenarioStoreTests : IDisposable
     }
 
     [Fact]
+    public void Add_copy_and_save_record_who_saved_the_scenario_and_when()
+    {
+        var id = _store.Add("Original", January, Sam);
+        Assert.Equal((Sam, "2026-12-30T09:00:00Z"), SavedBy(id));
+
+        _time.Advance(TimeSpan.FromHours(1));
+        var copy = _store.Copy(id, "Copy", Kim);
+        Assert.Equal((Kim, "2026-12-30T10:00:00Z"), SavedBy(copy));
+        Assert.Equal((Sam, "2026-12-30T09:00:00Z"), SavedBy(id));
+
+        _time.Advance(TimeSpan.FromHours(1));
+        _store.Save(Filled(id, "Original"), Kim);
+        Assert.Equal((Kim, "2026-12-30T11:00:00Z"), SavedBy(id));
+        Assert.Equal((Kim, "2026-12-30T10:00:00Z"), SavedBy(copy));
+    }
+
+    [Fact]
     public void A_copy_does_not_change_with_the_original()
     {
         var id = _store.Add("Original", January, Sam);
@@ -92,7 +111,7 @@ public sealed class ScenarioStoreTests : IDisposable
 
         Unchanged(() => _store.Remove(id));
 
-        Assert.Empty(_store.All());
+        Unchanged(() => Assert.Empty(_store.All()));
         foreach (var table in new[] { "scenario", "scenario_income", "scenario_one_off", "scenario_cut" })
             Assert.Equal(0L, Scalar($"SELECT count(*) FROM {table}"));
     }
@@ -119,6 +138,17 @@ public sealed class ScenarioStoreTests : IDisposable
 
         Assert.Equal(before.Select(scenario => scenario.Name), _store.All().Select(scenario => scenario.Name));
         _store.Save(Filled(first, "SABBATICAL"), Sam);
+    }
+
+    [Fact]
+    public void Names_that_differ_only_in_the_case_of_an_accented_letter_are_refused()
+    {
+        _store.Add("Één jaar vrij", January, Sam);
+
+        var error = Assert.Throws<InvalidOperationException>(() => _store.Add("één jaar vrij", January, Sam));
+
+        Assert.Equal("There is already a scenario named “één jaar vrij”. Choose another name.", error.Message);
+        Assert.Single(_store.All());
     }
 
     [Fact]
@@ -204,6 +234,17 @@ public sealed class ScenarioStoreTests : IDisposable
         }
 
         return rows;
+    }
+
+    private (string User, string At) SavedBy(long id)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT user_id, saved_at FROM scenario WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        return (reader.GetString(0), reader.GetString(1));
     }
 
     private object? Scalar(string sql)
