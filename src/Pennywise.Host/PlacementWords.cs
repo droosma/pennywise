@@ -20,7 +20,7 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         row.CounterName.Length > 0 ? row.CounterName
         : row.CounterAccount.Length > 0 ? row.CounterAccount
         : row.Description.Length > 0 ? row.Description
-        : "Onbekende partij";
+        : "Unknown party";
 
     public string Line(long lineId)
     {
@@ -34,8 +34,8 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
 
     public string Belongs(PlacedPart part) =>
         part.LineId is { } line ? Line(line)
-        : part.OtherAccountId is { } account ? $"Overboeking, eigen rekening {Account(account)}"
-        : $"Buiten het budget: {part.Reason}";
+        : part.OtherAccountId is { } account ? $"Transfer, own account {Account(account)}"
+        : $"Outside the budget: {part.Reason}";
 
     public static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
@@ -43,19 +43,19 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     {
         var conditions = new List<string>();
         if (rule.CounterAccount is { } counter)
-            conditions.Add($"{rule.MoneyIn switch { true => "van", false => "aan", null => "van of aan" }} rekening {counter}");
+            conditions.Add($"{rule.MoneyIn switch { true => "from", false => "to", null => "from or to" }} account {counter}");
         if (rule.CreditorId is { } creditor)
-            conditions.Add($"met incassant-ID {creditor}");
+            conditions.Add($"with creditor ID {creditor}");
         if (rule.Mandate is { } mandate)
-            conditions.Add($"met machtiging {mandate}");
+            conditions.Add($"with mandate {mandate}");
         if (rule.TextContains is { } text)
-            conditions.Add($"met ‘{text}’ in de naam of omschrijving");
+            conditions.Add($"with ‘{text}’ in the name or description");
 
         var money = rule.MoneyIn switch
         {
-            true => "geld dat je ontvangt",
-            false => "geld dat je betaalt",
-            null => "geld dat je betaalt of ontvangt",
+            true => "money you receive",
+            false => "money you pay",
+            null => "money you pay or receive",
         };
 
         return $"{money} {string.Join(", ", conditions)}";
@@ -63,13 +63,13 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
 
     public string Goes(RuleTarget? target) => target switch
     {
-        RuleTarget.Lines { Ids.Count: 1 } one => $"gaat naar {Line(one.Ids[0])}",
+        RuleTarget.Lines { Ids.Count: 1 } one => $"goes to {Line(one.Ids[0])}",
         RuleTarget.Lines many =>
-            $"wordt verdeeld over {Listed(many.Ids.Select(Line).ToList())}, naar de gebudgetteerde bedragen",
-        RuleTarget.Transfer transfer => $"telt als overboeking tussen eigen rekeningen ({Account(transfer.AccountId)})",
-        RuleTarget.Outside outside => $"valt buiten het budget ({outside.Reason})",
-        _ => "gaat naar wat je hier kiest. Bij meer posten verdeelt Pennywise naar de gebudgetteerde bedragen",
+            $"is divided over {Listed(many.Ids.Select(Line).ToList())}, by the budgeted amounts",
+        RuleTarget.Transfer transfer => $"counts as a transfer between own accounts ({Account(transfer.AccountId)})",
+        RuleTarget.Outside outside => $"is outside the budget ({outside.Reason})",
+        _ => "goes to what you choose here. With more lines, Pennywise divides by the budgeted amounts",
     };
 
-    private static string Listed(List<string> names) => $"{string.Join(", ", names[..^1])} en {names[^1]}";
+    private static string Listed(List<string> names) => $"{string.Join(", ", names[..^1])} and {names[^1]}";
 }

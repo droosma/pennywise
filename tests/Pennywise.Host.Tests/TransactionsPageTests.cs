@@ -43,11 +43,11 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var page = await Get(browser, $"{Page}?regel={water}&van=2026-01-01&tot=2026-12-31");
 
-        Assert.Contains("2 betalingen op Wonen · Water</span><strong>Samen -€ 15,00</strong>", page);
-        Assert.Contains("Deel van -€ 30,00", page);
+        Assert.Contains("2 payments on Wonen · Water</span><strong>Total -€ 15,00</strong>", page);
+        Assert.Contains("Part of -€ 30,00", page);
         Assert.DoesNotContain("Wonen · Riool:", page);
         Assert.DoesNotContain("Vorig jaar", page);
-        Assert.Contains($"href=\"/transacties?regel={water}\">Betalingen van deze regel</a>", await Get(browser, $"/budget/regel/{water}"));
+        Assert.Contains($"href=\"/transacties?regel={water}\">Payments of this line</a>", await Get(browser, $"/budget/regel/{water}"));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(rule));
         Store.Place(other, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(rule));
         var list = await Get(browser, $"{Page}?regel={water}");
-        Assert.Contains($"Door de regel: geld dat je betaalt aan rekening {Shop}", list);
+        Assert.Contains($"By the rule: money you pay to account {Shop}", list);
         var link = Link().Match(list).Groups[1].Value;
         Assert.StartsWith($"/transacties/anders/{payment}?", link);
 
@@ -70,12 +70,12 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         var after = await Get(browser, saved.Headers.Location!.ToString());
-        Assert.Contains("staat nu op: Wonen · Riool.", after);
-        Assert.Contains("De regel die deze betaling eerst plaatste, bestaat nog", after);
-        Assert.Contains("1 betaling op Wonen · Water", after);
+        Assert.Contains("is now on: Wonen · Riool.", after);
+        Assert.Contains("The rule that placed this payment before still exists", after);
+        Assert.Contains("1 payment on Wonen · Water", after);
         var moved = await Get(browser, $"{Page}?regel={sewer}");
-        Assert.Contains("1 betaling op Wonen · Riool</span><strong>Samen -€ 30,00</strong>", moved);
-        Assert.Contains("Geplaatst door", moved);
+        Assert.Contains("1 payment on Wonen · Riool</span><strong>Total -€ 30,00</strong>", moved);
+        Assert.Contains("Placed by", moved);
     }
 
     [Fact]
@@ -91,8 +91,8 @@ public sealed partial class TransactionsPageTests : IDisposable
         var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{sewer}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
-        Assert.Contains("Dit vervangt een eerdere regel", after);
-        Assert.Contains("Andere betalingen die al geplaatst waren, blijven staan.", after);
+        Assert.Contains("This replaces an earlier rule", after);
+        Assert.Contains("Other payments that were already placed stay where they are.", after);
         Assert.Equal(new RuleTarget.Lines([sewer]), Assert.Single(Rules.All()).Target);
     }
 
@@ -130,8 +130,8 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var page = await Read(await Post(browser, url, form, ("Kind", "lines"), ("Lines", $"{water}")));
 
-        Assert.Contains("Deze betaling is intussen anders geplaatst. Er is niets opgeslagen.", page);
-        Assert.Contains("Buiten het budget: feest", page);
+        Assert.Contains("This payment was placed differently in the meantime. Nothing is saved.", page);
+        Assert.Contains("Outside the budget: feest", page);
         Assert.Equal("feest", Store.Payments().Single().Parts.Single().Reason);
     }
 
@@ -147,7 +147,7 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var page = await Get(browser, $"{Page}?door={rule}");
 
-        Assert.Contains("1 betaling</span><strong>Samen -€ 30,00</strong>", page);
+        Assert.Contains("1 payment</span><strong>Total -€ 30,00</strong>", page);
         Assert.Contains("Door regel", page);
         Assert.DoesNotContain("Met de hand", page);
     }
@@ -167,9 +167,9 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var form = await Get(browser, url);
 
-        Assert.Contains("Pennywise herkent de eigen rekening en ziet zulke betalingen als overboeking.", form);
+        Assert.Contains("Pennywise recognises the own account and sees such payments as a transfer.", form);
         Assert.DoesNotContain("name=\"Always\"", form);
-        Assert.DoesNotContain("Voortaan altijd zo", form);
+        Assert.DoesNotContain("Always do this from now on", form);
 
         var saved = await Place(browser, url, ("Kind", "outside"), ("Reason", "cadeau"), ("Always", "true"));
 
@@ -204,14 +204,14 @@ public sealed partial class TransactionsPageTests : IDisposable
         var hand = Store.Payments().Single(payment => payment.Id == byHand).Parts;
 
         var confirm = await Get(browser, $"{RulesPage}?weg={rule}");
-        Assert.Contains($"Geld dat je betaalt aan rekening {Shop}, gaat naar Wonen · Water.", confirm);
-        Assert.Contains($"href=\"/transacties?door={rule}\">Gebruikt voor 1 betaling</a>", confirm);
-        Assert.Contains("Moeten de betalingen van deze regel terug naar de vragen?", confirm);
+        Assert.Contains($"Money you pay to account {Shop}, goes to Wonen · Water.", confirm);
+        Assert.Contains($"href=\"/transacties?door={rule}\">Used for 1 payment</a>", confirm);
+        Assert.Contains("Do the payments of this rule go back to the questions?", confirm);
 
         var after = await Remove(browser, rule, "true");
 
-        Assert.Contains("Terug naar de vragen: 1 betaling.", after);
-        Assert.Contains("Er zijn nog geen regels.", after);
+        Assert.Contains("Back to the questions: 1 payment.", after);
+        Assert.Contains("There are no rules yet.", after);
         Assert.Equal([byRule], Store.Unplaced().Select(row => row.Id));
         Assert.Equal(hand, Store.Payments().Single(payment => payment.Id == byHand).Parts);
     }
@@ -226,11 +226,11 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var after = await Remove(browser, rule, "false");
 
-        Assert.Contains("Blijven staan waar ze stonden: 1 betaling.", after);
+        Assert.Contains("Left where they were: 1 payment.", after);
         Assert.Empty(Rules.All());
         Assert.Empty(Store.Unplaced());
-        Assert.Contains("Door een regel die er niet meer is", await Get(browser, Page));
-        Assert.Contains("Deze regel is al verwijderd.", await Get(browser, $"{RulesPage}?weg={rule}"));
+        Assert.Contains("By a rule that no longer exists", await Get(browser, Page));
+        Assert.Contains("This rule is already removed.", await Get(browser, $"{RulesPage}?weg={rule}"));
     }
 
     [Fact]
@@ -244,7 +244,7 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var after = await Remove(browser, rule, "true");
 
-        Assert.Contains("een andere regel past ook bij 1 betaling hiervan.", after);
+        Assert.Contains("another rule also matches 1 payment of these.", after);
         Assert.Single(Store.Unplaced());
     }
 
@@ -261,9 +261,9 @@ public sealed partial class TransactionsPageTests : IDisposable
         var page = await Get(browser, $"{Page}?zoek={search}");
 
         Assert.Contains(found, page);
-        Assert.Contains("1 betaling</span>", page);
+        Assert.Contains("1 payment</span>", page);
         Assert.DoesNotContain("gewoon", page);
-        Assert.Contains("Daarvan nog niet geplaatst: 1 betaling", page);
+        Assert.Contains("Of these not placed yet: 1 payment", page);
     }
 
     [Fact]
@@ -276,11 +276,11 @@ public sealed partial class TransactionsPageTests : IDisposable
         var first = await Get(browser, Page);
         var second = await Get(browser, $"{Page}?pagina=2");
 
-        Assert.Contains("51 betalingen</span><strong>Samen -€ 51,00</strong>", first);
+        Assert.Contains("51 payments</span><strong>Total -€ 51,00</strong>", first);
         Assert.Equal(50, Row().Count(first));
-        Assert.Contains("href=\"/transacties?pagina=2\">Volgende</a>", first);
+        Assert.Contains("href=\"/transacties?pagina=2\">Next</a>", first);
         Assert.Equal(1, Row().Count(second));
-        Assert.Contains("Samen -€ 51,00", second);
+        Assert.Contains("Total -€ 51,00", second);
     }
 
     [Fact]
@@ -291,9 +291,9 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var page = await Get(browser, $"{Page}?regel=99&van=morgen");
 
-        Assert.Contains("Deze budgetregel bestaat niet.", page);
-        Assert.Contains("Die datum klopt niet: “morgen”.", page);
-        Assert.Contains("1 betaling</span>", page);
+        Assert.Contains("This budget line does not exist.", page);
+        Assert.Contains("That date is not right: “morgen”.", page);
+        Assert.Contains("1 payment</span>", page);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed partial class TransactionsPageTests : IDisposable
     {
         var browser = await SignedIn();
 
-        Assert.Contains("Er zijn nog geen betalingen.", await Get(browser, Page));
+        Assert.Contains("There are no payments yet.", await Get(browser, Page));
     }
 
     private long AddLine(string name) => _host.Services.GetRequiredService<BudgetStore>().AddLine(

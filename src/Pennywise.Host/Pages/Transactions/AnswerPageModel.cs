@@ -34,7 +34,7 @@ public abstract class AnswerPageModel(
 
     public virtual string? Seen => null;
 
-    public virtual string NoRule => "Deze betaling heeft niets om een regel op te maken. Pennywise vraagt het de volgende keer weer.";
+    public virtual string NoRule => "This payment has nothing to make a rule from. Pennywise asks again next time.";
 
     protected TransactionStore Store => store;
 
@@ -50,7 +50,7 @@ public abstract class AnswerPageModel(
         Words.Accounts.Where(account => question.Payments.All(payment => payment.AccountId != account.Id)).ToList();
 
     public string RuleSentence(Question question, RuleTarget? target) =>
-        $"Voortaan: {PlacementWords.Conditions(question.Conditions!)}, {Words.Goes(target)}.";
+        $"From now on: {PlacementWords.Conditions(question.Conditions!)}, {Words.Goes(target)}.";
 
     protected virtual IReadOnlyList<(long LineId, decimal Amount)> Suggested(
         BankTransaction latest, IReadOnlyList<BudgetLine> chosen) => Split.ByBudget(latest.Amount, chosen, latest.Date);
@@ -62,24 +62,24 @@ public abstract class AnswerPageModel(
             case Answer.OnLines:
                 var chosen = Choices(question).Where(line => answer.Lines.Contains(line.Id)).ToList();
                 if (chosen.Count == 0 || chosen.Count != answer.Lines.Distinct().Count())
-                    return Ask(question, answer, "Kies minstens één post.");
+                    return Ask(question, answer, "Choose at least one budget line.");
 
                 var lines = new RuleTarget.Lines(chosen.Select(line => line.Id).ToList());
                 return Divide(question, answer, chosen, lines) is { } divided ? (lines, divided) : null;
             case Answer.Transfer:
                 if (Others(question).All(account => account.Id != answer.Account))
-                    return Ask(question, answer, "Kies de eigen rekening van deze overboeking.");
+                    return Ask(question, answer, "Choose the own account of this transfer.");
 
                 return (new RuleTarget.Transfer(answer.Account!.Value),
                     Same(question, new Placement.Transfer(answer.Account.Value)));
             case Answer.Outside:
                 if (string.IsNullOrWhiteSpace(answer.Reason))
-                    return Ask(question, answer, "Vul een reden in waarom dit buiten het budget valt.");
+                    return Ask(question, answer, "Enter a reason why this is outside the budget.");
 
                 return (new RuleTarget.Outside(answer.Reason.Trim()),
                     Same(question, new Placement.Outside(answer.Reason.Trim())));
             default:
-                return Ask(question, answer, "Kies wat voor betaling dit is.");
+                return Ask(question, answer, "Choose what kind of payment this is.");
         }
     }
 
@@ -94,20 +94,20 @@ public abstract class AnswerPageModel(
     {
         var done = new List<string> { RuleSentence(question, target) };
         if (replaces)
-            done.Add("Dit vervangt een eerdere regel voor dezelfde betalingen.");
+            done.Add("This replaces an earlier rule for the same payments.");
 
         var others = importer.PlaceUnplaced().Count;
         if (others > 0)
-            done.Add($"Meteen ook geplaatst uit andere open vragen: {Count(others)}.");
+            done.Add($"Also placed at once from other open questions: {Count(others)}.");
 
         var known = rules.All();
         if (question.Payments.Any(payment => Core.Rules.Match(payment.Transaction, Words.Accounts, known) != target))
-            done.Add("Let op: een andere regel zegt iets anders. Pennywise vraagt dit de volgende keer weer.");
+            done.Add("Note: another rule says something else. Pennywise asks this again next time.");
 
         return done;
     }
 
-    public static string Count(int payments) => payments == 1 ? "1 betaling" : $"{payments} betalingen";
+    public static string Count(int payments) => payments == 1 ? "1 payment" : $"{payments} payments";
 
     private List<(long, Placement)>? Divide(Question question, Answer answer, List<BudgetLine> chosen, RuleTarget target)
     {
@@ -127,7 +127,7 @@ public abstract class AnswerPageModel(
         var typed = ids.Select(id => (LineId: id, Amount: ReadPart(answer.Parts[id]))).ToList();
         if (typed.Any(part => part.Amount is null))
         {
-            Active = new Card(question, answer, "Vul bij elke post een bedrag in, zoals 1.234,56.", ids, target);
+            Active = new Card(question, answer, "Enter an amount for each budget line, such as 1.234,56.", ids, target);
             return null;
         }
 
@@ -137,9 +137,9 @@ public abstract class AnswerPageModel(
         if (total != due)
         {
             Active = new Card(question, answer,
-                $"De delen zijn samen {Dutch.Euro(total)}, maar de betaling is {Dutch.Euro(due)}. " +
-                $"Het verschil is {Dutch.Euro(Math.Abs(due - total))} {(total < due ? "te weinig" : "te veel")}. " +
-                "Er is niets opgeslagen.",
+                $"The parts add up to {Dutch.Euro(total)}, but the payment is {Dutch.Euro(due)}. " +
+                $"The difference is {Dutch.Euro(Math.Abs(due - total))} {(total < due ? "too little" : "too much")}. " +
+                "Nothing is saved.",
                 ids, target);
             return null;
         }

@@ -39,16 +39,16 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var asked = await Read(await browser.GetAsync(Page));
 
-        Assert.Contains("12 betalingen, samen <strong>-€ 240,00</strong>", asked);
-        Assert.Contains("Eerdere betalingen: 9", asked);
+        Assert.Contains("12 payments, total <strong>-€ 240,00</strong>", asked);
+        Assert.Contains("Earlier payments: 9", asked);
         Assert.Contains("Vragen (1)</a>", asked);
-        Assert.Contains($"Voortaan: geld dat je betaalt aan rekening {Water}", asked);
+        Assert.Contains($"From now on: money you pay to account {Water}", asked);
 
         var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
 
-        Assert.Contains("Opgeslagen: 12 betalingen geplaatst.", saved);
-        Assert.Contains("gaat naar Wonen · Water.", saved);
-        Assert.Contains("Er zijn geen open vragen.", saved);
+        Assert.Contains("Saved: 12 payments placed.", saved);
+        Assert.Contains("goes to Wonen · Water.", saved);
+        Assert.Contains("There are no open questions.", saved);
         Assert.Contains("Vragen (0)</a>", saved);
         Assert.Empty(Store.Unplaced());
 
@@ -89,7 +89,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var split = await Answer(browser, ids, chosen);
 
-        Assert.Contains("Verdeling van € 660,00 op 2 december 2026", split);
+        Assert.Contains("Split of € 660,00 on 2 december 2026", split);
         Assert.Contains($"name=\"Parts[{property}]\" value=\"330,00\"", split);
         Assert.Contains($"name=\"Parts[{sewer}]\" value=\"220,00\"", split);
         Assert.Contains($"name=\"Parts[{waste}]\" value=\"110,00\"", split);
@@ -98,30 +98,30 @@ public sealed partial class QuestionsPageTests : IDisposable
         var sentence = await Answer(browser, ids, [.. chosen, ("Always", "true")]);
 
         Assert.Contains(
-            "verdeeld over Wonen · Afvalstoffenheffing, Wonen · Onroerendezaakbelasting en Wonen · Rioolheffing,", sentence);
+            "divided over Wonen · Afvalstoffenheffing, Wonen · Onroerendezaakbelasting and Wonen · Rioolheffing,", sentence);
 
         var refused = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "330,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "100,00")]);
 
-        Assert.Contains("samen € 650,00, maar de betaling is € 660,00. Het verschil is € 10,00 te weinig.", refused);
+        Assert.Contains("add up to € 650,00, but the payment is € 660,00. The difference is € 10,00 too little.", refused);
         Assert.Contains($"name=\"Parts[{waste}]\" value=\"100,00\"", refused);
         Assert.Single(Store.Unplaced());
 
         var unreadable = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "veel"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "110,00")]);
 
-        Assert.Contains("Vul bij elke post een bedrag in", unreadable);
+        Assert.Contains("Enter an amount for each budget line", unreadable);
 
         var negative = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "-330,00"), ($"Parts[{sewer}]", "880,00"), ($"Parts[{waste}]", "110,00")]);
 
-        Assert.Contains("Vul bij elke post een bedrag in", negative);
+        Assert.Contains("Enter an amount for each budget line", negative);
         Assert.Single(Store.Unplaced());
 
         var saved = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "100,00")]);
 
-        Assert.Contains("Opgeslagen: 1 betaling geplaatst.", saved);
+        Assert.Contains("Saved: 1 payment placed.", saved);
         Assert.Empty(Store.Unplaced());
         Assert.Equal($"T1 {property} -34000,T1 {sewer} -22000,T1 {waste} -10000", Allocations());
     }
@@ -139,8 +139,8 @@ public sealed partial class QuestionsPageTests : IDisposable
             ("Lines", $"{waste}"), ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"),
             ($"Parts[{waste}]", "100,00"), ("Always", "true"));
 
-        Assert.Contains("Opgeslagen: 2 betalingen geplaatst.", saved);
-        Assert.DoesNotContain("Let op", saved);
+        Assert.Contains("Saved: 2 payments placed.", saved);
+        Assert.DoesNotContain("Note:", saved);
         Assert.Equal(
             $"T1 {property} -17000,T1 {sewer} -11000,T1 {waste} -5000," +
             $"T2 {property} -34000,T2 {sewer} -22000,T2 {waste} -10000",
@@ -164,7 +164,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var split = await Answer(browser, ids, chosen);
 
-        Assert.Contains("dan volgt elke andere betaling het budget op haar eigen datum.", split);
+        Assert.Contains("each other payment follows the budget on its own date.", split);
         Assert.Contains($"name=\"Parts[{property}]\" value=\"600,00\"", split);
 
         await Answer(browser, ids,
@@ -188,7 +188,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{current}"), ("Always", "true"));
 
-        Assert.Contains("Let op: een andere regel zegt iets anders. Pennywise vraagt dit de volgende keer weer.", saved);
+        Assert.Contains("Note: another rule says something else. Pennywise asks this again next time.", saved);
 
         await Import(browser, Row("W2", "02-12-2026", "20,00", Water));
 
@@ -206,9 +206,9 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, first, ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
 
-        Assert.Contains("Opgeslagen: 1 betaling geplaatst.", saved);
-        Assert.Contains("Meteen ook geplaatst uit andere open vragen: 1 betaling.", saved);
-        Assert.Contains("Er zijn geen open vragen.", saved);
+        Assert.Contains("Saved: 1 payment placed.", saved);
+        Assert.Contains("Also placed at once from other open questions: 1 payment.", saved);
+        Assert.Contains("There are no open questions.", saved);
         Assert.Contains("Vragen (0)</a>", saved);
         Assert.Empty(Store.Unplaced());
     }
@@ -224,7 +224,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Answer(first, ids, ("Kind", "outside"), ("Reason", "cadeau"));
         var page = await Answer(second, ids, ("Kind", "outside"), ("Reason", "iets anders"), ("Always", "true"));
 
-        Assert.Contains("Deze vraag is al beantwoord. Er is niets opgeslagen.", page);
+        Assert.Contains("This question is already answered. Nothing is saved.", page);
         Assert.Empty(RuleStore.All());
     }
 
@@ -241,8 +241,8 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{current}"), ("Always", "true"));
 
-        Assert.Contains("Dit vervangt een eerdere regel", saved);
-        Assert.DoesNotContain("Let op", saved);
+        Assert.Contains("This replaces an earlier rule", saved);
+        Assert.DoesNotContain("Note:", saved);
         Assert.Equal(new RuleTarget.Lines([current]), Assert.Single(RuleStore.All()).Target);
         Assert.Equal($"W0 {old} -2000,W1 {current} -2000", Allocations());
         Assert.NotEqual(oldRule, Assert.Single(RuleStore.All()).Id);
@@ -258,15 +258,15 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, Ids(), ("Kind", "transfer"), ("Account", $"{savings}"), ("Always", "true"));
 
-        Assert.Contains("telt als overboeking tussen eigen rekeningen (Sparen).", saved);
+        Assert.Contains("counts as a transfer between own accounts (Sparen).", saved);
         Assert.Empty(Store.Unplaced());
     }
 
     [Theory]
-    [InlineData("lines", "Kies minstens één post.")]
-    [InlineData("transfer", "Kies de eigen rekening van deze overboeking.")]
-    [InlineData("outside", "Vul een reden in")]
-    [InlineData("", "Kies wat voor betaling dit is.")]
+    [InlineData("lines", "Choose at least one budget line.")]
+    [InlineData("transfer", "Choose the own account of this transfer.")]
+    [InlineData("outside", "Enter a reason")]
+    [InlineData("", "Choose what kind of payment this is.")]
     public async Task An_incomplete_answer_says_what_is_missing(string kind, string message)
     {
         var browser = await SignedIn();
@@ -286,7 +286,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var page = await Answer(browser, Ids(), ("Kind", "outside"), ("Reason", "cadeau"));
 
-        Assert.Contains("Opgeslagen: 1100 betalingen geplaatst.", page);
+        Assert.Contains("Saved: 1100 payments placed.", page);
         Assert.Empty(Store.Unplaced());
     }
 
@@ -298,7 +298,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var response = await browser.PostAsync(Page, new FormUrlEncodedContent(new Dictionary<string, string>()));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("De pagina was verlopen", await Read(await browser.GetAsync(response.Headers.Location)));
+        Assert.Contains("The page had expired", await Read(await browser.GetAsync(response.Headers.Location)));
     }
 
     private long AddLine(string name, decimal yearly) => _host.Services.GetRequiredService<BudgetStore>().AddLine(

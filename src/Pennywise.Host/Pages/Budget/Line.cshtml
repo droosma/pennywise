@@ -10,7 +10,7 @@
 }
 <p class="links"><a href="/budget">Terug naar het budget</a>@if (line is not null)
 {
-<a href="/transacties?regel=@line.Id">Betalingen van deze regel</a>
+<a href="/transacties?regel=@line.Id">Payments of this line</a>
 }</p>
 @await Html.PartialAsync("_Notice", Model.Notice)
 @if (Model.Errors.Count > 0)

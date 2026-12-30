@@ -2,14 +2,14 @@
 @using Pennywise.Host.Pages.Transactions
 @model RulesModel
 @{
-    ViewData["Title"] = "Regels";
+    ViewData["Title"] = "Rules";
 }
-<p class="links"><a href="/transacties">Terug naar de transacties</a></p>
+<p class="links"><a href="/transacties">Back to the transactions</a></p>
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Rules.Count == 0)
 {
 <section class="card">
-<p>Er zijn nog geen regels. Een regel maak je met “Voortaan altijd zo” bij een <a href="/transacties/vragen">vraag</a>.</p>
+<p>There are no rules yet. You make a rule with “Always do this from now on” at a <a href="/transacties/vragen">question</a>.</p>
 </section>
 }
 @foreach (var used in Model.Rules)
@@ -18,11 +18,11 @@
 <p>@used.Sentence</p>
 @if (used.Used == 0)
 {
-<p>Heeft zelf nog geen betaling geplaatst.</p>
+<p>Has not placed a payment itself yet.</p>
 }
 else
 {
-<p class="links"><a href="/transacties?door=@used.Rule.Id">Gebruikt voor @AnswerPageModel.Count(used.Used)</a></p>
+<p class="links"><a href="/transacties?door=@used.Rule.Id">Used for @AnswerPageModel.Count(used.Used)</a></p>
 }
 @if (Model.Removing == used.Rule.Id)
 {
@@ -31,26 +31,26 @@ else
 <input type="hidden" name="id" value="@used.Rule.Id">
 @if (used.Used == 0)
 {
-<p><strong>Wil je deze regel verwijderen?</strong></p>
+<p><strong>Do you want to remove this rule?</strong></p>
 <div class="actions">
-<button name="back" value="false">Verwijderen</button>
-<a href="/transacties/regels">Niet verwijderen</a>
+<button name="back" value="false">Remove</button>
+<a href="/transacties/regels">Do not remove</a>
 </div>
 }
 else
 {
-<p><strong>Moeten de betalingen van deze regel terug naar de vragen?</strong> Betalingen die iemand zelf heeft geplaatst, veranderen niet.</p>
+<p><strong>Do the payments of this rule go back to the questions?</strong> Payments that somebody placed by hand do not change.</p>
 <div class="actions">
-<button name="back" value="true">Verwijderen, terug naar de vragen</button>
-<button class="secondary" name="back" value="false">Verwijderen, laten staan</button>
-<a href="/transacties/regels">Niet verwijderen</a>
+<button name="back" value="true">Remove, back to the questions</button>
+<button class="secondary" name="back" value="false">Remove, leave them</button>
+<a href="/transacties/regels">Do not remove</a>
 </div>
 }
 </form>
 }
 else
 {
-<p class="links"><a href="/transacties/regels?weg=@used.Rule.Id#regel-@used.Rule.Id">Verwijderen</a></p>
+<p class="links"><a href="/transacties/regels?weg=@used.Rule.Id#regel-@used.Rule.Id">Remove</a></p>
 }
 </section>
 }

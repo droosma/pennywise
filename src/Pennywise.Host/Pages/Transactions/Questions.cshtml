@@ -3,7 +3,7 @@
 @using Pennywise.Host
 @model Pennywise.Host.Pages.Transactions.QuestionsModel
 @{
-    ViewData["Title"] = "Vragen";
+    ViewData["Title"] = "Questions";
 }
 @if (Model.Message is { } message)
 {
@@ -23,12 +23,12 @@
 @if (Model.Active is null && Model.Questions.Count == 0)
 {
 <section class="card">
-<p>Er zijn geen open vragen. <a href="/transacties/inlezen">Bestand inlezen</a></p>
+<p>There are no open questions. <a href="/transacties/inlezen">Import a file</a></p>
 </section>
 }
 else
 {
-<p class="notice">Betalingen die op elkaar lijken zijn samen één vraag. Het grootste bedrag staat bovenaan.</p>
+<p class="notice">Payments that look alike are one question together. The largest amount is at the top.</p>
 }
 @if (Model.Active is { } active)
 {
@@ -47,7 +47,7 @@ else
         var open = card.Problem is not null || card.Split.Count > 0 || ReferenceEquals(card, Model.Active);
 <section class="question card">
 <h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
-<p>@(question.Payments.Count == 1 ? "1 betaling" : $"{question.Payments.Count} betalingen"), samen <strong>@Dutch.Euro(question.Total)</strong></p>
+<p>@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments"), total <strong>@Dutch.Euro(question.Total)</strong></p>
 <ul class="payments">
 @foreach (var payment in question.Payments.Take(3))
 {
@@ -57,7 +57,7 @@ else
 @if (question.Payments.Count > 3)
 {
 <details>
-<summary>Eerdere betalingen: @(question.Payments.Count - 3)</summary>
+<summary>Earlier payments: @(question.Payments.Count - 3)</summary>
 <ul class="payments">
 @foreach (var payment in question.Payments.Skip(3))
 {
@@ -67,7 +67,7 @@ else
 </details>
 }
 <details open="@open">
-<summary>Beantwoorden</summary>
+<summary>Answer</summary>
 @{ await Html.RenderPartialAsync("_AnswerForm", ((Pennywise.Host.Pages.Transactions.AnswerPageModel)Model, card)); }
 </details>
 </section>

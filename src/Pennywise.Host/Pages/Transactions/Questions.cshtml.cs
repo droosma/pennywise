@@ -8,7 +8,7 @@ public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer)
     : AnswerPageModel(store, budget, rules, users, importer)
 {
-    private const string AlreadyAnswered = "Deze vraag is al beantwoord. Er is niets opgeslagen.";
+    private const string AlreadyAnswered = "This question is already answered. Nothing is saved.";
 
     public string? Message { get; private set; }
 
@@ -19,7 +19,7 @@ public sealed class QuestionsModel(
     public void OnGet(string? fout)
     {
         if (fout == "verlopen")
-            Message = "De pagina was verlopen. Er is niets opgeslagen. Probeer het opnieuw.";
+            Message = "The page had expired. Nothing is saved. Try again.";
         Show();
     }
 
@@ -52,7 +52,7 @@ public sealed class QuestionsModel(
             return;
         }
 
-        var done = new List<string> { $"Opgeslagen: {Count(placements.Count)} geplaatst." };
+        var done = new List<string> { $"Saved: {Count(placements.Count)} placed." };
         if (rule is not null)
             done.AddRange(Followed(question, target, replaces));
 
