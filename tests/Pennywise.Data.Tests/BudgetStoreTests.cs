@@ -70,6 +70,45 @@ public sealed class BudgetStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_corrected_kind_and_owner_keep_the_line_its_versions_and_its_old_history()
+    {
+        var id = AddInsurance();
+        var before = Assert.Single(_store.Changes());
+        var written = 0;
+        _store.Written += () => written++;
+
+        _store.CorrectLine(id, "Kim", LineKind.Reserve, Kim, "typed wrong", before.Id);
+
+        var line = Assert.Single(_store.Lines());
+        Assert.Equal((id, "Kim", LineKind.Reserve), (line.Id, line.Owner, line.Kind));
+        Assert.Equal([Yearly(600m, null)], line.Versions);
+        var changes = _store.Changes();
+        Assert.Equal(before, changes[0]);
+        var correction = changes[1];
+        Assert.Equal((ChangeKind.LineCorrected, Kim, "typed wrong"), (correction.Kind, correction.UserId, correction.Note));
+        Assert.Equal(new ChangeValue(Owner: "joint", Kind: LineKind.Bill), correction.Old);
+        Assert.Equal(new ChangeValue(Owner: "Kim", Kind: LineKind.Reserve), correction.New);
+        Assert.Equal(1, written);
+        Assert.Throws<ChangedMeanwhileException>(() => _store.CorrectLine(id, "joint", LineKind.Bill, Kim, null, before.Id));
+    }
+
+    [Fact]
+    public void What_was_set_aside_at_the_start_is_kept_from_reserve_to_bill_and_back()
+    {
+        var id = AddInsurance();
+        var balances = new BalanceStore(_database);
+        var start = new ReserveStart(new DateOnly(2027, 1, 1), 125m);
+        _store.CorrectLine(id, "joint", LineKind.Reserve, Sam, null, _store.Changes()[^1].Id);
+        balances.Save(new PotSettings(0m, null, new Dictionary<long, ReserveStart> { [id] = start },
+            new Dictionary<long, int?>()), 0);
+
+        _store.CorrectLine(id, "joint", LineKind.Bill, Sam, null, _store.Changes()[^1].Id);
+        _store.CorrectLine(id, "joint", LineKind.Reserve, Sam, null, _store.Changes()[^1].Id);
+
+        Assert.Equal(start, balances.ReserveStarts()[id]);
+    }
+
+    [Fact]
     public void A_changed_amount_keeps_the_old_version()
     {
         var id = AddInsurance();

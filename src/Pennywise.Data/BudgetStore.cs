@@ -9,11 +9,11 @@ namespace Pennywise.Data;
 
 public sealed record NewLine(string Owner, string Group, string Name, string? Part, LineKind Kind, AmountVersion Amount);
 
-public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded }
+public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded, LineCorrected }
 
 public sealed record ChangeValue(
     string? Owner = null, string? Group = null, string? Name = null, string? Part = null,
-    decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null);
+    decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null);
 
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
     ChangeValue? Old, ChangeValue? New, string? Note);
@@ -71,6 +71,24 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             ChangeAmount(connection, transaction, lineId, amount, note, userId);
         return lineId;
     });
+
+    public void CorrectLine(long lineId, string owner, LineKind kind, string userId, string? note, long seen) =>
+        Write((connection, transaction) =>
+        {
+            CheckSeen(connection, transaction, lineId, seen);
+            var line = Line(connection, transaction, lineId);
+            var newOwner = line.Owner != owner;
+            var newKind = line.Kind != kind;
+            if (!newOwner && !newKind)
+                return lineId;
+
+            Insert(connection, transaction, "UPDATE budget_line SET owner = $owner, kind = $kind WHERE id = $id",
+                ("$owner", owner), ("$kind", kind.ToString()), ("$id", lineId));
+            Record(connection, transaction, userId, ChangeKind.LineCorrected, lineId,
+                new ChangeValue(Owner: newOwner ? line.Owner : null, Kind: newKind ? line.Kind : null),
+                new ChangeValue(Owner: newOwner ? owner : null, Kind: newKind ? kind : null), note);
+            return lineId;
+        });
 
     public void StopLine(long lineId, DateOnly from, string userId, string? note = null, long? seen = null) =>
         Write((connection, transaction) =>
@@ -287,7 +305,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         value is null
             ? null
             : JsonSerializer.Serialize(new StoredValue(value.Owner, value.Group, value.Name, value.Part,
-                value.Amount is { } amount ? Cents(amount) : null, value.Rhythm?.Months, value.Rhythm?.Weeks, value.From), Json);
+                value.Amount is { } amount ? Cents(amount) : null, value.Rhythm?.Months, value.Rhythm?.Weeks, value.From,
+                value.Kind?.ToString()), Json);
 
     private static ChangeValue Parse(string json)
     {
@@ -295,9 +314,10 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return new ChangeValue(stored.Owner, stored.Group, stored.Name, stored.Part,
             stored.Cents is { } cents ? Euros(cents) : null,
             stored.Months is { } months && stored.Weeks is { } weeks ? ToRhythm(months, weeks) : null,
-            stored.From);
+            stored.From,
+            stored.Kind is { } kind ? Enum.Parse<LineKind>(kind) : null);
     }
 
     private sealed record StoredValue(
-        string? Owner, string? Group, string? Name, string? Part, long? Cents, int? Months, int? Weeks, DateOnly? From);
+        string? Owner, string? Group, string? Name, string? Part, long? Cents, int? Months, int? Weeks, DateOnly? From, string? Kind);
 }

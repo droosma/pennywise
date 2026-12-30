@@ -48,33 +48,7 @@
 @{ Error("From"); }
 @if (line is null)
 {
-<label>Kind
-<select name="Kind">
-@foreach (var kind in Enum.GetValues<LineKind>())
-{
-<option value="@kind" selected="@(form.Kind == kind.ToString())">@LineModel.KindLabel(kind)</option>
-}
-</select>
-</label>
-    Error("Kind");
-<div class="pair">
-<label>Whose
-<select name="Owner">
-@foreach (var owner in Model.Owners)
-{
-<option value="@owner" selected="@(form.Owner == owner)">@IndexModel.Label(owner)</option>
-}
-</select>
-</label>
-<label>Or a new name
-<input type="text" name="NewOwner" value="@form.NewOwner">
-</label>
-</div>
-    Error("Owner");
-}
-else
-{
-<p class="hint">Kind: @LineModel.KindLabel(line.Kind). Whose: @IndexModel.Label(line.Owner). These are fixed: stop this line and add a new one if they must be different.</p>
+    await KindAndOwner();
 }
 <label>Group
 <input type="text" name="Group" value="@form.Group" list="groups" aria-invalid="@Invalid("Group")">
@@ -102,6 +76,31 @@ else
 </form>
 @if (line is not null)
 {
+<section id="correct">
+<h2>Kind and owner</h2>
+<form class="form" method="post" action="@action?handler=Correct#correct">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@form.Seen">
+<p class="hint">This also changes the past: use it to correct a mistake.</p>
+@if (Model.AskOwner is { } asked)
+{
+<p class="notice" role="alert">Press “Move to @IndexModel.Label(asked)” to go on. @(Model.Payments == 1 ? "1 payment is on this line. It stays" : $"{Model.Payments} payments are on this line. They stay") with the line and @(Model.Payments == 1 ? "moves" : "move") with it. Nothing is saved yet.</p>
+}
+@{ await KindAndOwner(); }
+<label>Note (can be empty)
+<textarea name="CorrectNote" rows="2">@form.CorrectNote</textarea>
+</label>
+@{ Error("CorrectNote"); }
+@if (Model.AskOwner is { } owner)
+{
+<button class="plain" name="Confirmed" value="@owner">Move to @IndexModel.Label(owner)</button>
+}
+else
+{
+<button class="plain">Correct the line</button>
+}
+</form>
+</section>
 <section>
 <h2>Stop</h2>
 <form class="form" method="post" action="@action?handler=Stop">
@@ -126,6 +125,34 @@ else
 
 @functions {
     string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
+
+    async Task KindAndOwner()
+    {
+        var form = Model.Form;
+<label>Kind
+<select name="Kind">
+@foreach (var kind in Enum.GetValues<LineKind>())
+{
+<option value="@kind" selected="@(form.Kind == kind.ToString())">@LineModel.KindLabel(kind)</option>
+}
+</select>
+</label>
+        Error("Kind");
+<div class="pair">
+<label>Whose
+<select name="Owner">
+@foreach (var owner in Model.Owners)
+{
+<option value="@owner" selected="@(form.Owner == owner)">@IndexModel.Label(owner)</option>
+}
+</select>
+</label>
+<label>Or a new name
+<input type="text" name="NewOwner" value="@form.NewOwner">
+</label>
+</div>
+        Error("Owner");
+    }
 
     void Error(string field)
     {
