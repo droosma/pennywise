@@ -263,7 +263,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return lines;
     }
 
-    private static List<Income> ReadIncomes(SqliteConnection connection, SqliteTransaction? transaction)
+    internal static List<Income> ReadIncomes(SqliteConnection connection, SqliteTransaction? transaction)
     {
         using var command = Command(connection, transaction, "SELECT owner, cents, from_date FROM income ORDER BY id");
         using var reader = command.ExecuteReader();
