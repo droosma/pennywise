@@ -86,6 +86,11 @@ public sealed class PaymentPromptTests
     [InlineData("Factuurnr. 12345")]
     [InlineData("Klantnr 12345")]
     [InlineData("Polisnr: AB-123")]
+    [InlineData("Kenmerk: Factuur 12345")]
+    [InlineData("Referentie: Polis 12345")]
+    [InlineData("Machtiging: Energie 00123")]
+    [InlineData("EREF: 12345")]
+    [InlineData("MARF: MND-123")]
     public void A_question_has_no_account_mandate_or_reference_number(string text)
     {
         var group = Group(text) with { Holder = text, CreditorId = "NL00ZZZ000000000001" };
@@ -97,7 +102,7 @@ public sealed class PaymentPromptTests
         foreach (var secret in new[]
                  {
                      "NL00", "0123", "1000001", "100.00", "9999", "6666", "MND-TEST-001", "T0000003", "AB-12",
-                     "AB12CD34EF56", "1234", "5678", "00123", "12345", "AB-123",
+                     "AB12CD34EF56", "1234", "5678", "00123", "12345", "AB-123", "MND-123",
                  })
         {
             Assert.DoesNotContain(secret, system + user);
@@ -142,6 +147,24 @@ public sealed class PaymentPromptTests
         Assert.Equal(
             ["creditor near", "creditor far", "near 1", "near 2", "near 3", "near 4", "near 5", "near 6", "near 7", "near 8"],
             names);
+    }
+
+    [Fact]
+    public void A_question_has_at_most_24_amounts_5_descriptions_and_300_characters_per_text()
+    {
+        var group = Group() with
+        {
+            Holder = new string('a', 301),
+            Amounts = Enumerable.Range(1, 25).Select(number => (decimal)number).ToList(),
+            Descriptions = Enumerable.Range('a', 6).Select(letter => $"Termijn {(char)letter}").ToList(),
+        };
+
+        var (_, user, _) = PaymentPrompt.Make(group, Lines, [], Today);
+
+        var payment = Json(user).GetProperty("betaling");
+        Assert.Equal(24, payment.GetProperty("bedragen").GetArrayLength());
+        Assert.Equal(5, payment.GetProperty("omschrijvingen").GetArrayLength());
+        Assert.Equal(new string('a', 300), payment.GetProperty("naam").GetString());
     }
 
     private static PlacedExample Example(string holder, decimal amount, string? creditor) =>

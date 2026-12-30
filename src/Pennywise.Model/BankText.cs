@@ -20,7 +20,7 @@ internal static partial class BankText
     private static partial Regex Iban();
 
     [GeneratedRegex(
-        @"(?<label>(?:machtiging|mandaat|mandate|kenmerk|referentie|reference|\bref\b|nummer|nr(?![a-z])|\bid\b)[a-z]*[\s.:=#-]*)(?:[a-z]{1,4}[\s.:/_-]+){0,3}\S*\d\S*(?:[\s./_-]+\S*\d\S*)*",
+        @"(?<label>(?:machtiging|mandaat|mandate|kenmerk|referentie|reference|\bref\b|\beref\b|\bmarf\b|nummer|nr(?![a-z])|\bid\b)[a-z]*[\s.:=#-]*)(?:\p{L}+[\s.,:/_()-]+){0,3}\S*\d\S*(?:[\s./_-]+\S*\d\S*)*",
         RegexOptions.IgnoreCase)]
     private static partial Regex Labelled();
 
