@@ -55,6 +55,22 @@ public static partial class Dutch
         return amount > 0 && text != Euro(0m) ? $"+{text}" : text;
     }
 
+    public static string MoreOrLess(decimal difference)
+    {
+        var text = Euro(Math.Abs(difference));
+        return text == Euro(0m) ? "No difference" : $"{text} {(difference > 0 ? "more" : "less")}";
+    }
+
+    public static string Grouped(decimal amount) => amount.ToString("N0", Numbers);
+
+    public static decimal? OtherReading(string typed)
+    {
+        var match = PointAndThreeDigits().Match(typed.Replace("€", "").Trim());
+        return match.Success
+            ? Math.Round(decimal.Parse(match.Value, CultureInfo.InvariantCulture), 2, MidpointRounding.AwayFromZero)
+            : null;
+    }
+
     public static string Rhythm(Rhythm rhythm) => (rhythm.Months, rhythm.Weeks) switch
     {
         (1, _) => "per month",
@@ -80,6 +96,9 @@ public static partial class Dutch
 
     public static string Date(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{date.Day} {Months[date.Month - 1]} {date.Year}");
+
+    [GeneratedRegex(@"^[1-9][0-9]{0,2}\.[0-9]{3}\z")]
+    private static partial Regex PointAndThreeDigits();
 
     [GeneratedRegex("(€ [0-9.]+)(,[0-9]{2})")]
     private static partial Regex Cents();

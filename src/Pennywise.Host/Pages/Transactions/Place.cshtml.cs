@@ -86,24 +86,31 @@ public sealed class PlaceModel(
         var row = _payment.Transaction;
         var text = new List<string>
         {
-            $"Saved: the payment of {Dutch.Date(row.Date)} ({PlacementWords.Who(row)}, {Dutch.Euro(row.Amount)}) " +
-            $"is now on: {string.Join(", ", parts.Select(Words.Belongs))}.",
+            $"Saved: {PlacementWords.Who(row)}, {Dutch.Euro(row.Amount)}, {Dutch.Date(row.Date)}",
+            $"It is now on: {string.Join(", ", parts.Select(Words.Belongs))}.",
         };
 
+        var then = new List<string>();
         if (rule is not null)
         {
-            text.AddRange(Followed(Question, target, replaces));
-            text.Add("Other payments that were already placed stay where they are.");
+            var (others, contradicted) = PlaceOthers(Question, target);
+            then.Add(contradicted ? "Another rule says something else, so this is asked again."
+                : replaces ? "This replaces an earlier rule for new payments."
+                : "New payments like this go there too.");
+            if (others > 0)
+                then.Add($"Also placed now: {Count(others)}.");
         }
 
         var old = _rules.All().FirstOrDefault(known => known.Id == previous);
         NoticeLink? link = null;
         if (old is not null && old.Target != target)
         {
-            text.Add($"The rule that placed this payment before still exists: {PlacementWords.Conditions(old)}, " +
-                $"{Words.Goes(old.Target)}.");
+            then.Add("The rule that placed this payment before still exists.");
             link = new NoticeLink("See the rules", $"/transacties/regels#regel-{old.Id}");
         }
+
+        if (then.Count > 0)
+            text.Add(string.Join(' ', then));
 
         var key = notices.Add(new Notice(text, link));
         return Redirect($"{Back}{(Back.Contains('?') ? '&' : '?')}melding={key}");

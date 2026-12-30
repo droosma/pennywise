@@ -21,15 +21,17 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
 {
     public IncomeForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
-    public Notice? Notice { get; private set; }
+    public object? Notice { get; private set; }
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public IReadOnlyList<HistoryEntry> History { get; private set; } = [];
 
-    public void OnGet(string? melding, string? fout)
+    public void OnGet(string? melding, string? fout, string? bedrag, string? vanaf, string? van)
     {
         var seen = Load();
-        Notice = fout == "verlopen" ? Notice.Expired : notices.Find(melding);
-        Form = new IncomeForm { From = Input(FirstOfNextMonth(time)), Seen = seen };
+        Notice = fout == "verlopen" ? Host.Notice.Expired : (object?)notices.FindChange(melding) ?? notices.Find(melding);
+        Form = new IncomeForm { From = Clean(vanaf) ?? Input(FirstOfNextMonth(time)), Owner = van, Seen = seen };
+        if (Dutch.TryAmount(bedrag ?? "", out var amount))
+            Form.Amount = Input(amount);
     }
 
     public IActionResult OnPost(IncomeForm form)
@@ -62,30 +64,26 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
         return Redirect($"/budget/inkomen?melding={notices.Add(Saved(before, owner, amount, from))}");
     }
 
-    private Notice Saved(IReadOnlyList<Income> before, string owner, decimal amount, DateOnly from)
+    private ChangeNotice Saved(IReadOnlyList<Income> before, string owner, decimal amount, DateOnly from)
     {
         var after = store.Incomes();
-        var next = after.Where(income => income.Owner == owner && income.From > from).Min(income => income.From);
-        var perMonth = Shares.Current(after, from).Where(income => income.Owner == owner).Sum(income => income.Amount)
-            - Shares.Current(before, from).Where(income => income.Owner == owner).Sum(income => income.Amount);
+        var later = after.Where(income => income.Owner == owner && income.From > from).Min(income => income.From);
+        var current = Shares.Current(before, from);
+        var old = current.SingleOrDefault(income => income.Owner == owner);
         var total = Shares.Current(after, from).Sum(income => income.Amount);
+        var other = Dutch.OtherReading(Form.Amount!);
 
-        var lines = new List<string>
-        {
-            "Saved.",
-            $"You typed “{Form.Amount!.Trim()}”. Read as {Dutch.Euro(amount)} per month.",
-            $"This changes the period {Period(from, next)}.",
-        };
-        if (next is { } date)
-        {
-            var later = Shares.Current(after, date).Single(income => income.Owner == owner);
-            lines.Add($"From {Dutch.Date(date)} it is {Dutch.Euro(later.Amount)} per month.");
-        }
-        lines.Add($"Difference for {owner}: {Dutch.Change(perMonth)} per month, {Dutch.Change(perMonth * 12)} per year.");
-        lines.Add($"Difference for the total income: {Dutch.Change(perMonth)} per month, {Dutch.Change(perMonth * 12)} per year.");
-        lines.Add($"The total income is then {Dutch.Euro(total)} per month, {Dutch.Euro(total * 12)} per year.");
-
-        return new Notice(lines, new NoticeLink($"See the split on {Dutch.Date(from)}", $"/budget?datum={Input(from)}"));
+        return new ChangeNotice(
+            $"{(old is null ? "Added" : "Saved")}: Income of {owner}",
+            old is null ? null : new AmountText(old.Amount, "per month"),
+            new AmountText(amount, "per month"),
+            From(from, later),
+            new TotalText("Total income", total, total - current.Sum(income => income.Amount)),
+            new NoticeLink($"See {Dutch.MonthYear(from)}", $"/budget?datum={Input(from)}"),
+            other is { } meant && meant != amount
+                ? new NoticeLink($"I meant {Dutch.Euro(meant)}",
+                    $"/budget/inkomen?van={Uri.EscapeDataString(owner)}&bedrag={Uri.EscapeDataString(Input(meant))}&vanaf={Input(from)}")
+                : null);
     }
 
     private PageResult Conflict(long seen)

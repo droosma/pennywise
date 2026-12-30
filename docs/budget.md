@@ -50,7 +50,9 @@ The kind of a line and whose it is (`Whose`) cannot change. Stop the line and ad
 
 A new amount must start before the stop date of its line. A later amount that you saved before stays, and counts from its own date.
 
-After you save a new line, a new amount, a stop date or an income, the page shows the period that changes and the difference per month and per year.
+After you save a new line, a new amount, a stop date or an income, a short message shows the name, the old and new amount, the date from which it counts, the new total per month and the difference. It links to the budget of that month. A new name alone shows only the old and the new name.
+
+An amount such as `1.234` can be read in two ways. Pennywise saves € 1.234,00, says so in the message and offers `I meant € 1,23`. That link opens the form with € 1,23 filled in. Nothing changes until you save.
 
 To see the budget of another day, select `Another date` on the budget page, choose a date and then `Show`. The amounts are of that date, and the names are those of now.
 

@@ -71,9 +71,9 @@ public static class BudgetForms
         return owners.FirstOrDefault(owner => owner.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
     }
 
-    public static string Period(DateOnly from, DateOnly? until) => until is { } end
-        ? $"from {Dutch.Date(from)} up to and including {Dutch.Date(end.AddDays(-1))}"
-        : $"from {Dutch.Date(from)} on";
+    public static string From(DateOnly from, DateOnly? later) => later is { } next
+        ? $"From {Dutch.Date(from)} until {Dutch.Date(next.AddDays(-1))}"
+        : $"From {Dutch.Date(from)}";
 
     public static IReadOnlyList<HistoryEntry> History(IEnumerable<Change> changes, Users users, TimeProvider time)
     {

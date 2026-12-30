@@ -101,15 +101,20 @@ public abstract class AnswerPageModel(
         if (replaces)
             done.Add("This replaces an earlier rule for the same payments.");
 
-        var others = importer.PlaceUnplaced().Count;
+        var (others, contradicted) = PlaceOthers(question, target);
         if (others > 0)
             done.Add($"Also placed at once from other open questions: {Count(others)}.");
-
-        var known = rules.All();
-        if (question.Payments.Any(payment => Core.Rules.Match(payment.Transaction, Words.Accounts, known) != target))
+        if (contradicted)
             done.Add("Note: another rule says something else. Pennywise asks this again next time.");
 
         return done;
+    }
+
+    protected (int Placed, bool Contradicted) PlaceOthers(Question question, RuleTarget target)
+    {
+        var placed = importer.PlaceUnplaced().Count;
+        var known = rules.All();
+        return (placed, question.Payments.Any(payment => Core.Rules.Match(payment.Transaction, Words.Accounts, known) != target));
     }
 
     public static string Count(int payments) => payments == 1 ? "1 payment" : $"{payments} payments";
