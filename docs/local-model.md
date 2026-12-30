@@ -4,7 +4,11 @@ Pennywise can connect to a model that runs in your own house, on a server with a
 
 ## Proposals
 
-Pennywise asks the model about each group of open payments of the questions page, in the background: after an import and at the start, four groups at the same time. It keeps the answers as proposals. A proposal places nothing, and no page shows the proposals yet.
+Pennywise asks the model about each group of open payments of the questions page, in the background: after an import and at the start, four groups at the same time. It keeps the answers as proposals. A proposal places nothing until somebody approves it.
+
+The page `Proposals from your own model` (`/transacties/voorstellen`) lists each group with a proposal of `Model__Limit` or more, with a tick. `Everything ticked is right` places the payments of the ticked groups as your answer and makes their rules. A group with one payment outside the budget makes no rule. A group without a tick stays a question and is not in the list again. When the list changed after you opened it, nothing is saved.
+
+The questions page fills in a proposal below `Model__Limit` and shows which model thinks so. Nothing is saved until you save the answer. After an import, the page shows the number of own accounts to confirm, of proposals and of other questions. These pages also say when the model is busy or cannot be reached.
 
 For each group the model gets the name of the other party, the direction, how each payment was paid, how many payments there are, their amounts, months and descriptions, and whether an earlier answer has the same creditor. It also gets the budget lines with their names and amounts, and up to ten groups that somebody placed before. Pennywise removes account numbers and long numbers from the texts.
 

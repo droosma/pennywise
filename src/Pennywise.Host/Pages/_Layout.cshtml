@@ -19,8 +19,8 @@
 <nav aria-label="Menu">
 <a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overview</a>
 <a href="/budget" aria-current="@(page?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
-<a href="/transacties" aria-current="@(page?.StartsWith("/Transactions/") == true && page != "/Transactions/Questions" ? "page" : null)">Transactions</a>
-<a href="/transacties/vragen" aria-current="@(page == "/Transactions/Questions" ? "page" : null)">Questions@(questions is { } count ? $" ({count})" : "")</a>
+<a href="/transacties" aria-current="@(page?.StartsWith("/Transactions/") == true && page is not ("/Transactions/Questions" or "/Transactions/Proposals") ? "page" : null)">Transactions</a>
+<a href="/transacties/vragen" aria-current="@(page is "/Transactions/Questions" or "/Transactions/Proposals" ? "page" : null)">Questions@(questions is { } count ? $" ({count})" : "")</a>
 <a href="/scenarios" aria-current="@(page?.StartsWith("/Scenarios/", StringComparison.Ordinal) == true ? "page" : null)">Scenarios</a>
 <a href="/instellingen" aria-current="@(page == "/Settings/Index" ? "page" : null)">Settings</a>
 <a href="/instellingen/toegang" aria-current="@(ViewContext.RouteData.Values["page"] is "/Settings/Access" ? "page" : null)">Access</a>

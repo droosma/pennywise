@@ -326,3 +326,7 @@ nav.links { align-items: center; }
   .entry > button { justify-self: start; align-self: end; margin-top: 0; }
   .quick > * { flex: 1 1 100%; }
 }
+
+/* Proposals: the payments behind a count */
+.behind summary { cursor: pointer; font-size: .875rem; color: var(--muted); padding: 4px 0; }
+.behind ul { margin: 0 0 4px; padding-left: 18px; font-size: .875rem; }

@@ -27,7 +27,7 @@ public sealed class ProposalStore(Database database)
     {
         using var connection = database.Open();
         using var command = Command(connection, null,
-            "SELECT group_key, kind, line_ids, chance, reason, model, budget FROM proposal " +
+            "SELECT group_key, kind, line_ids, chance, reason, model, budget, declined FROM proposal " +
             "WHERE group_key IN (SELECT value FROM json_each($keys))",
             ("$keys", JsonSerializer.Serialize(groupKeys)));
         using var reader = command.ExecuteReader();
@@ -36,10 +36,20 @@ public sealed class ProposalStore(Database database)
         {
             var proposal = new Proposal(Enum.Parse<ProposalKind>(reader.GetString(1)),
                 JsonSerializer.Deserialize<List<long>>(reader.GetString(2))!, reader.GetInt32(3), reader.GetString(4));
-            found.Add(reader.GetString(0), new StoredProposal(proposal, reader.GetString(5), reader.GetInt64(6)));
+            found.Add(reader.GetString(0), new StoredProposal(
+                proposal, reader.GetString(5), reader.GetInt64(6), reader.GetBoolean(7)));
         }
 
         return found;
+    }
+
+    public void Decline(IReadOnlyList<string> groupKeys)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "UPDATE proposal SET declined = 1 WHERE group_key IN (SELECT value FROM json_each($keys))",
+            ("$keys", JsonSerializer.Serialize(groupKeys)));
+        command.ExecuteNonQuery();
     }
 
     public void Forget(string groupKey)

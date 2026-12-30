@@ -6,7 +6,8 @@ namespace Pennywise.Host.Pages.Transactions;
 [ExpiredForm]
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
-    OwnAccountGuesses guesses, ProposalStore proposals)
+    OwnAccountGuesses guesses, ProposalStore proposals,
+    OpenProposals proposed)
     : AnswerPageModel(store, budget, rules, users, importer)
 {
     private const string AlreadyAnswered = "This question is already answered. Nothing is saved.";
@@ -19,12 +20,41 @@ public sealed class QuestionsModel(
 
     public int Guessed { get; private set; }
 
+    public int Ready { get; private set; }
+
+    public IReadOnlyDictionary<string, Proposal> Thoughts { get; private set; } = new Dictionary<string, Proposal>();
+
     private IReadOnlySet<string> _possiblyOwn = new HashSet<string>();
 
     public override string? OwnAccountNumber(Question question)
     {
         var number = Account.Normalize(question.Latest.Transaction.CounterAccount);
         return _possiblyOwn.Contains(number) ? number : null;
+    }
+
+    public Card Fresh(Question question)
+    {
+        var answer = new Answer();
+        if (Thought(question) is { } proposal)
+        {
+            if (proposal.Kind == ProposalKind.Outside)
+                (answer.Kind, answer.Reason) = (Answer.Outside, proposal.Reason);
+            else
+                answer.Lines = [.. proposal.LineIds];
+        }
+
+        return new Card(question, answer, null, [], null);
+    }
+
+    public Proposal? Thought(Question question) =>
+        Thoughts.TryGetValue(Core.Questions.Key(question), out var proposal) && !proposed.Ready(proposal) ? proposal : null;
+
+    public string Thinks(Proposal proposal)
+    {
+        var target = proposal.Kind == ProposalKind.Outside
+            ? "Outside the budget"
+            : string.Join(" and ", proposal.LineIds.Select(Words.Line));
+        return $"{proposed.ModelName} thinks: {target} ({proposal.Chance}%)";
     }
 
     public void OnGet(string? fout)
@@ -50,6 +80,7 @@ public sealed class QuestionsModel(
         ReadOwn();
         var shown = Active?.Question.Payments.Select(payment => payment.Id).ToHashSet() ?? [];
         Questions = Core.Questions.Group(open.Payments().Where(payment => !shown.Contains(payment.Id)));
+        ReadThoughts();
     }
 
     private void Save(Question question, Answer answer)
@@ -77,6 +108,13 @@ public sealed class QuestionsModel(
         ReadWords();
         ReadOwn();
         Questions = Core.Questions.Group(open.Payments());
+        ReadThoughts();
+    }
+
+    private void ReadThoughts()
+    {
+        Thoughts = proposed.For(Questions);
+        Ready = Thoughts.Values.Count(proposed.Ready);
     }
 
     private void ReadOwn()

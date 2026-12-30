@@ -130,9 +130,13 @@ public sealed class TransactionStore(Database database)
     });
 
     public bool Answer(IReadOnlyList<(long TransactionId, Placement Placement)> answers, Rule? rule, string userId) =>
+        Answer([(answers, rule)], userId);
+
+    public bool Answer(
+        IReadOnlyList<(IReadOnlyList<(long TransactionId, Placement Placement)> Answers, Rule? Rule)> groups, string userId) =>
         Write((connection, transaction) =>
         {
-            foreach (var (transactionId, _) in answers)
+            foreach (var (transactionId, _) in groups.SelectMany(group => group.Answers))
             {
                 using var placed = Command(connection, transaction,
                     "SELECT count(*) FROM allocation WHERE transaction_id = $id", ("$id", transactionId));
@@ -140,11 +144,14 @@ public sealed class TransactionStore(Database database)
                     return false;
             }
 
-            foreach (var (transactionId, placement) in answers)
-                Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
+            foreach (var (answers, rule) in groups)
+            {
+                foreach (var (transactionId, placement) in answers)
+                    Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
 
-            if (rule is not null)
-                Replace(connection, transaction, rule, userId);
+                if (rule is not null)
+                    Replace(connection, transaction, rule, userId);
+            }
 
             return true;
         });

@@ -1,0 +1,83 @@
+@page "/transacties/voorstellen"
+@using Pennywise.Core
+@using Pennywise.Host
+@model Pennywise.Host.Pages.Transactions.ProposalsModel
+@{
+    ViewData["Title"] = "Proposals from your own model";
+}
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Message is { } message)
+{
+<section class="card" role="alert">
+<p><strong>@message</strong></p>
+</section>
+}
+<partial name="_ModelState" />
+@if (Model.Approvals.Count == 0)
+{
+<section class="card">
+<p>There are no proposals to approve. <a href="/transacties/vragen">Go to the questions</a></p>
+</section>
+}
+else
+{
+<p class="muted">Remove the tick where it is wrong. Those come back as a question.</p>
+<form id="approve" method="post">
+<table class="pick"><thead><tr><th><span aria-hidden="true">Right</span></th><th>Payment</th><th>Belongs to</th><th class="n">Sure</th><th class="n">Total</th></tr></thead><tbody>
+@foreach (var approval in Model.Approvals)
+{
+    var question = approval.Question;
+    var latest = question.Latest.Transaction;
+    var who = PlacementWords.Who(latest);
+    var value = Pennywise.Host.Pages.Transactions.ProposalsModel.Value(approval);
+<tr>
+<td><input type="hidden" name="shown" value="@value"><input type="checkbox" name="ticked" value="@value" checked aria-label="@who is right"></td>
+<td>@who
+@if (latest.Description.Length > 0 && latest.Description != who)
+{
+<small>@latest.Description</small>
+}
+<details class="behind">
+<summary>@Pennywise.Host.Pages.Transactions.ProposalsModel.Payments(question)</summary>
+<ul>
+@foreach (var payment in question.Payments)
+{
+    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @payment.Transaction.Description</li>
+}
+</ul>
+</details></td>
+<td>
+@if (approval.Proposal.Kind == ProposalKind.Outside)
+{
+    @("Outside the budget")
+}
+else if (approval.Split is [var only])
+{
+    @Model.Words.Line(only.LineId)
+}
+else
+{
+    <span>Split over @approval.Split.Count lines</span>
+    foreach (var (lineId, amount) in approval.Split)
+    {
+    <div>@Model.Words.Line(lineId): <span class="n">@Dutch.Euro(amount)</span></div>
+    }
+}
+<small>@approval.Proposal.Reason</small>
+</td>
+<td class="n">@(approval.Proposal.Chance)%</td>
+<td class="n">@Dutch.Amount(question.Total)</td>
+</tr>
+}
+</tbody></table>
+</form>
+}
+
+@section Savebar {
+@if (Model.Approvals.Count > 0)
+{
+var groups = Model.Approvals.Count;
+var payments = Model.Approvals.Sum(approval => approval.Question.Payments.Count);
+<div class="savebar"><div class="wrap"><p><strong>@(groups == 1 ? "1 proposal" : $"{groups} proposals"), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments).</strong> <span class="muted">Most answers become a rule for the next file.</span></p><button form="approve">Everything ticked is right</button></div></div>
+}
+}

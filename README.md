@@ -58,7 +58,7 @@ Set these as environment variables before you start Pennywise.
 | `Model__Name` | The name of the model at that address |
 | `Model__Key` | The key of that server, if it asks for one. Never put it in a file in this repository |
 | `Model__Think` | `false` lets the model answer without thinking first. Without it, `true` |
-| `Model__Limit` | From which chance, 0 to 100, a proposal stays when the budget changes. Without it, `80` |
+| `Model__Limit` | From which chance, 0 to 100, a proposal is in the list to approve at once. Without it, `80` |
 | `Auth__Microsoft__ClientId` | The client ID of the app at Microsoft |
 | `Auth__Microsoft__ClientSecret` | The client secret of that app. Never put it in a file in this repository |
 | `Auth__AllowedUsers__0` | The first account that gets in. Only fills an empty list |

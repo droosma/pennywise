@@ -1,0 +1,6 @@
+@inject Pennywise.Host.ProposalWorker Worker
+@inject TimeProvider Time
+@if (Pennywise.Host.ModelWords.State(Worker.State, Time) is { } state)
+{
+<p class="muted">@state</p>
+}
