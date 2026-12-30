@@ -83,7 +83,7 @@ public static partial class OwnAccounts
     private static bool Unknown(string number, IReadOnlyList<Account> known) =>
         known.All(account => Account.Normalize(account.Number) != number);
 
-    private static bool DirectDebit(IEnumerable<BankTransaction> rows) =>
+    internal static bool DirectDebit(IEnumerable<BankTransaction> rows) =>
         rows.Any(row => !string.IsNullOrWhiteSpace(row.CreditorId) || !string.IsNullOrWhiteSpace(row.Mandate)
             || row.Method.Contains("incasso", StringComparison.OrdinalIgnoreCase));
 
