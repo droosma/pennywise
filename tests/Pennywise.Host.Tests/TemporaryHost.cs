@@ -28,6 +28,8 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
 
     public string Environment { get; set; } = "Development";
 
+    public TimeProvider? Time { get; set; }
+
     public ConcurrentQueue<(LogLevel Level, string Message)> Log { get; } = new();
 
     public HttpClient CreateBrowser() => CreateClient(new WebApplicationFactoryClientOptions
@@ -85,8 +87,12 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
             builder.UseSetting(key, value);
 
         builder.ConfigureLogging(logging => logging.AddProvider(new Recorder(Log)));
-        builder.ConfigureTestServices(services => services.Configure<OpenIdConnectOptions>(
-            "Microsoft", options => options.BackchannelHttpHandler = Microsoft));
+        builder.ConfigureTestServices(services =>
+        {
+            services.Configure<OpenIdConnectOptions>("Microsoft", options => options.BackchannelHttpHandler = Microsoft);
+            if (Time is not null)
+                services.AddSingleton(Time);
+        });
     }
 
     protected override void Dispose(bool disposing)

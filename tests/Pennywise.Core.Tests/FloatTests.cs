@@ -24,7 +24,7 @@ public class FloatTests
 
         var result = Float.For(Bill(amount, Rhythm.EveryMonths(months)), lastPaid, null, Today);
 
-        Assert.Equal(new FloatLine(7, mustStay, lastPaid, lastPaid?.AddMonths(months), basis), result);
+        Assert.Equal(new FloatLine(7, "Insurance", amount, mustStay, lastPaid, lastPaid?.AddMonths(months), basis), result);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public class FloatTests
 
         var result = Float.For(Bill(600, Rhythm.EveryMonths(months)), null, dueMonth, DateOnly.Parse(today, culture));
 
-        Assert.Equal(new FloatLine(7, mustStay, null, DateOnly.Parse(next, culture), FloatBasis.DueMonth), result);
+        Assert.Equal(new FloatLine(7, "Insurance", 600, mustStay, null, DateOnly.Parse(next, culture), FloatBasis.DueMonth), result);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class FloatTests
 
         var result = Float.For(line, paid, null, DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture));
 
-        Assert.Equal(new FloatLine(7, mustStay, paid, new DateOnly(2027, 2, 1), FloatBasis.SinceLastPayment), result);
+        Assert.Equal(new FloatLine(7, "Insurance", 600, mustStay, paid, new DateOnly(2027, 2, 1), FloatBasis.SinceLastPayment), result);
     }
 
     [Fact]

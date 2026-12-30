@@ -1,0 +1,64 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Pages;
+
+[ExpiredForm]
+public sealed class IndexModel(
+    BalanceStore balances, BudgetStore budget, TransactionStore transactions, OpenQuestions questions, SavedNotices notices,
+    TimeProvider time) : PageModel
+{
+    public PotContents? Pot { get; private set; }
+    public Notice? Notice { get; private set; }
+    public string? Typed { get; private set; }
+    public string? Error { get; private set; }
+
+    public void OnGet(string? melding, string? fout)
+    {
+        Notice = fout == "verlopen"
+            ? new Notice(["The page had expired. Nothing is saved. Try again."])
+            : notices.Find(melding);
+        Load();
+    }
+
+    public IActionResult OnPostBalance(string? balance)
+    {
+        if (BillsAccount() is not { } account)
+            return Redirect("/");
+
+        if (BudgetForms.Clean(balance) is null)
+            Error = "Type an amount.";
+        else if (!Dutch.TryAmount(balance!, out var amount))
+            Error = "This is not an amount. Type for example 1.234,50.";
+        else
+        {
+            var today = BudgetForms.Today(time);
+            balances.Add(new Balance(account.Id, today, amount, CurrentUser.From(User)!.Id));
+            var key = notices.Add(new Notice([$"Saved: a balance of {Dutch.Euro(amount)} on {Dutch.Date(today)}."]));
+            return Redirect($"/?melding={key}");
+        }
+
+        Typed = balance;
+        Load();
+        return Page();
+    }
+
+    private Account? BillsAccount()
+    {
+        var id = balances.BillsAccount;
+        return transactions.Accounts().FirstOrDefault(account => account.Id == id);
+    }
+
+    private void Load()
+    {
+        var lines = budget.Lines();
+        if (lines.Count == 0 || BillsAccount() is not { } account)
+            return;
+
+        var input = new PotInput(account, balances.Last(account.Id), balances.Buffer, lines, transactions.Payments(),
+            balances.DueMonths(), balances.ReserveStarts(), questions.Count());
+        Pot = Pots.Contents(input, BudgetForms.Today(time));
+    }
+}

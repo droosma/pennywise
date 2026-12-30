@@ -1,8 +1,11 @@
 @page
 @using Pennywise.Core
 @using Pennywise.Host
+@model Pennywise.Host.Pages.IndexModel
 @{
     ViewData["Title"] = "Overview";
+    var pot = Model.Pot;
+    ViewData["OwnHead"] = pot is not null;
 }
 @inject Pennywise.Host.DailyCopy DailyCopy
 @inject Pennywise.Data.Copies Copies
@@ -20,6 +23,7 @@
     var lines = Budget.Lines();
     var view = lines.Count == 0 ? null : BudgetView.Of(lines, Budget.Incomes(), BudgetView.Joint, BudgetForms.Today(Time));
 }
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (free.Count > 0)
 {
 <section class="card">
@@ -75,6 +79,8 @@
 else
 {
 var shares = view.Members.Where(member => member.Share is not null).ToList();
+if (pot is null)
+{
 <div class="sheet pot">
 <div>
 <h2>Joint budget</h2>
@@ -102,4 +108,109 @@ else
 <p class="tools"><a class="button" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
 </div>
 </div>
+}
+else
+{
+var fresh = pot.BalanceDate is { } date && BudgetForms.Today(Time).DayNumber - date.DayNumber <= 14;
+<div class="pot">
+<div>
+<h1>@pot.Name</h1>
+@if (pot.Balance is { } balance)
+{
+<p class="big">@Dutch.Amount(balance)</p>
+<p class="muted">Balance of @Dutch.Date(pot.BalanceDate!.Value).</p>
+}
+else
+{
+<p>There is no balance yet. Type the balance of today to see what is left.</p>
+<p>Must stay in this account: <strong>@Dutch.Euro(pot.MustStay)</strong></p>
+}
+<form class="balance" method="post" action="/?handler=Balance">
+@Html.AntiForgeryToken()
+<label for="balance">Balance of today</label>
+<input type="text" inputmode="decimal" id="balance" name="balance" value="@Model.Typed" aria-invalid="@(Model.Error is null ? null : "true")">
+<button class="@(fresh ? "plain" : null)">Save</button>
+@if (Model.Error is { } error)
+{
+<p class="error" role="alert">@error</p>
+}
+</form>
+@await Html.PartialAsync("_Pot", pot)
+</div>
+<div>
+@if (pot.ComingUp.Count > 0)
+{
+<section class="side">
+<h2>Coming up</h2>
+<dl>
+@foreach (var bill in pot.ComingUp)
+{
+<dt><a href="/transacties?regel=@bill.LineId">@bill.Name</a><br><span class="muted">@(bill.Basis == FloatBasis.DueMonth ? $"in {Dutch.Month(bill.Next!.Value.Month)} {bill.Next.Value.Year}" : $"around {Dutch.Date(bill.Next!.Value)}")</span></dt>
+<dd class="n">@Dutch.Amount(bill.Amount)</dd>
+}
+</dl>
+</section>
+}
+<section class="side">
+<h2>Joint budget</h2>
+<dl>
+<dt><a href="/budget?van=joint">Per month</a></dt>
+<dd class="n">@Dutch.Amount(view.JointPerMonth)</dd>
+</dl>
+</section>
+<section class="side">
+<h2>Share of each person</h2>
+@if (shares.Count == 0)
+{
+<p>There is no income yet. <a href="/budget/inkomen">Enter the incomes</a></p>
+}
+else
+{
+<dl>
+@foreach (var member in shares)
+{
+<dt><bdi>@member.Owner</bdi><br><span class="muted">@Dutch.Percent(member.Share!.Fraction) of the joint costs</span></dt>
+<dd class="n">@Dutch.Amount(member.Share.PerMonth)</dd>
+}
+</dl>
+}
+</section>
+@if (pot.Doubts.Count > 0)
+{
+<section class="side">
+<h2>Check this</h2>
+<ul class="doubts">
+@foreach (var doubt in pot.Doubts)
+{
+<li>
+@switch (doubt)
+{
+    case Doubt.OldBalance old:
+<text>The balance is @old.Days days old. Type the balance of today.</text>
+        break;
+    case Doubt.PaymentsAfterBalance after:
+<text><a href="/transacties?van=@BudgetForms.Input(after.BalanceDate.AddDays(1))">@after.Count @(after.Count == 1 ? "payment is" : "payments are") dated after the balance</a> of @Dutch.Date(after.BalanceDate), so the balance does not count @(after.Count == 1 ? "it" : "them").</text>
+        break;
+    case Doubt.OpenQuestions open:
+<text>@open.Count @(open.Count == 1 ? "question about payments is" : "questions about payments are") open. <a href="/transacties/vragen">Answer @(open.Count == 1 ? "it" : "them")</a></text>
+        break;
+    case Doubt.Late late:
+<text><a href="/transacties?regel=@late.Bill.LineId">@late.Bill.Name</a> is late: it was expected around @Dutch.Date(late.Bill.Next!.Value). It counts in full.</text>
+        break;
+    case Doubt.NothingKnown unknown:
+<text>No payment or month is known for @for (var index = 0; index < unknown.Bills.Count; index++) {<a href="/transacties?regel=@unknown.Bills[index].LineId">@unknown.Bills[index].Name</a>@(index < unknown.Bills.Count - 1 ? ", " : "")}. @(unknown.Bills.Count == 1 ? "It counts" : "They count") in full. <a href="/instellingen">Give the month</a></text>
+        break;
+    case Doubt.StartUnknown start:
+<text>Nobody said what is already set aside for @string.Join(", ", start.Reserves.Select(reserve => reserve.Name)), so @(start.Reserves.Count == 1 ? "it counts" : "they count") as full before the first payment. <a href="/instellingen">Say what is set aside</a></text>
+        break;
+}
+</li>
+}
+</ul>
+</section>
+}
+<p class="tools"><a class="button @(fresh ? null : "plain")" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
+</div>
+</div>
+}
 }
