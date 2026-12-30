@@ -56,6 +56,8 @@ public abstract class AnswerPageModel(
 
     public virtual string? Seen => null;
 
+    public virtual string? ReturnTo => null;
+
     public virtual string NoRule => "This payment has nothing to make a rule from. Pennywise asks again next time.";
 
     public virtual string? OwnAccountNumber(Question question) => null;
@@ -81,15 +83,20 @@ public abstract class AnswerPageModel(
 
     protected (RuleTarget Target, List<(long Id, Placement Placement)> Placements)? Read(Question question, Answer answer)
     {
-        var filled = Filled(answer);
-        if (filled.Count == 1)
-            answer.Kind = filled[0].Kind;
-        else if (filled.Count > 1 && (answer.Kind == answer.Was || filled.All(kind => kind.Kind != answer.Kind)))
+        if (answer.Kind is null || answer.Kind == answer.Was)
         {
-            answer.Kind = answer.Was = null;
-            return Ask(question, answer, Field.Kind,
-                $"You filled in {string.Join(" and ", filled.Select(kind => kind.Name))}. Choose which one it is.",
-                "Choose one kind of payment to save this");
+            var filled = Filled(answer);
+            if (filled.Count == 1)
+            {
+                answer.Kind = filled[0].Kind;
+            }
+            else if (filled.Count > 1)
+            {
+                answer.Kind = answer.Was = null;
+                return Ask(question, answer, Field.Kind,
+                    $"You filled in {string.Join(" and ", filled.Select(kind => kind.Name))}. Choose which one it is.",
+                    "Choose one kind of payment to save this");
+            }
         }
 
         switch (answer.Kind)

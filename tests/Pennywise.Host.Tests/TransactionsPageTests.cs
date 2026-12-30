@@ -204,6 +204,39 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_correction_to_a_kind_with_a_missing_value_is_asked_about_and_not_saved()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Person(User));
+
+        var asked = await Read(await Place(browser, $"/transacties/anders/{payment}",
+            ("Was", "lines"), ("Kind", "outside"), ("Lines", $"{water}")));
+
+        Assert.Contains("Enter a reason why this is outside the budget.", asked);
+        Assert.Equal(water, Store.Payments().Single().Parts.Single().LineId);
+    }
+
+    [Fact]
+    public async Task The_correction_form_keeps_the_address_to_go_back_to()
+    {
+        var browser = await SignedIn();
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        var url = $"/transacties/anders/{payment}?terug=%2Ftransacties%3Fdoor%3D3";
+        var html = await browser.GetStringAsync(url);
+        var action = Regex.Match(html, "<form [^>]*method=\"post\"[^>]*data-answer[^>]*>").Value;
+        var target = Regex.Match(action, "action=\"([^\"]*)\"");
+
+        var saved = await Post(browser, target.Success ? WebUtility.HtmlDecode(target.Groups[1].Value) : url, html,
+            ("terug", Hidden(html, "terug")), ("Kind", "outside"), ("Reason", "cadeau"));
+
+        Assert.NotEmpty(action);
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.StartsWith("/transacties?door=3&melding=", saved.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
     public async Task A_payment_that_was_placed_differently_meanwhile_is_not_overwritten()
     {
         var browser = await SignedIn();

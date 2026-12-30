@@ -139,16 +139,16 @@ public sealed class QuestionsModel(
             return ToNotice("This answer can no longer be undone here. Nothing is changed.");
 
         var ruled = saved.Rule is { } made && _rules.All().Any(rule => rule.Id == made.Id);
-        if (!Store.Undo(saved.AsSaved, saved.Rule))
+        if (Store.Undo(saved.AsSaved, saved.Rule) is not { } undoneCount)
             return ToNotice(
                 "Not undone: somebody changed a payment of this answer after it. Nothing is changed.");
 
         answers.Remove(key!);
         var text = new List<string>
         {
-            saved.AsSaved.Count == 1
+            undoneCount == 1
                 ? "Undone: 1 payment is a question again."
-                : $"Undone: {saved.AsSaved.Count} payments are questions again.",
+                : $"Undone: {undoneCount} payments are questions again.",
         };
         if (ruled)
             text.Add(saved.Rule!.Replaced.Count > 0 ? "The earlier rule is back." : "The rule of this answer is gone.");
@@ -239,7 +239,7 @@ public sealed class QuestionsModel(
     private RedirectResult ToSaved(string key) => Redirect($"/transacties/vragen?melding={key}#saved");
 
     private RedirectResult ToNotice(string text, string? question = null) => Redirect(
-        $"/transacties/vragen?melding={notices.Add(new Notice([text]))}&bij={question}#saved");
+        $"/transacties/vragen?melding={notices.Add(new Notice([text]))}&bij={Uri.EscapeDataString(question ?? "")}#saved");
 
     private void Show()
     {

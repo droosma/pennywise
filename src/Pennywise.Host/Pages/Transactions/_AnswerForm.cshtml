@@ -17,6 +17,10 @@
 {
 <input type="hidden" name="seen" value="@seen">
 }
+@if (host.ReturnTo is { } back)
+{
+<input type="hidden" name="terug" value="@back">
+}
 <input type="hidden" name="ids" value="@string.Join(',', question.Payments.Select(payment => payment.Id))">
 @if (splitting)
 {

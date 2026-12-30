@@ -133,6 +133,26 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Equal("cadeau", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
     }
 
+    [Theory]
+    [InlineData("outside", "Lines", "Enter a reason why this is outside the budget.")]
+    [InlineData("transfer", "Lines", "Choose the own account of this transfer.")]
+    [InlineData("lines", "Reason", "Choose at least one budget line.")]
+    public async Task A_chosen_kind_with_a_missing_value_is_asked_about_and_not_replaced(
+        string kind, string filled, string message)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 20m);
+        await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
+
+        var asked = await Answer(browser, Ids(), ("Kind", kind), (filled, filled == "Lines" ? $"{line}" : "cadeau"),
+            ("Always", "true"));
+
+        Assert.Contains(message, asked);
+        Assert.Contains($"value=\"{kind}\" checked=\"checked\"", asked);
+        Assert.Single(Store.Unplaced());
+        Assert.Empty(RuleStore.All());
+    }
+
     [Fact]
     public async Task A_split_that_does_not_add_up_is_refused_with_the_difference()
     {
@@ -227,6 +247,23 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Undone: 12 payments are questions again. The rule of this answer is gone.", undone);
         Assert.Equal(12, Store.Unplaced().Count);
         Assert.Empty(RuleStore.All());
+    }
+
+    [Fact]
+    public async Task Undo_also_counts_what_the_rule_placed_after_the_answer()
+    {
+        var browser = await SignedIn();
+        var property = AddLine("Onroerendezaakbelasting", 300m);
+        var sewer = AddLine("Rioolheffing", 200m);
+        await Import(browser, Row("T1", "02-11-2026", "500,00", Town));
+        var saved = await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Always", "true"));
+        await Import(browser, Row("T2", "02-12-2026", "500,00", Town));
+        Assert.Empty(Store.Unplaced());
+
+        var undone = await Post(browser, $"{Page}?handler=Undo", ("key", Key(saved)));
+
+        Assert.Contains("Undone: 2 payments are questions again.", undone);
+        Assert.Equal(2, Store.Unplaced().Count);
     }
 
     [Fact]
