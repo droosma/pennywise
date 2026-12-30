@@ -147,18 +147,18 @@ public sealed class PlaceModel(
     private Answer Current()
     {
         var first = _payment.Parts.FirstOrDefault();
-        var kind = first?.OtherAccountId is not null ? Answer.Transfer
-            : first?.Reason is not null ? Answer.Outside
-            : first is not null ? Answer.OnLines
-            : null;
-        return new Answer
+        var answer = new Answer
         {
-            Kind = kind,
-            Was = kind,
             Lines = _payment.Parts.Where(part => part.LineId is not null).Select(part => part.LineId!.Value).ToList(),
             Account = first?.OtherAccountId,
-            Reason = first?.Reason,
+            Always = ByItself(Question),
         };
+        if (first?.OtherAccountId is not null)
+            answer.Other = [Answer.Transfer];
+        if (first?.Reason is { } reason)
+            answer.Outside(reason);
+
+        return answer;
     }
 
     private bool Load(long id, string? terug)

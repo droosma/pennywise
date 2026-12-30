@@ -288,7 +288,7 @@ public sealed class ProposalWorkerTests : IDisposable
         proposals.Save(key, new Proposal(ProposalKind.Outside, [], 90, "made up"), "test-model", DateTimeOffset.UnixEpoch, 0);
 
         await TemporaryHost.Submit(browser, "/transacties/vragen", "/transacties/vragen",
-            ("ids", $"{Assert.Single(store.Unplaced()).Id}"), ("Kind", "outside"), ("Reason", "made-up gift"));
+            ("ids", $"{Assert.Single(store.Unplaced()).Id}"), ("Other", "else"), ("Reason", "made-up gift"));
 
         Assert.Empty(store.Unplaced());
         Assert.Empty(proposals.For([key]));

@@ -214,11 +214,19 @@ fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--rule); borde
 .history { max-width: 40rem; padding-left: 20px; }
 
 /* Questions */
-.card label.choice { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; }
-.choice input { flex: none; width: 1.25rem; min-height: 1.25rem; margin: 0; }
-.choices { margin: 0 0 8px 32px; }
-.question { max-width: 40rem; }
+.sheet.narrow { max-width: 46rem; }
 .question fieldset { padding-bottom: 12px; }
+.answer fieldset label, .for-own label, .for-else label { display: grid; gap: 2px; margin: 12px 0; }
+.answer label[hidden], .savebar [hidden] { display: none; }
+.answer:not(:has(input[value="transfer"]:checked)) .for-own, .answer:not(:has(input[value="else"]:checked)) .for-else { display: none; }
+.answer .more { margin-top: 16px; }
+.more summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.paidfor > * { overflow-wrap: anywhere; }
+.paidfor > .pick { grid-column: 1 / -1; }
+.rows { margin: 16px 0 0; padding: 0; list-style: none; }
+.rows a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; min-height: 52px; padding: 6px 10px; border-bottom: 1px solid var(--rule); text-decoration: none; overflow-wrap: anywhere; }
+.rows a:hover { background: var(--band); }
+.rows small { display: block; font-size: .875rem; }
 /* A list of payments: one row each, the amounts in one column */
 .pick.paid { margin: 8px 0; }
 .pick.paid td.belongs small { margin-top: 2px; }

@@ -1,9 +1,9 @@
 @using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Transactions
-@model (PlacementWords Words, SavedAnswer Saved, string Key)
+@model (PlacementWords Words, SavedAnswer Saved, string Key, string? Later)
 @{
-    var (words, saved, key) = Model;
+    var (words, saved, key, later) = Model;
     var parts = saved.Latest.Parts;
     var where = parts[0].LineId is not null
         ? $"on {(parts.Count == 1 ? words.Line(parts[0].LineId!.Value) : $"{parts.Count} lines")}"
@@ -28,6 +28,10 @@
 }
 <form class="links" method="post" asp-page-handler="Undo">
 <input type="hidden" name="key" value="@key">
+@if (later is not null)
+{
+<input type="hidden" name="later" value="@later">
+}
 @if (parts.Count > 1)
 {
 <a href="/transacties/vragen?split=@(key)#split">Change the split</a>

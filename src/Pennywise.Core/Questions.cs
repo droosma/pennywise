@@ -45,6 +45,8 @@ public static class Questions
             .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null))
             .ToDictionary(payment => payment.Id);
         return Group(byUser.Values.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
+            .OrderByDescending(question => question.Latest.Transaction.Date)
+            .ThenByDescending(question => question.Latest.Id)
             .Select(question =>
             {
                 var lines = byUser[question.Latest.Id].Parts.Select(part => part.LineId).OfType<long>().ToList();

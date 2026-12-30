@@ -64,7 +64,7 @@ public sealed partial class EnglishPagesTests : IDisposable
         await Get($"/transacties/eigen-rekeningen?number={Shop}");
 
         var ids = string.Join(',', Store.Unplaced().Select(row => row.Id));
-        (string, string)[] split = [("ids", ids), ("Kind", "lines"), ("Lines", $"{water}"), ("Lines", $"{sewer}")];
+        (string, string)[] split = [("ids", ids), ("Lines", $"{water}"), ("Lines", $"{sewer}")];
         await Get(QuestionsPage);
         await Send(TemporaryHost.Submit(browser, ImportPage, QuestionsPage,
             [("ids", ids), ("Lines", $"{water}"), ("Reason", "gift")]));

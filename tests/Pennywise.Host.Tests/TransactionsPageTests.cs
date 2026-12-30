@@ -66,7 +66,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var link = Link().Match(list).Groups[1].Value;
         Assert.StartsWith($"/transacties/anders/{payment}?", link);
 
-        var saved = await Place(browser, link, ("Kind", "lines"), ("Lines", $"{sewer}"));
+        var saved = await Place(browser, link, ("Lines", $"{sewer}"));
 
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         var after = await Get(browser, saved.Headers.Location!.ToString());
@@ -88,7 +88,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
         Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(old));
 
-        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{sewer}"), ("Always", "true"));
+        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Lines", $"{sewer}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
         Assert.Contains("<p>Saved: Gemeente Voorbeeld, -€ 30,00, 1 March 2026</p>", after);
@@ -108,7 +108,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
         Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(stronger));
 
-        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{sewer}"), ("Always", "true"));
+        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Lines", $"{sewer}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
         Assert.Contains(
@@ -127,7 +127,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Add("2026-02-01", -30m, "Gemeente Voorbeeld");
         Add("2026-01-01", -30m, "Gemeente Voorbeeld");
 
-        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{water}"), ("Always", "true"));
+        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Lines", $"{water}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
         Assert.Contains("<p>New payments like this go there too. Also placed now: 2 payments.</p>", after);
@@ -145,7 +145,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(old));
         Add("2026-02-01", -30m, "Gemeente Voorbeeld");
 
-        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{sewer}"), ("Always", "true"));
+        var saved = await Place(browser, $"/transacties/anders/{payment}", ("Lines", $"{sewer}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
         var notice = Regex.Match(after, "<section class=\"card\" role=\"status\">(.*?)</section>", RegexOptions.Singleline)
@@ -167,7 +167,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
         Store.Place(payment, new Placement.OnLines([(water, -7m), (sewer, -23m)]), new PlacedBy.Person(User));
         var url = $"/transacties/anders/{payment}";
-        (string, string)[] chosen = [("Kind", "lines"), ("Lines", $"{water}"), ("Lines", $"{sewer}")];
+        (string, string)[] chosen = [("Lines", $"{water}"), ("Lines", $"{sewer}")];
 
         var split = await Get(browser, $"{url}?split=true");
 
@@ -189,7 +189,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Store.Place(payment, new Placement.Outside("cadeau"), new PlacedBy.Person(User));
         var url = $"/transacties/anders/{payment}";
 
-        var asked = await Read(await Place(browser, url, ("Was", "outside"), ("Kind", "outside"), ("Reason", "cadeau"),
+        var asked = await Read(await Place(browser, url, ("Other", "else"), ("Reason", "cadeau"),
             ("Lines", $"{water}")));
 
         Assert.Contains("You filled in budget lines and a reason.", asked);
@@ -212,7 +212,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Person(User));
 
         var asked = await Read(await Place(browser, $"/transacties/anders/{payment}",
-            ("Was", "lines"), ("Kind", "outside"), ("Lines", $"{water}")));
+            ("Other", "else"), ("Lines", $"{water}")));
 
         Assert.Contains("Enter a reason why this is outside the budget.", asked);
         Assert.Equal(water, Store.Payments().Single().Parts.Single().LineId);
@@ -225,11 +225,11 @@ public sealed partial class TransactionsPageTests : IDisposable
         var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
         var url = $"/transacties/anders/{payment}?terug=%2Ftransacties%3Fdoor%3D3";
         var html = await browser.GetStringAsync(url);
-        var action = Regex.Match(html, "<form [^>]*method=\"post\"[^>]*data-answer[^>]*>").Value;
+        var action = Regex.Match(html, "<form [^>]*class=\"answer\"[^>]*>").Value;
         var target = Regex.Match(action, "action=\"([^\"]*)\"");
 
         var saved = await Post(browser, target.Success ? WebUtility.HtmlDecode(target.Groups[1].Value) : url, html,
-            ("terug", Hidden(html, "terug")), ("Kind", "outside"), ("Reason", "cadeau"));
+            ("terug", Hidden(html, "terug")), ("Other", "else"), ("Reason", "cadeau"));
 
         Assert.NotEmpty(action);
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
@@ -247,7 +247,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var form = await browser.GetStringAsync(url);
         Store.Place(payment, new Placement.Outside("feest"), new PlacedBy.Person(User));
 
-        var page = await Read(await Post(browser, url, form, ("Kind", "lines"), ("Lines", $"{water}")));
+        var page = await Read(await Post(browser, url, form, ("Lines", $"{water}")));
 
         Assert.Contains("This payment was placed differently in the meantime. Nothing is saved.", page);
         Assert.Contains("Outside the budget: feest", page);
@@ -290,7 +290,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.DoesNotContain("name=\"Always\"", form);
         Assert.DoesNotContain("Always do this from now on", form);
 
-        var saved = await Place(browser, url, ("Kind", "outside"), ("Reason", "cadeau"), ("Always", "true"));
+        var saved = await Place(browser, url, ("Other", "else"), ("Reason", "cadeau"), ("Always", "true"));
 
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         Assert.Empty(Rules.All());
@@ -304,7 +304,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
 
         var saved = await Place(browser, $"/transacties/anders/{payment}?terug=https%3A%2F%2Fexample.com",
-            ("Kind", "outside"), ("Reason", "cadeau"));
+            ("Other", "else"), ("Reason", "cadeau"));
 
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         Assert.StartsWith("/transacties?melding=", saved.Headers.Location!.OriginalString);
