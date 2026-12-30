@@ -59,7 +59,7 @@ else
 <p>Sheet “Budget”: “Van” (“Gezamenlijk” or a name), “Groep”, “Regel”, “Onderdeel” (can be empty), “Soort” (“Rekening”, “Reservering”, “Sparen” or “Teruggave”), “Bedrag”, “Elke” (empty is 1) and “Eenheid” (“maand”, “jaar” or “week”).</p>
 <p>Sheet “Inkomen”: “Van” (a name) and “Bedrag” per month.</p>
 <form method="post" action="/budget/start?handler=Controleren" enctype="multipart/form-data" asp-antiforgery="true">
-<p><label>Excel file (.xlsx, at most 5 MB) <input type="file" name="bestand" accept=".xlsx"></label></p>
+<partial name="_FileDrop" model='new FileDrop("bestand", ".xlsx", "Excel file (.xlsx), at most 5 MB")' />
 <p><button>Check the file</button></p>
 </form>
 </section>

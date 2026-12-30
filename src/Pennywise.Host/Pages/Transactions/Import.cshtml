@@ -192,7 +192,7 @@ var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
 {
 <p>A personal account needs that person in the budget first. Add a <a href="/budget/regel">budget line</a> or an <a href="/budget/inkomen">income</a> for that person.</p>
 }
-<label>File (CSV, at most 10 MB) <input type="file" name="file" accept=".csv,text/csv" required></label>
+<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab, at most 10 MB")' />
 @if (Model.Unknown.Count == 0)
 {
 <p><button>Import</button></p>
