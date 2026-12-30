@@ -13,6 +13,11 @@ public static class BudgetForms
     public const string DateFormat = "yyyy-MM-dd";
     public const int NameLength = 100;
     public const int NoteLength = 500;
+    public const string Months = "months";
+    public const string Weeks = "weeks";
+    public const string Years = "years";
+
+    private const int MostEvery = 600;
 
     public static DateOnly Today(TimeProvider time) => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
 
@@ -20,6 +25,36 @@ public static class BudgetForms
     {
         var today = Today(time);
         return new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+    }
+
+    public static DateOnly ChangeFrom(TimeProvider time)
+    {
+        var next = FirstOfNextMonth(time);
+        return Today(time).Month >= 11 ? new DateOnly(Today(time).Year + 1, 1, 1) : next;
+    }
+
+    public static (string Every, string Unit) Every(Rhythm rhythm) => rhythm switch
+    {
+        { Weeks: > 0 } => ($"{rhythm.Weeks}", Weeks),
+        _ when rhythm.Months % 12 == 0 => ($"{rhythm.Months / 12}", Years),
+        _ => ($"{rhythm.Months}", Months),
+    };
+
+    public static Rhythm ReadRhythm(string? every, string? unit, IDictionary<string, string> errors)
+    {
+        var most = unit == Years ? MostEvery / 12 : MostEvery;
+        if (!int.TryParse(every, out var count) || count < 1 || count > most)
+            errors["Every"] = $"Enter a whole number from 1 to {most}.";
+        else if (unit == Months)
+            return Rhythm.EveryMonths(count);
+        else if (unit == Years)
+            return Rhythm.EveryMonths(count * 12);
+        else if (unit == Weeks)
+            return Rhythm.EveryWeeks(count);
+        else
+            errors["Every"] = "Choose months, weeks or years.";
+
+        return Rhythm.Monthly;
     }
 
     public static string Input(DateOnly date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);

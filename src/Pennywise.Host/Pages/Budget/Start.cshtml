@@ -8,7 +8,6 @@
     var checkedSheet = Model.Empty && Model.Result is not null;
     ViewData["Title"] = checkedSheet ? "Check your budget" : "Start sheet";
     ViewData["OwnHead"] = true;
-    ViewData["Checking"] = true;
 }
 <div class="sheet">
 @if (Model.Problem is { } problem)

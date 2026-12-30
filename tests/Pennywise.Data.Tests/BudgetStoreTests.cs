@@ -331,6 +331,70 @@ public sealed class BudgetStoreTests : IDisposable
         Assert.Equal(4, _store.Lines().Count);
     }
 
+    [Fact]
+    public void Two_amounts_are_saved_together_or_not_at_all()
+    {
+        var first = AddInsurance();
+        var stopped = AddInsurance();
+        _store.StopLine(stopped, March1, Sam);
+        var changes = _store.Changes();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            _store.ChangeAmounts([first, stopped], [], Yearly(660m, March1), Sam, changes[^1].Id));
+        var stale = Assert.Throws<ChangedMeanwhileException>(() =>
+            _store.ChangeAmounts([first, stopped], [], Yearly(660m, new DateOnly(2027, 1, 1)), Sam, changes[^2].Id));
+
+        Assert.Equal(stopped, stale.LineId);
+        Assert.Equal(changes, _store.Changes());
+        Assert.All(_store.Lines(), line => Assert.Single(line.Versions));
+        Assert.Empty(_store.ChangedTogether());
+    }
+
+    [Fact]
+    public void Undo_adds_the_old_amounts_again_and_keeps_the_history()
+    {
+        var first = AddInsurance();
+        var second = AddInsurance();
+        var made = _store.ChangeAmounts([first, second], [], Yearly(660m, March1), Sam, _store.Changes()[^1].Id);
+
+        _store.Undo(made, Kim);
+
+        Assert.All(_store.Lines(), line => Assert.Equal(600m, line.On(March1)!.Amount));
+        Assert.All(_store.Changes().GroupBy(change => change.LineId), rows => Assert.Equal(3, rows.Count()));
+        Assert.Throws<ChangedMeanwhileException>(() => _store.Undo(made, Kim));
+    }
+
+    [Fact]
+    public void Undo_of_two_lines_is_refused_as_a_whole_when_one_changed_later()
+    {
+        var first = AddInsurance();
+        var second = AddInsurance();
+        var made = _store.ChangeAmounts([first, second], [], Yearly(660m, March1), Sam, _store.Changes()[^1].Id);
+        _store.ChangeAmount(second, Yearly(700m, July1), null, Sam);
+        var changes = _store.Changes();
+
+        var refused = Assert.Throws<ChangedMeanwhileException>(() => _store.Undo(made, Sam));
+
+        Assert.Equal(second, refused.LineId);
+        Assert.Equal(changes, _store.Changes());
+    }
+
+    [Fact]
+    public void The_last_choice_of_lines_that_change_together_is_kept()
+    {
+        var first = AddInsurance();
+        var second = AddInsurance();
+        var third = AddInsurance();
+        _store.ChangeAmounts([first, second, third], [], Yearly(660m, March1), Sam, _store.Changes()[^1].Id);
+
+        _store.ChangeAmounts([first, second], [third], Yearly(670m, March1), Sam, _store.Changes()[^1].Id);
+
+        var ticks = _store.ChangedTogether();
+        Assert.True(ticks[(second, first)]);
+        Assert.False(ticks[(first, third)]);
+        Assert.False(ticks[(third, second)]);
+    }
+
     private long AddInsurance() =>
         _store.AddLine(new NewLine("joint", "House", "Insurance", null, LineKind.Bill, Yearly(600m, null)), Sam);
 

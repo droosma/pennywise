@@ -18,7 +18,10 @@ public sealed record ChangeValue(
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
     ChangeValue? Old, ChangeValue? New, string? Note);
 
-public sealed class ChangedMeanwhileException() : Exception("The budget changed after it was read.");
+public sealed class ChangedMeanwhileException(long? lineId = null) : Exception("The budget changed after it was read.")
+{
+    public long? LineId => lineId;
+}
 
 public sealed class BudgetStore(Database database, TimeProvider time)
 {
@@ -69,6 +72,82 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return lineId;
     });
 
+    public IReadOnlyList<long> ChangeAmounts(IReadOnlyList<long> lineIds, IReadOnlyList<long> leftOut, AmountVersion version,
+        string userId, long seen)
+    {
+        var changes = new List<long>();
+        Write((connection, transaction) =>
+        {
+            foreach (var lineId in lineIds)
+            {
+                if (LastChange(connection, transaction, lineId) > seen)
+                    throw new ChangedMeanwhileException(lineId);
+                changes.Add(ChangeAmount(connection, transaction, lineId, version, null, userId));
+            }
+
+            foreach (var lineId in lineIds)
+            {
+                foreach (var other in lineIds.Where(other => other != lineId))
+                    Remember(connection, transaction, lineId, other, true);
+                foreach (var other in leftOut)
+                {
+                    Remember(connection, transaction, lineId, other, false);
+                    Remember(connection, transaction, other, lineId, false);
+                }
+            }
+
+            return lineIds[0];
+        });
+        return changes;
+    }
+
+    public IReadOnlyList<long> Undo(IReadOnlyList<long> changeIds, string userId)
+    {
+        var all = Changes().ToDictionary(change => change.Id);
+        var changes = new List<long>();
+        Write((connection, transaction) =>
+        {
+            var lineId = 0L;
+            foreach (var id in changeIds)
+            {
+                if (!all.TryGetValue(id, out var change)
+                    || change is not { Kind: ChangeKind.AmountChanged, LineId: { } line, Old: { } old, New: { } now })
+                    throw new ArgumentException($"Change {id} cannot be undone.", nameof(changeIds));
+                if (LastChange(connection, transaction, line) != id)
+                    throw new ChangedMeanwhileException(line);
+                lineId = line;
+                changes.Add(ChangeAmount(connection, transaction, line,
+                    new AmountVersion(old.Amount!.Value, old.Rhythm!.Value, now.From), null, userId));
+            }
+
+            return lineId;
+        });
+        return changes;
+    }
+
+    public IReadOnlyDictionary<(long Line, long Other), bool> ChangedTogether()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT line_id, other_id, ticked FROM amount_together");
+        using var reader = command.ExecuteReader();
+        var ticks = new Dictionary<(long, long), bool>();
+        while (reader.Read())
+            ticks[(reader.GetInt64(0), reader.GetInt64(1))] = reader.GetInt64(2) != 0;
+        return ticks;
+    }
+
+    private static void Remember(SqliteConnection connection, SqliteTransaction transaction, long line, long other, bool ticked) =>
+        Insert(connection, transaction,
+            "INSERT OR REPLACE INTO amount_together(line_id, other_id, ticked) VALUES ($line, $other, $ticked)",
+            ("$line", line), ("$other", other), ("$ticked", ticked ? 1 : 0));
+
+    private static long LastChange(SqliteConnection connection, SqliteTransaction transaction, long lineId)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT COALESCE(MAX(id), 0) FROM budget_change WHERE line_id = $line", ("$line", lineId));
+        return (long)command.ExecuteScalar()!;
+    }
+
     public void ChangeLine(long lineId, string group, string name, string? part, AmountVersion? amount, string? note,
         string userId, long seen) => Write((connection, transaction) =>
     {
@@ -118,7 +197,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return lineId;
     });
 
-    private void ChangeAmount(SqliteConnection connection, SqliteTransaction transaction, long lineId, AmountVersion version,
+    private long ChangeAmount(SqliteConnection connection, SqliteTransaction transaction, long lineId, AmountVersion version,
         string? note, string userId)
     {
         var line = Line(connection, transaction, lineId);
@@ -128,7 +207,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
 
         var old = line.On(version.From ?? DateOnly.MinValue);
         InsertVersion(connection, transaction, lineId, version);
-        Record(connection, transaction, userId, ChangeKind.AmountChanged, lineId,
+        return Record(connection, transaction, userId, ChangeKind.AmountChanged, lineId,
             old is null ? null : Value(old), Value(version), note);
     }
 
@@ -218,7 +297,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return result;
     }
 
-    private void Record(SqliteConnection connection, SqliteTransaction transaction, string userId, ChangeKind kind,
+    private long Record(SqliteConnection connection, SqliteTransaction transaction, string userId, ChangeKind kind,
         long? lineId, ChangeValue? old, ChangeValue? @new, string? note = null) =>
         Insert(connection, transaction,
             "INSERT INTO budget_change(at, user_id, kind, line_id, old_value, new_value, note) " +

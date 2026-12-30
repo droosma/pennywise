@@ -21,8 +21,11 @@ public sealed record AmountText(decimal Amount, string Rhythm)
 
 public sealed record TotalText(string Budget, decimal PerMonth, decimal Difference);
 
+public sealed record UndoAction(string Url, IReadOnlyList<long> Changes, IReadOnlyList<string> Open);
+
 public sealed record ChangeNotice(
-    string What, AmountText? Before, AmountText? After, string When, TotalText? Total, NoticeLink? Link, NoticeLink? OtherReading)
+    string What, AmountText? Before, AmountText? After, string When, TotalText? Total, NoticeLink? Link, NoticeLink? OtherReading,
+    UndoAction? Undo = null)
 {
     public static ChangeNotice Unchanged(string note = "") => new("Saved. Nothing changed.", null, null, note, null, null, null);
 

@@ -30,12 +30,6 @@ public sealed class LineForm
 public sealed class LineModel(
     BudgetStore store, TransactionStore transactions, Users users, SavedNotices notices, TimeProvider time) : PageModel
 {
-    public const string Months = "months";
-    public const string Weeks = "weeks";
-    public const string Years = "years";
-
-    private const int MostEvery = 600;
-
     public BudgetLine? Line { get; private set; }
     public LineForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
@@ -389,19 +383,7 @@ public sealed class LineModel(
     private AmountVersion ReadAmount()
     {
         var amount = BudgetForms.Amount(Form.Amount, Errors);
-        var rhythm = Rhythm.Monthly;
-        var most = Form.Unit == Years ? MostEvery / 12 : MostEvery;
-        if (!int.TryParse(Form.Every, out var every) || every < 1 || every > most)
-            Errors["Every"] = $"Enter a whole number from 1 to {most}.";
-        else if (Form.Unit == Months)
-            rhythm = Rhythm.EveryMonths(every);
-        else if (Form.Unit == Years)
-            rhythm = Rhythm.EveryMonths(every * 12);
-        else if (Form.Unit == Weeks)
-            rhythm = Rhythm.EveryWeeks(every);
-        else
-            Errors["Every"] = "Choose months, weeks or years.";
-
+        var rhythm = ReadRhythm(Form.Every, Form.Unit, Errors);
         var from = Date(Form.From, "From", Errors);
         Length(Form.Note, "Note", NoteLength, Errors);
         return new AmountVersion(amount, rhythm, Errors.ContainsKey("From") ? null : from);
@@ -434,22 +416,17 @@ public sealed class LineModel(
 
         from = at is { } asked && !(asked < Line.Start) ? asked : DefaultFrom(Line);
         var version = Line.IgnoringStop(from)!;
-        var (every, unit) = version.Rhythm switch
-        {
-            { Weeks: > 0 } rhythm => (rhythm.Weeks, Weeks),
-            { Months: var months } when months % 12 == 0 => (months / 12, Years),
-            var rhythm => (rhythm.Months, Months),
-        };
+        var (every, unit) = BudgetForms.Every(version.Rhythm);
         return new LineForm
         {
-            Amount = Input(version.Amount), Every = every.ToString(), Unit = unit, Group = Line.Group, Name = Line.Name,
+            Amount = Input(version.Amount), Every = every, Unit = unit, Group = Line.Group, Name = Line.Name,
             Part = Line.Part, Kind = Line.Kind.ToString(), Owner = Line.Owner, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
         };
     }
 
     private DateOnly DefaultFrom(BudgetLine line)
     {
-        var next = FirstOfNextMonth(time);
+        var next = ChangeFrom(time);
         return line.Start is { } start && start > next ? start : next;
     }
 
