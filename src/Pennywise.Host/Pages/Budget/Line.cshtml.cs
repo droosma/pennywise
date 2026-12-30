@@ -246,9 +246,10 @@ public sealed class LineModel(
             return Page();
         }
 
+        long? change;
         try
         {
-            store.ChangeLine(line.Id, group, name, part, newAmount ? version : null, Clean(Form.Note), UserId, Form.Seen);
+            change = store.ChangeLine(line.Id, group, name, part, newAmount ? version : null, Clean(Form.Note), UserId, Form.Seen);
         }
         catch (ChangedMeanwhileException)
         {
@@ -256,7 +257,7 @@ public sealed class LineModel(
             return Conflict(Form);
         }
 
-        return newAmount ? Changed(line, version) : Renamed(line, group, name, part);
+        return newAmount ? Changed(line, version, change!.Value) : Renamed(line, group, name, part);
     }
 
     private RedirectResult Added(long id, AmountVersion version)
@@ -270,7 +271,7 @@ public sealed class LineModel(
             ChangeNotice.See(line.Owner, from), OtherReading(id, version.Amount, from)));
     }
 
-    private RedirectResult Changed(BudgetLine before, AmountVersion version)
+    private RedirectResult Changed(BudgetLine before, AmountVersion version, long change)
     {
         var lines = store.Lines();
         var after = lines.Single(line => line.Id == before.Id);
@@ -279,7 +280,8 @@ public sealed class LineModel(
         return Redirected(before.Id, new ChangeNotice(
             $"Saved: {Named(after.Name, after.Part)}", old is null ? null : AmountText.Of(old), AmountText.Of(version),
             From(from, after.NextChangeAfter(from)), Total(after.Owner, Replaced(lines, before), lines, from),
-            ChangeNotice.See(after.Owner, from), OtherReading(before.Id, version.Amount, from)));
+            ChangeNotice.See(after.Owner, from), OtherReading(before.Id, version.Amount, from),
+            before.On(from) is null ? null : IndexModel.UndoOf(after, null, [], [change])));
     }
 
     private RedirectResult Renamed(BudgetLine before, string group, string name, string? part)

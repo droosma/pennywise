@@ -76,7 +76,7 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
                 .Select(Named)
                 .ToList();
             if (others.Count > 0)
-                errors["Also"] = $"On {Dutch.Date(from)}, {And(others)} cannot change with this line: the amount differs. "
+                errors["Also"] = $"On {Dutch.Date(from)}, {And(others)} cannot change with this line: it is not the same on that date. "
                     + "Nothing is saved.";
         }
 
@@ -105,14 +105,13 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
         }
 
         var after = store.Lines();
-        var later = ids.Select(id => after.Single(other => other.Id == id).NextChangeAfter(from)).Distinct().ToList();
         var other = Dutch.OtherReading(form.Amount!) is { } reading && reading != amount
             ? new NoticeLink($"I meant {Dutch.Euro(reading)}", Address(line.Owner, null,
                 ("regel", $"{line.Id}"), ("bedrag", Input(reading)), ("vanaf", Input(from))) + $"#regel-{line.Id}")
             : null;
         var notice = new ChangeNotice($"Saved: {Names(ids)}", AmountText.Of(old), AmountText.Of(version),
-            From(from, later.Count == 1 ? later[0] : null), Total(line.Owner, _lines, after, from),
-            ChangeNotice.See(line.Owner, from), other, UndoOf(line, form.Open, changes));
+            When(ids, after, from), Total(line.Owner, _lines, after, from),
+            ChangeNotice.See(line.Owner, from), other, UndoOf(line, _date, form.Open, changes));
         return Back(line, form.Open, notices.Add(notice));
     }
 
@@ -134,6 +133,8 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
         }
         catch (ChangedMeanwhileException exception)
         {
+            Load(datum, van);
+            line = _lines.Single(other => other.Id == ids[0]);
             var changed = _lines.Single(other => other.Id == exception.LineId);
             var last = History(changed.Id)[0];
             Notice = new Notice([
@@ -150,8 +151,8 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
         var notice = new ChangeNotice($"Undone: {Names(ids)}",
             new AmountText(now.Amount!.Value, Dutch.Rhythm(now.Rhythm!.Value)),
             new AmountText(old.Amount!.Value, Dutch.Rhythm(old.Rhythm!.Value)),
-            From(from, null), Total(line.Owner, _lines, after, from), ChangeNotice.See(line.Owner, from), null,
-            UndoOf(line, open, changes));
+            When(ids, after, from), Total(line.Owner, _lines, after, from), ChangeNotice.See(line.Owner, from), null,
+            UndoOf(line, _date, open, changes));
         return Back(line, open, notices.Add(notice));
     }
 
@@ -172,6 +173,7 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
 
     private void Load(string? datum, string? van)
     {
+        Warnings.Clear();
         _lines = store.Lines();
         _persons = users.Persons();
         _together = store.ChangedTogether();
@@ -266,7 +268,7 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
         return line.Start is { } start && start > next ? start : next;
     }
 
-    private IReadOnlyList<Offer> Offers(long id, DateOnly from) => Together.Offers(_lines, id, from, _persons, _together);
+    private IReadOnlyList<Offer> Offers(long id, DateOnly from) => LineOffers.For(_lines, id, from, _persons, _together);
 
     private string Names(IReadOnlyList<long> ids)
     {
@@ -274,6 +276,19 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
         return lines.Select(line => line.Name).Distinct().Count() == 1 && lines.All(line => line.Part is not null)
             ? $"{lines[0].Name}, {And(lines.Select(line => line.Part!).ToList())}"
             : And(lines.Select(Named).ToList());
+    }
+
+    private static string When(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> after, DateOnly from)
+    {
+        var next = ids.Order().Select(id => after.Single(line => line.Id == id))
+            .Select(line => (Line: line, Date: line.NextChangeAfter(from)))
+            .ToList();
+        if (next.Select(pair => pair.Date).Distinct().ToList() is [var same])
+            return From(from, same);
+
+        var first = next.Min(pair => pair.Date)!.Value;
+        var names = next.Where(pair => pair.Date == first).Select(pair => Named(pair.Line)).ToList();
+        return $"{From(from, null)}. A planned change takes over on {Dutch.Date(first)} for {And(names)}";
     }
 
     private static string Named(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
@@ -288,10 +303,10 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
         return new TotalText(Label(owner), total, total - BudgetView.Of(before, incomes, owner, date).All.Total.PerMonth);
     }
 
-    private UndoAction UndoOf(BudgetLine line, string[] open, IReadOnlyList<long> changes)
+    public static UndoAction UndoOf(BudgetLine line, string? date, string[] open, IReadOnlyList<long> changes)
     {
         var groups = open.Append(line.Group).Distinct().ToList();
-        return new UndoAction(Address(line.Owner, _date, ("handler", "Undo")) + $"#regel-{line.Id}", changes, groups);
+        return new UndoAction(Address(line.Owner, date, ("handler", "Undo")) + $"#regel-{line.Id}", changes, groups);
     }
 
     private RedirectResult Back(BudgetLine line, string[] open, string message)

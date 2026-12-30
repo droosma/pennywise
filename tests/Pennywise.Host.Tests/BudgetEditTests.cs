@@ -62,7 +62,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Contains(
             $"{today}, Sam: Amount: € 20,00 per month → € 35,50 per month, from 1 March 2027. Note: Hoger tarief", page);
         Assert.Equal(
-            "Saved: Water € 20,00 → € 35,50 per month From 1 March 2027 Joint: € 35,50 per month € 15,50 more See March 2027",
+            "Saved: Water € 20,00 → € 35,50 per month From 1 March 2027 Joint: € 35,50 per month € 15,50 more See March 2027 Undo",
             Message(page));
     }
 
@@ -77,7 +77,7 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Equal(
             "Saved: Water € 20,00 → € 10,00 per month From 1 March 2027 until 30 June 2027 " +
-            "Joint: € 10,00 per month € 10,00 less See March 2027", Message(page));
+            "Joint: € 10,00 per month € 10,00 less See March 2027 Undo", Message(page));
     }
 
     [Theory]
@@ -176,7 +176,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Contains(
             $"{today}, Sam: Amount: € 20,00 per month → € 25,00 per month, from 1 March 2027. Note: Andere leverancier", page);
         Assert.Equal(
-            "Saved: Drinkwater € 20,00 → € 25,00 per month From 1 March 2027 Joint: € 25,00 per month € 5,00 more See March 2027",
+            "Saved: Drinkwater € 20,00 → € 25,00 per month From 1 March 2027 Joint: € 25,00 per month € 5,00 more See March 2027 Undo",
             Message(page));
     }
 
@@ -700,10 +700,10 @@ public sealed class BudgetEditTests : IDisposable
             With(Fields(Seen(id), "400", "2027-01-01"), ("Unit", "years")));
 
         Assert.Equal(
-            "Saved: Water € 385,00 → € 400,00 per year From 1 January 2027 Joint: € 33,33 per month € 1,25 more See January 2027",
+            "Saved: Water € 385,00 → € 400,00 per year From 1 January 2027 Joint: € 33,33 per month € 1,25 more See January 2027 Undo",
             Message(page));
         Assert.Equal(3, Regex.Count(page[..page.IndexOf("<div class=\"effect\">", StringComparison.Ordinal)]
-            .Split("<section class=\"saved\"")[1], "<p\\b"));
+            .Split("<section class=\"saved stays\"")[1], "<p\\b"));
         Assert.Contains("href=\"/budget?van=joint&datum=2027-01-01\">See January 2027</a>", page);
     }
 
@@ -718,7 +718,7 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Equal(
             "Saved: Water € 10,00 per month → € 120,00 per year From 1 January 2027 " +
-            "Joint: € 10,00 per month No difference See January 2027", Message(page));
+            "Joint: € 10,00 per month No difference See January 2027 Undo", Message(page));
     }
 
     [Theory]
@@ -813,9 +813,9 @@ public sealed class BudgetEditTests : IDisposable
 
     private static string Message(string page)
     {
-        var section = Regex.Match(page, "<section class=\"saved\" role=\"status\">(.*?)</section>", RegexOptions.Singleline);
+        var section = Regex.Match(page, "<section class=\"saved(?: stays)?\" role=\"status\">(.*?)</section>", RegexOptions.Singleline);
         Assert.True(section.Success, "The page has no message.");
-        var text = Regex.Replace(section.Groups[1].Value, "</?(small|s|strong|a)\\b[^>]*>", "");
+        var text = Regex.Replace(section.Groups[1].Value, "<input[^>]*>|</?(small|s|strong|a|button|form)\\b[^>]*>", "");
         return Regex.Replace(Regex.Replace(text, "<[^>]*(>|$)", " "), "\\s+", " ").Trim();
     }
 
