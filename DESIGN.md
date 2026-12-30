@@ -168,6 +168,21 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 
 **Decided.** After an import the app shows once which accounts look like the household's own: a savings account with a short number, or an account with the same holder. The user confirms them all at once and gives each a kind. More than half of the payments of a joint account can be transfers like these, and they need no rule and no model.
 
+### Paid first, paid back later
+
+**Decided (2026-12-30).** An account can be used to pay something for a moment, after which the money comes back, or the other way round. Such payments belong together. **Where the money came from decides what it means:**
+
+| The money came from | Meaning | In the budget |
+|---|---|---|
+| a person, or somebody outside | an advance that is paid back | no: both payments are settled against each other |
+| a savings account or a pot | paid from that pot | no: it belongs to that pot |
+| the bills account | an ordinary bill, paid the ordinary way | **yes**: the payment keeps its budget line, and the other one is a transfer |
+
+- The app finds them by itself: one payment and one or two in the other direction, within 30 days, with the same sum or at most € 1 or 0,2% apart (never more than € 5), nearest in time first. Standing payments and direct debits are not looked at.
+- It only proposes. The user approves the list in one go. This comes before the model: what is settled needs no question.
+- **An advance that is not paid back yet** can be marked as `Paid for <person>`. The overview shows what is still open, and for whom, until it comes back. Part of it may come back.
+- A small difference is shown and stays with the account that paid.
+
 ### Help from a local model
 
 **Decided (2026-12-29).** The user does not go through a year of payments by hand.
