@@ -125,7 +125,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
     private static AmountVersion? AmountBefore(BudgetLine line, IEnumerable<Change> changes, long before, DateOnly date)
     {
         var versions = changes
-            .Where(change => change.Id < before && change.Kind is ChangeKind.LineAdded or ChangeKind.AmountChanged)
+            .Where(change => change.Id < before && !change.Undone && change.Kind is ChangeKind.LineAdded or ChangeKind.AmountChanged)
             .Select(change => Version(change.New!))
             .ToList();
         return (line with { Versions = versions, StoppedFrom = null }).On(date);

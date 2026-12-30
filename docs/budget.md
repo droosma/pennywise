@@ -48,7 +48,7 @@ Pennywise offers other lines that can change in the same save. These lines have 
 
 The last choice goes before this table. Lines that changed together are ticked, and a line that you left out is not. More than six other lines are folded. All lines of one save are saved together or not at all, and each one gets its own row in the history.
 
-`Undo` in the message adds the old amounts again from the same date. The history keeps both changes. Pennywise refuses it when somebody changed one of these lines after your save. A new amount on the page of a line also has `Undo`. It takes back the amount and the rhythm, not a new name or group.
+`Undo` in the message takes the new amounts out again, so the budget is as before the save. An amount that you save later counts as if the undone save did not happen. The history keeps both changes. Pennywise refuses it when somebody changed one of these lines after your save. A new amount on the page of a line also has `Undo`. It takes back the amount and the rhythm, not a new name or group.
 
 ## Start dates and changes
 
@@ -59,8 +59,8 @@ A new amount does not replace the old one. It has a date from which it counts (`
 | Add a line | `Add a line`. The line counts from its date. Before that date it is not in the budget |
 | Change an amount or a rhythm | [In the row of the line](#change-an-amount-in-its-row). The old values count until the new date |
 | Correct a wrong amount | Save the right amount with the same date |
-| Stop a line | Select the line and use `Stop from`. The line counts until that date. A line that stops on its start date never counts |
-| Change the group, name or part | Select the line and type the new name. The new name also shows on earlier dates |
+| Stop a line | Select the line, then `Name, group, stop, history`, and use `Stop from`. The line counts until that date. A line that stops on its start date never counts |
+| Change the group, name or part | Select the line, then `Name, group, stop, history`, and type the new name. The new name also shows on earlier dates |
 | Change the income | `Incomes`. Type the income per month of one person and the date |
 
 The kind of a line and whose it is (`Whose`) cannot change. Stop the line and add a new one.

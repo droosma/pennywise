@@ -16,7 +16,7 @@ public sealed record ChangeValue(
     decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null);
 
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
-    ChangeValue? Old, ChangeValue? New, string? Note);
+    ChangeValue? Old, ChangeValue? New, string? Note, bool Undone = false);
 
 public sealed class ChangedMeanwhileException(long? lineId = null) : Exception("The budget changed after it was read.")
 {
@@ -116,13 +116,31 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 if (LastChange(connection, transaction, line) != id)
                     throw new ChangedMeanwhileException(line);
                 lineId = line;
-                changes.Add(ChangeAmount(connection, transaction, line,
-                    new AmountVersion(old.Amount!.Value, old.Rhythm!.Value, now.From), null, userId));
+                changes.Add(AddedVersion(connection, transaction, id) is { } version
+                    ? Withdraw(connection, transaction, id, version, line, now, old with { From = now.From }, userId)
+                    : ChangeAmount(connection, transaction, line,
+                        new AmountVersion(old.Amount!.Value, old.Rhythm!.Value, now.From), null, userId));
             }
 
             return lineId;
         });
         return changes;
+    }
+
+    private static long? AddedVersion(SqliteConnection connection, SqliteTransaction transaction, long changeId)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT version_id FROM amount_change WHERE change_id = $change", ("$change", changeId));
+        return (long?)command.ExecuteScalar();
+    }
+
+    private long Withdraw(SqliteConnection connection, SqliteTransaction transaction, long changeId, long versionId,
+        long lineId, ChangeValue saved, ChangeValue restored, string userId)
+    {
+        var undo = Record(connection, transaction, userId, ChangeKind.AmountChanged, lineId, saved, restored);
+        Insert(connection, transaction, "UPDATE amount_change SET undone_by = $undo WHERE change_id = $change AND version_id = $version",
+            ("$undo", undo), ("$change", changeId), ("$version", versionId));
+        return undo;
     }
 
     public IReadOnlyDictionary<(long Line, long Other), bool> ChangedTogether()
@@ -211,9 +229,12 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 $"Budget line {lineId} is stopped from {Text(line.StoppedFrom)}. A new amount must start before that date.");
 
         var old = line.On(version.From ?? DateOnly.MinValue);
-        InsertVersion(connection, transaction, lineId, version);
-        return Record(connection, transaction, userId, ChangeKind.AmountChanged, lineId,
+        var added = InsertVersion(connection, transaction, lineId, version);
+        var change = Record(connection, transaction, userId, ChangeKind.AmountChanged, lineId,
             old is null ? null : Value(old), Value(version), note);
+        Insert(connection, transaction, "INSERT INTO amount_change(change_id, version_id) VALUES ($change, $version)",
+            ("$change", change), ("$version", added));
+        return change;
     }
 
     private void Rename(SqliteConnection connection, SqliteTransaction transaction, long lineId, string group, string name,
@@ -273,7 +294,9 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     {
         using var connection = database.Open();
         using var command = Command(connection, null,
-            "SELECT id, at, user_id, kind, line_id, old_value, new_value, note FROM budget_change ORDER BY id");
+            "SELECT id, at, user_id, kind, line_id, old_value, new_value, note, " +
+            "EXISTS (SELECT 1 FROM amount_change a WHERE a.undone_by IS NOT NULL AND c.id IN (a.change_id, a.undone_by)) " +
+            "FROM budget_change c ORDER BY id");
         using var reader = command.ExecuteReader();
         var changes = new List<Change>();
         while (reader.Read())
@@ -286,7 +309,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 reader.IsDBNull(4) ? null : reader.GetInt64(4),
                 reader.IsDBNull(5) ? null : Parse(reader.GetString(5)),
                 reader.IsDBNull(6) ? null : Parse(reader.GetString(6)),
-                reader.IsDBNull(7) ? null : reader.GetString(7)));
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                reader.GetInt64(8) != 0));
         }
 
         return changes;
@@ -339,7 +363,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return id;
     }
 
-    private static void InsertVersion(SqliteConnection connection, SqliteTransaction transaction, long lineId, AmountVersion version) =>
+    private static long InsertVersion(SqliteConnection connection, SqliteTransaction transaction, long lineId, AmountVersion version) =>
         Insert(connection, transaction,
             "INSERT INTO amount_version(line_id, cents, months, weeks, from_date) VALUES ($line, $cents, $months, $weeks, $from)",
             ("$line", lineId), ("$cents", Cents(version.Amount)), ("$months", version.Rhythm.Months),
@@ -353,7 +377,9 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     {
         using var command = Command(connection, transaction,
             "SELECT l.id, l.owner, l.group_name, l.name, l.part, l.kind, l.stopped_from, v.cents, v.months, v.weeks, v.from_date " +
-            "FROM budget_line l JOIN amount_version v ON v.line_id = l.id ORDER BY l.id, v.id");
+            "FROM budget_line l JOIN amount_version v ON v.line_id = l.id " +
+            "WHERE NOT EXISTS (SELECT 1 FROM amount_change a WHERE a.version_id = v.id AND a.undone_by IS NOT NULL) " +
+            "ORDER BY l.id, v.id");
         using var reader = command.ExecuteReader();
         var lines = new List<BudgetLine>();
         var versions = new List<AmountVersion>();

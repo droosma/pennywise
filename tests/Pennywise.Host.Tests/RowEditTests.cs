@@ -339,6 +339,45 @@ public sealed class RowEditTests : IDisposable
             Message(await Page(browser, undone.Headers.Location!.ToString())));
     }
 
+    [Fact]
+    public async Task A_stop_after_an_undone_amount_shows_the_amount_that_counted()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", null, 20);
+        var saved = await Page(browser,
+            (await Save(browser, id, ("Amount", "25"), ("From", "2027-03-01"))).Headers.Location!.ToString());
+        await Undo(browser, saved);
+        Store.ChangeAmount(id, new AmountVersion(30, Rhythm.Monthly, January), null, User);
+        Store.StopLine(id, new DateOnly(2027, 6, 1), User);
+
+        var history = Regex.Replace(await Page(browser, $"/budget/geschiedenis?regel={id}"), "</?small[^>]*>", "");
+
+        var stopped = history[..history.IndexOf("amount changed", StringComparison.Ordinal)];
+        Assert.Contains("€ 30,00", stopped);
+        Assert.DoesNotContain("€ 20,00", stopped);
+    }
+
+    [Fact]
+    public async Task A_save_and_an_undo_in_a_row_come_back_at_the_chosen_date()
+    {
+        var browser = await SignedIn();
+        var (kim, _) = Insurance();
+        const string shown = "/budget?van=joint&datum=2027-06-01";
+        var page = await Page(browser, shown);
+        var action = Regex.Match(page, $"action=\"([^\"]*#regel-{kim})\"").Groups[1].Value;
+        var fields = With(await Fields(browser, kim), ("Amount", "2064"));
+
+        var saved = await TemporaryHost.Submit(browser, shown, action, [.. fields]);
+        var location = saved.Headers.Location!.ToString();
+        var undone = await Undo(browser, await Page(browser, location));
+
+        Assert.Contains("datum=2027-06-01", action);
+        Assert.Contains("&datum=2027-06-01", location);
+        Assert.Contains("&datum=2027-06-01", undone.Headers.Location!.ToString());
+        Assert.Contains("value=\"2027-06-01\"", await Page(browser, undone.Headers.Location!.ToString()));
+        Assert.Equal(1986m, Amount(kim));
+    }
+
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();
 
     private (long Kim, long Sam) Insurance()

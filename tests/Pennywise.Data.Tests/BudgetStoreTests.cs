@@ -351,7 +351,7 @@ public sealed class BudgetStoreTests : IDisposable
     }
 
     [Fact]
-    public void Undo_adds_the_old_amounts_again_and_keeps_the_history()
+    public void Undo_gives_the_old_amounts_back_and_keeps_the_history()
     {
         var first = AddInsurance();
         var second = AddInsurance();
@@ -362,6 +362,38 @@ public sealed class BudgetStoreTests : IDisposable
         Assert.All(_store.Lines(), line => Assert.Equal(600m, line.On(March1)!.Amount));
         Assert.All(_store.Changes().GroupBy(change => change.LineId), rows => Assert.Equal(3, rows.Count()));
         Assert.Throws<ChangedMeanwhileException>(() => _store.Undo(made, Kim));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_undone_date_does_not_end_a_later_save_with_an_earlier_date(bool redoneAndUndoneAgain)
+    {
+        var line = AddInsurance();
+        var made = _store.ChangeAmounts([line], [], Yearly(660m, July1), Sam, _store.Changes()[^1].Id);
+        var undone = _store.Undo(made, Sam);
+        if (redoneAndUndoneAgain)
+        {
+            var redone = _store.Undo(undone, Sam);
+            Assert.Equal(660m, Assert.Single(_store.Lines()).On(July1)!.Amount);
+            _store.Undo(redone, Sam);
+        }
+
+        _store.ChangeAmount(line, Yearly(660m, March1), null, Sam);
+
+        Assert.Equal(660m, Assert.Single(_store.Lines()).On(July1)!.Amount);
+    }
+
+    [Fact]
+    public void Undo_of_a_save_on_a_date_that_already_had_an_amount_keeps_that_amount()
+    {
+        var line = AddInsurance();
+        _store.ChangeAmount(line, Yearly(660m, March1), null, Sam);
+        var made = _store.ChangeAmounts([line], [], Yearly(700m, March1), Sam, _store.Changes()[^1].Id);
+
+        _store.Undo(made, Sam);
+
+        Assert.Equal(660m, Assert.Single(_store.Lines()).On(March1)!.Amount);
     }
 
     [Fact]
