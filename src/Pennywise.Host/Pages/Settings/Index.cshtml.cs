@@ -15,7 +15,7 @@ public sealed class SettingsForm
     public long Seen { get; set; }
 }
 
-public sealed record ReserveField(BudgetLine Line, string Title, decimal FullYear, ReserveStart? Start);
+public sealed record ReserveField(BudgetLine Line, string Title, decimal FullYear, ReserveStart? Start, decimal Held);
 
 public sealed record BillField(BudgetLine Line, string Title);
 
@@ -127,7 +127,7 @@ public sealed class IndexModel(
         {
             Buffer = Input(balances.Buffer),
             Reserves = Reserves.ToDictionary(
-                reserve => reserve.Line.Id, reserve => (string?)Input(reserve.Start?.Amount ?? reserve.FullYear)),
+                reserve => reserve.Line.Id, reserve => (string?)Input(reserve.Held)),
             Due = Bills.Where(bill => due.ContainsKey(bill.Line.Id)).ToDictionary(
                 bill => bill.Line.Id, bill => (string?)due[bill.Line.Id].ToString(CultureInfo.InvariantCulture)),
             Seen = seen,
@@ -158,15 +158,34 @@ public sealed class IndexModel(
             .OrderBy(line => line.Group).ThenBy(line => line.Name).ThenBy(line => line.Part)
             .ToList();
 
+        var payments = transactions.Payments().Where(payment => payment.Transaction.Date <= today).ToList();
         Reserves = joint
             .Where(line => line.Kind == LineKind.Reserve)
-            .Select(line => new ReserveField(
-                line, Title(line), Pennywise.Core.Reserves.FullYear(line, today), starts.GetValueOrDefault(line.Id)))
+            .Select(line => Reserve(line, starts.GetValueOrDefault(line.Id), payments, today))
             .ToList();
         Bills = joint
             .Where(line => Float.NeedsDueMonth(line, today) && !paid.Contains(line.Id))
             .Select(line => new BillField(line, Title(line)))
             .ToList();
+    }
+
+    private static ReserveField Reserve(BudgetLine line, ReserveStart? known, IReadOnlyList<Payment> payments, DateOnly today)
+    {
+        var fullYear = Pennywise.Core.Reserves.FullYear(line, today);
+        var held = known?.Amount ?? fullYear;
+        if (known is null && Pennywise.Core.Reserves.Begins(line) is not null)
+        {
+            var spent = payments
+                .SelectMany(payment => payment.Parts
+                    .Where(part => part.LineId == line.Id)
+                    .Select(part => (payment.Transaction.Date, -part.Amount)))
+                .ToList();
+            var start = Pennywise.Core.Reserves.StartOf(line, known, spent, today);
+            var balance = Pennywise.Core.Reserves.On(line, start.Date, start.Amount, spent, today).Balance;
+            held = Math.Floor(balance * 100) / 100;
+        }
+
+        return new ReserveField(line, Title(line), fullYear, known, held);
     }
 
     private static string Title(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name} ({line.Part})";

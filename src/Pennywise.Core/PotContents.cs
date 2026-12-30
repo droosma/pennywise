@@ -7,7 +7,7 @@ public sealed record PotInput(Account Account, Balance? Balance, decimal Buffer,
 public sealed record ReserveUse(DateOnly Date, decimal Amount);
 
 public sealed record ReserveLine(long LineId, string Name, decimal Held, decimal Target, bool Full, decimal Shortage,
-    ReserveUse? LastUse);
+    ReserveUse? LastUse, DateOnly? Begins);
 
 public abstract record Doubt
 {
@@ -118,7 +118,7 @@ public static class Pots
         var name = line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
 
         return new ReserveLine(line.Id, name, Cents(state.Balance), Cents(state.Target), state.FullOn is not null,
-            Cents(state.Shortage), use);
+            Cents(state.Shortage), use, Reserves.Begins(line));
     }
 
     private static List<Doubt> Doubts(PotInput input, IReadOnlyList<FloatLine> bills,
