@@ -63,7 +63,7 @@ Pennywise keeps the list of waiting accounts only in memory, at most the last 20
 
 A budget line, an income and an account belong to `Gezamenlijk` or to a person, such as `Sam`. The persons are the names in the budget, so the second partner has a budget and accounts before the first sign-in.
 
-Each account that signs in can be one person, and each person can have one account. When your account has no person yet, the page `Overzicht` asks `Wie ben jij?`. On the page `Toegang` you can choose or change `Dit is` for each user. To rename a person is not possible.
+Each account that signs in can be one person, and each person can have one account. When your account has no person yet, the page `Overzicht` asks `Who are you?`. On the page `Toegang` you can choose or change `This is` for each user. To rename a person is not possible.
 
 A new choice does not move accounts. The accounts that got a person at the first choice stay with that person.
 

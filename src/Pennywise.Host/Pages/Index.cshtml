@@ -17,22 +17,22 @@
 @if (free.Count > 0)
 {
 <section class="card">
-<h2>Wie ben jij?</h2>
-<p>Zeg één keer wie je bent. Dan horen je eigen rekening en je eigen budget bij elkaar.</p>
+<h2>Who are you?</h2>
+<p>Say once who you are. Then your own account and your own budget belong together.</p>
 <form method="post" action="/instellingen/toegang?handler=Persoon">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@me!.Id">
 <input type="hidden" name="van" value="start">
-<label>Dit is
+<label>This is
 <select name="person" required>
-<option value="">Kies wie</option>
+<option value="">Choose who</option>
 @foreach (var person in free)
 {
 <option value="@person">@person</option>
 }
 </select>
 </label>
-<p><button>Opslaan</button></p>
+<p><button>Save</button></p>
 </form>
 </section>
 }

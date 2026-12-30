@@ -156,7 +156,7 @@ public sealed class AccessTests : IDisposable
     }
 
     [Fact]
-    public async Task After_choosing_Dit_is_an_account_and_a_budget_line_of_that_person_have_the_same_owner()
+    public async Task After_choosing_a_person_an_account_and_a_budget_line_of_that_person_have_the_same_owner()
     {
         var owner = await SignedIn(Owner, "Robin Voorbeeld");
         AddLine("Sam");
@@ -172,10 +172,10 @@ public sealed class AccessTests : IDisposable
             owner, "/transacties/rekeningen", "/transacties/rekeningen",
             ("Number", "1000001"), ("Name", "Van Kim"), ("Kind", "Personal"), ("Owner", "Kim"));
 
-        Assert.Contains("Wie ben jij?", start);
+        Assert.Contains("Who are you?", start);
         Assert.Equal("/", chosen.Headers.Location!.OriginalString);
         Assert.Equal(HttpStatusCode.Redirect, added.StatusCode);
-        Assert.DoesNotContain("Wie ben jij?", await owner.GetStringAsync("/"));
+        Assert.DoesNotContain("Who are you?", await owner.GetStringAsync("/"));
         Assert.Contains("value=\"Sam\" selected", await owner.GetStringAsync(Page));
         var accounts = _host.Services.GetRequiredService<TransactionStore>().Accounts();
         Assert.Equal(["Sam", "Kim"], accounts.Select(account => account.Owner));
@@ -196,14 +196,14 @@ public sealed class AccessTests : IDisposable
         var response = await Choose(other, StrangerId, "Sam");
 
         Assert.DoesNotContain("value=\"Sam\"", start);
-        Assert.Contains("Sam is al gekozen door Robin Voorbeeld.", await Text(response));
+        Assert.Contains("Robin Voorbeeld already chose Sam.", await Text(response));
         Assert.Null(Users.Find(StrangerId)!.Person);
     }
 
     [Theory]
-    [InlineData(OwnerId, "Noor", "Kies een persoon uit het budget.")]
-    [InlineData(OwnerId, "joint", "Kies een persoon uit het budget.")]
-    [InlineData(StrangerId, "Sam", "Dit account staat niet meer op de lijst.")]
+    [InlineData(OwnerId, "Noor", "Choose a person from the budget.")]
+    [InlineData(OwnerId, "joint", "Choose a person from the budget.")]
+    [InlineData(StrangerId, "Sam", "This account is not on the list any more.")]
     public async Task A_choice_that_cannot_be_made_changes_nothing(string id, string person, string message)
     {
         var owner = await SignedIn(Owner);
@@ -220,15 +220,15 @@ public sealed class AccessTests : IDisposable
     {
         var owner = await SignedIn(Owner);
 
-        Assert.DoesNotContain("Wie ben jij?", await owner.GetStringAsync("/"));
-        Assert.DoesNotContain("Dit is", await owner.GetStringAsync(Page));
+        Assert.DoesNotContain("Who are you?", await owner.GetStringAsync("/"));
+        Assert.DoesNotContain("This is", await owner.GetStringAsync(Page));
     }
 
     [Fact]
     public async Task The_account_page_says_that_the_budget_needs_a_person_first()
     {
         var owner = await SignedIn(Owner);
-        const string Hint = "Voor een persoonlijke rekening moet die persoon eerst in het budget staan.";
+        const string Hint = "A personal account needs that person in the budget first.";
 
         Assert.Contains(Hint, await owner.GetStringAsync("/transacties/rekeningen"));
         AddLine("Sam");

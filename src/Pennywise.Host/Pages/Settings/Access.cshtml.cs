@@ -59,9 +59,9 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     public IActionResult OnPostPersoon(string? id, string? person, string? van)
     {
         if (users.Find(id ?? "") is not { } user)
-            return Show("Dit account staat niet meer op de lijst. Er is niets veranderd.");
+            return Show("This account is not on the list any more. Nothing changed.");
         if (person is null || !users.Persons().Contains(person))
-            return Show("Kies een persoon uit het budget. Er is niets veranderd.");
+            return Show("Choose a person from the budget. Nothing changed.");
 
         try
         {
@@ -70,8 +70,8 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
         catch (PersonTakenException taken)
         {
             return Show(
-                $"{person} is al gekozen door {Name(taken.Holder.Name)}. Een persoon hoort bij één account. " +
-                "Er is niets veranderd.");
+                $"{Name(taken.Holder.Name)} already chose {person}. A person belongs to one account. " +
+                "Nothing changed.");
         }
 
         return van == "start" ? Redirect("/") : RedirectToPage();

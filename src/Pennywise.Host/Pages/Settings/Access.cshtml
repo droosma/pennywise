@@ -71,16 +71,16 @@ else
 <form method="post" action="/instellingen/toegang?handler=Persoon">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@user.Id">
-<label>Dit is
+<label>This is
 <select name="person" required>
-<option value="">Kies wie</option>
+<option value="">Choose who</option>
 @foreach (var person in Model.Persons)
 {
 <option value="@person" selected="@(person == user.Person)">@person</option>
 }
 </select>
 </label>
-<p><button>Opslaan</button></p>
+<p><button>Save</button></p>
 </form>
 }
 <div class="actions">
