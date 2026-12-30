@@ -6,7 +6,7 @@ The menu item `Scenarios` (`/scenarios`) lists the scenarios with the month in w
 
 ## The form
 
-A new scenario starts with the real income of each person, without an end. Nothing is kept until you select `Save`.
+A new scenario starts with the real income of each person, without an end. The scenario is kept as soon as you make it. Changes in the form are kept only when you select `Save`.
 
 | You want to | Do this |
 |---|---|
