@@ -400,6 +400,6 @@ public sealed partial class TransactionsPageTests : IDisposable
     [GeneratedRegex("href=\"(/transacties/anders/[^\"]+)\"")]
     private static partial Regex Link();
 
-    [GeneratedRegex("<li class=\"card\">")]
+    [GeneratedRegex("<tr class=\"payment\">")]
     private static partial Regex Row();
 }

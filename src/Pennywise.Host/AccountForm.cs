@@ -17,15 +17,15 @@ public sealed class AccountForm
 
     public static IReadOnlyList<(string Value, string Label)> Kinds { get; } =
     [
-        (nameof(AccountKind.Joint), "Gezamenlijke rekening"),
-        (nameof(AccountKind.Bills), "Lastenrekening"),
-        (nameof(AccountKind.Pot), "Spaarrekening"),
-        (nameof(AccountKind.Personal), "Persoonlijke rekening"),
+        (nameof(AccountKind.Joint), "Joint account"),
+        (nameof(AccountKind.Bills), "Bills account"),
+        (nameof(AccountKind.Pot), "Savings account"),
+        (nameof(AccountKind.Personal), "Personal account"),
     ];
 
     public static IReadOnlyList<(string Value, string Label)> Owners(Users users) =>
     [
-        (Joint, "Gezamenlijk"),
+        (Joint, "Joint"),
         .. users.Persons().Select(person => (person, person)),
     ];
 
@@ -36,13 +36,13 @@ public sealed class AccountForm
     {
         var number = Account.Normalize(Number ?? "");
         if (number.Length == 0 || !number.All(char.IsAsciiLetterOrDigit))
-            return "Vul een rekeningnummer in met alleen letters en cijfers.";
+            return "Enter an account number with only letters and digits.";
         if (string.IsNullOrWhiteSpace(Name))
-            return $"Geef rekening {number} een naam.";
+            return $"Give account {number} a name.";
         if (Kinds.All(kind => kind.Value != Kind))
-            return $"Kies het soort van rekening {number}.";
+            return $"Choose the kind of account {number}.";
 
-        return Owners(users).All(owner => owner.Value != Owner) ? $"Kies van wie rekening {number} is." : null;
+        return Owners(users).All(owner => owner.Value != Owner) ? $"Choose whose account {number} is." : null;
     }
 
     public void AddTo(TransactionStore store) =>

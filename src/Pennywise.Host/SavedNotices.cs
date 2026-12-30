@@ -6,7 +6,7 @@ public sealed record NoticeLink(string Text, string Url);
 
 public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null)
 {
-    public static Notice Expired { get; } = new(["De pagina was verlopen. Er is niets opgeslagen. Probeer het opnieuw."]);
+    public static Notice Expired { get; } = new(["The page had expired. Nothing is saved. Try again."]);
 }
 
 public sealed class SavedNotices

@@ -9,7 +9,11 @@
     var latest = question.Latest.Transaction;
     var open = card.Problem is not null || card.Split.Count > 0 || ReferenceEquals(card, host.Active);
 }
-<form method="post">
+@{
+    var pending = card.Problem is not null || card.Split.Count > 0;
+    var elsewhere = !pending && host.Active is { } other && (other.Problem is not null || other.Split.Count > 0);
+}
+<form id="@(pending ? "pending" : null)" method="post">
 @if (host.Seen is { } seen)
 {
 <input type="hidden" name="seen" value="@seen">
@@ -81,5 +85,8 @@ else
 {
 <p><small>@host.NoRule</small></p>
 }
-<p><button>Save</button></p>
+@if (!pending)
+{
+<p><button class="@(elsewhere ? "plain" : null)">Save</button></p>
+}
 </form>

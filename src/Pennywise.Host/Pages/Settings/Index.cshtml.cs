@@ -59,25 +59,25 @@ public sealed class IndexModel(
             return Conflict();
         }
 
-        return Redirect($"/instellingen?melding={notices.Add(new Notice(["Opgeslagen."]))}");
+        return Redirect($"/instellingen?melding={notices.Add(new Notice(["Saved."]))}");
     }
 
     private PotSettings Read(SettingsForm form)
     {
         var buffer = 0m;
         if (Clean(form.Buffer) is null)
-            Errors["Buffer"] = "Vul een bedrag in.";
+            Errors["Buffer"] = "Enter an amount.";
         else if (!Dutch.TryAmount(form.Buffer!, out buffer))
-            Errors["Buffer"] = "Dit is geen bedrag. Typ bijvoorbeeld 250,00.";
+            Errors["Buffer"] = "This is not an amount. Type for example 250,00.";
         else if (buffer < 0)
-            Errors["Buffer"] = "Een buffer kan niet onder nul zijn.";
+            Errors["Buffer"] = "A buffer cannot be below zero.";
 
         long? account = null;
         if (Clean(form.BillsAccount) is { } chosen)
         {
             account = Accounts.FirstOrDefault(other => other.Id.ToString(CultureInfo.InvariantCulture) == chosen)?.Id;
             if (account is null)
-                Errors["BillsAccount"] = "Kies een rekening uit de lijst.";
+                Errors["BillsAccount"] = "Choose an account from the list.";
         }
 
         return new PotSettings(buffer, account, ReadReserves(form), ReadDueMonths(form));
@@ -94,15 +94,15 @@ public sealed class IndexModel(
 
             var key = $"Reserve{id}";
             if (Clean(text) is null)
-                Errors[key] = "Vul een bedrag in.";
+                Errors[key] = "Enter an amount.";
             else if (!Dutch.TryAmount(text!, out var amount))
-                Errors[key] = "Dit is geen bedrag. Typ bijvoorbeeld 150,00.";
+                Errors[key] = "This is not an amount. Type for example 150,00.";
             else if (amount < 0)
-                Errors[key] = "Een bedrag kan niet onder nul zijn.";
+                Errors[key] = "An amount cannot be below zero.";
             else if (amount == reserve.Start?.Amount)
                 continue;
             else if (amount > reserve.FullYear)
-                Errors[key] = $"Dit is meer dan een heel jaar. Vul hooguit {Dutch.Euro(reserve.FullYear)} in.";
+                Errors[key] = $"This is more than a full year. Enter at most {Dutch.Euro(reserve.FullYear)}.";
             else
                 starts[id] = new ReserveStart(Today(time), amount);
         }
@@ -124,7 +124,7 @@ public sealed class IndexModel(
             else if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var month) && month is >= 1 and <= 12)
                 months[id] = month;
             else
-                Errors[$"Due{id}"] = "Kies een maand uit de lijst.";
+                Errors[$"Due{id}"] = "Choose a month from the list.";
         }
 
         return months;
@@ -153,8 +153,8 @@ public sealed class IndexModel(
         Form = Stored(seen);
         Notice = new Notice(
         [
-            "De instellingen zijn gewijzigd terwijl je bezig was. Er is niets opgeslagen.",
-            "Je ziet nu wat er is opgeslagen. Vul je wijziging opnieuw in.",
+            "The settings were changed while you were busy. Nothing is saved.",
+            "You now see what is saved. Enter your change again.",
         ]);
         return Page();
     }

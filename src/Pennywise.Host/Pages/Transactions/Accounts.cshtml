@@ -2,19 +2,23 @@
 @using Pennywise.Host
 @model Pennywise.Host.Pages.Transactions.AccountsModel
 @{
-    ViewData["Title"] = "Eigen rekeningen";
+    ViewData["Title"] = "Own accounts";
 }
 @if (Model.Message is { } message)
 {
+@if (Model.Refused)
+{
+<p><span class="state">Not saved</span></p>
+}
 <section class="card" role="alert">
 <p><strong>@message</strong></p>
 </section>
 }
 <section class="card">
-<h2>Bekende rekeningen</h2>
+<h2>Known accounts</h2>
 @if (Model.Accounts.Count == 0)
 {
-<p>Er is nog geen rekening.</p>
+<p>There is no account yet.</p>
 }
 else
 {
@@ -27,21 +31,21 @@ else
 }
 </section>
 <section class="card">
-<h2>Rekening toevoegen</h2>
-<p>Voeg ook je spaarrekeningen toe, met het korte nummer dat Knab gebruikt. Dan telt sparen niet als uitgave.</p>
-<form method="post">
-<label>Rekeningnummer <input type="text" name="Number" value="@Model.Form.Number" required></label>
-<label>Naam <input type="text" name="Name" value="@Model.Form.Name" required></label>
-<label>Soort
+<h2>Add an account</h2>
+<p>Also add your savings accounts, with the short number that Knab uses. Then saving does not count as spending.</p>
+<form id="account" method="post">
+<label>Account number <input type="text" name="Number" value="@Model.Form.Number" required></label>
+<label>Name <input type="text" name="Name" value="@Model.Form.Name" required></label>
+<label>Kind
 <select name="Kind" required>
-<option value="">Kies een soort</option>
+<option value="">Choose a kind</option>
 @foreach (var (value, label) in AccountForm.Kinds)
 {
     <option value="@value" selected="@(value == Model.Form.Kind)">@label</option>
 }
 </select>
 </label>
-<label>Van wie
+<label>Whose
 <select name="Owner" required>
 @foreach (var (value, label) in Model.Owners)
 {
@@ -53,7 +57,17 @@ else
 {
 <p>A personal account needs that person in the budget first. Add a <a href="/budget/regel">budget line</a> or an <a href="/budget/inkomen">income</a> for that person.</p>
 }
-<p><button>Toevoegen</button></p>
+@if (!Model.Refused)
+{
+<p><button>Add</button></p>
+}
 </form>
-<p><a href="/transacties/inlezen">Bestand inlezen</a></p>
+<p><a href="/transacties/inlezen">Import a file</a></p>
 </section>
+
+@section Savebar {
+@if (Model.Refused)
+{
+<div class="savebar"><div class="wrap"><p><strong>This account is not saved.</strong></p><button form="account">Add</button></div></div>
+}
+}

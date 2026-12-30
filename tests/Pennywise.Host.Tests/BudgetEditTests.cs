@@ -277,7 +277,7 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var page = await browser.GetStringAsync(response.Headers.Location);
-        Assert.Contains("De pagina was verlopen. Er is niets opgeslagen.", WebUtility.HtmlDecode(page));
+        Assert.Contains("The page had expired. Nothing is saved.", WebUtility.HtmlDecode(page));
         Assert.Empty(Store.Changes());
     }
 

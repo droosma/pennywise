@@ -5,6 +5,13 @@
 @{
     ViewData["Title"] = "Questions";
 }
+@{
+    var pending = Model.Active is { } unsaved && (unsaved.Problem is not null || unsaved.Split.Count > 0);
+}
+@if (pending)
+{
+<p><span class="state">Not saved</span></p>
+}
 @if (Model.Message is { } message)
 {
 <section class="card" role="alert">
@@ -49,22 +56,22 @@ else
 <section class="question card">
 <h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
 <p>@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments"), total <strong>@Dutch.Euro(question.Total)</strong></p>
-<ul class="payments">
+<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var payment in question.Payments.Take(3))
 {
     Row(payment.Transaction);
 }
-</ul>
+</tbody></table>
 @if (question.Payments.Count > 3)
 {
 <details>
 <summary>Earlier payments: @(question.Payments.Count - 3)</summary>
-<ul class="payments">
+<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var payment in question.Payments.Skip(3))
 {
     Row(payment.Transaction);
 }
-</ul>
+</tbody></table>
 </details>
 }
 <details open="@open">
@@ -76,6 +83,13 @@ else
 
     void Row(BankTransaction row)
     {
-    <li>@Dutch.Date(row.Date) · <strong>@Dutch.Euro(row.Amount)</strong><small>@Pennywise.Host.PlacementWords.Who(row)@(row.Description.Length > 0 ? $" · {row.Description}" : "")</small></li>
+    <tr><td class="what">@Pennywise.Host.PlacementWords.Who(row)<small>@Dutch.Date(row.Date)@(row.Description.Length > 0 ? $" · {row.Description}" : "")</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
     }
+}
+
+@section Savebar {
+@if (Model.Active is { } waiting && (waiting.Problem is not null || waiting.Split.Count > 0))
+{
+<div class="savebar"><div class="wrap"><p><strong>Your answer is not saved yet.</strong></p><button form="pending">Save</button></div></div>
+}
 }

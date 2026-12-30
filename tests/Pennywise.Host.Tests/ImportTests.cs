@@ -38,12 +38,12 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, Sample));
 
-        Assert.Contains("Periode: 1 December 2026 tot en met 20 December 2026.", page);
-        Assert.Contains("Regels in het bestand: <strong>5</strong>", page);
+        Assert.Contains("Period: 1 December 2026 up to and including 20 December 2026.", page);
+        Assert.Contains("Rows in the file: <strong>5</strong>", page);
         AssertCounts(page, added: 5, onLines: 1, transfers: 1, outside: 1, questions: 2, known: 0, errors: 0);
-        Assert.Contains("Hypotheek: -€ 1.234,56", page);
-        Assert.Contains("(eigen rekening: Sparen)", page);
-        Assert.Contains("(cadeau)", page);
+        Assert.Contains("Voorbeeld Hypotheken 2 December 2026 Wonen · Hypotheek -€ 1.234,56", Text(page));
+        Assert.Contains("Transfer, own account Sparen", page);
+        Assert.Contains("Outside the budget: cadeau", page);
         Assert.Equal(2, Store.Unplaced().Count);
     }
 
@@ -57,9 +57,9 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(
             Row("T1", "01-12-2026", "10,00"), Row("T2", "02-12-2026", "25,00"), Row("T3", "03-12-2026", "30,00"))));
 
-        Assert.Contains("Regels in het bestand: <strong>3</strong>", page);
+        Assert.Contains("Rows in the file: <strong>3</strong>", page);
         AssertCounts(page, added: 1, onLines: 0, transfers: 0, outside: 0, questions: 1, known: 1, errors: 1);
-        Assert.Contains("(kenmerk T2)", page);
+        Assert.Contains("reference T2", page);
         Assert.Equal(3, Store.Unplaced().Count);
     }
 
@@ -72,7 +72,7 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, Sample));
 
-        Assert.Contains("Er staat niets nieuws in dit bestand.", page);
+        Assert.Contains("There is nothing new in this file.", page);
         AssertCounts(page, added: 0, onLines: 0, transfers: 0, outside: 0, questions: 0, known: 5, errors: 0);
     }
 
@@ -84,8 +84,8 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await TemporaryHost.Upload(browser, Page,
             Csv(Row("T1", "01-12-2026", "10,00"), Row("T2", "31-02-2026", "20,00"))));
 
-        Assert.Contains("Er is niets opgeslagen", page);
-        Assert.Contains("Regel 3: Transactiedatum '31-02-2026' is geen datum", page);
+        Assert.Contains("Nothing is saved", page);
+        Assert.Contains("Line 3: “Transactiedatum” is '31-02-2026', not a date", page);
         Assert.Empty(Store.Accounts());
         Assert.Empty(Store.Unplaced());
     }
@@ -97,20 +97,20 @@ public sealed partial class ImportTests : IDisposable
 
         var asked = await Read(await TemporaryHost.Upload(browser, Page, Sample));
 
-        Assert.Contains("Pennywise nog niet kent. Er is nog niets opgeslagen.", asked);
-        Assert.Contains($"Rekening {Bills}", asked);
+        Assert.Contains("Pennywise does not know yet. Nothing is saved yet.", asked);
+        Assert.Contains($"Account {Bills}", asked);
         Assert.Contains("A personal account needs that person in the budget first.", asked);
         Assert.Empty(Store.Accounts());
 
         var refused = await Read(await TemporaryHost.Upload(browser, Page, Sample, Account("Lasten", "")));
 
-        Assert.Contains($"Kies het soort van rekening {Bills}.", refused);
+        Assert.Contains($"Choose the kind of account {Bills}.", refused);
         Assert.Contains("value=\"Lasten\"", refused);
         Assert.Empty(Store.Accounts());
 
         var read = await Read(await TemporaryHost.Upload(browser, Page, Sample, Account("Lasten", "Bills")));
 
-        Assert.Contains("Regels in het bestand: <strong>5</strong>", read);
+        Assert.Contains("Rows in the file: <strong>5</strong>", read);
         Assert.Equal(("Lasten", AccountKind.Bills, "joint"),
             Store.Accounts().Select(account => (account.Name, account.Kind, account.Owner)).Single());
     }
@@ -126,9 +126,9 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(Row("T2", date, "20,00"))));
 
-        Assert.Equal(warned, page.Contains("Er zit een gat tussen de bestanden"));
+        Assert.Equal(warned, page.Contains("There is a gap between the files"));
         if (warned)
-            Assert.Contains("tussen 1 December 2026 en 11 December 2026", page);
+            Assert.Contains("between 1 December 2026 and 11 December 2026", page);
     }
 
     [Fact]
@@ -140,8 +140,8 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await TemporaryHost.Upload(browser, Page,
             Csv([.. Enumerable.Range(1, 2000).Select(number => Row($"T{number}", "01-12-2026", "1,00"))])));
 
-        Assert.Contains("Misschien ontbreken er betalingen", page);
-        Assert.Contains("Regels in het bestand: <strong>2000</strong>", page);
+        Assert.Contains("Payments may be missing", page);
+        Assert.Contains("Rows in the file: <strong>2000</strong>", page);
     }
 
     [Fact]
@@ -159,9 +159,9 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, "Kies eerst een bestand.")]
-    [InlineData("", "Het bestand is leeg.")]
-    [InlineData(Header, "Dit bestand heeft geen betalingen.")]
+    [InlineData(null, "Choose a file first.")]
+    [InlineData("", "The file is empty.")]
+    [InlineData(Header, "This file has no payments.")]
     public async Task A_file_without_payments_says_why(string? file, string message)
     {
         var page = await Read(await TemporaryHost.Upload(await SignedIn(), Page, file));
@@ -174,7 +174,7 @@ public sealed partial class ImportTests : IDisposable
     {
         var page = await Read(await TemporaryHost.Upload(await SignedIn(), Page, new string('x', 10 * 1024 * 1024 + 1)));
 
-        Assert.Contains("Dit bestand is groter dan 10 MB. Er is niets opgeslagen.", page);
+        Assert.Contains("This file is larger than 10 MB. Nothing is saved.", page);
     }
 
     [Theory]
@@ -187,7 +187,7 @@ public sealed partial class ImportTests : IDisposable
         var response = await browser.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string>()));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("De pagina was verlopen", await Read(await browser.GetAsync(response.Headers.Location)));
+        Assert.Contains("The page had expired", await Read(await browser.GetAsync(response.Headers.Location)));
     }
 
     [Fact]
@@ -202,14 +202,14 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await browser.GetAsync(AccountsPage));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("<strong>Vakantie</strong>: 1000001, Spaarrekening, Gezamenlijk", page);
+        Assert.Contains("<strong>Vakantie</strong>: 1000001, Savings account, Joint", page);
         Assert.Equal(4, Store.Unplaced().Count);
     }
 
     [Theory]
-    [InlineData("nl00 test 0123 4567 89", "Nog eens", "Dit rekeningnummer is al bekend.")]
-    [InlineData("1000-001", "Sparen", "alleen letters en cijfers")]
-    [InlineData("1000001", " ", "Geef rekening 1000001 een naam.")]
+    [InlineData("nl00 test 0123 4567 89", "Nog eens", "This account number is already known.")]
+    [InlineData("1000-001", "Sparen", "only letters and digits")]
+    [InlineData("1000001", " ", "Give account 1000001 a name.")]
     public async Task A_refused_account_says_why_and_is_not_added(string number, string name, string message)
     {
         var browser = await SignedIn();
@@ -249,12 +249,23 @@ public sealed partial class ImportTests : IDisposable
         Assert.Equal(
             new Dictionary<string, int>
             {
-                ["Nieuw"] = added, ["Op posten"] = onLines, ["Overboekingen"] = transfers, ["Buiten het budget"] = outside,
-                ["Vragen"] = questions, ["Al bekend"] = known, ["Fouten"] = errors,
+                ["New"] = added, ["On budget lines"] = onLines, ["Transfers"] = transfers, ["Outside the budget"] = outside,
+                ["Questions"] = questions, ["Already known"] = known, ["Errors"] = errors,
             },
             counts);
         Assert.Equal(added, onLines + transfers + outside + questions);
     }
+
+    private static string Text(string page) => Space().Replace(Tag().Replace(Cents().Replace(page, ""), " "), " ");
+
+    [GeneratedRegex("</?small>(?=,)|(?<=,[0-9]{2})</small>")]
+    private static partial Regex Cents();
+
+    [GeneratedRegex("<[^<>]*>")]
+    private static partial Regex Tag();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Space();
 
     private void AddAccount(string number, string name) => Store.AddAccount(number, name, AccountKind.Bills, "joint");
 

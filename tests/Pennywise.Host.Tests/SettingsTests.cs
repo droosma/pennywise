@@ -59,7 +59,7 @@ public sealed class SettingsTests : IDisposable
         var saved = await Save(browser, ("Seen", "0"), ("Buffer", "300"), ($"Reserves[{reserve}]", "150"), ($"Due[{unpaid}]", "3"));
         var shown = await Read(await browser.GetAsync(saved.Headers.Location));
 
-        Assert.Contains("Opgeslagen.", shown);
+        Assert.Contains("Saved.", shown);
         Assert.Contains($"name=\"Reserves[{reserve}]\" value=\"150,00\"", shown);
         Assert.Contains("<option value=\"3\" selected=\"selected\">March</option>", shown);
         Assert.Equal(300m, Balances.Buffer);
@@ -88,13 +88,13 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Buffer", "-1", "Een buffer kan niet onder nul zijn.")]
-    [InlineData("Buffer", "veel", "Dit is geen bedrag.")]
-    [InlineData("Reserve", "200,01", "Dit is meer dan een heel jaar. Vul hooguit € 200,00 in.")]
-    [InlineData("Reserve", "-5", "Een bedrag kan niet onder nul zijn.")]
-    [InlineData("Reserve", "", "Vul een bedrag in.")]
-    [InlineData("Due", "13", "Kies een maand uit de lijst.")]
-    [InlineData("BillsAccount", "99", "Kies een rekening uit de lijst.")]
+    [InlineData("Buffer", "-1", "A buffer cannot be below zero.")]
+    [InlineData("Buffer", "veel", "This is not an amount.")]
+    [InlineData("Reserve", "200,01", "This is more than a full year. Enter at most € 200,00.")]
+    [InlineData("Reserve", "-5", "An amount cannot be below zero.")]
+    [InlineData("Reserve", "", "Enter an amount.")]
+    [InlineData("Due", "13", "Choose a month from the list.")]
+    [InlineData("BillsAccount", "99", "Choose an account from the list.")]
     public async Task A_wrong_value_is_refused_at_its_field_and_nothing_is_saved(string field, string value, string message)
     {
         var browser = await SignedIn();
@@ -124,7 +124,7 @@ public sealed class SettingsTests : IDisposable
 
         var page = await Read(await Save(browser, ("Seen", "0"), ("Buffer", "10")));
 
-        Assert.Contains("gewijzigd terwijl je bezig was. Er is niets opgeslagen.", page);
+        Assert.Contains("were changed while you were busy. Nothing is saved.", page);
         Assert.Contains("name=\"Buffer\" value=\"300,00\"", page);
         Assert.Equal(300m, Balances.Buffer);
     }
@@ -153,7 +153,7 @@ public sealed class SettingsTests : IDisposable
         var response = await browser.PostAsync(Page, new FormUrlEncodedContent(new Dictionary<string, string>()));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("De pagina was verlopen", await Read(await browser.GetAsync(response.Headers.Location)));
+        Assert.Contains("The page had expired", await Read(await browser.GetAsync(response.Headers.Location)));
     }
 
     private long Add(string name, LineKind kind, decimal amount, Rhythm rhythm, string owner = "joint") => Budget.AddLine(
