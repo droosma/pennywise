@@ -7,7 +7,8 @@ namespace Pennywise.Host.Pages.Transactions;
 
 [ExpiredForm]
 [RequestFormLimits(MultipartBodyLengthLimit = BodyLimit, MemoryBufferThreshold = BodyLimit)]
-public sealed class ImportModel(TransactionStore store, BudgetStore budget, Users users, Importer importer) : PageModel
+public sealed class ImportModel(TransactionStore store, BudgetStore budget, Users users, Importer importer, OwnAccountGuesses guesses)
+    : PageModel
 {
     private const int FileLimit = 10 * 1024 * 1024;
     private const int BodyLimit = FileLimit + 1024 * 1024;
@@ -21,6 +22,8 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
 
     public Imported? Result { get; private set; }
+
+    public int Guessed { get; private set; }
 
     public int Rows { get; private set; }
 
@@ -72,6 +75,7 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
 
         var userId = CurrentUser.From(User)!.Id;
         Result = importer.Import(rows, Path.GetFileName(file.FileName), userId);
+        Guessed = guesses.Read().Guesses.Count;
         Rows = rows.Count;
         Period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
         MayBeCutOff = read.MayBeCutOff;

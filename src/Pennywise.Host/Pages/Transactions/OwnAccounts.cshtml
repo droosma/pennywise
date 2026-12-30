@@ -1,0 +1,92 @@
+@page "/transacties/eigen-rekeningen"
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model OwnAccountsModel
+@{
+    ViewData["Title"] = "Own accounts";
+}
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Message is { } message)
+{
+<section class="card" role="alert">
+<p><strong>@message</strong></p>
+</section>
+}
+@if (Model.Lines.Count == 0)
+{
+<section class="card">
+<p>No account is waiting to be confirmed. <a href="/transacties/vragen">Go to the questions</a></p>
+<p class="links"><a href="/transacties/rekeningen">Add an account by hand</a></p>
+</section>
+}
+else
+{
+<form method="post" class="sheet" action="/transacties/eigen-rekeningen@(Model.Number is { } asked ? $"?number={asked}" : "")">
+@Html.AntiForgeryToken()
+<p><span class="state">Not saved yet</span></p>
+<p class="muted">These look like accounts of your own. Untick what is not yours. Money to and from a ticked account counts as a transfer, not as spending.</p>
+<table class="pick">
+<thead><tr><th>Yours</th><th>Account</th><th>Kind and owner</th></tr></thead>
+<tbody>
+@for (var index = 0; index < Model.Lines.Count; index++)
+{
+    var line = Model.Lines[index];
+    var guess = line.Guess;
+    var form = line.Form;
+    var placed = line.Payments.Count(payment => payment.Parts.Count > 0);
+<tr>
+<td><input type="checkbox" name="rows[@index].Own" value="true" checked="@form.Own" aria-label="Account @guess.Number is yours"></td>
+<td>
+<input type="hidden" name="rows[@index].Number" value="@guess.Number">
+<label>Name <input type="text" name="rows[@index].Name" value="@form.Name" aria-invalid="@(line.Problem is null ? null : "true")"></label>
+@if (line.Problem is { } problem)
+{
+<p class="error" role="alert">@problem</p>
+}
+<small>@guess.Number@(guess.Holder.Length > 0 ? $" · {guess.Holder}" : "")</small>
+<details>
+<summary>@OwnAccountsModel.Count(guess.Payments, "payment"): <span class="n">@Dutch.Euro(guess.In)</span> in, <span class="n">@Dutch.Euro(guess.Out)</span> out</summary>
+<ul>
+@foreach (var payment in line.Payments)
+{
+    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @payment.Transaction.Description</li>
+}
+</ul>
+</details>
+@if (placed > 0)
+{
+<small>@OwnAccountsModel.Count(placed, "payment") already placed: that does not change.</small>
+}
+</td>
+<td>
+<label>Kind
+<select name="rows[@index].Kind">
+@foreach (var (value, label) in OwnAccountsModel.Kinds)
+{
+    <option value="@value" selected="@(value.ToString() == form.Kind)">@label</option>
+}
+</select>
+</label>
+<label>Owner
+<select name="rows[@index].Owner">
+@foreach (var (value, label) in Model.Owners)
+{
+    <option value="@value" selected="@(value == form.Owner)">@label</option>
+}
+</select>
+</label>
+</td>
+</tr>
+}
+</tbody>
+</table>
+@if (Model.Owners.Count == 1)
+{
+<p>A personal account needs that person in the budget first. Add a <a href="/budget/regel">budget line</a> or an <a href="/budget/inkomen">income</a> for that person.</p>
+}
+<div class="savebar"><div class="wrap">
+<p><strong>@OwnAccountsModel.Count(Model.Lines.Count, "account").</strong> <span class="muted">What you do not tick stays a question and is not offered again.</span></p>
+<button>Save</button>
+</div></div>
+</form>
+}

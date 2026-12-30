@@ -1,0 +1,105 @@
+using System.Text.RegularExpressions;
+
+namespace Pennywise.Core;
+
+public sealed record OwnAccountGuess(
+    string Number, string Holder, int Payments, decimal In, decimal Out, IReadOnlyList<string> Descriptions,
+    AccountKind Kind, string Name);
+
+public static partial class OwnAccounts
+{
+    private const int ShortestIban = 15;
+
+    public static IReadOnlyList<OwnAccountGuess> Suggest(
+        IReadOnlyList<StoredTransaction> transactions, IReadOnlyList<Account> known)
+    {
+        var counters = Counters(transactions);
+        var household = counters
+            .Where(counter => Savings(counter.Key) && !DirectDebit(counter))
+            .SelectMany(counter => counter.Select(Holder))
+            .Where(holder => holder.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var guesses = Open(counters, known)
+            .Where(counter => Savings(counter.Key) || HeldBy(counter, household))
+            .Select(Guess)
+            .OrderByDescending(guess => guess.Payments)
+            .ThenBy(guess => guess.Number, StringComparer.Ordinal)
+            .ToList();
+
+        var bills = guesses
+            .Where(guess => guess is { In: > 0, Out: > 0 } && TopUps(counters[guess.Number]) > 0)
+            .MaxBy(guess => TopUps(counters[guess.Number]));
+        return guesses.Select(guess => guess == bills ? guess with { Kind = AccountKind.Bills } : guess).ToList();
+    }
+
+    public static OwnAccountGuess? Describe(
+        IReadOnlyList<StoredTransaction> transactions, IReadOnlyList<Account> known, string number)
+    {
+        var wanted = Account.Normalize(number);
+        return Open(Counters(transactions), known).Where(counter => counter.Key == wanted).Select(Guess).SingleOrDefault();
+    }
+
+    public static IReadOnlySet<string> Candidates(
+        IReadOnlyList<StoredTransaction> transactions, IReadOnlyList<Account> known) =>
+        Open(Counters(transactions), known).Select(counter => counter.Key).ToHashSet();
+
+    private static ILookup<string, BankTransaction> Counters(IReadOnlyList<StoredTransaction> transactions) =>
+        transactions
+            .Select(stored => stored.Transaction)
+            .Where(row => IsNumber(Account.Normalize(row.CounterAccount)))
+            .ToLookup(row => Account.Normalize(row.CounterAccount));
+
+    private static IEnumerable<IGrouping<string, BankTransaction>> Open(
+        ILookup<string, BankTransaction> counters, IReadOnlyList<Account> known) =>
+        counters.Where(counter => Unknown(counter.Key, known) && !DirectDebit(counter));
+
+    private static OwnAccountGuess Guess(IGrouping<string, BankTransaction> counter)
+    {
+        var descriptions = MostUsed(counter.Select(row => row.Description.Trim()));
+        return new OwnAccountGuess(
+            counter.Key,
+            MostUsed(counter.Select(Holder)).FirstOrDefault() ?? "",
+            counter.Count(),
+            counter.Where(row => row.Amount > 0).Sum(row => row.Amount),
+            -counter.Where(row => row.Amount < 0).Sum(row => row.Amount),
+            descriptions,
+            AccountKind.Pot,
+            descriptions.FirstOrDefault() ?? counter.Key[^Math.Min(4, counter.Key.Length)..]);
+    }
+
+    private static List<string> MostUsed(IEnumerable<string> texts) =>
+        texts
+            .Where(text => text.Length > 0)
+            .GroupBy(text => text, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+
+    private static bool IsNumber(string number) => number.Length > 0 && number.All(char.IsAsciiLetterOrDigit);
+
+    private static bool Savings(string number) => number.Length < ShortestIban && number.All(char.IsAsciiDigit);
+
+    private static bool Unknown(string number, IReadOnlyList<Account> known) =>
+        known.All(account => Account.Normalize(account.Number) != number);
+
+    private static bool DirectDebit(IEnumerable<BankTransaction> rows) =>
+        rows.Any(row => !string.IsNullOrWhiteSpace(row.CreditorId) || !string.IsNullOrWhiteSpace(row.Mandate)
+            || row.Method.Contains("incasso", StringComparison.OrdinalIgnoreCase));
+
+    private static bool HeldBy(IEnumerable<BankTransaction> rows, HashSet<string> household)
+    {
+        var holders = rows.Select(Holder).Where(holder => holder.Length > 0).ToList();
+        return holders.Count > 0 && holders.All(household.Contains);
+    }
+
+    private static string Holder(BankTransaction row) => Spaces().Replace(row.CounterName, " ").Trim();
+
+    private static int TopUps(IEnumerable<BankTransaction> rows) => rows.Count(row => TopUp().IsMatch(row.Description));
+
+    [GeneratedRegex("aanvul|aangevuld|top.?up", RegexOptions.IgnoreCase)]
+    private static partial Regex TopUp();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
+}

@@ -13,8 +13,6 @@ public sealed record ImportCounts(
     public int Known => AlreadyKnown.Count;
 }
 
-public sealed record StoredTransaction(long Id, long AccountId, BankTransaction Transaction);
-
 public abstract record PlacedBy
 {
     private PlacedBy()
@@ -44,6 +42,39 @@ public sealed class TransactionStore(Database database)
         return Insert(connection, transaction,
             "INSERT INTO account(number, name, kind, owner) VALUES ($number, $name, $kind, $owner)",
             ("$number", number), ("$name", name), ("$kind", kind.ToString()), ("$owner", owner));
+    });
+
+    public IReadOnlySet<string> NotOwnAccounts()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT number FROM not_own_account");
+        using var reader = command.ExecuteReader();
+        var numbers = new HashSet<string>();
+        while (reader.Read())
+            numbers.Add(reader.GetString(0));
+
+        return numbers;
+    }
+
+    public IReadOnlyList<long> ConfirmOwnAccounts(
+        IReadOnlyList<(string Number, string Name, AccountKind Kind, string Owner)> own, IReadOnlyList<string> notOwn,
+        string userId) => Write((connection, transaction) =>
+    {
+        var known = ReadAccounts(connection, transaction).Select(account => account.Number).ToHashSet();
+        var added = own
+            .Where(account => !known.Contains(account.Number))
+            .Select(account => Insert(connection, transaction,
+                "INSERT INTO account(number, name, kind, owner) VALUES ($number, $name, $kind, $owner)",
+                ("$number", account.Number), ("$name", account.Name), ("$kind", account.Kind.ToString()),
+                ("$owner", account.Owner)))
+            .ToList();
+        foreach (var number in notOwn.Where(number => !known.Contains(number)))
+            Insert(connection, transaction,
+                "INSERT OR IGNORE INTO not_own_account(number, user_id, answered_at) " +
+                "VALUES ($number, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+                ("$number", number), ("$user", userId));
+
+        return added;
     });
 
     public ImportCounts Import(IReadOnlyList<BankTransaction> transactions, string fileName, string userId) =>

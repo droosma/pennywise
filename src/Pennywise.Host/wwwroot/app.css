@@ -234,3 +234,11 @@ nav.links { align-items: center; }
 .amount { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .total .hint { margin-bottom: 10px; }
 .total.sum { max-width: 40rem; }
+
+/* Own accounts */
+.pick td > label { display: grid; margin-bottom: 8px; font-size: .875rem; }
+.pick input[type="text"] { width: auto; height: auto; min-height: 44px; margin: 0; padding: 0 12px; }
+.pick details ul { margin: 0; padding-left: 20px; }
+@media (max-width: 44rem) {
+  .pick td:nth-child(3) { font-weight: 400; }
+}

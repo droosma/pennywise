@@ -39,6 +39,12 @@ A payment to or from one of your own accounts is a transfer. It does not count a
 
 Add your other accounts on `Own accounts` (`/transacties/rekeningen`), also each savings account, with the short number that Knab uses for it. When you add an account, Pennywise places the open payments again. Payments that are already placed stay where they are. You cannot change or remove an account.
 
+### Confirm the accounts that Pennywise finds
+
+After an import, Pennywise can see that an account looks like your own, for example a savings account with a short number. The import result and the page `Questions` then link to `Own accounts` (`/transacties/eigen-rekeningen`). Check the name, the kind and the owner of each account, untick what is not yours, and select `Save`. Payments to and from the ticked accounts that are not placed yet become transfers. Pennywise does not offer an unticked account again.
+
+A question about one account also has a link to this page, with `Also an own account`.
+
 ## What happens to each row
 
 The result of an import (`Ingelezen`) counts the rows of the file. `Nieuw`, `Al bekend` and `Fouten` add up to the rows in the file.

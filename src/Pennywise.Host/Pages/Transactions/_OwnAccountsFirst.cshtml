@@ -1,0 +1,9 @@
+@model int
+@if (Model > 0)
+{
+<section class="card">
+<h2>First: your own accounts</h2>
+<p>@(Model == 1 ? "1 account looks" : $"{Model} accounts look") like your own. Confirm them at once, and the transfers to them need no answer.</p>
+<p class="links"><a href="/transacties/eigen-rekeningen">Confirm own accounts</a></p>
+</section>
+}

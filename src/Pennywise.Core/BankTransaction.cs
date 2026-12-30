@@ -12,4 +12,6 @@ public sealed record BankTransaction(
     string? Mandate,
     string? CreditorId);
 
+public sealed record StoredTransaction(long Id, long AccountId, BankTransaction Transaction);
+
 public sealed record RowError(int Row, string Message);

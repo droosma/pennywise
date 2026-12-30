@@ -23,6 +23,7 @@ builder.Services.AddSingleton<RuleStore>();
 builder.Services.AddSingleton<BalanceStore>();
 builder.Services.AddSingleton<Importer>();
 builder.Services.AddSingleton<OpenQuestions>();
+builder.Services.AddSingleton<OwnAccountGuesses>();
 var modelProblem = builder.AddModel();
 builder.Services.AddRazorPages();
 var app = builder.Build();
