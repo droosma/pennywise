@@ -34,8 +34,10 @@ For your payments, you can:
 
 Needs the .NET SDK from `global.json`.
 
+To use Pennywise with your own data:
+
 ```bash
-dotnet run --project src/Pennywise.Host
+dotnet run -c Release --no-launch-profile --project src/Pennywise.Host -- --urls http://localhost:5090
 ```
 
 Open <http://localhost:5090>. To get in, first register an app at Microsoft and add your account: see [docs/sign-in.md](docs/sign-in.md).
@@ -59,6 +61,8 @@ Set these as environment variables before you start Pennywise.
 
 [docs/sign-in.md](docs/sign-in.md) explains the `Auth` settings.
 
+A plain `dotnet run --project src/Pennywise.Host` starts in the Development environment. See [Development and your data](#development-and-your-data).
+
 ## Data folder
 
 Without `Data__Folder`, the data folder is `pennywise` in your local application data folder. On Linux this is usually `~/.local/share/pennywise`, on Windows `%LOCALAPPDATA%\pennywise`.
@@ -71,6 +75,14 @@ Without `Data__Folder`, the data folder is `pennywise` in your local application
 | `Pennywise.xlsx` | The [Excel file](docs/budget.md#the-excel-file), unless `Excel__Folder` is set |
 
 On Linux and macOS, Pennywise closes the data folder to other users of the machine (rights 0700), also when the folder exists. Give Pennywise a folder of its own. If Pennywise cannot close the folder, the log shows a warning.
+
+### Development and your data
+
+A start in the Development environment never opens your real data:
+
+- Without `Data__Folder`, each start makes a new temporary folder, `pennywise-dev-<random>`. The log names it.
+- With `Data__Folder` set to the default folder above, Pennywise does not start.
+- The database keeps which kind of build made it. In Development, Pennywise does not start on a database of a release build, or of a version that did not keep this yet. A release build that uses a development database makes it a release database.
 
 ## Copies
 

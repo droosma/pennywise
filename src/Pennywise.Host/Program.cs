@@ -4,8 +4,11 @@ using Pennywise.Host;
 using Pennywise.Host.Pages.Budget;
 
 var builder = WebApplication.CreateBuilder(args);
-var folder = DataFolder.Resolve(builder.Configuration["Data:Folder"]);
+var development = builder.Environment.IsDevelopment();
+var folderSetting = builder.Configuration["Data:Folder"];
+var folder = DataFolder.Resolve(folderSetting, development);
 var database = new Database(folder);
+Migrator.RefuseReleaseDatabase(database, development);
 builder.Services.AddSingleton(database);
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(Copies.Beside(database));
@@ -17,7 +20,7 @@ builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<Exce
     services, string.IsNullOrWhiteSpace(excelFolder) ? folder : excelFolder));
 builder.Services.AddHostedService(services => services.GetRequiredService<ExcelFollower>());
 builder.Services.AddSingleton<SavedNotices>();
-builder.AddSignIn();
+builder.AddSignIn(folder);
 builder.Services.AddSingleton<TransactionStore>();
 builder.Services.AddSingleton<RuleStore>();
 builder.Services.AddSingleton<BalanceStore>();
@@ -27,14 +30,16 @@ builder.Services.AddSingleton<OwnAccountGuesses>();
 var modelProblem = builder.AddModel();
 builder.Services.AddRazorPages();
 var app = builder.Build();
+if (development && string.IsNullOrWhiteSpace(folderSetting))
+    app.Logger.LogInformation("Development without Data:Folder: the data is in the new temporary folder {Folder}", folder);
 app.Logger.WarnWhenOpenToOthers(folder);
 if (modelProblem is not null)
     app.Logger.LogError("Pennywise works without a model: {Problem}", modelProblem);
 
-foreach (var migration in Migrator.Run(database, app.Services.GetRequiredService<TimeProvider>()))
+foreach (var migration in Migrator.Run(database, development, app.Services.GetRequiredService<TimeProvider>()))
     app.Logger.LogInformation("Ran migration {Migration} on {Database}", migration, database.Path);
 
-if (!app.Environment.IsDevelopment())
+if (!development)
     app.UseExceptionHandler("/Error");
 
 app.Use((context, next) =>

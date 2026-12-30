@@ -13,12 +13,14 @@ public sealed class DefaultDataFolderTests
         var local = Environment.GetFolderPath(
             Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 
-        Assert.Equal(Path.Combine(local, "pennywise"), DataFolder.Resolve(configured));
+        Assert.Equal(Path.Combine(local, "pennywise"), DataFolder.Resolve(configured, development: false));
     }
 
-    [Fact]
-    public void A_configured_data_folder_is_used_as_is()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_configured_data_folder_is_used_as_is(bool development)
     {
-        Assert.Equal("some/folder", DataFolder.Resolve("some/folder"));
+        Assert.Equal("some/folder", DataFolder.Resolve("some/folder", development));
     }
 }

@@ -24,7 +24,7 @@ public sealed class RuleStoreTests : IDisposable
     [Fact]
     public void Rules_of_each_kind_are_read_back()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         var account = new TransactionStore(_database).AddAccount("1000001", "Sparen", AccountKind.Pot, "joint");
         var line = new BudgetStore(_database, TimeProvider.System).AddLine(
             new NewLine("joint", "Wonen", "Water", null, LineKind.Bill, new AmountVersion(10m, Rhythm.EveryMonths(1), null)), Sam);
@@ -54,7 +54,7 @@ public sealed class RuleStoreTests : IDisposable
             "knab.csv", Sam).Added.Single();
         store.Place(payment.Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
 
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: false);
 
         using var connection = _database.Open();
         using var command = connection.CreateCommand();

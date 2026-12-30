@@ -19,7 +19,7 @@ public sealed class DailyCopyTests : IDisposable
     public DailyCopyTests()
     {
         var database = new Database(_root);
-        Migrator.Run(database);
+        Migrator.Run(database, development: true);
         _copies = Copies.Beside(database);
     }
 

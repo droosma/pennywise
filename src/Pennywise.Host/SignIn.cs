@@ -31,7 +31,7 @@ public static partial class SignIn
     private const bool DebugBuild = false;
 #endif
 
-    public static void AddSignIn(this WebApplicationBuilder builder)
+    public static void AddSignIn(this WebApplicationBuilder builder, string folder)
     {
         var fake = builder.Configuration.GetValue<bool>("Auth:FakeLogin:Enabled");
         CheckFakeLogin(fake, DebugBuild, builder.Environment.IsDevelopment());
@@ -46,7 +46,7 @@ public static partial class SignIn
         builder.Services.AddDataProtection()
             .SetApplicationName("pennywise")
             .PersistKeysToFileSystem(new DirectoryInfo(
-                DataFolder.Ensure(DataFolder.Resolve(builder.Configuration["Data:Folder"]), "keys")));
+                DataFolder.Ensure(folder, "keys")));
         builder.Services.AddAntiforgery();
 
         var authentication = builder.Services

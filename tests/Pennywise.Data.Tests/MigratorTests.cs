@@ -18,11 +18,11 @@ public sealed class MigratorTests : IDisposable
     [Fact]
     public void An_empty_folder_gives_a_database_with_every_migration()
     {
-        var ran = Migrator.Run(_database);
+        var ran = Migrator.Run(_database, development: true);
 
-        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person", "0007_signed_out", "0008_not_own_account"], ran);
+        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person", "0007_signed_out", "0008_not_own_account", "0009_build"], ran);
         Assert.Equal(
-            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person,7 0007_signed_out,8 0008_not_own_account",
+            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person,7 0007_signed_out,8 0008_not_own_account,9 0009_build",
             Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }
@@ -37,20 +37,56 @@ public sealed class MigratorTests : IDisposable
             "('1000002', 'Samen', 'Joint', 'joint'), ('1000003', 'Naamloos', 'Personal', 'aad:t:b'), " +
             "('1000004', 'Weg', 'Personal', 'aad:t:gone')");
 
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: false);
 
         Assert.Equal(
             "1000001 Sam,1000002 joint,1000003 aad:t:b,1000004 aad:t:gone",
             Scalar("SELECT group_concat(number || ' ' || owner) FROM (SELECT * FROM account ORDER BY number)"));
     }
 
+    [Theory]
+    [InlineData(true, "development")]
+    [InlineData(false, "release")]
+    public void A_new_database_keeps_which_kind_of_build_made_it(bool development, string kind)
+    {
+        Migrator.Run(_database, development);
+
+        Assert.Equal(kind, Scalar("SELECT kind FROM build"));
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void A_development_build_refuses_a_database_of_a_release_build_before_a_migration_runs(int made)
+    {
+        Migrator.Run(_database, [.. Migrator.Embedded().Where(script => script.Number <= made)]);
+
+        var error = Assert.Throws<InvalidOperationException>(() => Migrator.Run(_database, development: true));
+
+        Assert.Contains("release build", error.Message);
+        Assert.Contains("Choose another folder", error.Message);
+        Assert.Equal((long)made, Scalar("SELECT count(*) FROM migration"));
+        Assert.False(Directory.Exists(Copies.Beside(_database).Folder));
+    }
+
+    [Fact]
+    public void A_release_build_takes_over_a_database_of_a_development_build()
+    {
+        Migrator.Run(_database, development: true);
+
+        Migrator.Run(_database, development: false);
+
+        Assert.Equal("release", Scalar("SELECT kind FROM build"));
+        Assert.Throws<InvalidOperationException>(() => Migrator.Run(_database, development: true));
+    }
+
     [Fact]
     public void A_second_run_does_nothing()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         var appliedAt = Scalar("SELECT applied_at FROM migration");
 
-        Assert.Empty(Migrator.Run(_database));
+        Assert.Empty(Migrator.Run(_database, development: true));
         Assert.Equal((long)Latest, Scalar("SELECT count(*) FROM migration"));
         Assert.Equal(appliedAt, Scalar("SELECT applied_at FROM migration"));
     }
@@ -58,7 +94,7 @@ public sealed class MigratorTests : IDisposable
     [Fact]
     public void A_script_that_another_process_ran_in_the_meantime_is_skipped()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         using var connection = _database.Open();
 
         var ran = Migrator.Apply(connection, Migrator.Embedded()[0]);
@@ -70,7 +106,7 @@ public sealed class MigratorTests : IDisposable
     [Fact]
     public void A_script_that_fails_halfway_leaves_the_database_at_the_previous_number()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         var schema = Schema();
         Migrator.Script broken = new(Latest + 1, "9999_broken",
             "CREATE TABLE half(id TEXT); INSERT INTO app_user VALUES ('aad:t:o', 'Sam', '2026-01-01', NULL); INSERT INTO nowhere VALUES (1);");
@@ -109,7 +145,7 @@ public sealed class MigratorTests : IDisposable
         }
         var before = File.ReadAllBytes(_database.Path);
 
-        var error = Assert.Throws<InvalidOperationException>(() => Migrator.Run(_database));
+        var error = Assert.Throws<InvalidOperationException>(() => Migrator.Run(_database, development: false));
 
         Assert.Contains("is at migration 9999", error.Message);
         Assert.Contains("Start a newer version of Pennywise", error.Message);
@@ -140,7 +176,7 @@ public sealed class MigratorTests : IDisposable
         if (OperatingSystem.IsWindows())
             return;
 
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
 
         Assert.Equal(
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,

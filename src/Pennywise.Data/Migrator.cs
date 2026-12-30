@@ -8,8 +8,28 @@ public static partial class Migrator
 {
     internal sealed record Script(int Number, string Name, string Sql);
 
-    public static IReadOnlyList<string> Run(Database database, TimeProvider? time = null) =>
-        Run(database, Embedded(), time);
+    private const string DevelopmentKind = "development";
+    private const string ReleaseKind = "release";
+
+    public static IReadOnlyList<string> Run(Database database, bool development, TimeProvider? time = null)
+    {
+        RefuseReleaseDatabase(database, development);
+        var isNew = Applied(database).Count == 0;
+        var ran = Run(database, Embedded(), time);
+        if (isNew || !development)
+            KeepKind(database, development ? DevelopmentKind : ReleaseKind);
+
+        return ran;
+    }
+
+    public static void RefuseReleaseDatabase(Database database, bool development)
+    {
+        if (development && Applied(database).Count > 0 && KindOf(database) != DevelopmentKind)
+            throw new InvalidOperationException(
+                $"The database {database.Path} is of a release build of Pennywise, or of a version that did not " +
+                "record its build. A Development build does not open it. Choose another folder for Data:Folder. " +
+                "The database is not changed. Pennywise does not start.");
+    }
 
     internal static IReadOnlyList<string> Run(Database database, IReadOnlyList<Script> scripts, TimeProvider? time = null)
     {
@@ -78,17 +98,11 @@ public static partial class Migrator
         if (!File.Exists(database.Path))
             return applied;
 
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = database.Path,
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'migration'";
-        if ((long)command.ExecuteScalar()! == 0)
+        using var connection = OpenReadOnly(database);
+        if (!HasTable(connection, "migration"))
             return applied;
+
+        using var command = connection.CreateCommand();
 
         command.CommandText = "SELECT number FROM migration";
         using var reader = command.ExecuteReader();
@@ -96,6 +110,47 @@ public static partial class Migrator
             applied.Add(reader.GetInt32(0));
 
         return applied;
+    }
+
+    private static string KindOf(Database database)
+    {
+        using var connection = OpenReadOnly(database);
+        if (!HasTable(connection, "build"))
+            return ReleaseKind;
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT kind FROM build";
+        return command.ExecuteScalar() as string ?? ReleaseKind;
+    }
+
+    private static void KeepKind(Database database, string kind)
+    {
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "INSERT INTO build(id, kind) VALUES (1, $kind) ON CONFLICT(id) DO UPDATE SET kind = $kind WHERE kind <> $kind";
+        command.Parameters.AddWithValue("$kind", kind);
+        command.ExecuteNonQuery();
+    }
+
+    private static SqliteConnection OpenReadOnly(Database database)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = database.Path,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString());
+        connection.Open();
+        return connection;
+    }
+
+    private static bool HasTable(SqliteConnection connection, string table)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = $name";
+        command.Parameters.AddWithValue("$name", table);
+        return (long)command.ExecuteScalar()! > 0;
     }
 
     internal static bool Apply(SqliteConnection connection, Script script)

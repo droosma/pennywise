@@ -15,7 +15,7 @@ public sealed class BalanceStoreTests : IDisposable
     public BalanceStoreTests()
     {
         _database = new Database(Path.Combine(_root, "data"));
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         _account = new TransactionStore(_database).AddAccount("NL00TEST0123456789", "Lasten", AccountKind.Joint, "joint");
         _store = new BalanceStore(_database);
     }
