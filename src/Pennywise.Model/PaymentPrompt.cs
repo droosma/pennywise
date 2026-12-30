@@ -186,7 +186,9 @@ public static class PaymentPrompt
             posten = new
             {
                 type = "array",
-                items = new { type = "integer", @enum = offered.Select(line => line.Id) },
+                items = offered.Count == 0
+                    ? (object)new { type = "integer" }
+                    : new { type = "integer", @enum = offered.Select(line => line.Id) },
                 maxItems = offered.Count,
             },
             kans = new { type = "integer", minimum = 0, maximum = 100 },

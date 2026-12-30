@@ -76,21 +76,24 @@ public sealed class PaymentPromptTests
     [InlineData("Spaarrekening 1000001")]
     [InlineData("Spaarrekening 100.00.01")]
     [InlineData("Betalingskenmerk 9999 8888 7777 6666")]
-    [InlineData("Machtigingsnummer: MND-TEST-001")]
-    [InlineData("Mandate reference: MND-TEST-001")]
+    [InlineData("Machtigingsnummer: MND-TEST-0001")]
+    [InlineData("Mandate reference: MND-TEST-0001")]
     [InlineData("Referentie T0000003")]
-    [InlineData("Kenmerk:AB-12")]
+    [InlineData("Kenmerk:AB-1234")]
     [InlineData("Order AB12CD34EF56")]
     [InlineData("Kenmerk 1234 5678")]
     [InlineData("Machtigingsnummer: MND 00123")]
     [InlineData("Factuurnr. 12345")]
     [InlineData("Klantnr 12345")]
-    [InlineData("Polisnr: AB-123")]
+    [InlineData("Polisnr: AB-1234")]
     [InlineData("Kenmerk: Factuur 12345")]
     [InlineData("Referentie: Polis 12345")]
     [InlineData("Machtiging: Energie 00123")]
     [InlineData("EREF: 12345")]
-    [InlineData("MARF: MND-123")]
+    [InlineData("MARF: MND-1234")]
+    [InlineData("/EREF/Factuur 12345")]
+    [InlineData("/MARF/MND 00123")]
+    [InlineData("Kenmerk: 1234 AB 5678")]
     public void A_question_has_no_account_mandate_or_reference_number(string text)
     {
         var group = Group(text) with { Holder = text, CreditorId = "NL00ZZZ000000000001" };
@@ -101,20 +104,47 @@ public sealed class PaymentPromptTests
 
         foreach (var secret in new[]
                  {
-                     "NL00", "0123", "1000001", "100.00", "9999", "6666", "MND-TEST-001", "T0000003", "AB-12",
-                     "AB12CD34EF56", "1234", "5678", "00123", "12345", "AB-123", "MND-123",
+                     "NL00", "0123", "1000001", "100.00", "9999", "6666", "MND-TEST-0001", "T0000003", "AB-1234",
+                     "AB12CD34EF56", "1234", "5678", "00123", "12345", "MND-1234",
                  })
         {
             Assert.DoesNotContain(secret, system + user);
         }
     }
 
-    [Fact]
-    public void Ordinary_words_and_short_numbers_stay()
+    [Theory]
+    [InlineData("Machtiging voor hypotheek december 2026")]
+    [InlineData("Termijn 12 van 2026, klant 123")]
+    [InlineData("Periode 01-12-2026 tot 2026-12-31.")]
+    public void Ordinary_words_short_numbers_years_and_dates_stay(string text)
     {
-        var (_, user, _) = PaymentPrompt.Make(Group("Termijn 12 van 2026, klant 12345"), Lines, [], Today);
+        var (_, user, _) = PaymentPrompt.Make(Group(text), Lines, [], Today);
 
-        Assert.Equal("Termijn 12 van 2026, klant 12345", FirstDescription(user));
+        Assert.Equal(text, FirstDescription(user));
+    }
+
+    [Theory]
+    [InlineData("/EREF/Factuur 12345", "/EREF/Factuur #")]
+    [InlineData("Kenmerk: 1234 AB 5678", "Kenmerk: # AB #")]
+    [InlineData("Betaling 9999 8888 7777 6666.", "Betaling #.")]
+    public void A_word_with_four_or_more_digits_is_hidden(string text, string sent)
+    {
+        var (_, user, _) = PaymentPrompt.Make(Group(text), Lines, [], Today);
+
+        Assert.Equal(sent, FirstDescription(user));
+    }
+
+    [Fact]
+    public void A_question_without_budget_lines_has_no_empty_list_of_choices()
+    {
+        var (_, _, schema) = PaymentPrompt.Make(Group(), [], [], Today);
+
+        var chosen = schema.GetProperty("properties").GetProperty("posten");
+        Assert.False(chosen.GetProperty("items").TryGetProperty("enum", out _));
+        Assert.Equal(0, chosen.GetProperty("maxItems").GetInt32());
+        SchemaCheck.EnsureSupported(schema);
+        Assert.True(SchemaCheck.Fits(Json(Answer("weet niet", "[]", "60")), schema));
+        Assert.False(SchemaCheck.Fits(Json(Answer("posten", "[1]", "60")), schema));
     }
 
     [Fact]
