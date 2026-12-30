@@ -81,6 +81,11 @@ public sealed class PaymentPromptTests
     [InlineData("Referentie T0000003")]
     [InlineData("Kenmerk:AB-12")]
     [InlineData("Order AB12CD34EF56")]
+    [InlineData("Kenmerk 1234 5678")]
+    [InlineData("Machtigingsnummer: MND 00123")]
+    [InlineData("Factuurnr. 12345")]
+    [InlineData("Klantnr 12345")]
+    [InlineData("Polisnr: AB-123")]
     public void A_question_has_no_account_mandate_or_reference_number(string text)
     {
         var group = Group(text) with { Holder = text, CreditorId = "NL00ZZZ000000000001" };
@@ -92,7 +97,7 @@ public sealed class PaymentPromptTests
         foreach (var secret in new[]
                  {
                      "NL00", "0123", "1000001", "100.00", "9999", "6666", "MND-TEST-001", "T0000003", "AB-12",
-                     "AB12CD34EF56",
+                     "AB12CD34EF56", "1234", "5678", "00123", "12345", "AB-123",
                  })
         {
             Assert.DoesNotContain(secret, system + user);
