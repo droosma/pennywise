@@ -11,13 +11,14 @@ public sealed class DutchTests : IDisposable
     [Theory]
     [InlineData("en-US")]
     [InlineData("ar-SA")]
-    public void Amounts_and_dates_are_Dutch_whatever_the_language_of_the_machine(string language)
+    [InlineData("nl-NL")]
+    public void Amounts_are_Dutch_and_dates_English_whatever_the_language_of_the_machine(string language)
     {
         CultureInfo.CurrentCulture = new CultureInfo(language);
 
         Assert.Equal("€ 1.234,50", Dutch.Euro(1234.5m));
         Assert.Equal("-€ 12,00", Dutch.Euro(-12m));
-        Assert.Equal("24 februari 2026", Dutch.Date(new DateOnly(2026, 2, 24)));
+        Assert.Equal("24 February 2026", Dutch.Date(new DateOnly(2026, 2, 24)));
     }
 
     [Theory]
@@ -27,6 +28,12 @@ public sealed class DutchTests : IDisposable
     [InlineData("1234567.891", "€ 1.234.567,89")]
     public void An_amount_is_rounded_to_cents_when_shown(string amount, string shown) =>
         Assert.Equal(shown, Dutch.Euro(decimal.Parse(amount, CultureInfo.InvariantCulture)));
+
+    [Theory]
+    [InlineData("1234.5", "€ 1.234<small>,50</small>")]
+    [InlineData("-12", "-€ 12<small>,00</small>")]
+    public void An_amount_for_a_page_has_small_cents(string amount, string shown) =>
+        Assert.Equal(shown, Dutch.Amount(decimal.Parse(amount, CultureInfo.InvariantCulture)).Value);
 
     [Theory]
     [InlineData("1.234,50", "1234.50")]

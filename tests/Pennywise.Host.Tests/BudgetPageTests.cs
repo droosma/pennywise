@@ -51,7 +51,7 @@ public sealed class BudgetPageTests : IDisposable
         var past = await Page(browser, "/budget?datum=2026-06-30");
         var now = await Page(browser, "/budget");
 
-        Assert.Contains("zoals het was op 30 juni 2026, niet dat van vandaag", past);
+        Assert.Contains("zoals het was op 30 June 2026, niet dat van vandaag", past);
         Assert.Contains("De bedragen zijn van die datum, de namen zijn die van nu.", past);
         Assert.Contains("€ 20,00 per maand", past);
         Assert.DoesNotContain("€ 35,00", past);
@@ -190,7 +190,7 @@ public sealed class BudgetPageTests : IDisposable
         var future = await Page(browser, "/budget?datum=2999-01-01");
         var now = await Page(browser, "/budget");
 
-        Assert.Contains("zoals het wordt op 1 januari 2999, niet dat van vandaag", future);
+        Assert.Contains("zoals het wordt op 1 January 2999, niet dat van vandaag", future);
         Assert.Contains("€ 35,00 per maand", future);
         Assert.DoesNotContain("€ 20,00", future);
         Assert.DoesNotContain("€ 35,00", now);

@@ -8,21 +8,23 @@ namespace Pennywise.Host.Pages.Settings;
 public sealed class AccessModel(Users users, AccessRequests requests, TimeProvider time) : PageModel
 {
     private const string NotWaiting =
-        "Dit account wacht niet op toegang. Vraag de persoon om af te melden en opnieuw aan te melden.";
+        "This account is not waiting for access. Ask the person to sign out and sign in again.";
 
     public IReadOnlyList<User> Listed { get; private set; } = [];
     public IReadOnlyList<AccessRequest> Waiting { get; private set; } = [];
     public IReadOnlyList<string> Persons { get; private set; } = [];
     public AccessRequest? Asked { get; private set; }
+    public AppUser? Removing { get; private set; }
     public string? Message { get; private set; }
     public string Me => CurrentUser.From(User)!.Id;
 
-    public void OnGet(string? toevoegen, string? fout)
+    public void OnGet(string? toevoegen, string? verwijderen, string? fout)
     {
         Load();
         if (fout == "verlopen")
-            Message = "De pagina was verlopen. Er is niets veranderd. Probeer het opnieuw.";
+            Message = "The page had expired. Nothing changed. Try again.";
 
+        Removing = Listed.SingleOrDefault(user => user.Id == verwijderen && user.Id != Me);
         if (toevoegen is null)
             return;
 
@@ -50,7 +52,7 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     public IActionResult OnPostVerwijderen(string? id)
     {
         if (id == Me)
-            return Show("Je kunt je eigen account niet verwijderen.");
+            return Show("You cannot remove your own account.");
 
         users.Remove(id ?? "");
         return RedirectToPage();
@@ -80,10 +82,10 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     public string When(DateTimeOffset at)
     {
         var local = TimeZoneInfo.ConvertTime(at, time.LocalTimeZone);
-        return $"{Dutch.Date(DateOnly.FromDateTime(local.DateTime))} om {local.Hour:00}:{local.Minute:00}";
+        return $"{Dutch.Date(DateOnly.FromDateTime(local.DateTime))} at {local.Hour:00}:{local.Minute:00}";
     }
 
-    public static string Name(string name) => name.Length == 0 ? "Zonder naam" : AccessRequests.Short(name);
+    public static string Name(string name) => name.Length == 0 ? "No name" : AccessRequests.Short(name);
 
     private PageResult Show(string message)
     {

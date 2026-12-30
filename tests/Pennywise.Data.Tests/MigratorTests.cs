@@ -20,9 +20,9 @@ public sealed class MigratorTests : IDisposable
     {
         var ran = Migrator.Run(_database);
 
-        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person"], ran);
+        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person", "0007_signed_out"], ran);
         Assert.Equal(
-            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person",
+            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person,7 0007_signed_out",
             Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }

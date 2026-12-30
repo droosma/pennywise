@@ -33,8 +33,8 @@ public sealed class SettingsTests : IDisposable
         await Save(browser, ("Seen", "0"), ("Buffer", "250"), ("BillsAccount", $"{account}"));
         var after = await Read(await browser.GetAsync("/"));
 
-        Assert.Contains("Kies de lastenrekening", before);
-        Assert.DoesNotContain("Kies de lastenrekening", after);
+        Assert.Contains("Choose the bills account", before);
+        Assert.DoesNotContain("Choose the bills account", after);
         Assert.Equal(account, Balances.BillsAccount);
     }
 
@@ -61,7 +61,7 @@ public sealed class SettingsTests : IDisposable
 
         Assert.Contains("Opgeslagen.", shown);
         Assert.Contains($"name=\"Reserves[{reserve}]\" value=\"150,00\"", shown);
-        Assert.Contains("<option value=\"3\" selected=\"selected\">maart</option>", shown);
+        Assert.Contains("<option value=\"3\" selected=\"selected\">March</option>", shown);
         Assert.Equal(300m, Balances.Buffer);
         Assert.Equal(new ReserveStart(BudgetForms.Today(TimeProvider.System), 150m), Balances.ReserveStarts()[reserve]);
         Assert.Equal(3, Balances.DueMonths()[unpaid]);

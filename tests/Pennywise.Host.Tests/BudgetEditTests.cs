@@ -43,7 +43,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Contains("Je typte “1.234”. Gelezen als € 1.234,00 per maand.", page);
         Assert.Contains("Verschil voor deze regel: +€ 1.234,00 per maand, +€ 14.808,00 per jaar.", page);
         Assert.Contains("Verschil voor het totaal (Gezamenlijk): +€ 1.234,00 per maand", page);
-        Assert.Contains("Regel toegevoegd: € 1.234,00 per maand, vanaf 1 maart 2027. Notitie: Nieuw contract", page);
+        Assert.Contains("Regel toegevoegd: € 1.234,00 per maand, vanaf 1 March 2027. Notitie: Nieuw contract", page);
     }
 
     [Fact]
@@ -59,8 +59,8 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Equal(35.5m, line.On(new DateOnly(2027, 3, 1))!.Amount);
         var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
         Assert.Contains(
-            $"{today}, Sam: Bedrag: € 20,00 per maand → € 35,50 per maand, vanaf 1 maart 2027. Notitie: Hoger tarief", page);
-        Assert.Contains("Dit verandert de periode vanaf 1 maart 2027.", page);
+            $"{today}, Sam: Bedrag: € 20,00 per maand → € 35,50 per maand, vanaf 1 March 2027. Notitie: Hoger tarief", page);
+        Assert.Contains("Dit verandert de periode vanaf 1 March 2027.", page);
         Assert.Contains("Verschil voor deze regel: +€ 15,50 per maand, +€ 186,00 per jaar.", page);
         Assert.Contains("Het totaal is dan € 35,50 per maand, € 426,00 per jaar.", page);
     }
@@ -74,8 +74,8 @@ public sealed class BudgetEditTests : IDisposable
 
         var page = await Saved(browser, $"/budget/regel/{id}", Fields(Seen(id), "10", "2027-03-01"));
 
-        Assert.Contains("Dit verandert de periode van 1 maart 2027 tot en met 30 juni 2027.", page);
-        Assert.Contains("Vanaf 1 juli 2027 geldt € 50,00 per maand.", page);
+        Assert.Contains("Dit verandert de periode van 1 March 2027 tot en met 30 June 2027.", page);
+        Assert.Contains("Vanaf 1 July 2027 geldt € 50,00 per maand.", page);
         Assert.Contains("Verschil voor deze regel: -€ 10,00 per maand, -€ 120,00 per jaar.", page);
     }
 
@@ -173,7 +173,7 @@ public sealed class BudgetEditTests : IDisposable
         var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
         Assert.Contains($"{today}, Sam: Naam: Wonen / Water → Wonen / Drinkwater. Notitie: Andere leverancier", page);
         Assert.Contains(
-            $"{today}, Sam: Bedrag: € 20,00 per maand → € 25,00 per maand, vanaf 1 maart 2027. Notitie: Andere leverancier", page);
+            $"{today}, Sam: Bedrag: € 20,00 per maand → € 25,00 per maand, vanaf 1 March 2027. Notitie: Andere leverancier", page);
     }
 
     [Theory]
@@ -248,7 +248,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.NotNull(line.On(new DateOnly(2027, 2, 28)));
         Assert.Null(line.On(new DateOnly(2027, 3, 1)));
         Assert.Contains("Verschil voor deze regel: -€ 20,00 per maand, -€ 240,00 per jaar.", page);
-        Assert.Contains("Stopt vanaf 1 maart 2027. Notitie: Opgezegd", page);
+        Assert.Contains("Stopt vanaf 1 March 2027. Notitie: Opgezegd", page);
     }
 
     [Fact]
@@ -305,7 +305,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Contains("Gelezen als € 3.250,00 per maand.", page);
         Assert.Contains("Verschil voor Robin: +€ 250,00 per maand, +€ 3.000,00 per jaar.", page);
         Assert.Contains("Het totale inkomen is dan € 5.250,00 per maand", page);
-        Assert.Contains("vanaf 1 maart 2027. Notitie: Loonsverhoging", page);
+        Assert.Contains("vanaf 1 March 2027. Notitie: Loonsverhoging", page);
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public sealed class BudgetEditTests : IDisposable
         var page = await Saved(browser, "/budget/inkomen", ("Seen", $"{LastIncome()}"), ("Owner", "Robin"),
             ("Amount", "3000"), ("From", "2027-03-01"));
 
-        Assert.Contains("Vanaf 1 juli 2027 geldt € 3.200,00 per maand.", page);
+        Assert.Contains("Vanaf 1 July 2027 geldt € 3.200,00 per maand.", page);
     }
 
     [Fact]
@@ -377,8 +377,8 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Theory]
-    [InlineData("2027-07-01", "van 1 maart 2027 tot en met 30 juni 2027", "+€ 20,00 per maand, +€ 240,00 per jaar")]
-    [InlineData("2027-02-01", "van 1 februari 2027 tot en met 28 februari 2027", "-€ 20,00 per maand, -€ 240,00 per jaar")]
+    [InlineData("2027-07-01", "van 1 March 2027 tot en met 30 June 2027", "+€ 20,00 per maand, +€ 240,00 per jaar")]
+    [InlineData("2027-02-01", "van 1 February 2027 tot en met 28 February 2027", "-€ 20,00 per maand, -€ 240,00 per jaar")]
     public async Task A_stop_date_that_moves_changes_the_period_between_the_two_dates(string to, string period, string difference)
     {
         var browser = await SignedIn();
@@ -393,7 +393,7 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Theory]
-    [InlineData("2027-02-28", "De regel begint op 1 maart 2027. Kies die datum of een latere.")]
+    [InlineData("2027-02-28", "De regel begint op 1 March 2027. Kies die datum of een latere.")]
     [InlineData("2027-07-01", "De regel stopt al op die datum.")]
     public async Task A_stop_date_that_cannot_be_used_says_why(string date, string message)
     {
@@ -421,7 +421,7 @@ public sealed class BudgetEditTests : IDisposable
         var line = Assert.Single(Store.Lines());
         Assert.Equal(start, line.StoppedFrom);
         Assert.Null(line.On(start));
-        Assert.Contains("Dit verandert de periode vanaf 1 maart 2027.", page);
+        Assert.Contains("Dit verandert de periode vanaf 1 March 2027.", page);
         Assert.Contains("Het totaal is dan € 0,00 per maand", page);
     }
 

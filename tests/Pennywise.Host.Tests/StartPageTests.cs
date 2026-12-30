@@ -92,7 +92,7 @@ public sealed class StartPageTests : IDisposable
         var checkedAgain = await Upload(browser, token, Sample());
 
         Assert.Contains("Er is al een budget", page);
-        Assert.DoesNotContain("<form", page);
+        Assert.DoesNotContain("action=\"/budget", page);
         Assert.Contains("Er is al een budget", WebUtility.HtmlDecode(await saved.Content.ReadAsStringAsync()));
         Assert.Contains("Er is al een budget", WebUtility.HtmlDecode(await checkedAgain.Content.ReadAsStringAsync()));
         Assert.Single(Store.Lines());

@@ -141,7 +141,7 @@ public sealed class ExcelFollowerTests : IDisposable
         var newest = workbook.Worksheet("Geschiedenis").Row(4);
 
         Assert.Equal(
-            ["4 januari 2027", "test", "Gezamenlijk / Wonen / Huur", "Stopt vanaf 1 februari 2027", "verhuisd"],
+            ["4 January 2027", "test", "Gezamenlijk / Wonen / Huur", "Stopt vanaf 1 February 2027", "verhuisd"],
             Enumerable.Range(1, 5).Select(column => newest.Cell(column).GetString()));
     }
 
@@ -170,7 +170,7 @@ public sealed class ExcelFollowerTests : IDisposable
         var configured = Configured(host);
         var browser = configured.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
         await host.SignIn(browser, Listed);
-        Assert.DoesNotContain("Excelbestand loopt achter", await browser.GetStringAsync("/"));
+        Assert.DoesNotContain("Excel file is behind", await browser.GetStringAsync("/"));
 
         var saved = await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel",
             ("Owner", "joint"), ("Group", "Wonen"), ("Name", "Huur"), ("Kind", "Bill"), ("Amount", "800"),
@@ -180,13 +180,13 @@ public sealed class ExcelFollowerTests : IDisposable
 
         var page = await browser.GetStringAsync("/");
         Assert.Contains("role=\"alert\"", page);
-        Assert.Contains("Het Excelbestand loopt achter", page);
-        Assert.Contains("niet bijwerken sinds 4 januari 2027 om 09:00", page);
+        Assert.Contains("The Excel file is behind", page);
+        Assert.Contains("since 4 January 2027 at 09:00", page);
 
         File.Delete(_folder);
         _time.Advance(TimeSpan.FromMinutes(1));
 
-        Assert.DoesNotContain("Excelbestand loopt achter", await browser.GetStringAsync("/"));
+        Assert.DoesNotContain("Excel file is behind", await browser.GetStringAsync("/"));
         Assert.Equal(["Huur"], Names());
     }
 

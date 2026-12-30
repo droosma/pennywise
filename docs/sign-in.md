@@ -26,15 +26,15 @@ export Auth__Microsoft__ClientSecret='<secret value>'
 dotnet run --project src/Pennywise.Host
 ```
 
-Pennywise needs both variables at each start. Without them, the sign-in page says `Aanmelden met Microsoft is niet ingesteld`.
+Pennywise needs both variables at each start. Without them, the sign-in page says `Signing in with Microsoft is not set up`.
 
 ## Add a user
 
 Do this for the first user, when the list is empty.
 
 1. Open <http://localhost:5090>. Use this address, because it must agree with the redirect URI.
-2. Select `Aanmelden met Microsoft` and sign in.
-3. The page `Geen toegang` shows the id of your account, `aad:<tenant id>:<object id>`. Copy it.
+2. Select `Sign in with Microsoft` and sign in.
+3. The page `No access` shows the id of your account, `aad:<tenant id>:<object id>`. Copy it.
 4. Stop Pennywise.
 5. Set the id and start Pennywise again:
 
@@ -43,21 +43,27 @@ Do this for the first user, when the list is empty.
    dotnet run --project src/Pennywise.Host
    ```
 
-6. Open <http://localhost:5090> again. You see the page `Overzicht`.
+6. Open <http://localhost:5090> again. You see the page `Overview`.
 
 To add more than one account at this time, also set `Auth__AllowedUsers__1`, and so on. For one account, `Auth__AllowedUsers` works too. Pennywise does not start when a value does not have the form `aad:<tenant id>:<object id>`.
 
-The setting only fills an empty list. After that, the list is the table `app_user` in the database, and a change of the setting adds and removes nothing. The log shows a warning when the setting has an account that is not on the list. Change the list on the page `Toegang`.
+The setting only fills an empty list. After that, the list is the table `app_user` in the database, and a change of the setting adds and removes nothing. The log shows a warning when the setting has an account that is not on the list. Change the list on the page `Access`.
 
 When an account that is not on the list signs in, the log shows a warning with its id, one time for each sign-in.
 
 ## Let somebody else in
 
-1. The other person signs in. The page `Geen toegang` appears.
-2. On the page `Toegang` (`/instellingen/toegang`), select `Toevoegen` next to their name and confirm.
+1. The other person signs in. The page `No access` appears.
+2. On the page `Access` (`/instellingen/toegang`), select `Add` next to their name and confirm.
 3. The other person loads a page again and is in.
 
-Pennywise keeps the list of waiting accounts only in memory, at most the last 20. After a restart, the person signs out and in again to be on it. On the same page you can decline a waiting account, or remove an account from the list. You cannot remove your own account.
+Pennywise keeps the list of waiting accounts only in memory, at most the last 20. After a restart, the person signs out and in again to be on it. On the same page you can decline a waiting account, or remove an account from the list and confirm. You cannot remove your own account.
+
+## Sign out
+
+Select `Sign out` at the top of a page. Pennywise ends this sign-in, so that an old copy of its cookie does not work any more. Other devices stay signed in. Your Microsoft account itself stays signed in in the browser.
+
+A sign-in from before this version has no number that Pennywise can end. Such a cookie does not work any more: sign in again one time.
 
 ## Say who you are
 
@@ -82,6 +88,6 @@ export Auth__AllowedUsers__0='aad:00000000-0000-0000-0000-000000000000:00000000-
 dotnet run --project src/Pennywise.Host
 ```
 
-Open <http://localhost:5090> and select `Nep-aanmelding (alleen voor ontwikkeling)`.
+Open <http://localhost:5090> and select `Fake sign-in (development only)`.
 
 Pennywise does not start with `Auth__FakeLogin__Enabled=true` in other builds or environments.

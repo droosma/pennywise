@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
 using Pennywise.Data;
 
 namespace Pennywise.Host.Tests;
@@ -16,17 +17,54 @@ public sealed partial class PageTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Fact]
-    public async Task The_empty_start_page_says_to_make_a_budget_first()
+    public async Task Without_a_budget_the_start_page_says_to_make_one_first()
     {
         var browser = await SignedIn();
 
         var page = await browser.GetStringAsync("/");
 
-        Assert.Contains("Maak eerst een budget", page);
-        Assert.Contains("aria-current=\"page\">Overzicht</a>", page);
+        Assert.Contains("<html lang=\"en\">", page);
+        Assert.Contains("Make a budget first", page);
+        Assert.Contains("href=\"/budget/start\"", page);
+        Assert.Contains("aria-current=\"page\">Overview</a>", page);
         Assert.Contains("<a href=\"/budget\">Budget</a>", page);
         Assert.Contains(">Transactions</a>", page);
-        Assert.Contains("<a href=\"/instellingen\">Instellingen</a>", page);
+        Assert.Contains("<a href=\"/instellingen\">Settings</a>", page);
+        Assert.Contains("<a href=\"/instellingen/toegang\">Access</a>", page);
+    }
+
+    [Fact]
+    public async Task With_a_budget_the_start_page_shows_the_joint_costs_and_each_share()
+    {
+        var browser = await SignedIn();
+        var store = _host.Services.GetRequiredService<BudgetStore>();
+        store.AddLine(new NewLine("joint", "Wonen", "Huur", null, LineKind.Bill,
+            new AmountVersion(1234.5m, Rhythm.Monthly, null)), "aad:test");
+        store.AddIncome(new Income("Kim", 3000m, null), "aad:test");
+        store.AddIncome(new Income("Robin", 2000m, null), "aad:test");
+
+        var page = WebUtility.HtmlDecode(await browser.GetStringAsync("/"));
+
+        Assert.DoesNotContain("Make a budget first", page);
+        Assert.Contains("€ 1.234<small>,50</small>", page);
+        Assert.Contains("€ 740<small>,70</small>", page);
+        Assert.Contains("€ 493<small>,80</small>", page);
+        Assert.Contains("href=\"/budget?van=joint\"", page);
+        Assert.Contains("href=\"/budget\">Open the budget</a>", page);
+        Assert.Contains("href=\"/transacties/inlezen\">Import a bank file</a>", page);
+    }
+
+    [Fact]
+    public async Task With_a_budget_and_no_income_the_start_page_asks_for_the_incomes()
+    {
+        var browser = await SignedIn();
+        _host.Services.GetRequiredService<BudgetStore>().AddLine(new NewLine("joint", "Wonen", "Huur", null, LineKind.Bill,
+            new AmountVersion(800m, Rhythm.Monthly, null)), "aad:test");
+
+        var page = await browser.GetStringAsync("/");
+
+        Assert.Contains("There is no income yet.", page);
+        Assert.Contains("href=\"/budget/inkomen\"", page);
     }
 
     [Theory]
@@ -78,7 +116,7 @@ public sealed partial class PageTests : IDisposable
     }
 
     [Fact]
-    public async Task Outside_Development_an_error_shows_a_Dutch_page_without_a_stack_trace()
+    public async Task Outside_Development_an_error_shows_a_plain_page_without_a_stack_trace()
     {
         _host.Environment = "Production";
         var browser = await SignedIn();
@@ -93,7 +131,7 @@ public sealed partial class PageTests : IDisposable
         var page = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Contains("Er ging iets mis", page);
+        Assert.Contains("Something went wrong", page);
         Assert.DoesNotContain("Exception", page);
         Assert.DoesNotContain("app_user", page);
         Assert.DoesNotContain("   at ", page);

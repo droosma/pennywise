@@ -1,6 +1,8 @@
 @page
+@using Pennywise.Core
+@using Pennywise.Host
 @{
-    ViewData["Title"] = "Overzicht";
+    ViewData["Title"] = "Overview";
 }
 @inject Pennywise.Host.DailyCopy DailyCopy
 @inject Pennywise.Data.Copies Copies
@@ -8,11 +10,15 @@
 @inject Pennywise.Host.ExcelFollower Excel
 @inject Pennywise.Data.BalanceStore Balances
 @inject Pennywise.Data.Users Users
+@inject Pennywise.Data.BudgetStore Budget
+@inject TimeProvider Time
 @{
     var me = Users.Find(Pennywise.Host.CurrentUser.From(User)!.Id);
     var free = me is { Person: null }
         ? Users.Persons().Except(Users.All().Select(user => user.Person!)).ToList()
         : [];
+    var lines = Budget.Lines();
+    var view = lines.Count == 0 ? null : BudgetView.Of(lines, Budget.Incomes(), BudgetView.Joint, BudgetForms.Today(Time));
 }
 @if (free.Count > 0)
 {
@@ -35,30 +41,64 @@
 <p><button>Save</button></p>
 </form>
 </section>
-}
 @if (Balances.BillsAccount is null)
 {
-<p class="notice">Pennywise weet nog niet wat de lastenrekening is. <a href="/instellingen">Kies de lastenrekening</a></p>
+<p class="notice">Pennywise does not know yet which account is the bills account. <a href="/instellingen">Choose the bills account</a></p>
 }
 @if (AccessRequests.Waiting.Count is var waiting and > 0)
 {
-<p class="notice">@(waiting == 1 ? "Er wacht iemand" : $"Er wachten {waiting} mensen") op toegang. <a href="/instellingen/toegang">Bekijk wie</a></p>
+<p class="notice">@(waiting == 1 ? "Somebody is" : $"{waiting} people are") waiting for access. <a href="/instellingen/toegang">See who</a></p>
 }
 @if (DailyCopy.FailedOn is { } failedOn)
 {
 <section class="card" role="alert">
-<h2>De kopie is niet gelukt</h2>
-<p>Pennywise kon op @Pennywise.Host.Dutch.Date(failedOn) geen kopie van de gegevens maken. De app werkt door, maar zonder nieuwe kopie. Controleer of de schijf niet vol is en of Pennywise mag schrijven in <code>@Copies.Folder</code>.</p>
+<h2>The copy did not work</h2>
+<p>Pennywise could not make a copy of the data on @Dutch.Date(failedOn). The app keeps working, but without a new copy. Check that the disk is not full and that Pennywise may write in <code>@Copies.Folder</code>.</p>
 </section>
 }
 @if (Excel.State is { BehindSince: { } behind, LastError: not null })
 {
 <section class="card" role="alert">
-<h2>Het Excelbestand loopt achter</h2>
-<p>Pennywise kan <code>@Excel.FilePath</code> niet bijwerken sinds @Excel.Local(behind). Je budget is wel opgeslagen. Sluit het bestand als het open is in Excel, en controleer of Pennywise in die map mag schrijven. Pennywise probeert het elke minuut opnieuw.</p>
+<h2>The Excel file is behind</h2>
+<p>Pennywise has not been able to update <code>@Excel.FilePath</code> since @Excel.Local(behind). Your budget is saved. Close the file if it is open in Excel, and check that Pennywise may write in that folder. Pennywise tries again every minute.</p>
 </section>
 }
+@if (view is null)
+{
 <section class="card">
-<h2>Maak eerst een budget</h2>
-<p>Er is nog geen budget. Met een budget laat Pennywise hier zien wat er in de pot zit en waar elke euro voor is.</p>
+<h2>Make a budget first</h2>
+<p>There is no budget yet. You can fill it once from an Excel file with fixed columns.</p>
+<p><a class="button" href="/budget/start">Fill the budget with the start sheet</a></p>
 </section>
+}
+else
+{
+var shares = view.Members.Where(member => member.Share is not null).ToList();
+<div class="sheet pot">
+<div>
+<h2>Joint budget</h2>
+<p class="big">@Dutch.Amount(view.JointPerMonth)</p>
+<p class="muted">Per month. <a href="/budget?van=joint">See the lines</a></p>
+</div>
+<div>
+<section class="side">
+<h2>Share of each person</h2>
+@if (shares.Count == 0)
+{
+<p>There is no income yet. <a href="/budget/inkomen">Enter the incomes</a></p>
+}
+else
+{
+<dl>
+@foreach (var member in shares)
+{
+<dt><bdi>@member.Owner</bdi><br><span class="muted">@Dutch.Percent(member.Share!.Fraction) of the joint costs</span></dt>
+<dd class="n">@Dutch.Amount(member.Share.PerMonth)</dd>
+}
+</dl>
+}
+</section>
+<p class="tools"><a class="button" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
+</div>
+</div>
+}

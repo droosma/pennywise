@@ -31,7 +31,7 @@ public sealed partial class HistoryPageTests : IDisposable
         Assert.Contains("Sam: bedrag gewijzigd", rows[0]);
         Assert.Contains("<dt>Oud bedrag</dt><dd>€ 25,00 per maand</dd>", rows[0]);
         Assert.Contains("<dt>Nieuw bedrag</dt><dd>€ 30,00 per maand</dd>", rows[0]);
-        Assert.Contains("<dt>Vanaf</dt><dd>1 januari 2028</dd>", rows[0]);
+        Assert.Contains("<dt>Vanaf</dt><dd>1 January 2028</dd>", rows[0]);
         Assert.Contains("<dt>Verschil per jaar</dt><dd>+€ 60,00 (+20%)</dd>", rows[0]);
         Assert.Contains("<dt>Notitie</dt><dd>Premie 2028</dd>", rows[0]);
         Assert.Contains("<dt>Oud bedrag</dt><dd>€ 20,00 per maand</dd>", rows[1]);
@@ -55,11 +55,11 @@ public sealed partial class HistoryPageTests : IDisposable
         var rows = Rows(await Page(browser, "/budget/geschiedenis"));
 
         Assert.Equal(4, rows.Count);
-        Assert.Contains("stopdatum verplaatst, was 1 maart 2027", rows[0]);
+        Assert.Contains("stopdatum verplaatst, was 1 March 2027", rows[0]);
         Assert.Contains("regel gestopt", rows[2]);
         Assert.Contains("<dt>Oud bedrag</dt><dd>€ 20,00 per maand</dd>", rows[2]);
         Assert.Contains("<dt>Nieuw bedrag</dt><dd>geen</dd>", rows[2]);
-        Assert.Contains("<dt>Vanaf</dt><dd>1 maart 2027</dd>", rows[2]);
+        Assert.Contains("<dt>Vanaf</dt><dd>1 March 2027</dd>", rows[2]);
         Assert.Contains("<dt>Verschil per jaar</dt><dd>-€ 240,00 (-100%)</dd>", rows[2]);
         Assert.Contains("<dt>Notitie</dt><dd>Opgezegd</dd>", rows[2]);
     }

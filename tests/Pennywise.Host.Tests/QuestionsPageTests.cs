@@ -89,7 +89,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var split = await Answer(browser, ids, chosen);
 
-        Assert.Contains("Split of € 660,00 on 2 december 2026", split);
+        Assert.Contains("Split of € 660,00 on 2 December 2026", split);
         Assert.Contains($"name=\"Parts[{property}]\" value=\"330,00\"", split);
         Assert.Contains($"name=\"Parts[{sewer}]\" value=\"220,00\"", split);
         Assert.Contains($"name=\"Parts[{waste}]\" value=\"110,00\"", split);
