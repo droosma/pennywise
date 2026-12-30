@@ -115,6 +115,21 @@ public sealed partial class ImportTests : IDisposable
             Store.Accounts().Select(account => (account.Name, account.Kind, account.Owner)).Single());
     }
 
+    [Fact]
+    public async Task Two_new_bills_accounts_in_one_file_are_refused_and_no_account_is_saved()
+    {
+        var browser = await SignedIn();
+        const string second = "NL00TEST0000000005";
+        var file = Csv(Row("T1", "01-12-2026", "10,00"), Row("T2", "02-12-2026", "20,00").Replace(Bills + ";", second + ";"));
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, file,
+            [.. Account("Lasten", "Bills"), ("accounts[1].Number", second), ("accounts[1].Name", "Tweede"),
+                ("accounts[1].Kind", "Bills"), ("accounts[1].Owner", "joint")]));
+
+        Assert.Contains("Only one account can be the bills account. Nothing is saved yet.", page);
+        Assert.Empty(Store.Accounts());
+    }
+
     [Theory]
     [InlineData("11-12-2026", true)]
     [InlineData("01-12-2026", false)]

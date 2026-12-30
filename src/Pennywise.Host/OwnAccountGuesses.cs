@@ -15,7 +15,7 @@ public sealed record OwnAccountState(
     public IReadOnlySet<string> Candidates() => OwnAccounts.Candidates(Stored, Known);
 }
 
-public sealed class OwnAccountGuesses(TransactionStore transactions)
+public sealed class OwnAccountGuesses(TransactionStore transactions, BalanceStore balances)
 {
     public OwnAccountState Read()
     {
@@ -25,7 +25,7 @@ public sealed class OwnAccountGuesses(TransactionStore transactions)
         var state = new OwnAccountState(payments, known, []);
         return state with
         {
-            Guesses = OwnAccounts.Suggest(state.Stored, known).Where(guess => !refused.Contains(guess.Number)).ToList(),
+            Guesses = OwnAccounts.Suggest(state.Stored, known, balances.BillsAccount).Where(guess => !refused.Contains(guess.Number)).ToList(),
         };
     }
 }

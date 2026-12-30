@@ -92,12 +92,6 @@ public sealed class ImportModel(
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
     }
 
-    private Account? BillsAccount()
-    {
-        var id = balances.BillsAccount;
-        return store.Accounts().FirstOrDefault(account => account.Id == id);
-    }
-
     private bool AddAccounts(List<BankTransaction> rows, List<AccountForm> filled)
     {
         var known = store.Accounts().Select(account => account.Number).ToHashSet();
@@ -122,10 +116,10 @@ public sealed class ImportModel(
             return false;
         }
 
-        var before = BillsAccount();
+        var before = AccountForm.Bills(store, balances);
         foreach (var form in forms)
             form.AddTo(store);
-        BillsChange = AccountForm.BillsChange(before, BillsAccount());
+        BillsChange = AccountForm.BillsChange(before, AccountForm.Bills(store, balances));
 
         return true;
     }

@@ -11,7 +11,7 @@ public static partial class OwnAccounts
     private const int ShortestIban = 15;
 
     public static IReadOnlyList<OwnAccountGuess> Suggest(
-        IReadOnlyList<StoredTransaction> transactions, IReadOnlyList<Account> known)
+        IReadOnlyList<StoredTransaction> transactions, IReadOnlyList<Account> known, long? billsAccount = null)
     {
         var counters = Counters(transactions)
             .Where(counter => !NoHousehold(counter))
@@ -30,7 +30,7 @@ public static partial class OwnAccounts
             .ToList();
 
         var bills = guesses
-            .Where(guess => known.All(account => account.Kind != AccountKind.Bills))
+            .Where(guess => billsAccount is null && known.All(account => account.Kind != AccountKind.Bills))
             .Where(guess => guess is { In: > 0, Out: > 0 } && TopUps(counters[guess.Number]) > 0)
             .MaxBy(guess => TopUps(counters[guess.Number]));
         return guesses.Select(guess => guess == bills ? guess with { Kind = AccountKind.Bills } : guess).ToList();

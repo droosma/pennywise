@@ -84,7 +84,7 @@ public sealed class OwnAccountsModel(
             .Select(row => (row.Number, row.Name!.Trim(), Enum.Parse<AccountKind>(row.Kind!), row.Owner!))
             .ToList();
         var notOwn = rows.Where(row => !row.Own).Select(row => row.Number).ToList();
-        var before = BillsAccount();
+        var before = AccountForm.Bills(store, balances);
         var added = store.ConfirmOwnAccounts(own, notOwn, CurrentUser.From(User)!.Id).ToHashSet();
         var transfers = importer.PlaceUnplaced().Values
             .Count(placement => placement is Placement.Transfer transfer && added.Contains(transfer.OtherAccountId));
@@ -103,7 +103,7 @@ public sealed class OwnAccountsModel(
             link = new NoticeLink("Find them under Own accounts", "/transacties/rekeningen");
         }
 
-        if (AccountForm.BillsChange(before, BillsAccount()) is { } change)
+        if (AccountForm.BillsChange(before, AccountForm.Bills(store, balances)) is { } change)
             text.Add(change);
 
         return RedirectToPage(new { melding = notices.Add(new Notice(text, link)) });
@@ -112,12 +112,6 @@ public sealed class OwnAccountsModel(
     public static string Count(int number, string word) => number == 1 ? $"1 {word}" : $"{number} {word}s";
 
     public static string Day(DateOnly date) => date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
-
-    private Account? BillsAccount()
-    {
-        var id = balances.BillsAccount;
-        return store.Accounts().FirstOrDefault(account => account.Id == id);
-    }
 
     private string? Problem(OwnAccountRow row) =>
         string.IsNullOrWhiteSpace(row.Name) ? "Enter a name for this account."

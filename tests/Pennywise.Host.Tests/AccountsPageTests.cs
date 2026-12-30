@@ -167,6 +167,98 @@ public sealed class AccountsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owner_of_an_account_is_changed_to_another_person()
+    {
+        var browser = await SignedIn();
+        _host.Services.GetRequiredService<BudgetStore>().AddLine(
+            new NewLine("Noor", "Fun", "Sport", null, LineKind.Bill, new AmountVersion(20m, Rhythm.Monthly, null)), User);
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+
+        var saved = await Send(browser, "Change", ("id", $"{savings}"), ("Name", "Sparen"), ("Kind", "Pot"),
+            ("Owner", "Noor"));
+
+        Assert.Contains("Saved: Sparen.", saved);
+        Assert.Equal("Noor", Stored(savings).Owner);
+    }
+
+    [Fact]
+    public async Task An_account_with_a_typed_balance_cannot_be_removed()
+    {
+        var browser = await SignedIn();
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+        Balances.Add(new Balance(savings, new DateOnly(2026, 12, 1), 100m, User));
+
+        var page = await Read(await browser.GetAsync($"{Page}?remove={savings}"));
+        var refused = await Send(browser, "Remove", ("id", $"{savings}"));
+
+        Assert.Contains("A balance was typed for it, so it cannot be removed.", page);
+        Assert.DoesNotContain("Yes, remove it", page);
+        Assert.Contains("This account cannot be removed. Nothing is saved.", refused);
+        Assert.Single(Store.Accounts());
+    }
+
+    [Fact]
+    public async Task The_bills_account_is_removed_after_the_question_and_there_is_none_then()
+    {
+        var browser = await SignedIn();
+        var joint = Store.AddAccount(Savings, "Samen", AccountKind.Joint, "joint");
+        Store.ChooseBillsAccount(joint);
+
+        var asked = await Read(await browser.GetAsync($"{Page}?remove={joint}"));
+        var saved = await Send(browser, "Remove", ("id", $"{joint}"));
+
+        Assert.Contains("It is the bills account. Pennywise then has no bills account.", asked);
+        Assert.Contains("Pennywise has no bills account now. Choose one under Own accounts.", saved);
+        Assert.Null(Balances.BillsAccount);
+        Assert.Empty(Store.Accounts());
+    }
+
+    [Fact]
+    public async Task The_question_and_the_message_say_that_the_rules_to_the_account_are_removed()
+    {
+        var browser = await SignedIn();
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+        var rules = _host.Services.GetRequiredService<RuleStore>();
+        rules.Add(new Rule(0, Other, null, null, null, false, new RuleTarget.Transfer(savings)), User);
+
+        var asked = await Read(await browser.GetAsync($"{Page}?remove={savings}"));
+        var saved = await Send(browser, "Remove", ("id", $"{savings}"));
+
+        Assert.Contains(
+            "1 rule of yours that points to it is removed too. Adding the account again does not bring it back.", asked);
+        Assert.Contains("1 rule to it removed too.", saved);
+        Assert.Empty(rules.All());
+    }
+
+    [Fact]
+    public async Task It_is_mine_after_all_for_a_known_number_shows_no_button_for_a_form_that_is_gone()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+
+        var page = await Send(browser, null, ("other", "true"), ("Number", Savings), ("Name", "Sparen"),
+            ("Kind", "Pot"), ("Owner", "joint"));
+
+        Assert.Contains("This account number is already known. Nothing is saved.", page);
+        Assert.DoesNotContain($"form=\"other-{Savings}\"", page);
+    }
+
+    [Fact]
+    public async Task The_start_page_says_that_it_needs_a_bills_account_until_one_is_chosen()
+    {
+        var browser = await SignedIn();
+        var account = Store.AddAccount(Household, "Lasten", AccountKind.Joint, "joint");
+
+        var before = await Read(await browser.GetAsync("/"));
+        await Send(browser, "Bills", ("bills", $"{account}"), ("confirmed", "true"));
+        var after = await Read(await browser.GetAsync("/"));
+
+        Assert.Contains($"<a href=\"{Page}\">Choose the bills account</a>", before);
+        Assert.DoesNotContain("Choose the bills account", after);
+        Assert.Equal(account, Balances.BillsAccount);
+    }
+
+    [Fact]
     public async Task A_name_with_HTML_is_shown_as_text()
     {
         var browser = await SignedIn();
