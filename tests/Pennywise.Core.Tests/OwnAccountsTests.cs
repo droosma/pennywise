@@ -69,6 +69,44 @@ public sealed class OwnAccountsTests
     }
 
     [Fact]
+    public void The_bank_with_its_costs_and_a_sender_by_iDEAL_are_no_guess()
+    {
+        var costs = Row("1000002", Household, -7m, "Kosten");
+        costs = costs with { Transaction = costs.Transaction with { Method = "Pakketkosten" } };
+        var sender = Row(Iban, Household, 15m, "Tikkie");
+        sender = sender with { Transaction = sender.Transaction with { Method = "iDEAL betaling" } };
+
+        var guesses = Suggest(Row("1000001", Household, -100m, "Sparen"), costs, sender);
+
+        Assert.Equal(["1000001"], guesses.Select(guess => guess.Number));
+    }
+
+    [Fact]
+    public void An_account_that_also_got_money_and_sent_by_iDEAL_is_still_a_guess()
+    {
+        var sender = Row("1000002", Household, 15m, "Terug");
+        sender = sender with { Transaction = sender.Transaction with { Method = "iDEAL betaling" } };
+
+        var guesses = Suggest(Row("1000002", Household, -10m, "Opzij"), sender);
+
+        Assert.Equal(["1000002"], guesses.Select(guess => guess.Number));
+    }
+
+    [Fact]
+    public void No_second_bills_account_is_guessed()
+    {
+        StoredTransaction[] rows =
+        [
+            Row("1000002", Household, -100m, "Lasten"),
+            Row("1000002", Household, 30m, "Automatisch aanvullen"),
+        ];
+
+        var guesses = OwnAccounts.Suggest(rows, [new Account(1, "1000009", "Vast", AccountKind.Bills, "joint")]);
+
+        Assert.Equal([AccountKind.Pot], guesses.Select(guess => guess.Kind));
+    }
+
+    [Fact]
     public void One_person_at_another_bank_is_not_guessed_but_can_be_asked_for()
     {
         StoredTransaction[] rows = [Row("1000001", Household, -100m, "Sparen"), Row(Iban, "Sam Voorbeeld", -10m, "Eigen")];

@@ -39,9 +39,48 @@ public sealed class TransactionStore(Database database)
         if (ReadAccounts(connection, transaction).Any(account => account.Number == number))
             throw new InvalidOperationException($"Account {number} is already known.");
 
-        return Insert(connection, transaction,
-            "INSERT INTO account(number, name, kind, owner) VALUES ($number, $name, $kind, $owner)",
-            ("$number", number), ("$name", name), ("$kind", kind.ToString()), ("$owner", owner));
+        return Add(connection, transaction, number, name, kind, owner);
+    });
+
+    public void ChangeAccount(long id, string name, AccountKind kind, string owner) => Write((connection, transaction) =>
+    {
+        var old = ReadAccounts(connection, transaction).Single(account => account.Id == id);
+        Execute(connection, transaction, "UPDATE account SET name = $name, kind = $kind, owner = $owner WHERE id = $id",
+            ("$name", name), ("$kind", kind.ToString()), ("$owner", owner), ("$id", id));
+        if (old.Kind == kind)
+            return id;
+
+        if (kind == AccountKind.Bills)
+            MakeBillsAccount(connection, transaction, id);
+        else
+            Execute(connection, transaction,
+                "UPDATE pot_setting SET bills_account_id = NULL WHERE bills_account_id = $id", ("$id", id));
+
+        return id;
+    });
+
+    public void ChooseBillsAccount(long id) => Write((connection, transaction) =>
+    {
+        MakeBillsAccount(connection, transaction, id);
+        return id;
+    });
+
+    public bool RemoveAccount(long id, string userId) => Write((connection, transaction) =>
+    {
+        var account = ReadAccounts(connection, transaction).SingleOrDefault(account => account.Id == id);
+        using var history = Command(connection, transaction,
+            "SELECT EXISTS (SELECT 1 FROM bank_transaction WHERE account_id = $id) " +
+            "OR EXISTS (SELECT 1 FROM balance WHERE account_id = $id)", ("$id", id));
+        if (account is null || (long)history.ExecuteScalar()! != 0)
+            return false;
+
+        Execute(connection, transaction, "DELETE FROM allocation WHERE other_account_id = $id", ("$id", id));
+        Execute(connection, transaction, "DELETE FROM rule WHERE other_account_id = $id", ("$id", id));
+        Execute(connection, transaction,
+            "UPDATE pot_setting SET bills_account_id = NULL WHERE bills_account_id = $id", ("$id", id));
+        Execute(connection, transaction, "DELETE FROM account WHERE id = $id", ("$id", id));
+        NotOwn(connection, transaction, account.Number, userId);
+        return true;
     });
 
     public IReadOnlySet<string> NotOwnAccounts()
@@ -63,16 +102,10 @@ public sealed class TransactionStore(Database database)
         var known = ReadAccounts(connection, transaction).Select(account => account.Number).ToHashSet();
         var added = own
             .Where(account => !known.Contains(account.Number))
-            .Select(account => Insert(connection, transaction,
-                "INSERT INTO account(number, name, kind, owner) VALUES ($number, $name, $kind, $owner)",
-                ("$number", account.Number), ("$name", account.Name), ("$kind", account.Kind.ToString()),
-                ("$owner", account.Owner)))
+            .Select(account => Add(connection, transaction, account.Number, account.Name, account.Kind, account.Owner))
             .ToList();
         foreach (var number in notOwn.Where(number => !known.Contains(number)))
-            Insert(connection, transaction,
-                "INSERT OR IGNORE INTO not_own_account(number, user_id, answered_at) " +
-                "VALUES ($number, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
-                ("$number", number), ("$user", userId));
+            NotOwn(connection, transaction, number, userId);
 
         return added;
     });
@@ -300,6 +333,44 @@ public sealed class TransactionStore(Database database)
         }
 
         RuleStore.Add(connection, transaction, rule, userId);
+    }
+
+    private static long Add(SqliteConnection connection, SqliteTransaction transaction,
+        string number, string name, AccountKind kind, string owner)
+    {
+        var id = Insert(connection, transaction,
+            "INSERT INTO account(number, name, kind, owner) VALUES ($number, $name, $kind, $owner)",
+            ("$number", number), ("$name", name), ("$kind", kind.ToString()), ("$owner", owner));
+        Execute(connection, transaction, "DELETE FROM not_own_account WHERE number = $number", ("$number", number));
+        if (kind == AccountKind.Bills)
+            MakeBillsAccount(connection, transaction, id);
+
+        return id;
+    }
+
+    private static void MakeBillsAccount(SqliteConnection connection, SqliteTransaction transaction, long id)
+    {
+        Execute(connection, transaction, "UPDATE account SET kind = $pot WHERE kind = $bills AND id <> $id",
+            ("$pot", nameof(AccountKind.Pot)), ("$bills", nameof(AccountKind.Bills)), ("$id", id));
+        Execute(connection, transaction, "UPDATE account SET kind = $bills WHERE id = $id AND kind <> $joint",
+            ("$bills", nameof(AccountKind.Bills)), ("$joint", nameof(AccountKind.Joint)), ("$id", id));
+        Execute(connection, transaction,
+            "INSERT INTO pot_setting(id, buffer_cents, bills_account_id, revision) VALUES (1, $buffer, $id, 0) " +
+            "ON CONFLICT(id) DO UPDATE SET bills_account_id = $id",
+            ("$buffer", Cents(BalanceStore.DefaultBuffer)), ("$id", id));
+    }
+
+    private static void NotOwn(SqliteConnection connection, SqliteTransaction transaction, string number, string userId) =>
+        Execute(connection, transaction,
+            "INSERT OR IGNORE INTO not_own_account(number, user_id, answered_at) " +
+            "VALUES ($number, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+            ("$number", number), ("$user", userId));
+
+    private static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql,
+        params (string Name, object? Value)[] parameters)
+    {
+        using var command = Command(connection, transaction, sql, parameters);
+        command.ExecuteNonQuery();
     }
 
     private T Write<T>(Func<SqliteConnection, SqliteTransaction, T> write)

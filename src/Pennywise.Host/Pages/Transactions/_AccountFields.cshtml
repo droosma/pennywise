@@ -1,0 +1,20 @@
+@using Pennywise.Host
+@model (AccountForm Form, IReadOnlyList<(string Value, string Label)> Owners)
+<label>Name <input type="text" name="Name" value="@Model.Form.Name" required></label>
+<label>Kind
+<select name="Kind" required>
+<option value="">Choose a kind</option>
+@foreach (var (value, label) in AccountForm.Kinds)
+{
+    <option value="@value" selected="@(value == Model.Form.Kind)">@label</option>
+}
+</select>
+</label>
+<label>Whose
+<select name="Owner" required>
+@foreach (var (value, label) in Model.Owners)
+{
+    <option value="@value" selected="@(value == Model.Form.Owner)">@label</option>
+}
+</select>
+</label>

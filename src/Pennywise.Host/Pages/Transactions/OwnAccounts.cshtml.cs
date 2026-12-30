@@ -24,7 +24,8 @@ public sealed record OwnAccountLine(
 
 [ExpiredForm]
 public sealed class OwnAccountsModel(
-    OwnAccountGuesses guesses, TransactionStore store, Users users, Importer importer, SavedNotices notices) : PageModel
+    OwnAccountGuesses guesses, TransactionStore store, BalanceStore balances, Users users, Importer importer,
+    SavedNotices notices) : PageModel
 {
     public static IReadOnlyList<(AccountKind Value, string Label)> Kinds { get; } =
     [
@@ -63,6 +64,16 @@ public sealed class OwnAccountsModel(
         }
 
         Lines = Lines.Select(line => line with { Problem = line.Form.Own ? Problem(line.Form) : null }).ToList();
+        var second = Lines
+            .Where(line => line.Form.Own && line.Problem is null && line.Form.Kind == nameof(AccountKind.Bills))
+            .Skip(1)
+            .Select(line => line.Guess.Number)
+            .ToHashSet();
+        Lines = Lines
+            .Select(line => second.Contains(line.Guess.Number)
+                ? line with { Problem = "Only one account can be the bills account." }
+                : line)
+            .ToList();
         if (Lines.Any(line => line.Problem is not null))
         {
             Message = "Nothing is saved. Correct the rows with a message.";
@@ -73,6 +84,7 @@ public sealed class OwnAccountsModel(
             .Select(row => (row.Number, row.Name!.Trim(), Enum.Parse<AccountKind>(row.Kind!), row.Owner!))
             .ToList();
         var notOwn = rows.Where(row => !row.Own).Select(row => row.Number).ToList();
+        var before = BillsAccount();
         var added = store.ConfirmOwnAccounts(own, notOwn, CurrentUser.From(User)!.Id).ToHashSet();
         var transfers = importer.PlaceUnplaced().Values
             .Count(placement => placement is Placement.Transfer transfer && added.Contains(transfer.OtherAccountId));
@@ -81,16 +93,31 @@ public sealed class OwnAccountsModel(
         {
             $"Saved: {Count(added.Count, "own account")}. {Count(transfers, "payment")} placed as transfer.",
         };
+        var link = new NoticeLink("Go to the questions", "/transacties/vragen");
         if (notOwn.Count > 0)
-            text.Add($"{Count(notOwn.Count, "account")} not ticked: the payments stay questions, " +
-                "and Pennywise does not offer it again.");
+        {
+            var unticked = Lines.Where(line => !line.Form.Own).Select(line =>
+                $"{(string.IsNullOrWhiteSpace(line.Form.Name) ? line.Guess.Name : line.Form.Name.Trim())} " +
+                $"({Count(line.Guess.Payments, "payment")}, {AccountForm.Money(line.Guess)})");
+            text.Add($"Not ticked: {string.Join("; ", unticked)}.");
+            link = new NoticeLink("Find them under Own accounts", "/transacties/rekeningen");
+        }
 
-        return RedirectToPage(new { melding = notices.Add(new Notice(text, new NoticeLink("Go to the questions", "/transacties/vragen"))) });
+        if (AccountForm.BillsChange(before, BillsAccount()) is { } change)
+            text.Add(change);
+
+        return RedirectToPage(new { melding = notices.Add(new Notice(text, link)) });
     }
 
     public static string Count(int number, string word) => number == 1 ? $"1 {word}" : $"{number} {word}s";
 
     public static string Day(DateOnly date) => date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+
+    private Account? BillsAccount()
+    {
+        var id = balances.BillsAccount;
+        return store.Accounts().FirstOrDefault(account => account.Id == id);
+    }
 
     private string? Problem(OwnAccountRow row) =>
         string.IsNullOrWhiteSpace(row.Name) ? "Enter a name for this account."

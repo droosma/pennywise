@@ -15,25 +15,11 @@
 <form id="settings" class="form" method="post" action="/instellingen">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
-<label>Bills account
-<select name="BillsAccount" aria-invalid="@Invalid("BillsAccount")">
-<option value="">Choose an account</option>
-@foreach (var account in Model.Accounts)
-{
-<option value="@account.Id" selected="@(form.BillsAccount == account.Id.ToString())">@account.Name (@account.Number)</option>
-}
-</select>
-</label>
-@{ Error("BillsAccount"); }
-@if (Model.Accounts.Count == 0)
-{
-<p class="hint">There is no account yet. <a href="/transacties/rekeningen">First add an account</a></p>
-}
 <label>Buffer
 <input type="text" inputmode="decimal" name="Buffer" value="@form.Buffer" aria-invalid="@Invalid("Buffer")">
 </label>
 @{ Error("Buffer"); }
-<p class="hint">This amount always stays in the bills account.</p>
+<p class="hint">This amount always stays in the bills account. <a href="/transacties/rekeningen">Choose the bills account</a></p>
 <h2>Already set aside for reserves</h2>
 @if (Model.Reserves.Count == 0)
 {

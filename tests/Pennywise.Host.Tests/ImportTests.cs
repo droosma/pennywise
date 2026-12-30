@@ -202,7 +202,8 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await browser.GetAsync(AccountsPage));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("<strong>Vakantie</strong>: 1000001, Savings account, Joint", page);
+        Assert.Contains(
+            "<bdi>Vakantie</bdi></span><span class=\"n\">0001</span><span>Savings account</span><span>Joint</span>", page);
         Assert.Equal(4, Store.Unplaced().Count);
     }
 

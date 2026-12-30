@@ -48,7 +48,15 @@ public sealed class RuleStoreTests : IDisposable
         var before = Migrator.Embedded().Where(script => script.Number < 4).ToList();
         Migrator.Run(_database, before);
         var store = new TransactionStore(_database);
-        var account = store.AddAccount("NL00TEST0123456789", "Lasten", AccountKind.Bills, "joint");
+        const long account = 1;
+        using (var old = _database.Open())
+        using (var insert = old.CreateCommand())
+        {
+            insert.CommandText = "INSERT INTO account(id, number, name, kind, owner) " +
+                "VALUES (1, 'NL00TEST0123456789', 'Lasten', 'Bills', 'joint')";
+            insert.ExecuteNonQuery();
+        }
+
         var payment = store.Import(
             [new BankTransaction("NL00TEST0123456789", "T1", new DateOnly(2026, 12, 1), -10m, "", "Voorbeeld", "", "", null, null)],
             "knab.csv", Sam).Added.Single();

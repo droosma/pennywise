@@ -24,21 +24,6 @@ public sealed class SettingsTests : IDisposable
     private TransactionStore Transactions => _host.Services.GetRequiredService<TransactionStore>();
 
     [Fact]
-    public async Task The_start_page_says_that_it_needs_a_bills_account_until_one_is_chosen()
-    {
-        var browser = await SignedIn();
-        var account = Transactions.AddAccount("NL00TEST0123456789", "Lasten", AccountKind.Joint, "joint");
-
-        var before = await Read(await browser.GetAsync("/"));
-        await Save(browser, ("Seen", "0"), ("Buffer", "250"), ("BillsAccount", $"{account}"));
-        var after = await Read(await browser.GetAsync("/"));
-
-        Assert.Contains("Choose the bills account", before);
-        Assert.DoesNotContain("Choose the bills account", after);
-        Assert.Equal(account, Balances.BillsAccount);
-    }
-
-    [Fact]
     public async Task A_reserve_starts_at_a_full_year_and_only_an_unpaid_bill_asks_for_its_month()
     {
         var browser = await SignedIn();
@@ -94,7 +79,6 @@ public sealed class SettingsTests : IDisposable
     [InlineData("Reserve", "-5", "An amount cannot be below zero.")]
     [InlineData("Reserve", "", "Enter an amount.")]
     [InlineData("Due", "13", "Choose a month from the list.")]
-    [InlineData("BillsAccount", "99", "Choose an account from the list.")]
     public async Task A_wrong_value_is_refused_at_its_field_and_nothing_is_saved(string field, string value, string message)
     {
         var browser = await SignedIn();
@@ -135,7 +119,7 @@ public sealed class SettingsTests : IDisposable
         var browser = await SignedIn();
         var reserve = Add("Ongedierte", LineKind.Reserve, 200m, Rhythm.Yearly);
         var start = new ReserveStart(new DateOnly(2026, 1, 1), 200m);
-        Balances.Save(new PotSettings(250m, null, new Dictionary<long, ReserveStart> { [reserve] = start },
+        Balances.Save(new PotSettings(250m, new Dictionary<long, ReserveStart> { [reserve] = start },
             new Dictionary<long, int?>()), 0);
         Budget.ChangeAmount(reserve, new AmountVersion(100m, Rhythm.Yearly, new DateOnly(2026, 2, 1)), null, User);
 

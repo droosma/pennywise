@@ -99,7 +99,7 @@ public sealed class BudgetStoreTests : IDisposable
         var balances = new BalanceStore(_database);
         var start = new ReserveStart(new DateOnly(2027, 1, 1), 125m);
         _store.CorrectLine(id, "joint", LineKind.Reserve, Sam, null, _store.Changes()[^1].Id);
-        balances.Save(new PotSettings(0m, null, new Dictionary<long, ReserveStart> { [id] = start },
+        balances.Save(new PotSettings(0m, new Dictionary<long, ReserveStart> { [id] = start },
             new Dictionary<long, int?>()), 0);
 
         _store.CorrectLine(id, "joint", LineKind.Bill, Sam, null, _store.Changes()[^1].Id);
