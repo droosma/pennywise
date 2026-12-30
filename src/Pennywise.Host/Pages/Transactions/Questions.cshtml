@@ -5,10 +5,7 @@
 @{
     ViewData["Title"] = "Questions";
 }
-@{
-    var pending = Model.Active is { } unsaved && (unsaved.Problem is not null || unsaved.Split.Count > 0);
-}
-@if (pending)
+@if (Model.Active is { Unsaved: true })
 {
 <p><span class="state">Not saved</span></p>
 }
@@ -52,7 +49,7 @@ else
     {
         var question = card.Question;
         var latest = question.Latest.Transaction;
-        var open = card.Problem is not null || card.Split.Count > 0 || ReferenceEquals(card, Model.Active);
+        var open = card.Unsaved || ReferenceEquals(card, Model.Active);
 <section class="question card">
 <h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
 <p>@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments"), total <strong>@Dutch.Euro(question.Total)</strong></p>
@@ -88,7 +85,7 @@ else
 }
 
 @section Savebar {
-@if (Model.Active is { } waiting && (waiting.Problem is not null || waiting.Split.Count > 0))
+@if (Model.Active is { Unsaved: true })
 {
 <div class="savebar"><div class="wrap"><p><strong>Your answer is not saved yet.</strong></p><button form="pending">Save</button></div></div>
 }

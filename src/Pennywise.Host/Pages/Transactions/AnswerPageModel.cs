@@ -23,7 +23,10 @@ public sealed class Answer
     public bool Always { get; set; }
 }
 
-public sealed record Card(Question Question, Answer Answer, string? Problem, IReadOnlyList<long> Split, RuleTarget? Target);
+public sealed record Card(Question Question, Answer Answer, string? Problem, IReadOnlyList<long> Split, RuleTarget? Target)
+{
+    public bool Unsaved => Problem is not null || Split.Count > 0;
+}
 
 public abstract class AnswerPageModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer) : PageModel
