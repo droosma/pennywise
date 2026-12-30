@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Pennywise.Model.Tests" />
+    <ProjectReference Include="..\Pennywise.Core\Pennywise.Core.csproj" />
   </ItemGroup>
 
 </Project>
