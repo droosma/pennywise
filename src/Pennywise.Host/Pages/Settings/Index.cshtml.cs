@@ -10,7 +10,6 @@ namespace Pennywise.Host.Pages.Settings;
 public sealed class SettingsForm
 {
     public string? Buffer { get; set; }
-    public string? BillsAccount { get; set; }
     public Dictionary<long, string?> Reserves { get; set; } = [];
     public Dictionary<long, string?> Due { get; set; } = [];
     public long Seen { get; set; }
@@ -27,7 +26,6 @@ public sealed class IndexModel(
     public SettingsForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
     public Notice? Notice { get; private set; }
-    public IReadOnlyList<Account> Accounts { get; private set; } = [];
     public IReadOnlyList<ReserveField> Reserves { get; private set; } = [];
     public IReadOnlyList<BillField> Bills { get; private set; } = [];
 
@@ -72,15 +70,7 @@ public sealed class IndexModel(
         else if (buffer < 0)
             Errors["Buffer"] = "A buffer cannot be below zero.";
 
-        long? account = null;
-        if (Clean(form.BillsAccount) is { } chosen)
-        {
-            account = Accounts.FirstOrDefault(other => other.Id.ToString(CultureInfo.InvariantCulture) == chosen)?.Id;
-            if (account is null)
-                Errors["BillsAccount"] = "Choose an account from the list.";
-        }
-
-        return new PotSettings(buffer, account, ReadReserves(form), ReadDueMonths(form));
+        return new PotSettings(buffer, ReadReserves(form), ReadDueMonths(form));
     }
 
     private Dictionary<long, ReserveStart> ReadReserves(SettingsForm form)
@@ -136,7 +126,6 @@ public sealed class IndexModel(
         return new SettingsForm
         {
             Buffer = Input(balances.Buffer),
-            BillsAccount = balances.BillsAccount?.ToString(CultureInfo.InvariantCulture),
             Reserves = Reserves.ToDictionary(
                 reserve => reserve.Line.Id, reserve => (string?)Input(reserve.Start?.Amount ?? reserve.FullYear)),
             Due = Bills.Where(bill => due.ContainsKey(bill.Line.Id)).ToDictionary(
@@ -169,7 +158,6 @@ public sealed class IndexModel(
             .OrderBy(line => line.Group).ThenBy(line => line.Name).ThenBy(line => line.Part)
             .ToList();
 
-        Accounts = transactions.Accounts();
         Reserves = joint
             .Where(line => line.Kind == LineKind.Reserve)
             .Select(line => new ReserveField(

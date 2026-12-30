@@ -1,0 +1,10 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model IReadOnlyList<Payment>
+<ul>
+@foreach (var payment in Model)
+{
+    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @payment.Transaction.Description</li>
+}
+</ul>

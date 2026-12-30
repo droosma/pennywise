@@ -5,48 +5,206 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Transactions;
 
+public sealed record KnownAccount(
+    Account Account, AccountForm Form, bool IsBills, string? Kept, IReadOnlyList<Payment> Transfers);
+
+public sealed record OtherAccount(OwnAccountGuess Guess, AccountForm Form, IReadOnlyList<Payment> Payments);
+
 [ExpiredForm]
-public sealed class AccountsModel(TransactionStore store, Users users, Importer importer) : PageModel
+public sealed class AccountsModel(
+    TransactionStore store, BalanceStore balances, Users users, Importer importer, SavedNotices notices) : PageModel
 {
+    public const string JointQuestion = "Are the yearly bills really paid from the joint account?";
+
+    private long? _changed;
+
+    private AccountForm? _typed;
+
     public string? Message { get; private set; }
 
     public bool Refused { get; private set; }
 
+    public string? RefusedForm { get; private set; }
+
+    public Notice? Notice { get; private set; }
+
+    public long? Removing { get; private set; }
+
+    public Account? Asked { get; private set; }
+
     public AccountForm Form { get; private set; } = new() { Owner = AccountForm.Joint };
 
-    public IReadOnlyList<Account> Accounts { get; private set; } = [];
+    public IReadOnlyList<KnownAccount> Accounts { get; private set; } = [];
+
+    public IReadOnlyList<OtherAccount> Others { get; private set; } = [];
+
+    public Account? Bills => Accounts.FirstOrDefault(known => known.IsBills)?.Account;
 
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
 
-    public void OnGet(string? fout)
+    public void OnGet(string? fout, string? melding, long? remove)
     {
+        Notice = notices.Find(melding);
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";
+        Removing = remove;
         Read();
     }
 
-    public IActionResult OnPost(AccountForm form)
+    public IActionResult OnPost(AccountForm form, bool other)
     {
-        Message = form.Problem(users);
-        if (Message is null && store.Accounts().Any(account => account.Number == Account.Normalize(form.Number)))
-            Message = "This account number is already known. Nothing is saved.";
+        var number = Account.Normalize(form.Number ?? "");
+        var problem = form.Problem(users);
+        if (problem is null && store.Accounts().Any(account => account.Number == number))
+            problem = "This account number is already known. Nothing is saved.";
 
-        if (Message is not null)
+        if (problem is not null)
         {
-            Form = form;
-            Refused = true;
+            _typed = form;
+            if (!other)
+                Form = form;
+            return Refuse(problem, other ? $"other-{number}" : "account");
+        }
+
+        var before = BillsAccount();
+        form.AddTo(store);
+        var id = store.Accounts().Single(account => account.Number == number).Id;
+        var transfers = importer.PlaceUnplaced().Values
+            .Count(placement => placement is Placement.Transfer transfer && transfer.OtherAccountId == id);
+        return Saved(before,
+            $"Saved: {form.Name.Trim()}. {OwnAccountsModel.Count(transfers, "payment")} placed as transfer.");
+    }
+
+    public IActionResult OnPostChange(long id, AccountForm form)
+    {
+        if (store.Accounts().FirstOrDefault(account => account.Id == id) is not { } account)
+            return Refuse("This account is not there any more. Nothing is saved.", null);
+
+        form.Number = account.Number;
+        if (form.Problem(users) is { } problem)
+        {
+            _changed = id;
+            _typed = form;
+            return Refuse(problem, $"change-{id}");
+        }
+
+        var before = BillsAccount();
+        store.ChangeAccount(id, form.Name.Trim(), Enum.Parse<AccountKind>(form.Kind), form.Owner);
+        return Saved(before, $"Saved: {form.Name.Trim()}.");
+    }
+
+    public IActionResult OnPostRemove(long id)
+    {
+        var account = store.Accounts().FirstOrDefault(account => account.Id == id);
+        var transfers = TransfersTo(store.Payments(), id).Select(payment => payment.Id).ToHashSet();
+        var before = BillsAccount();
+        if (account is null || !store.RemoveAccount(id, CurrentUser.From(User)!.Id))
+            return Refuse("This account cannot be removed. Nothing is saved.", null);
+
+        var placed = importer.PlaceUnplaced().Keys.Count(transfers.Contains);
+        var questions = OwnAccountsModel.Count(transfers.Count - placed, "payment");
+        var text = $"Removed: {account.Name}. {questions} {(transfers.Count - placed == 1 ? "is a question" : "are questions")} again.";
+        if (placed > 0)
+            text += $" {OwnAccountsModel.Count(placed, "payment")} placed by your rules.";
+        return Saved(before, text);
+    }
+
+    public IActionResult OnPostBills(long? bills, bool confirmed)
+    {
+        if (store.Accounts().FirstOrDefault(account => account.Id == bills) is not { } account)
+            return Refuse("Choose an account from the list. Nothing is saved.", null);
+
+        var before = BillsAccount();
+        if (account.Kind == AccountKind.Joint && !confirmed && before?.Id != account.Id)
+        {
+            Asked = account;
             Read();
             return Page();
         }
 
-        form.AddTo(store);
-        importer.PlaceUnplaced();
-        return RedirectToPage();
+        store.ChooseBillsAccount(account.Id);
+        return Saved(before, $"Saved: {account.Name} is the bills account.", tellChange: false);
     }
+
+    private PageResult Refuse(string message, string? form)
+    {
+        Message = message;
+        Refused = true;
+        RefusedForm = form;
+        Read();
+        return Page();
+    }
+
+    private RedirectToPageResult Saved(Account? before, string text, bool tellChange = true)
+    {
+        List<string> lines = [text];
+        if (tellChange && AccountForm.BillsChange(before, BillsAccount()) is { } change)
+            lines.Add(change);
+        return RedirectToPage(new { melding = notices.Add(new Notice(lines)) });
+    }
+
+    private Account? BillsAccount()
+    {
+        var id = balances.BillsAccount;
+        return store.Accounts().FirstOrDefault(account => account.Id == id);
+    }
+
+    private static List<Payment> TransfersTo(IReadOnlyList<Payment> payments, long id) =>
+        payments.Where(payment => payment.Parts.Any(part => part.OtherAccountId == id))
+            .OrderByDescending(payment => payment.Transaction.Date)
+            .ToList();
 
     private void Read()
     {
-        Accounts = store.Accounts();
         Owners = AccountForm.Owners(users);
+        var accounts = store.Accounts();
+        var payments = store.Payments();
+        var bills = balances.BillsAccount;
+        Accounts = accounts
+            .Select(account => new KnownAccount(
+                account,
+                account.Id == _changed
+                    ? _typed!
+                    : new AccountForm
+                    {
+                        Number = account.Number,
+                        Name = account.Name,
+                        Kind = account.Kind.ToString(),
+                        Owner = account.Owner,
+                    },
+                account.Id == bills,
+                payments.Any(payment => payment.AccountId == account.Id)
+                    ? "Its own statement was imported, so it cannot be removed."
+                    : balances.Last(account.Id) is not null
+                        ? "A balance was typed for it, so it cannot be removed."
+                        : null,
+                TransfersTo(payments, account.Id)))
+            .ToList();
+
+        var stored = payments
+            .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))
+            .ToList();
+        Others = store.NotOwnAccounts()
+            .Where(number => accounts.All(account => account.Number != number))
+            .Select(number =>
+            {
+                var guess = OwnAccounts.Summarize(stored, number);
+                var form = _typed is not null && Account.Normalize(_typed.Number ?? "") == number
+                    ? _typed
+                    : new AccountForm
+                    {
+                        Number = number,
+                        Name = guess.Name,
+                        Kind = guess.Kind.ToString(),
+                        Owner = AccountForm.Joint,
+                    };
+                return new OtherAccount(guess, form, payments
+                    .Where(payment => Account.Normalize(payment.Transaction.CounterAccount) == number)
+                    .OrderByDescending(payment => payment.Transaction.Date)
+                    .ToList());
+            })
+            .OrderByDescending(entry => entry.Guess.Payments)
+            .ThenBy(entry => entry.Guess.Number, StringComparer.Ordinal)
+            .ToList();
     }
 }

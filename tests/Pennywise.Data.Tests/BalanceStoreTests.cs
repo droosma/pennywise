@@ -83,13 +83,14 @@ public sealed class BalanceStoreTests : IDisposable
             new NewLine("joint", "Wonen", "Ongedierte", null, LineKind.Reserve, new AmountVersion(200m, Rhythm.Yearly, null)), Sam);
         var start = new ReserveStart(new DateOnly(2026, 12, 29), 150m);
 
-        _store.Save(new PotSettings(300m, _account, new Dictionary<long, ReserveStart> { [line] = start },
+        new TransactionStore(_database).ChooseBillsAccount(_account);
+        _store.Save(new PotSettings(300m, new Dictionary<long, ReserveStart> { [line] = start },
             new Dictionary<long, int?> { [line] = 3 }), 0);
 
         Assert.Equal((300m, _account, 1L), (_store.Buffer, _store.BillsAccount, _store.Revision));
         Assert.Equal(start, _store.ReserveStarts()[line]);
         Assert.Equal(3, _store.DueMonths()[line]);
-        var empty = new PotSettings(10m, null, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?> { [line] = null });
+        var empty = new PotSettings(10m, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?> { [line] = null });
         Assert.Throws<ChangedMeanwhileException>(() => _store.Save(empty, 0));
         Assert.Equal(300m, _store.Buffer);
 

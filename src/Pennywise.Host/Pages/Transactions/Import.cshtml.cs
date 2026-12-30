@@ -9,9 +9,9 @@ public sealed record NextSteps(int OwnAccounts, int? Proposals, int Rest);
 
 [ExpiredForm]
 [RequestFormLimits(MultipartBodyLengthLimit = BodyLimit, MemoryBufferThreshold = BodyLimit)]
-public sealed class ImportModel(TransactionStore store, BudgetStore budget, Users users, Importer importer, OwnAccountGuesses guesses,
-    OpenQuestions open, OpenProposals proposed)
-    : PageModel
+public sealed class ImportModel(
+    TransactionStore store, BalanceStore balances, BudgetStore budget, Users users, Importer importer,
+    OwnAccountGuesses guesses, OpenQuestions open, OpenProposals proposed) : PageModel
 {
     private const int FileLimit = 10 * 1024 * 1024;
     private const int BodyLimit = FileLimit + 1024 * 1024;
@@ -35,6 +35,8 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
     public Period? Period { get; private set; }
 
     public bool MayBeCutOff { get; private set; }
+
+    public string? BillsChange { get; private set; }
 
     public PlacementWords Words { get; private set; } = null!;
 
@@ -90,6 +92,12 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
     }
 
+    private Account? BillsAccount()
+    {
+        var id = balances.BillsAccount;
+        return store.Accounts().FirstOrDefault(account => account.Id == id);
+    }
+
     private bool AddAccounts(List<BankTransaction> rows, List<AccountForm> filled)
     {
         var known = store.Accounts().Select(account => account.Number).ToHashSet();
@@ -103,6 +111,9 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
             .ToList();
         var asked = forms.All(form => filled.Contains(form));
         var problem = asked ? forms.Select(form => form.Problem(users)).FirstOrDefault(found => found is not null) : null;
+        if (asked && forms.Count(form => form.Kind == nameof(AccountKind.Bills)) > 1)
+            problem ??= "Only one account can be the bills account. Nothing is saved yet.";
+
         if (!asked || problem is not null)
         {
             Message = problem;
@@ -111,8 +122,10 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
             return false;
         }
 
+        var before = BillsAccount();
         foreach (var form in forms)
             form.AddTo(store);
+        BillsChange = AccountForm.BillsChange(before, BillsAccount());
 
         return true;
     }

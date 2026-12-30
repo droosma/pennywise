@@ -6,13 +6,12 @@ namespace Pennywise.Data;
 
 public sealed record PotSettings(
     decimal Buffer,
-    long? BillsAccount,
     IReadOnlyDictionary<long, ReserveStart> ReserveStarts,
     IReadOnlyDictionary<long, int?> DueMonths);
 
 public sealed class BalanceStore(Database database)
 {
-    private const decimal DefaultBuffer = 250m;
+    internal const decimal DefaultBuffer = 250m;
 
     public void Add(Balance balance)
     {
@@ -84,9 +83,9 @@ public sealed class BalanceStore(Database database)
         }
 
         Execute(connection, transaction,
-            "INSERT INTO pot_setting(id, buffer_cents, bills_account_id, revision) VALUES (1, $buffer, $account, $revision) " +
-            "ON CONFLICT(id) DO UPDATE SET buffer_cents = $buffer, bills_account_id = $account, revision = $revision",
-            ("$buffer", Cents(settings.Buffer)), ("$account", settings.BillsAccount), ("$revision", seen + 1));
+            "INSERT INTO pot_setting(id, buffer_cents, revision) VALUES (1, $buffer, $revision) " +
+            "ON CONFLICT(id) DO UPDATE SET buffer_cents = $buffer, revision = $revision",
+            ("$buffer", Cents(settings.Buffer)), ("$revision", seen + 1));
         foreach (var (line, start) in settings.ReserveStarts)
             Execute(connection, transaction,
                 "INSERT INTO reserve_start(line_id, date, cents) VALUES ($line, $date, $cents) " +

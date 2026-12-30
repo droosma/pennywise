@@ -32,6 +32,15 @@ public sealed class AccountForm
     public static string Label(IReadOnlyList<(string Value, string Label)> options, string value) =>
         options.FirstOrDefault(option => option.Value == value).Label ?? value;
 
+    public static string? BillsChange(Account? before, Account? after) =>
+        before is null || before.Id == after?.Id ? null
+        : after is null ? "Pennywise has no bills account now. Choose one under Own accounts."
+        : $"{after.Name} is now the bills account, not {before.Name}.";
+
+    public static string Money(OwnAccountGuess guess) => guess is { In: > 0, Out: > 0 }
+        ? $"{Dutch.Euro(guess.In)} in, {Dutch.Euro(guess.Out)} out"
+        : Dutch.Euro(guess.In + guess.Out);
+
     public string? Problem(Users users)
     {
         var number = Account.Normalize(Number ?? "");

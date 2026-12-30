@@ -258,7 +258,7 @@ public sealed partial class PotPageTests : IDisposable
         new NewLine("joint", "Home", name, null, kind, new AmountVersion(amount, rhythm ?? Rhythm.Yearly, null)), User);
 
     private void Starts(params (long Line, DateOnly Date, decimal Amount)[] starts) => Balances.Save(
-        new PotSettings(250, _account, starts.ToDictionary(start => start.Line, start => new ReserveStart(start.Date, start.Amount)),
+        new PotSettings(250, starts.ToDictionary(start => start.Line, start => new ReserveStart(start.Date, start.Amount)),
             new Dictionary<long, int?>()), Balances.Revision);
 
     private void Balance(decimal amount, DateOnly? date = null) =>

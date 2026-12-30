@@ -1,9 +1,14 @@
 @page "/transacties/rekeningen"
+@using Pennywise.Core
 @using Pennywise.Host
-@model Pennywise.Host.Pages.Transactions.AccountsModel
+@using Pennywise.Host.Pages.Transactions
+@model AccountsModel
 @{
     ViewData["Title"] = "Own accounts";
+    var open = Model.RefusedForm is not null || Model.Removing is not null || Model.Asked is not null;
 }
+<div class="sheet">
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Message is { } message)
 {
 @if (Model.Refused)
@@ -14,60 +19,152 @@
 <p><strong>@message</strong></p>
 </section>
 }
-<section class="card">
-<h2>Known accounts</h2>
 @if (Model.Accounts.Count == 0)
 {
 <p>There is no account yet.</p>
 }
 else
 {
-<ul>
-@foreach (var account in Model.Accounts)
+<div class="ledger accounts">
+<div class="r cap"><span>Account</span><span class="n">Ends in</span><span>Kind</span><span>Whose</span></div>
+@foreach (var known in Model.Accounts)
 {
-    <li><strong>@account.Name</strong>: @account.Number, @AccountForm.Label(AccountForm.Kinds, account.Kind.ToString()), @AccountForm.Label(Model.Owners, account.Owner)</li>
+    var account = known.Account;
+    var form = $"change-{account.Id}";
+<details class="edit" id="account-@account.Id" open="@(Model.RefusedForm == form || Model.Removing == account.Id)">
+<summary class="r"><span class="name"><bdi>@account.Name</bdi></span><span class="n">@OwnAccounts.LastFour(account.Number)</span><span>@AccountForm.Label(AccountForm.Kinds, account.Kind.ToString())@(known.IsBills && account.Kind != AccountKind.Bills ? " · bills account" : "")</span><span>@AccountForm.Label(Model.Owners, account.Owner)</span></summary>
+<div class="open">
+<p class="muted">Number @account.Number</p>
+<form id="@form" class="form" method="post" action="/transacties/rekeningen?handler=Change">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@account.Id">
+@await Html.PartialAsync("_AccountFields", (known.Form, Model.Owners))
+@if (Model.RefusedForm != form)
+{
+<p><button class="plain">Save</button></p>
 }
-</ul>
+</form>
+@if (known.Kept is { } kept)
+{
+<p class="muted">@kept</p>
+}
+else if (Model.Removing == account.Id)
+{
+<form class="ask" method="post" action="/transacties/rekeningen?handler=Remove">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@account.Id">
+<p><strong>Remove @account.Name? @OwnAccountsModel.Count(known.Transfers.Count, "payment") to and from it @(known.Transfers.Count == 1 ? "becomes a question" : "become questions") again.</strong></p>
+@if (known.IsBills)
+{
+<p>It is the bills account. Pennywise then has no bills account.</p>
+}
+@if (known.Transfers.Count > 0)
+{
+<details><summary>Show @(known.Transfers.Count == 1 ? "the payment" : "the payments")</summary>
+@await Html.PartialAsync("_PaymentLinks", known.Transfers)
+</details>
+}
+<p class="tools"><button>Yes, remove it</button> <a class="button plain" href="/transacties/rekeningen">Keep it</a></p>
+</form>
+}
+else
+{
+<p class="links"><a href="/transacties/rekeningen?remove=@account.Id#account-@account.Id">This is not my account</a></p>
+}
+</div>
+</details>
+}
+</div>
+<section class="card" id="bills">
+<h2>Bills account</h2>
+<p>The one account that the yearly bills are paid from.</p>
+<form method="post" action="/transacties/rekeningen?handler=Bills">
+@Html.AntiForgeryToken()
+@if (Model.Asked is { } asked)
+{
+<input type="hidden" name="bills" value="@asked.Id">
+<input type="hidden" name="confirmed" value="true">
+<p role="alert"><strong>@AccountsModel.JointQuestion</strong> Nothing is saved yet.</p>
+<p class="tools"><button>Yes, from @asked.Name</button> <a class="button plain" href="/transacties/rekeningen">No</a></p>
+}
+else
+{
+<label>Bills account
+<select name="bills" required>
+<option value="">Choose an account</option>
+@foreach (var known in Model.Accounts)
+{
+    <option value="@known.Account.Id" selected="@known.IsBills">@known.Account.Name (@OwnAccounts.LastFour(known.Account.Number))</option>
+}
+</select>
+</label>
+@if (Model.Bills is { Kind: AccountKind.Joint })
+{
+<p class="hint">@AccountsModel.JointQuestion</p>
+}
+<p><button class="plain">Choose</button></p>
+}
+</form>
+</section>
+}
+@if (Model.Others.Count > 0)
+{
+<section id="others">
+<h2>Not my accounts</h2>
+@foreach (var other in Model.Others)
+{
+    var guess = other.Guess;
+    var form = $"other-{guess.Number}";
+<div class="other">
+<p><strong><bdi>@(guess.Holder.Length > 0 ? guess.Holder : "No name")</bdi></strong> <span class="muted">@guess.Number</span></p>
+@if (guess.Descriptions.Count > 0)
+{
+<p>@guess.Descriptions[0]</p>
+}
+<details>
+<summary><span>@OwnAccountsModel.Count(guess.Payments, "payment"), <span class="n">@AccountForm.Money(guess)</span></span></summary>
+@await Html.PartialAsync("_PaymentLinks", other.Payments)
+</details>
+<details class="mine" open="@(Model.RefusedForm == form)">
+<summary class="button plain">It is mine after all</summary>
+<form id="@form" class="form" method="post" action="/transacties/rekeningen">
+@Html.AntiForgeryToken()
+<input type="hidden" name="other" value="true">
+<input type="hidden" name="Number" value="@guess.Number">
+@await Html.PartialAsync("_AccountFields", (other.Form, Model.Owners))
+@if (Model.RefusedForm != form)
+{
+<p><button class="plain">Add</button></p>
+}
+</form>
+</details>
+</div>
 }
 </section>
+}
 <section class="card">
 <h2>Add an account</h2>
 <p>Also add your savings accounts, with the short number that Knab uses. Then saving does not count as spending.</p>
-<form id="account" method="post">
+<form id="account" method="post" action="/transacties/rekeningen">
+@Html.AntiForgeryToken()
 <label>Account number <input type="text" name="Number" value="@Model.Form.Number" required></label>
-<label>Name <input type="text" name="Name" value="@Model.Form.Name" required></label>
-<label>Kind
-<select name="Kind" required>
-<option value="">Choose a kind</option>
-@foreach (var (value, label) in AccountForm.Kinds)
-{
-    <option value="@value" selected="@(value == Model.Form.Kind)">@label</option>
-}
-</select>
-</label>
-<label>Whose
-<select name="Owner" required>
-@foreach (var (value, label) in Model.Owners)
-{
-    <option value="@value" selected="@(value == Model.Form.Owner)">@label</option>
-}
-</select>
-</label>
+@await Html.PartialAsync("_AccountFields", (Model.Form, Model.Owners))
 @if (Model.Owners.Count == 1)
 {
 <p>A personal account needs that person in the budget first. Add a <a href="/budget/regel">budget line</a> or an <a href="/budget/inkomen">income</a> for that person.</p>
 }
-@if (!Model.Refused)
+@if (Model.RefusedForm != "account")
 {
-<p><button>Add</button></p>
+<p><button class="@(open ? "plain" : null)">Add</button></p>
 }
 </form>
 <p><a href="/transacties/inlezen">Import a file</a></p>
 </section>
+</div>
 
 @section Savebar {
-@if (Model.Refused)
+@if (Model.RefusedForm is { } refused)
 {
-<div class="savebar"><div class="wrap"><p><strong>This account is not saved.</strong></p><button form="account">Add</button></div></div>
+<div class="savebar"><div class="wrap"><p><strong>This account is not saved.</strong></p><button form="@refused">@(refused.StartsWith("change-", StringComparison.Ordinal) ? "Save" : "Add")</button></div></div>
 }
 }

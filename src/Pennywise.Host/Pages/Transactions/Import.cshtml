@@ -38,6 +38,12 @@
     var questions = added.Where(row => !result.Placed.ContainsKey(row.Id)).ToList();
 
 <partial name="_NextSteps" model="Model.Next" />
+    @if (Model.BillsChange is { } change)
+    {
+<section class="card" role="status">
+<p>@change</p>
+</section>
+    }
     @if (Model.MayBeCutOff)
     {
 <section class="card" role="alert">
