@@ -7,6 +7,8 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 words=${PENNYWISE_BLOCKED_WORDS:-$HOME/pennywise-private/blocked-words.txt}
+# Real amounts of the owner, one per line, for example 1.234,56. Also only on his machine.
+amounts=${PENNYWISE_BLOCKED_AMOUNTS:-$HOME/pennywise-private/blocked-amounts.txt}
 case "${1:---staged}" in
   --staged) list() { git diff --cached --name-only --diff-filter=ACMR -z; }; show() { git show ":$1"; } ;;
   --all)    list() { git ls-files -z; }; show() { if [ -f "$1" ]; then cat "$1"; fi; } ;;
@@ -30,6 +32,11 @@ while IFS= read -r -d '' f; do
   ibans=$(grep -oiE 'NL[0-9]{2} ?[A-Z]{4}( ?[0-9]){10}' <<<"$body" | grep -viE '^NL[0-9]{2} ?TEST' || true)
   [ -z "$ibans" ] || refuse "$f contains a bank account number"
   # The matching word itself is not printed: this output can end up in a public pull request.
+  # An amount can have its cents in a tag of their own. The line is named, the amount is not.
+  if [ -s "$amounts" ]; then
+    lines=$(sed -E 's#</?small>##g; s/<[^>]*>/ /g' <<<"$body" | grep -nwFf "$amounts" | cut -d: -f1 | head -5 | tr '\n' ' ' || true)
+    [ -z "$lines" ] || refuse "$f has an amount from the real data of the owner, line $lines: use a made-up one"
+  fi
   if [ -s "$patterns" ] && grep -qiwFf "$patterns" <<<"$body"; then refuse "$f contains a word from the private list"; fi
 done < <(list)
 exit $fail

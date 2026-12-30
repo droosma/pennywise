@@ -6,7 +6,7 @@ Open the pages in a browser: [overview.html](overview.html), [budget.html](budge
 
 ## Rules for numbers
 
-1. **Each amount once.** Do not repeat an amount in another form on the same row, unless it is a different number: per month and per year are different, "299,39 per month" under "299,39 per month" is not.
+1. **Each amount once.** Do not repeat an amount in another form on the same row, unless it is a different number: per month and per year are different, "312,40 per month" under "312,40 per month" is not.
 2. **The unit is in the head of the column, once.** No "per month" on a row.
 3. **Right-aligned, with digits of equal width** (`.n`), so that a longer number is a larger number.
 4. **The cents are smaller and lighter** (`<small>,39</small>`). They are there to check, not to read first.
