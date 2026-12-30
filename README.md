@@ -32,6 +32,8 @@ For your payments, you can:
 
 [docs/import.md](docs/import.md) explains these.
 
+For a “what if”, such as a lost job, you can keep scenarios with other incomes, one-off amounts and savings. A scenario never changes the budget. Pennywise does not show a result for it yet. [docs/scenarios.md](docs/scenarios.md) explains these.
+
 ## Start
 
 Needs the .NET SDK from `global.json`.

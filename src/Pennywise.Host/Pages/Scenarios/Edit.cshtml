@@ -1,0 +1,152 @@
+@page "/scenarios/{id:long}"
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Scenarios
+@model EditModel
+@{
+    ViewData["Title"] = Model.Title;
+    var form = Model.Form;
+    var action = $"/scenarios/{Model.Id}";
+}
+<div class="sheet">
+<p class="links"><a href="/scenarios">Back to the scenarios</a></p>
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Unsaved)
+{
+<p><span class="state">Not saved</span></p>
+}
+@if (Model.Errors.Count > 0)
+{
+<p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>
+}
+<form id="scenario" class="scenario" method="post" action="@action">
+@Html.AntiForgeryToken()
+<button class="enter" tabindex="-1" aria-hidden="true">Save</button>
+<div class="pair">
+<label>Name
+<input type="text" name="Name" value="@form.Name" aria-invalid="@Invalid("Name")">
+@{ Error("Name"); }
+</label>
+<label>Start month
+<input type="month" name="Start" value="@form.Start" placeholder="yyyy-mm" aria-invalid="@Invalid("Start")">
+@{ Error("Start"); }
+</label>
+</div>
+
+@if (Model.People.Count == 0)
+{
+<p class="notice">There is no income in the budget yet. <a href="/budget/inkomen">Enter an income</a></p>
+}
+@for (var p = 0; p < Model.People.Count; p++)
+{
+var person = Model.People[p];
+<section id="person-@p">
+<h2>Income of <bdi>@person.Owner</bdi></h2>
+<p class="hint muted">Net amounts per month.</p>
+@foreach (var i in person.Rows)
+{
+var row = form.Incomes[i];
+var key = $"Incomes[{i}]";
+<div class="entry">
+<input type="hidden" name="@(key).Owner" value="@row.Owner">
+<label class="what">Income
+<input type="text" name="@(key).Name" value="@row.Name" aria-invalid="@Invalid($"{key}.Name")">
+@{ Error($"{key}.Name"); }
+</label>
+<label>From
+<input type="month" name="@(key).From" value="@row.From" placeholder="yyyy-mm" aria-invalid="@Invalid($"{key}.From")">
+@{ Error($"{key}.From"); }
+</label>
+<label>Up to and including
+<input type="month" name="@(key).UpTo" value="@row.UpTo" placeholder="yyyy-mm" aria-invalid="@Invalid($"{key}.UpTo")">
+@{ Error($"{key}.UpTo"); }
+</label>
+<label>Net per month
+<input class="n" type="text" inputmode="decimal" name="@(key).Amount" value="@row.Amount" aria-invalid="@Invalid($"{key}.Amount")">
+@{ Error($"{key}.Amount"); }
+</label>
+<button class="plain" name="remove" value="income:@i" formaction="@action#person-@p">Remove</button>
+</div>
+}
+@foreach (var gap in person.Gaps)
+{
+<p class="gap">@gap</p>
+}
+<input type="hidden" name="Stops[@p].Owner" value="@person.Owner">
+<div class="quick">
+<label>Last month of the salary
+<input type="month" name="Stops[@p].Month" value="@form.Stops[p].Month" placeholder="yyyy-mm" aria-invalid="@Invalid($"Stops[{p}].Month")">
+</label>
+<button class="secondary" name="add" value="stop:@p" formaction="@action#person-@p">Salary stops after this month</button>
+<button class="secondary" name="add" value="benefit:@p" formaction="@action#person-@p">Add a benefit</button>
+</div>
+@{ Error($"Stops[{p}].Month"); }
+<p class="hint muted">Benefit: type the net amount per month. The amount and the duration for your situation come from UWV. Pennywise does not calculate them. For a benefit that goes down, add a step for each amount.</p>
+</section>
+}
+
+<section id="oneoffs">
+<h2>One-off amounts</h2>
+<p class="hint muted">For example severance pay or holiday pay. A large bill that is coming gets a minus, for example -2.500.</p>
+@for (var i = 0; i < form.OneOffs.Count; i++)
+{
+var row = form.OneOffs[i];
+var key = $"OneOffs[{i}]";
+<div class="entry">
+<label class="what">What
+<input type="text" name="@(key).Name" value="@row.Name" aria-invalid="@Invalid($"{key}.Name")">
+@{ Error($"{key}.Name"); }
+</label>
+<label>Month
+<input type="month" name="@(key).Month" value="@row.Month" placeholder="yyyy-mm" aria-invalid="@Invalid($"{key}.Month")">
+@{ Error($"{key}.Month"); }
+</label>
+<label>Net amount
+<input class="n" type="text" inputmode="decimal" name="@(key).Amount" value="@row.Amount" aria-invalid="@Invalid($"{key}.Amount")">
+@{ Error($"{key}.Amount"); }
+</label>
+<button class="plain" name="remove" value="oneoff:@i" formaction="@action#oneoffs">Remove</button>
+</div>
+}
+<div class="quick">
+<button class="secondary" name="add" value="oneoff" formaction="@action#oneoffs">One-off amount</button>
+</div>
+</section>
+
+<section>
+<h2>Savings</h2>
+<div class="pair">
+<label>Savings that count
+<input class="n" type="text" inputmode="decimal" name="Savings" value="@form.Savings" aria-invalid="@Invalid("Savings")">
+@{ Error("Savings"); }
+</label>
+<label>Of this, do not touch
+<input class="n" type="text" inputmode="decimal" name="Keep" value="@form.Keep" aria-invalid="@Invalid("Keep")">
+@{ Error("Keep"); }
+</label>
+</div>
+</section>
+@if (!Model.Unsaved)
+{
+<div class="actions"><button>Save</button></div>
+}
+</form>
+</div>
+
+@section Savebar {
+@if (Model.Unsaved)
+{
+<div class="savebar"><div class="wrap"><p><strong>Your changes are not saved.</strong></p><button form="scenario">Save</button></div></div>
+}
+}
+
+@functions {
+    string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
+
+    void Error(string field)
+    {
+        if (Model.Errors.TryGetValue(field, out var message))
+        {
+<span class="error">@message</span>
+        }
+    }
+}

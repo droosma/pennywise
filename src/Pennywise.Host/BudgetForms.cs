@@ -29,14 +29,15 @@ public static class BudgetForms
 
     public static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    public static decimal Amount(string? text, IDictionary<string, string> errors)
+    public static decimal Amount(
+        string? text, IDictionary<string, string> errors, string field = "Amount", bool canBeBelowZero = false)
     {
         if (Clean(text) is null)
-            errors["Amount"] = "Enter an amount.";
+            errors[field] = "Enter an amount.";
         else if (!Dutch.TryAmount(text!, out var amount))
-            errors["Amount"] = "This is not an amount. Type for example 1.234,50.";
-        else if (amount < 0)
-            errors["Amount"] = "An amount cannot be below zero.";
+            errors[field] = "This is not an amount. Type for example 1.234,50.";
+        else if (amount < 0 && !canBeBelowZero)
+            errors[field] = "An amount cannot be below zero.";
         else
             return amount;
 

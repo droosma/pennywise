@@ -75,6 +75,9 @@ public static partial class Dutch
 
     public static string Month(int month) => Months[month - 1];
 
+    public static string MonthYear(DateOnly date) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Months[date.Month - 1]} {date.Year}");
+
     public static string Date(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{date.Day} {Months[date.Month - 1]} {date.Year}");
 

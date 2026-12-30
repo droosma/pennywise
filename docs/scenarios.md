@@ -1,0 +1,21 @@
+# Scenarios
+
+A scenario answers "what if", for example when an income stops. It is kept apart from the budget: it never changes the real incomes, the budget or the Excel file. Pennywise does not show a result for a scenario yet.
+
+The menu item `Scenarios` (`/scenarios`) lists the scenarios with the month in which each starts. Make a new one with a name and a start month, copy one, or remove one. Pennywise asks before it removes.
+
+## The form
+
+A new scenario starts with the real income of each person, without an end. Nothing is kept until you select `Save`.
+
+| You want to | Do this |
+|---|---|
+| End a salary | Enter the last month and select `Salary stops after this month`. It ends the first income of that person |
+| Add a benefit | Select `Add a benefit` and type the net amount per month. For a benefit that goes down, add a step for each amount |
+| Add severance pay or holiday pay | Select `One-off amount` |
+| Add a large bill that is coming | Select `One-off amount` and type the amount with a minus, for example `-2.500` |
+| Type the savings | `Savings that count`, and under `Of this, do not touch` the part that must stay |
+
+The amount and the duration of a benefit for your situation come from UWV. Pennywise does not calculate them.
+
+A month without any income of a person is allowed. The page names these months. In a browser without a month picker, type a month as `2027-03`.

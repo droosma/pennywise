@@ -15,6 +15,7 @@ builder.Services.AddSingleton(Copies.Beside(database));
 builder.Services.AddSingleton<DailyCopy>();
 builder.Services.AddHostedService(services => services.GetRequiredService<DailyCopy>());
 builder.Services.AddSingleton<BudgetStore>();
+builder.Services.AddSingleton<ScenarioStore>();
 var excelFolder = builder.Configuration["Excel:Folder"];
 builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<ExcelFollower>(
     services, string.IsNullOrWhiteSpace(excelFolder) ? folder : excelFolder));

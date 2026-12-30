@@ -75,6 +75,10 @@ public sealed partial class EnglishPagesTests : IDisposable
         await Get(saved.Headers.Location!.ToString());
         await Send(TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "10")));
         await Get("/instellingen?fout=verlopen");
+        await Get("/scenarios");
+        var scenario = await TemporaryHost.Submit(browser, "/scenarios", "/scenarios", ("name", "Less"), ("start", "2027-01"));
+        await Get(scenario.Headers.Location!.ToString());
+        await Send(TemporaryHost.Submit(browser, "/scenarios", scenario.Headers.Location!.ToString(), ("Name", "")));
 
         var dutch = pages.SelectMany(page => DutchWord().Matches(Visible(page)).Select(match => match.Value)).Distinct();
 
