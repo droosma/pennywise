@@ -8,10 +8,7 @@
     var row = Model.Payment.Transaction;
 }
 <p class="links"><a href="@Model.Back">Back to the list</a></p>
-@{
-    var pending = Model.Active is { } unsaved && (unsaved.Problem is not null || unsaved.Split.Count > 0);
-}
-@if (pending)
+@if (Model.Active is { Unsaved: true })
 {
 <p><span class="state">Not saved</span></p>
 }
@@ -42,7 +39,7 @@
 </section>
 
 @section Savebar {
-@if (pending)
+@if (Model.Active is { Unsaved: true })
 {
 <div class="savebar"><div class="wrap"><p><strong>Your answer is not saved yet.</strong></p><button form="pending">Save</button></div></div>
 }
