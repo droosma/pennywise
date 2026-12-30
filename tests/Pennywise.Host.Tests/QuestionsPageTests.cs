@@ -229,6 +229,49 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Change_the_split_is_refused_when_somebody_changed_the_payment_after_the_answer()
+    {
+        var browser = await SignedIn();
+        var property = AddLine("Onroerendezaakbelasting", 300m);
+        var sewer = AddLine("Rioolheffing", 200m);
+        await Import(browser, Row("T1", "02-12-2026", "500,00", Town));
+        var saved = await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"));
+        var key = Key(saved);
+        var seen = Store.Payments();
+        Store.Place(Assert.Single(seen).Id, new Placement.Outside("feest"), new PlacedBy.Person(User));
+
+        var opened = await Read(await browser.GetAsync($"{Page}?split={key}"));
+        var refused = await Post(browser, $"{Page}?handler=Split&key={key}", ("Kind", "lines"), ("Lines", $"{property}"),
+            ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
+
+        Assert.Contains("Somebody changed a payment of this answer after it. Nothing is changed.", opened);
+        Assert.DoesNotContain("Save this split</button>", opened);
+        Assert.Contains("Somebody changed a payment of this answer after it. Nothing is changed.", refused);
+        Assert.False(Store.PlaceAgain(seen, [(seen[0].Id, new Placement.Outside("cadeau"))], User));
+        Assert.Equal("feest", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
+    }
+
+    [Fact]
+    public async Task An_answer_that_is_no_longer_kept_can_not_be_changed_or_undone()
+    {
+        var browser = await SignedIn();
+        var property = AddLine("Onroerendezaakbelasting", 300m);
+        var sewer = AddLine("Rioolheffing", 200m);
+        await Import(browser, Row("T1", "02-12-2026", "500,00", Town));
+        await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Always", "true"));
+        var before = Allocations();
+
+        var split = await Post(browser, $"{Page}?handler=Split&key=0123abcd", ("Kind", "lines"), ("Lines", $"{property}"),
+            ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
+        var undone = await Post(browser, $"{Page}?handler=Undo", ("key", "0123abcd"));
+
+        Assert.Contains("This answer can no longer be changed here. Nothing is changed.", split);
+        Assert.Contains("This answer can no longer be undone here. Nothing is changed.", undone);
+        Assert.Equal(before, Allocations());
+        Assert.Single(RuleStore.All());
+    }
+
+    [Fact]
     public async Task Undo_also_puts_back_what_the_rule_placed_and_removes_the_rule()
     {
         var browser = await SignedIn();
@@ -273,6 +316,8 @@ public sealed partial class QuestionsPageTests : IDisposable
         var old = AddLine("Oud water", 20m);
         var current = AddLine("Water", 20m);
         var oldRule = RuleStore.Add(new Rule(0, Water, null, null, null, false, new RuleTarget.Lines([old])), User);
+        await Import(browser, Row("W0", "01-12-2025", "20,00", Water));
+        Assert.Equal($"W0 {old} -2000", Allocations());
         _host.Services.GetRequiredService<BudgetStore>().StopLine(old, new DateOnly(2026, 1, 1), User);
         await Import(browser, Row("W1", "01-12-2026", "20,00", Water));
         var saved = await Answer(browser, Ids(), ("Lines", $"{current}"), ("Always", "true"));
@@ -284,6 +329,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Equal(oldRule, rule.Id);
         Assert.Equal(new RuleTarget.Lines([old]), rule.Target);
         Assert.Single(Store.Unplaced());
+        Assert.Equal($"W0 {old} -2000", Allocations());
     }
 
     [Fact]
