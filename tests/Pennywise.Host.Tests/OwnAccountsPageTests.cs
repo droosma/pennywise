@@ -127,6 +127,22 @@ public sealed class OwnAccountsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_bills_account_takes_over_and_the_message_says_so()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Year);
+
+        var response = await TemporaryHost.Submit(browser, ImportPage, Page,
+            ("rows[0].Number", "1000001"), ("rows[0].Name", "Sparen"), ("rows[0].Kind", "Bills"),
+            ("rows[0].Owner", "joint"), ("rows[0].Own", "true"));
+        var saved = await Read(await browser.GetAsync(response.Headers.Location));
+
+        Assert.Contains("Sparen is now the bills account, not Lasten.", saved);
+        var stored = Store.Accounts().Single(account => account.Number == "1000001").Id;
+        Assert.Equal(stored, _host.Services.GetRequiredService<BalanceStore>().BillsAccount);
+    }
+
+    [Fact]
     public async Task An_account_that_was_not_offered_is_not_added()
     {
         var browser = await SignedIn();

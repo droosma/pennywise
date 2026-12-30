@@ -130,6 +130,20 @@ public sealed partial class ImportTests : IDisposable
         Assert.Empty(Store.Accounts());
     }
 
+    [Fact]
+    public async Task A_new_bills_account_in_a_file_takes_over_and_the_page_says_so()
+    {
+        var browser = await SignedIn();
+        AddAccount("NL00TEST0000000005", "Oud");
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "10,00")),
+            Account("Lasten", "Bills")));
+
+        Assert.Contains("Lasten is now the bills account, not Oud.", page);
+        var stored = Store.Accounts().Single(account => account.Number == Bills).Id;
+        Assert.Equal(stored, _host.Services.GetRequiredService<BalanceStore>().BillsAccount);
+    }
+
     [Theory]
     [InlineData("11-12-2026", true)]
     [InlineData("01-12-2026", false)]
