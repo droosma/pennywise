@@ -1,12 +1,63 @@
-@model Pennywise.Host.Notice?
-@if (Model is not null)
+@model object?
+@if (Model is Pennywise.Host.ChangeNotice change)
+{
+<section class="saved" role="status">
+@if (change.Total is null && change.When.Length == 0)
+{
+<p>@change.What</p>
+}
+else
+{
+<div>
+<p class="what">@change.What</p>
+@if (change.Before is not null || change.After is not null)
+{
+<p class="from-to">@if (change.Before is { } before)
+{
+<s>@Dutch.Amount(before.Amount)</s>
+@if (change.After is { } next)
+{
+@(before.Rhythm == next.Rhythm ? " " : $" {before.Rhythm} ")@:→
+}
+}
+@if (change.After is { } after)
+{
+<strong>@Dutch.Amount(after.Amount)</strong> @after.Rhythm
+}
+else
+{
+@change.Before!.Rhythm
+}</p>
+}
+@if (change.When.Length > 0)
+{
+<p class="muted">@change.When@if (change.OtherReading is { } other)
+{
+@($". You typed {Dutch.Grouped(change.After!.Amount)}. ")<a href="@other.Url">@other.Text</a>
+}</p>
+}
+</div>
+}
+@if (change.Total is { } total)
+{
+<div class="effect">
+<p><strong>@total.Budget: @Dutch.Amount(total.PerMonth) per month</strong><br><span class="muted">@Dutch.MoreOrLess(total.Difference)</span></p>
+@if (change.Link is { } link)
+{
+<p><a href="@link.Url">@link.Text</a></p>
+}
+</div>
+}
+</section>
+}
+else if (Model is Pennywise.Host.Notice notice)
 {
 <section class="card" role="status">
-@foreach (var line in Model.Lines)
+@foreach (var line in notice.Lines)
 {
 <p>@line</p>
 }
-@if (Model.Link is { } link)
+@if (notice.Link is { } link)
 {
 <p class="links"><a href="@link.Url">@link.Text</a></p>
 }

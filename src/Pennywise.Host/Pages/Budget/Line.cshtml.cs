@@ -39,7 +39,7 @@ public sealed class LineModel(
     public BudgetLine? Line { get; private set; }
     public LineForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
-    public Notice? Notice { get; private set; }
+    public object? Notice { get; private set; }
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public IReadOnlyList<string> Groups { get; private set; } = [];
     public IReadOnlyList<HistoryEntry> History { get; private set; } = [];
@@ -55,13 +55,15 @@ public sealed class LineModel(
         _ => kind.ToString(),
     };
 
-    public IActionResult OnGet(long? id, string? melding, string? fout)
+    public IActionResult OnGet(long? id, string? melding, string? fout, string? bedrag, string? vanaf)
     {
         if (!Load(id))
             return Missing();
 
-        Notice = fout == "verlopen" ? Notice.Expired : notices.Find(melding);
-        Form = Stored();
+        Notice = fout == "verlopen" ? Host.Notice.Expired : (object?)notices.FindChange(melding) ?? notices.Find(melding);
+        Form = Stored(DateOnly.TryParseExact(vanaf, DateFormat, out var at) ? at : null);
+        if (Line is not null && Dutch.TryAmount(bedrag ?? "", out var amount))
+            Form.Amount = Input(amount);
         return Page();
     }
 
@@ -111,9 +113,7 @@ public sealed class LineModel(
             return Conflict(form);
         }
 
-        var start = line.StoppedFrom is { } old && old < from ? old : from;
-        DateOnly? until = line.StoppedFrom is { } other ? (other > from ? other : from) : null;
-        return Saved(line.Id, line, start, until, [$"The line stops from {Dutch.Date(from)}."]);
+        return Stopped(line, from);
     }
 
     public IActionResult OnPostCorrect(long? id, LineForm form)
@@ -225,8 +225,7 @@ public sealed class LineModel(
             return Page();
 
         var id = store.AddLine(new NewLine(owner, group, name, part, kind, version), UserId, Clean(Form.Note), Form.Seen);
-        var from = version.From!.Value;
-        return Saved(id, null, from, null, [Read(version)]);
+        return Added(id, version);
     }
 
     private IActionResult Change(BudgetLine line)
@@ -249,10 +248,7 @@ public sealed class LineModel(
         var renamed = (group, name, part) != (line.Group, line.Name, line.Part);
         if (!renamed && !newAmount)
         {
-            var nothing = new List<string> { "Nothing changed, so nothing is saved.", Read(version) };
-            if (Clean(Form.Note) is not null)
-                nothing.Add("The note is not kept.");
-            Notice = new Notice(nothing);
+            Notice = ChangeNotice.Unchanged(Clean(Form.Note) is null ? "" : "The note is not kept.");
             return Page();
         }
 
@@ -266,41 +262,75 @@ public sealed class LineModel(
             return Conflict(Form);
         }
 
-        var lines = new List<string>();
-        if (renamed)
-            lines.Add("The name is changed, also for earlier dates.");
-        if (!newAmount)
-        {
-            lines.Add("The amounts do not change.");
-            return Redirected(line.Id, new Notice(["Saved.", .. lines]));
-        }
-
-        lines.Add(Read(version));
-        var after = store.Lines().Single(other => other.Id == line.Id);
-        return Saved(line.Id, line, from, after.NextChangeAfter(from), lines);
+        return newAmount ? Changed(line, version) : Renamed(line, group, name, part);
     }
 
-    private IActionResult Saved(long id, BudgetLine? before, DateOnly from, DateOnly? until, List<string> extra)
+    private RedirectResult Added(long id, AmountVersion version)
     {
         var lines = store.Lines();
-        var after = lines.Single(line => line.Id == id);
-        var perYear = after.PerYear(from) - (before?.PerYear(from) ?? 0m);
-        var total = BudgetView.Of(lines, store.Incomes(), after.Owner, from).All.Total;
-        var whose = IndexModel.Label(after.Owner);
-
-        var text = new List<string> { "Saved." };
-        text.AddRange(extra);
-        text.Add($"This changes the period {Period(from, until)}.");
-        if (until is { } next && next != after.StoppedFrom && after.On(next) is { } later)
-            text.Add($"From {Dutch.Date(next)} it is {Dutch.Euro(later.Amount)} {Dutch.Rhythm(later.Rhythm)}.");
-        text.Add($"Difference for this line: {Dutch.Change(perYear / 12)} per month, {Dutch.Change(perYear)} per year.");
-        text.Add($"Difference for the total ({whose}): {Dutch.Change(perYear / 12)} per month, {Dutch.Change(perYear)} per year.");
-        text.Add($"The total is then {Dutch.Euro(total.PerMonth)} per month, {Dutch.Euro(total.PerYear)} per year.");
-
-        return Redirected(id, new Notice(text, new NoticeLink(
-            $"See the budget on {Dutch.Date(from)}",
-            $"/budget?van={Uri.EscapeDataString(after.Owner)}&datum={Input(from)}")));
+        var line = lines.Single(other => other.Id == id);
+        var from = version.From!.Value;
+        return Redirected(id, new ChangeNotice(
+            $"Added: {Named(line.Name, line.Part)}", null, AmountText.Of(version), $"{From(from, null)}, until you stop it",
+            Total(line.Owner, lines.Where(other => other.Id != id).ToList(), lines, from),
+            ChangeNotice.See(line.Owner, from), OtherReading(id, version.Amount, from)));
     }
+
+    private RedirectResult Changed(BudgetLine before, AmountVersion version)
+    {
+        var lines = store.Lines();
+        var after = lines.Single(line => line.Id == before.Id);
+        var from = version.From!.Value;
+        var later = after.Versions.Select(other => other.From)
+            .Where(date => date > from && !(date >= after.StoppedFrom))
+            .Min();
+        var old = before.IgnoringStop(from);
+        return Redirected(before.Id, new ChangeNotice(
+            $"Saved: {Named(after.Name, after.Part)}", old is null ? null : AmountText.Of(old), AmountText.Of(version),
+            From(from, later), Total(after.Owner, Replaced(lines, before), lines, from),
+            ChangeNotice.See(after.Owner, from), OtherReading(before.Id, version.Amount, from)));
+    }
+
+    private RedirectResult Renamed(BudgetLine before, string group, string name, string? part)
+    {
+        var (old, now) = (Named(before.Name, before.Part), Named(name, part));
+        var what = old == now ? $"Saved: {now} is now in the group {group}" : $"Saved: {old} is now called {now}";
+        var when = old != now && group != before.Group ? $"In the group {group} now" : "";
+        return Redirected(before.Id, new ChangeNotice(what, null, null, when, null, null, null));
+    }
+
+    private RedirectResult Stopped(BudgetLine before, DateOnly stop)
+    {
+        var lines = store.Lines();
+        var never = stop <= before.Start;
+        var last = never ? before.Start!.Value : stop.AddDays(-1);
+        var changed = before.StoppedFrom is { } old && old < stop ? old : stop;
+        return Redirected(before.Id, new ChangeNotice(
+            $"Stopped: {Named(before.Name, before.Part)}", AmountText.Of(before.IgnoringStop(last)!), null,
+            never ? "It never counts" : $"Last month: {Dutch.MonthYear(last)}",
+            Total(before.Owner, Replaced(lines, before), lines, changed),
+            ChangeNotice.See(before.Owner, changed), null));
+    }
+
+    private static string Named(string name, string? part) => part is null ? name : $"{name}, {part}";
+
+    private static List<BudgetLine> Replaced(IReadOnlyList<BudgetLine> lines, BudgetLine before) =>
+        lines.Select(line => line.Id == before.Id ? before : line).ToList();
+
+    private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date)
+    {
+        var incomes = store.Incomes();
+        var total = BudgetView.Of(after, incomes, owner, date).All.Total.PerMonth;
+        return new TotalText(IndexModel.Label(owner), total, total - BudgetView.Of(before, incomes, owner, date).All.Total.PerMonth);
+    }
+
+    private NoticeLink? OtherReading(long id, decimal saved, DateOnly from) =>
+        Dutch.OtherReading(Form.Amount!) is { } other && other != saved
+            ? new NoticeLink($"I meant {Dutch.Euro(other)}",
+                $"/budget/regel/{id}?bedrag={Uri.EscapeDataString(Input(other))}&vanaf={Input(from)}")
+            : null;
+
+    private RedirectResult Redirected(long id, ChangeNotice notice) => Redirect($"/budget/regel/{id}?melding={notices.Add(notice)}");
 
     private RedirectResult Redirected(long id, Notice notice) => Redirect($"/budget/regel/{id}?melding={notices.Add(notice)}");
 
@@ -395,10 +425,7 @@ public sealed class LineModel(
         return (group ?? "", name ?? "", part);
     }
 
-    private string Read(AmountVersion version) =>
-        $"You typed “{Form.Amount!.Trim()}”. Read as {Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)}.";
-
-    private LineForm Stored()
+    private LineForm Stored(DateOnly? at = null)
     {
         var from = FirstOfNextMonth(time);
         if (Line is null)
@@ -408,7 +435,7 @@ public sealed class LineModel(
                 Seen = _changes.Select(change => change.Id).DefaultIfEmpty().Max(),
             };
 
-        from = DefaultFrom(Line);
+        from = at is { } asked && !(asked < Line.Start) ? asked : DefaultFrom(Line);
         var version = Line.IgnoringStop(from)!;
         var (every, unit) = version.Rhythm switch
         {

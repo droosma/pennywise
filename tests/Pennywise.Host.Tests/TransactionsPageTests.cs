@@ -91,8 +91,9 @@ public sealed partial class TransactionsPageTests : IDisposable
         var saved = await Place(browser, $"/transacties/anders/{payment}", ("Kind", "lines"), ("Lines", $"{sewer}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
-        Assert.Contains("This replaces an earlier rule", after);
-        Assert.Contains("Other payments that were already placed stay where they are.", after);
+        Assert.Contains("<p>Saved: Gemeente Voorbeeld, -€ 30,00, 1 March 2026</p>", after);
+        Assert.Contains("<p>It is now on: Wonen · Riool.</p>", after);
+        Assert.Contains("<p>This replaces an earlier rule for new payments.</p>", after);
         Assert.Equal(new RuleTarget.Lines([sewer]), Assert.Single(Rules.All()).Target);
     }
 
