@@ -89,7 +89,7 @@ public sealed class StartModel(BudgetStore store, TimeProvider time, IDataProtec
         var lines = sheet.Lines.Select(ToNewLine)
             .Select((line, index) => new BudgetLine(index, line.Owner, line.Group, line.Name, line.Part, line.Kind, [line.Amount], null))
             .ToList();
-        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var today = BudgetForms.Today(time);
         Views = BudgetView.Owners(lines, sheet.Incomes)
             .Select(owner => (owner, BudgetView.Of(lines, sheet.Incomes, owner, today)))
             .ToList();

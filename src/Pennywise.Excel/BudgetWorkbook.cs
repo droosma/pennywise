@@ -109,12 +109,7 @@ public static class BudgetWorkbook
 
     private static void Line(IXLWorksheet sheet, int row, BudgetLine line, AmountVersion version)
     {
-        var (every, unit) = version.Rhythm switch
-        {
-            { Weeks: > 0 } rhythm => (rhythm.Weeks, "week"),
-            { Months: var months } when months % 12 == 0 => (months / 12, "jaar"),
-            var rhythm => (rhythm.Months, "maand"),
-        };
+        var (every, unit) = Every(version.Rhythm);
         Text(sheet.Cell(row, 1), Label(line.Owner));
         Text(sheet.Cell(row, 2), line.Group);
         Text(sheet.Cell(row, 3), line.Name);
@@ -128,6 +123,13 @@ public static class BudgetWorkbook
             $"IF(H{row}=\"week\",F{row}*365.25/(7*G{row}),F{row}*12/(G{row}*IF(H{row}=\"jaar\",12,1)))" +
             $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)");
     }
+
+    private static (int Every, string Unit) Every(Rhythm rhythm) => rhythm switch
+    {
+        { Weeks: > 0 } => (rhythm.Weeks, "week"),
+        { Months: var months } when months % 12 == 0 => (months / 12, "jaar"),
+        _ => (rhythm.Months, "maand"),
+    };
 
     private static void Sums(IXLWorksheet sheet, int row, string perYear)
     {
@@ -194,7 +196,7 @@ public static class BudgetWorkbook
 
         Text(sheet.Cell(row, 1), "Wat later verandert (telt hierboven nog niet mee)");
         sheet.Cell(row, 1).Style.Font.Bold = true;
-        Header(sheet, ++row, "Van", "Groep", "Regel", "Onderdeel", "Vanaf", "Bedrag", "Elke", "Eenheid");
+        Header(sheet, ++row, "Van", "Groep", "Regel", "Onderdeel", "Vanaf", "Bedrag", "Elke", "Eenheid", "Soort");
         foreach (var change in later.OrderBy(change => change.From))
         {
             row++;
@@ -203,11 +205,14 @@ public static class BudgetWorkbook
             Text(sheet.Cell(row, 3), change.Line?.Name);
             Text(sheet.Cell(row, 4), change.Line?.Part);
             Day(sheet.Cell(row, 5), change.From);
+            if (change.Line is { } line)
+                Text(sheet.Cell(row, 9), StartSheet.Word(line.Kind));
             if (change is { Amount: { } amount, Rhythm: { } rhythm })
             {
                 Amount(sheet.Cell(row, 6), amount);
-                sheet.Cell(row, 7).Value = rhythm.Weeks > 0 ? rhythm.Weeks : rhythm.Months;
-                Text(sheet.Cell(row, 8), rhythm.Weeks > 0 ? "week" : "maand");
+                var (every, unit) = Every(rhythm);
+                sheet.Cell(row, 7).Value = every;
+                Text(sheet.Cell(row, 8), unit);
             }
             else
             {
