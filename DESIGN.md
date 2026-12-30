@@ -168,6 +168,16 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 
 **Decided.** After an import the app shows once which accounts look like the household's own: a savings account with a short number, or an account with the same holder. The user confirms them all at once and gives each a kind. More than half of the payments of a joint account can be transfers like these, and they need no rule and no model.
 
+### Deposits
+
+**Decided (2026-12-30).** Each partner pays a share into the joint account every month. That is not a budget line, not a transfer between own accounts and not a repayment. It is the money that the budget is paid with. It is a kind of its own: a **deposit** of a person, for a month.
+
+- The app knows how much it should be: the share of that person from the budget. Money from a person of the household to the joint account is a deposit when it is near that share, or when the same amount comes every month.
+- Another amount from the same person is something else, such as a repayment. So payments of one party with clearly different amounts are separate questions.
+- **The month.** A deposit usually comes at the end of the month before. From the 16th it counts for the next month, before that for the month itself. A name of a month in the description decides when it is there.
+- For each month the app shows what each person should deposit, what came in, and the difference. It says when a standing order has to change because the share changes.
+- Deposits are in no total of costs and in no comparison with the budget.
+
 ### Paid first, paid back later
 
 **Decided (2026-12-30).** An account can be used to pay something for a moment, after which the money comes back, or the other way round. Such payments belong together. **Where the money came from decides what it means:**
