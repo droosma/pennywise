@@ -196,24 +196,80 @@ public sealed class AccountsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task Saving_a_row_of_kind_bills_that_is_not_the_stored_bills_account_makes_it_the_bills_account()
+    public async Task With_a_joint_account_chosen_beside_a_bills_account_the_page_asks_which_one_it_is()
     {
         var browser = await SignedIn();
-        var joint = Store.AddAccount(Household, "Samen", AccountKind.Joint, "joint");
-        var bills = Store.AddAccount(Savings, "Vast", AccountKind.Pot, "joint");
-        Store.ChooseBillsAccount(joint);
-        using (var connection = _host.Services.GetRequiredService<Database>().Open())
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText = $"UPDATE account SET kind = 'Bills' WHERE id = {bills}";
-            command.ExecuteNonQuery();
-        }
+        var (joint, bills) = JointChosenBesideABillsAccount();
 
-        var saved = await Send(browser, "Change", ("id", $"{bills}"), ("Name", "Vast"), ("Kind", "Bills"),
-            ("Owner", "joint"));
+        var page = await Read(await browser.GetAsync(Page));
 
-        Assert.Contains("Vast is now the bills account, not Samen.", saved);
-        Assert.Equal(bills, Balances.BillsAccount);
+        Assert.Contains("<strong>Which one is the bills account?</strong> Samen is chosen, and Vast has the kind Bills account.", page);
+        Assert.Equal(joint, Balances.BillsAccount);
+
+        var saved = await Send(browser, "Bills", ("bills", $"{joint}"));
+
+        Assert.DoesNotContain("Which one is the bills account?", saved);
+        Assert.Equal((joint, AccountKind.Pot), (Balances.BillsAccount, Stored(bills).Kind));
+    }
+
+    [Theory]
+    [InlineData("Bills")]
+    [InlineData("Joint")]
+    public async Task Saving_only_a_new_name_never_moves_the_choice_of_the_bills_account(string renamed)
+    {
+        var browser = await SignedIn();
+        var (joint, bills) = JointChosenBesideABillsAccount();
+
+        var saved = await Send(browser, "Change", ("id", $"{(renamed == "Bills" ? bills : joint)}"), ("Name", "New name"),
+            ("Kind", renamed), ("Owner", "joint"));
+
+        Assert.Contains("Saved: New name.", saved);
+        Assert.DoesNotContain("is now the bills account", saved);
+        Assert.Equal((joint, AccountKind.Bills, AccountKind.Joint), (Balances.BillsAccount, Stored(bills).Kind, Stored(joint).Kind));
+    }
+
+    [Fact]
+    public async Task After_a_removal_the_rules_place_their_payments_again_and_the_rest_are_questions()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+        var budget = _host.Services.GetRequiredService<BudgetStore>();
+        budget.AddLine(
+            new NewLine("joint", "Home", "Water", null, LineKind.Bill, new AmountVersion(10m, Rhythm.Monthly, null)), User);
+        var line = budget.Lines().Single().Id;
+        Import(("T1", Savings, "Water"), ("T2", Savings, "Opzij"), ("T3", Savings, "Water"), ("T4", Savings, "Opzij"),
+            ("T5", Savings, "Opzij"));
+        _host.Services.GetRequiredService<Importer>().PlaceUnplaced();
+        _host.Services.GetRequiredService<RuleStore>()
+            .Add(new Rule(0, Savings, null, null, "Water", null, new RuleTarget.Lines([line])), User);
+
+        var saved = await Send(browser, "Remove", ("id", $"{savings}"));
+
+        Assert.Contains("Removed: Sparen. 3 payments are questions again. 2 payments placed by your rules.", saved);
+        Assert.Equal(["T2", "T4", "T5"], Store.Unplaced().Select(row => row.Transaction.Reference).Order());
+        Assert.Equal(
+            ["T1", "T3"],
+            Store.Payments().Where(payment => payment.Parts.Any(part => part.LineId == line))
+                .Select(payment => payment.Transaction.Reference).Order());
+    }
+
+    [Fact]
+    public async Task The_question_before_removing_says_that_a_payment_with_more_parts_is_asked_again_as_a_whole()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+        Import(("T1", Savings, "Opzij"), ("T2", Savings, "Opzij"));
+        _host.Services.GetRequiredService<Importer>().PlaceUnplaced();
+
+        var whole = await Read(await browser.GetAsync($"{Page}?remove={savings}"));
+        Execute("INSERT INTO allocation(transaction_id, cents, outside_reason, placed_by_user) " +
+            "SELECT transaction_id, 0, 'Gift', 'aad:test:sam' FROM allocation LIMIT 1");
+        var split = await Read(await browser.GetAsync($"{Page}?remove={savings}"));
+
+        Assert.DoesNotContain("more parts", whole);
+        Assert.Contains("1 payment of them has more parts. The whole payment becomes a question again, with all its parts.", split);
     }
 
     [Fact]
@@ -330,6 +386,23 @@ public sealed class AccountsPageTests : IDisposable
 
         Assert.DoesNotContain("<b>Pot</b>", page);
         Assert.Contains("&lt;b&gt;Pot&lt;/b&gt;", page);
+    }
+
+    private (long Joint, long Bills) JointChosenBesideABillsAccount()
+    {
+        var joint = Store.AddAccount(Household, "Samen", AccountKind.Joint, "joint");
+        var bills = Store.AddAccount(Savings, "Vast", AccountKind.Pot, "joint");
+        Store.ChooseBillsAccount(joint);
+        Execute($"UPDATE account SET kind = 'Bills' WHERE id = {bills}");
+        return (joint, bills);
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = _host.Services.GetRequiredService<Database>().Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     private void Import(params (string Reference, string Counter, string Description)[] rows) => Store.Import(

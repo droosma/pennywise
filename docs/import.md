@@ -47,11 +47,17 @@ The model works in the background, so just after an import there can be fewer pr
 
 A payment to or from one of your own accounts is a transfer. It does not count as spending, and you do not need a rule for it.
 
-Add your other accounts on `Own accounts` (`/transacties/rekeningen`), also each savings account, with the short number that Knab uses for it. When you add an account, Pennywise places the open payments again. Payments that are already placed stay where they are. You cannot change or remove an account.
+Add your other accounts on `Own accounts` (`/transacties/rekeningen`), also each savings account, with the short number that Knab uses for it. When you add an account, Pennywise places the open payments again. Payments that are already placed stay where they are.
+
+The page has one row for each account. Open a row to change the name, the kind and the owner. The number does not change. Select `This is not my account` to remove an account. Pennywise first says how many payments become a question again, and which of your rules are removed. You cannot remove an account with an imported statement or a typed balance.
+
+Choose the bills account on the same page, under `Bills account`. Only one account can be the bills account.
+
+The list `Not my accounts` shows each account that you did not tick. Select `It is mine after all` to add it.
 
 ### Confirm the accounts that Pennywise finds
 
-After an import, Pennywise can see that an account looks like your own, for example a savings account with a short number. The import result and the page `Questions` then link to `Own accounts` (`/transacties/eigen-rekeningen`). Check the name, the kind and the owner of each account, untick what is not yours, and select `Save`. Payments to and from the ticked accounts that are not placed yet become transfers. Pennywise does not offer an unticked account again.
+After an import, Pennywise can see that an account looks like your own, for example a savings account with a short number. The import result and the page `Questions` then link to `Own accounts` (`/transacties/eigen-rekeningen`). Check the name, the kind and the owner of each account, untick what is not yours, and select `Save`. Payments to and from the ticked accounts that are not placed yet become transfers. Pennywise does not offer an unticked account again. You find it on `Own accounts`, under `Not my accounts`. Pennywise does not offer the bank itself, or an account that only sent money by iDEAL.
 
 A question about one account also has a link to this page, with `Also an own account`.
 

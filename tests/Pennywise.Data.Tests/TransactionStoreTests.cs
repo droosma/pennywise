@@ -271,6 +271,36 @@ public sealed class TransactionStoreTests : IDisposable
         Assert.Single(_store.Payments());
     }
 
+    [Fact]
+    public void Removing_an_account_of_a_payment_with_more_parts_makes_the_whole_payment_a_question_again()
+    {
+        var line = AddLine("Water");
+        _store.Import([Payment("T1", -100m), Payment("T2", -5m)], "one.csv", Sam);
+        var unplaced = _store.Unplaced();
+        _store.Place(unplaced[0].Id, new Placement.Transfer(_savings), new PlacedBy.Person(Sam));
+        _store.Place(unplaced[1].Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+        Execute($"UPDATE allocation SET cents = -6000 WHERE other_account_id = {_savings}");
+        Execute("INSERT INTO allocation(transaction_id, cents, line_id, placed_by_user) " +
+            $"VALUES ({unplaced[0].Id}, -4000, {line}, '{Sam}')");
+
+        Assert.True(_store.RemoveAccount(_savings, Sam));
+
+        Assert.Equal(["T1"], _store.Unplaced().Select(row => row.Transaction.Reference));
+        Assert.Equal("-500 gift", Scalar("SELECT group_concat(cents || ' ' || outside_reason) FROM allocation"));
+    }
+
+    [Fact]
+    public void Only_a_number_that_a_payment_has_is_remembered_as_not_an_own_account()
+    {
+        _store.Import([Payment("T1", -5m)], "one.csv", Sam);
+        var mistyped = _store.AddAccount("1000009", "Typo", AccountKind.Pot, "joint");
+
+        _store.ConfirmOwnAccounts([], ["1000008", "NL00TEST0000000002"], Sam);
+        _store.RemoveAccount(mistyped, Sam);
+
+        Assert.Equal(["NL00TEST0000000002"], _store.NotOwnAccounts());
+    }
+
     private static BankTransaction Payment(string reference, decimal amount) => new(
         Bills, reference, new DateOnly(2026, 12, 1), amount, "NL00TEST0000000002", "Voorbeeld Water", "Incasso",
         "Termijn december", null, null);

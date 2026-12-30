@@ -58,6 +58,10 @@ else if (Model.Removing == account.Id)
 {
 <p>@OwnAccountsModel.Count(known.Rules, "rule") of yours that @(known.Rules == 1 ? "points" : "point") to it @(known.Rules == 1 ? "is" : "are") removed too. Adding the account again does not bring @(known.Rules == 1 ? "it" : "them") back.</p>
 }
+@if (known.Transfers.Count(payment => payment.Parts.Count > 1) is var split && split > 0)
+{
+<p>@OwnAccountsModel.Count(split, "payment") of them @(split == 1 ? "has" : "have") more parts. The whole payment becomes a question again, with all its parts.</p>
+}
 @if (known.IsBills)
 {
 <p>It is the bills account. Pennywise then has no bills account.</p>
@@ -93,6 +97,10 @@ else
 }
 else
 {
+@if (Model.Bills is { Kind: AccountKind.Joint } chosen && Model.Accounts.Where(known => known.Account.Kind == AccountKind.Bills).Select(known => known.Account.Name).ToList() is { Count: > 0 } others)
+{
+<p role="alert"><strong>Which one is the bills account?</strong> @chosen.Name is chosen, and @string.Join(" and ", others) @(others.Count == 1 ? "has" : "have") the kind Bills account.</p>
+}
 <label>Bills account
 <select name="bills" required>
 <option value="">Choose an account</option>

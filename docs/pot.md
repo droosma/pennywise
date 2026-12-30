@@ -1,6 +1,6 @@
 # What is in the pot
 
-The start page shows the bills account. To see it, choose the bills account on the settings page and make a budget.
+The start page shows the bills account. To see it, choose the bills account on the page `Own accounts` and make a budget.
 
 Type the balance of today on the start page. Pennywise keeps each balance that you type.
 
