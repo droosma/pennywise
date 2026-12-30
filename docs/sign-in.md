@@ -65,6 +65,10 @@ A budget line, an income and an account belong to `Gezamenlijk` or to a person, 
 
 Each account that signs in can be one person, and each person can have one account. When your account has no person yet, the page `Overzicht` asks `Wie ben jij?`. On the page `Toegang` you can choose or change `Dit is` for each user. To rename a person is not possible.
 
+A new choice does not move accounts. The accounts that got a person at the first choice stay with that person.
+
+When the budget has no person, an account can only be `Gezamenlijk`. Add a budget line or an income for the person first.
+
 An account from before this choice has the sign-in name of its owner. When that user chooses a person, the account gets that person.
 
 ## Sign-in without Microsoft, for development

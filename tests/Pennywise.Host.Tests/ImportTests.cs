@@ -99,6 +99,7 @@ public sealed partial class ImportTests : IDisposable
 
         Assert.Contains("Pennywise nog niet kent. Er is nog niets opgeslagen.", asked);
         Assert.Contains($"Rekening {Bills}", asked);
+        Assert.Contains("Voor een persoonlijke rekening moet die persoon eerst in het budget staan.", asked);
         Assert.Empty(Store.Accounts());
 
         var refused = await Read(await TemporaryHost.Upload(browser, Page, Sample, Account("Lasten", "")));

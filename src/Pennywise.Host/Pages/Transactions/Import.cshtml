@@ -163,6 +163,10 @@
 </label>
 </fieldset>
 }
+@if (Model.Unknown.Count > 0 && Model.Owners.Count == 1)
+{
+<p>Voor een persoonlijke rekening moet die persoon eerst in het budget staan. Voeg eerst een <a href="/budget/regel">budgetregel</a> of <a href="/budget/inkomen">inkomen</a> voor die persoon toe.</p>
+}
 <label>Bestand (CSV, hoogstens 10 MB) <input type="file" name="file" accept=".csv,text/csv" required></label>
 <p><button>Inlezen</button></p>
 </form>
