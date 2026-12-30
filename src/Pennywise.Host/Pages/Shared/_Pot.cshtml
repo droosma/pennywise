@@ -85,9 +85,15 @@ else
 
     static string Percent(decimal value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
-    static string When(FloatLine bill) => bill.Next is not { } next ? "month not known"
-        : bill.Basis == FloatBasis.Overdue ? $"expected in {Dutch.Month(next.Month)}"
-        : Dutch.Month(next.Month);
+    static string When(FloatLine bill, DateOnly today)
+    {
+        if (bill.Next is not { } next)
+            return "month not known";
+
+        var months = (next.Year - today.Year) * 12 + next.Month - today.Month;
+        var month = Math.Abs(months) > 12 ? $"{Dutch.Month(next.Month)} {next.Year}" : Dutch.Month(next.Month);
+        return bill.Basis == FloatBasis.Overdue ? $"expected in {month}" : month;
+    }
 }
 
 @{
@@ -95,7 +101,7 @@ else
     {
         var fraction = bill.Amount > 0 ? Math.Min(1m, bill.MustStay / bill.Amount) : 0m;
 <li>
-<span><a href="/transacties?regel=@bill.LineId">@bill.Name</a> <small class="when">@When(bill)</small></span>
+<span><a href="/transacties?regel=@bill.LineId">@bill.Name</a> <small class="when">@When(bill, Model.Today)</small></span>
 <svg class="meter" role="img" aria-label="@Percent(Math.Floor(fraction * 100)) there"><rect width="@Percent(fraction * 100)" height="100%" rx="3" /></svg>
 <span class="n">@Dutch.Amount(bill.MustStay)</span>
 <span class="of">@(fraction >= 1m ? "complete" : $"of {Short(bill.Amount)}")</span>

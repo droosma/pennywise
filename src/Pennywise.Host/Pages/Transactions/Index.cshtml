@@ -38,6 +38,10 @@ else
 {
 <input type="hidden" name="door" value="@rule">
 }
+@if (filter.AccountId is { } account)
+{
+<input type="hidden" name="rekening" value="@account">
+}
 <button>Show</button>
 </form>
 @if (filter != new PaymentFilter())
@@ -47,6 +51,10 @@ else
 @if (filter.RuleId is not null)
 {
 <p class="notice">You only see payments that one rule placed.</p>
+}
+@if (Model.AccountName is { } accountName)
+{
+<p class="notice">You only see payments of the account <bdi>@accountName</bdi>.</p>
 }
 <div class="sheet">
 <div class="total">

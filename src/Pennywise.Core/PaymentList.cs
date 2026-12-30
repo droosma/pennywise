@@ -4,7 +4,7 @@ public sealed record PlacedPart(decimal Amount, long? LineId, long? OtherAccount
 
 public sealed record Payment(long Id, long AccountId, BankTransaction Transaction, IReadOnlyList<PlacedPart> Parts);
 
-public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, DateOnly? From = null, DateOnly? Until = null, string? Search = null);
+public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, DateOnly? From = null, DateOnly? Until = null, string? Search = null, long? AccountId = null);
 
 public sealed record ListedPayment(Payment Payment, IReadOnlyList<PlacedPart> Parts, decimal Amount);
 
@@ -18,6 +18,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
         payments
             .Where(payment => !(payment.Transaction.Date < filter.From) && !(payment.Transaction.Date > filter.Until))
             .Where(payment => Found(payment.Transaction, filter.Search))
+            .Where(payment => filter.AccountId is not { } account || payment.AccountId == account)
             .Where(payment => filter.RuleId is not { } rule || payment.Parts.Any(part => part.RuleId == rule))
             .Where(payment => filter.LineId is not { } line || payment.Parts.Any(part => part.LineId == line))
             .Select(payment => Listed(payment, filter.LineId))
