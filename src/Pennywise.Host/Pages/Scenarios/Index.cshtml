@@ -1,0 +1,72 @@
+@page "/scenarios"
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Scenarios
+@model IndexModel
+@{
+    ViewData["Title"] = "Scenarios";
+}
+<div class="sheet">
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+<p>A scenario answers “what if”, for example when an income stops. It never changes the budget.</p>
+@if (Model.Scenarios.Count == 0)
+{
+<section class="card">
+<p>There are no scenarios yet.</p>
+</section>
+}
+@foreach (var scenario in Model.Scenarios)
+{
+<section class="card question" id="scenario-@scenario.Id">
+<h2><a href="/scenarios/@scenario.Id"><bdi>@scenario.Name</bdi></a></h2>
+<p class="muted">Starts in @Dutch.MonthYear(scenario.Start)</p>
+@if (Model.Removing == scenario.Id)
+{
+<form method="post" action="/scenarios?handler=Remove">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@scenario.Id">
+<p><strong>Do you want to remove this scenario?</strong></p>
+<div class="actions">
+<button>Remove</button>
+<a href="/scenarios">Do not remove</a>
+</div>
+</form>
+}
+else
+{
+<form class="actions" method="post" action="/scenarios?handler=Copy">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@scenario.Id">
+<button class="secondary">Copy</button>
+<a href="/scenarios?weg=@scenario.Id#scenario-@scenario.Id">Remove</a>
+</form>
+}
+</section>
+}
+<section>
+<h2>New scenario</h2>
+<form class="form" method="post" action="/scenarios">
+@Html.AntiForgeryToken()
+<label>Name
+<input type="text" name="name" value="@Model.Name" aria-invalid="@Invalid("Name")">
+</label>
+@{ Error("Name"); }
+<label>Start month
+<input type="month" name="start" value="@Model.Start" placeholder="yyyy-mm" aria-invalid="@Invalid("Start")">
+</label>
+@{ Error("Start"); }
+<button>Make scenario</button>
+</form>
+</section>
+</div>
+
+@functions {
+    string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
+
+    void Error(string field)
+    {
+        if (Model.Errors.TryGetValue(field, out var message))
+        {
+<p class="error">@message</p>
+        }
+    }
+}

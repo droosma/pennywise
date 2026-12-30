@@ -1,0 +1,298 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class ScenarioPageTests : IDisposable
+{
+    private const string Listed = "22222222-2222-2222-2222-222222222222";
+    private const string User = "aad:test:sam";
+    private static readonly DateOnly January = new(2027, 1, 1);
+
+    private readonly TemporaryHost _host = new();
+
+    public ScenarioPageTests() => _host.Settings["Auth:AllowedUsers:0"] = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+
+    public void Dispose() => _host.Dispose();
+
+    private ScenarioStore Store => _host.Services.GetRequiredService<ScenarioStore>();
+
+    private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
+
+    [Fact]
+    public async Task A_new_scenario_shows_the_real_income_of_each_person_and_the_menu()
+    {
+        var browser = await WithIncomes();
+
+        var made = await TemporaryHost.Submit(browser, "/scenarios", "/scenarios",
+            ("name", "Job loss"), ("start", "2027-01"));
+        var page = await Read(await browser.GetAsync(made.Headers.Location));
+
+        Assert.Contains("aria-current=\"page\">Scenarios</a>", page);
+        Assert.Contains("Income of <bdi>Kim</bdi>", page);
+        Assert.Contains("Income of <bdi>Sam</bdi>", page);
+        Assert.Contains("name=\"Incomes[0].Amount\" value=\"2000,00\"", page);
+        Assert.Contains("name=\"Incomes[1].Amount\" value=\"3000,00\"", page);
+        Assert.Contains("come from UWV. Pennywise does not calculate them.", page);
+        Assert.DoesNotContain("Not saved", page);
+    }
+
+    [Fact]
+    public async Task Salary_stops_after_March_ends_the_real_income_and_leaves_the_partner()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+
+        var page = await Send(browser, id,
+        [
+            .. Fields(("Kim", "Income", "2027-01", "", "2000,00"), ("Sam", "Income", "2027-01", "", "3000,00")),
+            ("Stops[1].Month", "2027-03"), ("add", "stop:1"),
+        ]);
+
+        Assert.Contains("name=\"Incomes[1].UpTo\" value=\"2027-03\"", page);
+        Assert.Contains("name=\"Incomes[0].UpTo\" placeholder", page);
+        Assert.Contains("No income from April 2027 on.", page);
+        Assert.Contains("<span class=\"state\">Not saved</span>", page);
+        Assert.All(Scenario(id).Incomes, income => Assert.Null(income.UpTo));
+    }
+
+    [Fact]
+    public async Task A_lost_job_a_benefit_in_three_steps_severance_pay_and_savings_are_saved()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+        var budgetBefore = Budget.Incomes();
+
+        var added = await Send(browser, id,
+            [.. Fields(("Sam", "Income", "2027-01", "2027-03", "3000,00")), ("add", "benefit:1")]);
+        var oneOff = await Send(browser, id,
+            [.. Fields(("Sam", "Income", "2027-01", "2027-03", "3000,00")), ("add", "oneoff")]);
+        var saved = await Post(browser, id,
+        [
+            .. Fields(
+                ("Kim", "Income", "2027-01", "", "2.000"),
+                ("Sam", "Income", "2027-01", "2027-03", "3000,00"),
+                ("Sam", "Benefit", "2027-04", "2027-05", "2250"),
+                ("Sam", "Benefit", "2027-06", "2027-12", "2100,00"),
+                ("Sam", "Benefit", "2028-01", "2028-06", "1900,00")),
+            ("OneOffs[0].Name", "Severance pay"), ("OneOffs[0].Month", "2027-04"), ("OneOffs[0].Amount", "10.000,00"),
+            ("Savings", "15.000"), ("Keep", "5.000"),
+        ]);
+        var page = await Read(await browser.GetAsync(saved.Headers.Location));
+
+        Assert.Contains("name=\"Incomes[1].From\" value=\"2027-04\"", added);
+        Assert.Contains("name=\"OneOffs[0].Amount\"", oneOff);
+        var scenario = Scenario(id);
+        Assert.Equal(
+            [
+                new IncomePeriod("Sam", "Benefit", 2250m, new(2027, 4, 1), new DateOnly(2027, 5, 31)),
+                new IncomePeriod("Sam", "Benefit", 2100m, new(2027, 6, 1), new DateOnly(2027, 12, 31)),
+                new IncomePeriod("Sam", "Benefit", 1900m, new(2028, 1, 1), new DateOnly(2028, 6, 30)),
+            ],
+            scenario.Incomes.Where(income => income.Name == "Benefit"));
+        Assert.Equal([new OneOff("Severance pay", 10000m, new(2027, 4, 1))], scenario.OneOffs);
+        Assert.Equal(new Savings(15000m, 5000m), scenario.Savings);
+        Assert.Contains("Severance pay: € 10.000,00 in April 2027.", page);
+        Assert.Contains("No income from July 2028 on.", page);
+        Assert.Equal(budgetBefore, Budget.Incomes());
+    }
+
+    [Fact]
+    public async Task A_gap_without_income_is_saved_and_its_months_are_named()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Break", January, User);
+
+        var saved = await Post(browser, id,
+            Fields(("Sam", "Income", "2027-01", "2027-03", "3000"), ("Sam", "New job", "2027-06", "", "2800")));
+        var page = await Read(await browser.GetAsync(saved.Headers.Location));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Contains("No income from April 2027 up to and including May 2027.", page);
+    }
+
+    [Fact]
+    public async Task An_end_before_the_start_is_refused_at_the_field_and_the_typed_text_stays()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Wrong", January, User);
+
+        var page = await Send(browser, id, Fields(("Sam", "Pay", "2027-05", "2027-02", "12,3,4")));
+
+        Assert.Contains("<span class=\"error\">The end is before the start.</span>", page);
+        Assert.Contains("This is not an amount.", page);
+        Assert.Contains("name=\"Incomes[0].UpTo\" value=\"2027-02\" placeholder=\"yyyy-mm\" aria-invalid=\"true\"", page);
+        Assert.Contains("name=\"Incomes[0].Amount\" value=\"12,3,4\"", page);
+        Assert.Contains("Your changes are not saved.", page);
+        Assert.Equal(2, Scenario(id).Incomes.Count);
+    }
+
+    [Theory]
+    [InlineData("2027-13", "Enter a month as year-month")]
+    [InlineData("2026-12", "This income starts after December 2026.")]
+    public async Task A_salary_cannot_stop_in_a_month_that_does_not_fit(string month, string message)
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+
+        var page = await Send(browser, id,
+        [
+            .. Fields(("Sam", "Income", "2027-01", "", "3000")),
+            ("Stops[1].Month", month), ("add", "stop:1"),
+        ]);
+
+        Assert.Contains(message, page);
+        Assert.Contains($"name=\"Stops[1].Month\" value=\"{month}\"", page);
+        Assert.Contains("name=\"Incomes[0].UpTo\" placeholder", page);
+    }
+
+    [Fact]
+    public async Task A_last_month_of_the_salary_that_is_not_used_is_not_lost_by_saving()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+
+        var page = await Send(browser, id,
+            [.. Fields(("Sam", "Income", "2027-01", "", "3000")), ("Stops[1].Month", "2027-03")]);
+
+        Assert.Contains("to use this month, or empty the field.", page);
+        Assert.Contains("name=\"Stops[1].Month\" value=\"2027-03\"", page);
+        Assert.Equal(2, Scenario(id).Incomes.Count);
+    }
+
+    [Fact]
+    public async Task A_removed_row_is_gone_only_after_saving()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Less", January, User);
+
+        var page = await Send(browser, id,
+        [
+            .. Fields(("Kim", "Income", "2027-01", "", "2000"), ("Sam", "Income", "2027-01", "", "3000")),
+            ("remove", "income:0"),
+        ]);
+
+        Assert.DoesNotContain("value=\"2000\"", page);
+        Assert.Contains("name=\"Incomes[0].Amount\" value=\"3000\"", page);
+        Assert.Equal(2, Scenario(id).Incomes.Count);
+    }
+
+    [Fact]
+    public async Task A_name_that_is_taken_is_refused_on_both_pages()
+    {
+        var browser = await WithIncomes();
+        Store.Add("Job loss", January, User);
+        var id = Store.Add("Other", January, User);
+
+        var list = await Read(await TemporaryHost.Submit(browser, "/scenarios", "/scenarios",
+            ("name", "job loss"), ("start", "2027-01")));
+        var edit = await Send(browser, id, [.. Fields(), ("Name", "Job loss")]);
+
+        Assert.Contains("There is already a scenario named “job loss”.", list);
+        Assert.Contains("There is already a scenario named “Job loss”.", edit);
+        Assert.Equal("Other", Scenario(id).Name);
+    }
+
+    [Fact]
+    public async Task A_scenario_is_copied_and_removed_only_after_a_question()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+
+        await TemporaryHost.Submit(browser, "/scenarios", "/scenarios?handler=Copy", ("id", $"{id}"));
+        var list = await Read(await browser.GetAsync("/scenarios"));
+        var question = await Read(await browser.GetAsync($"/scenarios?weg={id}"));
+
+        Assert.Contains("Job loss (copy)", list);
+        Assert.Contains("Starts in January 2027", list);
+        Assert.DoesNotContain("Do you want to remove", list);
+        Assert.Contains("Do you want to remove this scenario?", question);
+        Assert.Equal(2, Store.All().Count);
+
+        await TemporaryHost.Submit(browser, $"/scenarios?weg={id}", "/scenarios?handler=Remove", ("id", $"{id}"));
+
+        Assert.Equal("Job loss (copy)", Assert.Single(Store.All()).Name);
+    }
+
+    [Fact]
+    public async Task A_scenario_that_is_gone_says_so_on_the_list()
+    {
+        var browser = await WithIncomes();
+
+        var response = await browser.GetAsync("/scenarios/99");
+        var page = await Read(await browser.GetAsync(response.Headers.Location));
+
+        Assert.Contains("This scenario does not exist any more.", page);
+    }
+
+    [Fact]
+    public async Task A_form_without_the_antiforgery_token_saves_nothing()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+
+        var response = await browser.PostAsync($"/scenarios/{id}",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["Name"] = "Changed" }));
+        var page = await Read(await browser.GetAsync(response.Headers.Location));
+
+        Assert.Contains("The page had expired.", page);
+        Assert.Equal("Job loss", Scenario(id).Name);
+    }
+
+    [Theory]
+    [InlineData("/scenarios")]
+    [InlineData("/scenarios/1")]
+    public async Task Somebody_who_is_not_signed_in_cannot_reach_a_scenario(string path)
+    {
+        var browser = _host.CreateBrowser();
+        Store.Add("Secret plan", January, User);
+
+        var read = await browser.GetAsync(path);
+        var sent = await browser.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string>()));
+
+        foreach (var response in new[] { read, sent })
+        {
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Contains("/aanmelden", response.Headers.Location!.ToString());
+        }
+        Assert.Equal("Secret plan", Assert.Single(Store.All()).Name);
+    }
+
+    private static (string, string)[] Fields(params (string Owner, string Name, string From, string UpTo, string Amount)[] incomes) =>
+    [
+        ("Name", "Job loss"), ("Start", "2027-01"), ("Savings", "0"), ("Keep", "0"),
+        ("Stops[0].Owner", "Kim"), ("Stops[1].Owner", "Sam"),
+        .. incomes.SelectMany((income, i) => new[]
+        {
+            ($"Incomes[{i}].Owner", income.Owner), ($"Incomes[{i}].Name", income.Name),
+            ($"Incomes[{i}].From", income.From), ($"Incomes[{i}].UpTo", income.UpTo),
+            ($"Incomes[{i}].Amount", income.Amount),
+        }),
+    ];
+
+    private static async Task<string> Send(HttpClient browser, long id, (string Name, string Value)[] fields) =>
+        await Read(await Post(browser, id, fields));
+
+    private static Task<HttpResponseMessage> Post(HttpClient browser, long id, (string Name, string Value)[] fields) =>
+        TemporaryHost.Submit(browser, $"/scenarios/{id}", $"/scenarios/{id}",
+            fields.GroupBy(field => field.Name).Select(group => group.Last()).ToArray());
+
+    private Scenario Scenario(long id) => Store.All().Single(scenario => scenario.Id == id);
+
+    private static async Task<string> Read(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<HttpClient> WithIncomes()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+        Budget.AddIncome(new Income("Kim", 2000m, null), User);
+        Budget.AddIncome(new Income("Sam", 3000m, null), User);
+        return browser;
+    }
+}
