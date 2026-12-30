@@ -29,6 +29,8 @@ public sealed class PlaceModel(
 
     public override string? Seen => string.Join(';', _payment.Parts);
 
+    public override string? ReturnTo => Back;
+
     public override string NoRule => _ownAccount
         ? "Pennywise recognises the own account and sees such payments as a transfer. A rule does not change that."
         : base.NoRule;

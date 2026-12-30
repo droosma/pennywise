@@ -162,10 +162,10 @@ public sealed class TransactionStore(Database database)
             return answered;
         });
 
-    public bool Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) => Write((connection, transaction) =>
+    public int? Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) => Write<int?>((connection, transaction) =>
     {
         if (!Unchanged(connection, transaction, asSaved))
-            return false;
+            return null;
 
         foreach (var payment in asSaved)
         {
@@ -174,10 +174,7 @@ public sealed class TransactionStore(Database database)
             unplace.ExecuteNonQuery();
         }
 
-        if (rule is not null)
-            TakeBack(connection, transaction, rule);
-
-        return true;
+        return asSaved.Count + (rule is null ? 0 : TakeBack(connection, transaction, rule));
     });
 
     public bool PlaceAgain(IReadOnlyList<Payment> asSaved,
@@ -195,11 +192,15 @@ public sealed class TransactionStore(Database database)
     private static bool Unchanged(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<Payment> asSaved) =>
         asSaved.All(payment => Parts(connection, transaction, payment.Id)[payment.Id].SequenceEqual(payment.Parts));
 
-    private static void TakeBack(SqliteConnection connection, SqliteTransaction transaction, MadeRule made)
+    private static int TakeBack(SqliteConnection connection, SqliteTransaction transaction, MadeRule made)
     {
         using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", made.Id));
         if (delete.ExecuteNonQuery() == 0)
-            return;
+            return 0;
+
+        using var count = Command(connection, transaction,
+            "SELECT count(DISTINCT transaction_id) FROM allocation WHERE placed_by_rule = $rule", ("$rule", made.Id));
+        var others = Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture);
 
         using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
             ("$rule", made.Id));
@@ -208,6 +209,8 @@ public sealed class TransactionStore(Database database)
         var current = RuleStore.All(connection, transaction);
         foreach (var old in made.Replaced.Where(old => !current.Any(rule => Rules.SameConditions(rule, old.Rule))))
             RuleStore.Restore(connection, transaction, old);
+
+        return others;
     }
 
     private static void Place(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
