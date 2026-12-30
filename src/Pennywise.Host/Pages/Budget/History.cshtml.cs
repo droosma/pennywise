@@ -13,7 +13,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
 {
     public const int PageSize = 50;
 
-    private const string None = "geen";
+    private const string None = "none";
 
     public BudgetLine? Line { get; private set; }
     public IReadOnlyList<ChangeRow> Rows { get; private set; } = [];
@@ -32,7 +32,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
             if (long.TryParse(regel, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && lines.TryGetValue(id, out var line))
                 Line = line;
             else
-                Warnings.Add($"Er is geen budgetregel “{regel}”. Je ziet alle wijzigingen.");
+                Warnings.Add($"There is no budget line “{regel}”. You see all changes.");
         }
 
         var shown = changes
@@ -48,7 +48,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
             if (int.TryParse(pagina, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= Pages)
                 Number = number;
             else
-                Warnings.Add($"Er is geen bladzijde “{pagina}”. Je ziet de nieuwste wijzigingen.");
+                Warnings.Add($"There is no page “{pagina}”. You see the newest changes.");
         }
 
         var names = Names(users);
@@ -67,7 +67,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
         var line = change.LineId is { } id ? lines[id] : null;
         var row = new ChangeRow(change.Id,
             line is null
-                ? $"Inkomen van {now.Owner}"
+                ? $"Income of {now.Owner}"
                 : $"{Title(new ChangeValue(Group: line.Group, Name: line.Name, Part: line.Part))} ({IndexModel.Label(line.Owner)})",
             line is null ? "/budget/inkomen" : $"/budget/geschiedenis?regel={line.Id}",
             Day(change, time), Who(names, change), "", null, null,
@@ -78,16 +78,16 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
             case ChangeKind.LineAdded:
                 return row with
                 {
-                    What = "regel toegevoegd",
+                    What = "line added",
                     Old = None,
                     New = Money(now),
-                    From = row.From ?? "het begin",
+                    From = row.From ?? "the start",
                     PerYear = Difference(null, BudgetLine.PerYear(line!.Kind, Version(now))),
                 };
             case ChangeKind.AmountChanged:
                 return row with
                 {
-                    What = "bedrag gewijzigd",
+                    What = "amount changed",
                     Old = old is null ? None : Money(old),
                     New = Money(now),
                     PerYear = Difference(old is null ? null : BudgetLine.PerYear(line!.Kind, Version(old)),
@@ -97,22 +97,22 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
                 var stopped = AmountBefore(line!, earlier[change.LineId], change.Id, now.From!.Value);
                 return row with
                 {
-                    What = "regel gestopt",
+                    What = "line stopped",
                     Old = stopped is null ? None : $"{Dutch.Euro(stopped.Amount)} {Dutch.Rhythm(stopped.Rhythm)}",
                     New = None,
                     PerYear = stopped is null ? null : Difference(BudgetLine.PerYear(line!.Kind, stopped), 0m),
                 };
             case ChangeKind.LineStopped:
-                return row with { What = $"stopdatum verplaatst, was {Dutch.Date(old.From!.Value)}" };
+                return row with { What = $"stop date moved, was {Dutch.Date(old.From!.Value)}" };
             case ChangeKind.LineRenamed:
-                return row with { What = $"naam gewijzigd van {Title(old!)} naar {Title(now)}" };
+                return row with { What = $"name changed from {Title(old!)} to {Title(now)}" };
             case ChangeKind.IncomeAdded:
                 return row with
                 {
-                    What = "inkomen ingevoerd",
-                    Old = old is null ? None : $"{Dutch.Euro(old.Amount!.Value)} per maand",
-                    New = $"{Dutch.Euro(now.Amount!.Value)} per maand",
-                    From = row.From ?? "het begin",
+                    What = "income entered",
+                    Old = old is null ? None : $"{Dutch.Euro(old.Amount!.Value)} per month",
+                    New = $"{Dutch.Euro(now.Amount!.Value)} per month",
+                    From = row.From ?? "the start",
                     PerYear = Difference(old?.Amount * 12, now.Amount!.Value * 12),
                 };
             default:

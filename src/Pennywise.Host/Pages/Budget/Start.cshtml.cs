@@ -10,13 +10,13 @@ using Pennywise.Excel;
 namespace Pennywise.Host.Pages.Budget;
 
 [RequestFormLimits(MemoryBufferThreshold = (int)MaxRequestBytes)]
-public sealed class StartModel(BudgetStore store, TimeProvider time, IDataProtectionProvider protection) : PageModel
+public sealed class StartModel(BudgetStore store, SavedNotices notices, TimeProvider time, IDataProtectionProvider protection) : PageModel
 {
     public const string Path = "/budget/start";
     public const long MaxFileBytes = 5 * 1024 * 1024;
     public const long MaxRequestBytes = MaxFileBytes + 64 * 1024;
 
-    private const string TooLarge = "Het bestand is groter dan 5 MB. Er is niets opgeslagen.";
+    private const string TooLarge = "The file is larger than 5 MB. Nothing is saved.";
 
     private readonly IDataProtector _protector = protection.CreateProtector("Pennywise.StartSheet");
 
@@ -25,6 +25,7 @@ public sealed class StartModel(BudgetStore store, TimeProvider time, IDataProtec
     public StartResult? Result { get; private set; }
     public IReadOnlyList<(string Owner, BudgetView View)> Views { get; private set; } = [];
     public string? Payload { get; private set; }
+    public string? FileName { get; private set; }
 
     public void OnGet(string? fout)
     {
@@ -34,7 +35,7 @@ public sealed class StartModel(BudgetStore store, TimeProvider time, IDataProtec
     }
 
     public FileContentResult OnGetLeeg() =>
-        File(StartSheet.Template(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "startblad.xlsx");
+        File(StartSheet.Template(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "start-sheet.xlsx");
 
     public void OnPostControleren(IFormFile? bestand)
     {
@@ -43,7 +44,7 @@ public sealed class StartModel(BudgetStore store, TimeProvider time, IDataProtec
             return;
 
         if (bestand is null)
-            Problem = "Kies eerst een bestand.";
+            Problem = "Choose a file first.";
         else if (bestand.Length > MaxFileBytes)
             Problem = TooLarge;
         else
@@ -58,12 +59,15 @@ public sealed class StartModel(BudgetStore store, TimeProvider time, IDataProtec
 
         if (Unpack(rijen) is not { } checkedSheet || CurrentUser.From(User) is not { } user)
         {
-            Problem = "De controle is verlopen. Kies het bestand opnieuw. Er is niets opgeslagen.";
+            Problem = "The check has expired. Choose the file again. Nothing is saved.";
             return Page();
         }
 
         if (store.FillEmpty(checkedSheet.Lines.Select(ToNewLine).ToList(), checkedSheet.Incomes, user.Id))
-            return Redirect("/budget");
+        {
+            var saved = $"Saved: {BudgetForms.Count(checkedSheet.Lines.Count, "line")} and {BudgetForms.Count(checkedSheet.Incomes.Count, "income")}";
+            return Redirect($"/budget?melding={notices.Add(new Notice([saved]))}");
+        }
 
         Empty = false;
         return Page();
@@ -73,6 +77,7 @@ public sealed class StartModel(BudgetStore store, TimeProvider time, IDataProtec
 
     private void Check(IFormFile file)
     {
+        FileName = System.IO.Path.GetFileName(file.FileName);
         using var stream = file.OpenReadStream();
         Result = StartSheet.Read(stream);
 

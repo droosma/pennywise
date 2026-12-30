@@ -42,7 +42,7 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
         var amount = BudgetForms.Amount(form.Amount, Errors);
         var owner = BudgetForms.Owner(form.Owner, form.NewOwner, Owners);
         if (owner.Length == 0 || owner == BudgetView.Joint)
-            Errors["Owner"] = "Kies van wie het inkomen is.";
+            Errors["Owner"] = "Choose whose income it is.";
         Length(owner, "Owner", NameLength, Errors);
         var from = Date(form.From, "From", Errors);
         Length(form.Note, "Note", NoteLength, Errors);
@@ -72,20 +72,20 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
 
         var lines = new List<string>
         {
-            "Opgeslagen.",
-            $"Je typte “{Form.Amount!.Trim()}”. Gelezen als {Dutch.Euro(amount)} per maand.",
-            $"Dit verandert de periode {Period(from, next)}.",
+            "Saved.",
+            $"You typed “{Form.Amount!.Trim()}”. Read as {Dutch.Euro(amount)} per month.",
+            $"This changes the period {Period(from, next)}.",
         };
         if (next is { } date)
         {
             var later = Shares.Current(after, date).Single(income => income.Owner == owner);
-            lines.Add($"Vanaf {Dutch.Date(date)} geldt {Dutch.Euro(later.Amount)} per maand.");
+            lines.Add($"From {Dutch.Date(date)} it is {Dutch.Euro(later.Amount)} per month.");
         }
-        lines.Add($"Verschil voor {owner}: {Dutch.Change(perMonth)} per maand, {Dutch.Change(perMonth * 12)} per jaar.");
-        lines.Add($"Verschil voor het totale inkomen: {Dutch.Change(perMonth)} per maand, {Dutch.Change(perMonth * 12)} per jaar.");
-        lines.Add($"Het totale inkomen is dan {Dutch.Euro(total)} per maand, {Dutch.Euro(total * 12)} per jaar.");
+        lines.Add($"Difference for {owner}: {Dutch.Change(perMonth)} per month, {Dutch.Change(perMonth * 12)} per year.");
+        lines.Add($"Difference for the total income: {Dutch.Change(perMonth)} per month, {Dutch.Change(perMonth * 12)} per year.");
+        lines.Add($"The total income is then {Dutch.Euro(total)} per month, {Dutch.Euro(total * 12)} per year.");
 
-        return new Notice(lines, new NoticeLink($"Bekijk de verdeling op {Dutch.Date(from)}", $"/budget?datum={Input(from)}"));
+        return new Notice(lines, new NoticeLink($"See the split on {Dutch.Date(from)}", $"/budget?datum={Input(from)}"));
     }
 
     private PageResult Conflict(long seen)
@@ -93,9 +93,9 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
         var last = History[0];
         Notice = new Notice(
         [
-            $"{last.Who} heeft een inkomen gewijzigd terwijl je bezig was. Er is niets opgeslagen.",
+            $"{last.Who} changed an income while you were busy. Nothing is saved.",
             $"{last.What}.",
-            "Controleer wat je had ingevuld en sla opnieuw op als het nog klopt.",
+            "Check what you entered and save again if it is still right.",
         ]);
         ModelState.Clear();
         Form.Seen = seen;

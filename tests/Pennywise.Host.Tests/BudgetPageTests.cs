@@ -31,14 +31,15 @@ public sealed class BudgetPageTests : IDisposable
         var today = DateOnly.FromDateTime(DateTime.Now);
         var home = lines.Where(line => line.Group == "Wonen").Sum(line => line.PerYear(today));
         var all = lines.Sum(line => line.PerYear(today));
-        Assert.Contains($"<span class=\"name\">Wonen</span><span class=\"sums\"><span>{Dutch.Euro(home / 12)} per maand</span> <span>{Dutch.Euro(home)} per jaar</span>", page);
-        Assert.Contains($"<strong class=\"name\">Totaal</strong><span class=\"sums\"><span>{Dutch.Euro(all / 12)} per maand</span> <span>{Dutch.Euro(all)} per jaar</span>", page);
-        Assert.Contains("€ 28,00 elke 4 weken", page);
-        Assert.Contains("€ 20,00 per maand", page);
-        Assert.Contains("€ 90,00 elke 3 maanden", page);
+        Assert.Matches($"<span class=\"name\">Wonen</span><svg.*?</svg>{Regex.Escape(Sums(Dutch.Euro(home / 12), Dutch.Euro(home)))}</summary>", WithoutSpaceAroundTags(page));
+        Assert.Contains(Total(Dutch.Euro(all / 12), Dutch.Euro(all)), WithoutSpaceAroundTags(page));
+        Assert.Contains("<span class=\"how\">every 4 weeks, € 28,00</span>", page);
+        Assert.Contains("<span class=\"how\"></span>", page);
+        Assert.Contains("<span class=\"how\">every 3 months, € 90,00</span>", page);
         Assert.Contains("aria-current=\"page\">Budget</a>", page);
-        Assert.DoesNotContain("niet dat van vandaag", page);
-        Assert.DoesNotContain("Afrondingsverschil", page);
+        Assert.Contains("3 lines, as of today.", page);
+        Assert.DoesNotContain("not that of today", page);
+        Assert.DoesNotContain("Rounding difference", page);
     }
 
     [Fact]
@@ -51,17 +52,17 @@ public sealed class BudgetPageTests : IDisposable
         var past = await Page(browser, "/budget?datum=2026-06-30");
         var now = await Page(browser, "/budget");
 
-        Assert.Contains("zoals het was op 30 June 2026, niet dat van vandaag", past);
-        Assert.Contains("De bedragen zijn van die datum, de namen zijn die van nu.", past);
-        Assert.Contains("€ 20,00 per maand", past);
-        Assert.DoesNotContain("€ 35,00", past);
-        Assert.Contains("€ 35,00 per maand", now);
+        Assert.Contains("as it was on 30 June 2026, not that of today", past);
+        Assert.Contains("The amounts are of that date, the names are those of now.", past);
+        Assert.Contains("€ 20<small>,00</small>", past);
+        Assert.DoesNotContain("€ 35<small>,00</small>", past);
+        Assert.Contains("€ 35<small>,00</small>", now);
     }
 
     [Theory]
-    [InlineData("/budget?datum=31-12-2026", "Die datum klopt niet: “31-12-2026”. Je ziet het budget van vandaag.")]
-    [InlineData("/budget?datum=2026-02-30", "Die datum klopt niet: “2026-02-30”.")]
-    [InlineData("/budget?van=Onbekend", "Er is geen budget van “Onbekend”. Je ziet het gezamenlijke budget.")]
+    [InlineData("/budget?datum=31-12-2026", "That date is not right: “31-12-2026”. You see the budget of today.")]
+    [InlineData("/budget?datum=2026-02-30", "That date is not right: “2026-02-30”.")]
+    [InlineData("/budget?van=Onbekend", "There is no budget of “Onbekend”. You see the joint budget.")]
     public async Task A_wrong_filter_shows_a_message_and_the_default_budget(string path, string message)
     {
         var browser = await SignedIn();
@@ -70,7 +71,7 @@ public sealed class BudgetPageTests : IDisposable
         var page = await Page(browser, path);
 
         Assert.Contains(message, page);
-        Assert.Contains("€ 240,00 per jaar", page);
+        Assert.Contains("€ 240<small>,00</small>", page);
     }
 
     [Fact]
@@ -86,9 +87,9 @@ public sealed class BudgetPageTests : IDisposable
 
         Assert.Contains("Sportschool", page);
         Assert.DoesNotContain("Water", page);
-        Assert.Contains("Inkomen: € 3.000,00 per maand", page);
-        Assert.Contains("Aandeel: 60%, dat is € 60,00 per maand", page);
-        Assert.Contains("Aandeel: 40%, dat is € 40,00 per maand", page);
+        var rows = WithoutSpaceAroundTags(page);
+        Assert.Contains("<bdi>Robin</bdi></span><span class=\"n\">60%</span>" + Number("€ 3.000,00") + "<span class=\"n\">€ 60<small>,00</small></span>", rows);
+        Assert.Contains("<bdi>Kim</bdi></span><span class=\"n\">40%</span>" + Number("€ 2.000,00") + "<span class=\"n\">€ 40<small>,00</small></span>", rows);
     }
 
     [Fact]
@@ -112,9 +113,9 @@ public sealed class BudgetPageTests : IDisposable
 
         var page = await Page(browser, "/budget");
 
-        Assert.Contains("Er is nog geen budget", page);
-        Assert.Contains("startblad", page);
-        Assert.DoesNotContain("Totaal", page);
+        Assert.Contains("There is no budget yet", page);
+        Assert.Contains("start sheet", page);
+        Assert.DoesNotContain("Total", page);
     }
 
     [Fact]
@@ -128,11 +129,10 @@ public sealed class BudgetPageTests : IDisposable
         var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
 
         Assert.Contains(
-            "<span class=\"name\">Hypotheek</span>" + Sums("€ 1.010,00", "€ 12.120,00") + "</div><ul class=\"lines\">"
-            + Line(1, "Rente", "€ 600,00 per maand", "€ 600,00", "€ 7.200,00")
-            + Line(2, "Aflossing", "€ 400,00 per maand", "€ 400,00", "€ 4.800,00")
-            + Line(3, "Zonder onderdeel", "€ 10,00 per maand", "€ 10,00", "€ 120,00")
-            + "</ul>",
+            "<div class=\"r line\"><span class=\"name\">Hypotheek</span><span></span>" + Sums("€ 1.010,00", "€ 12.120,00") + "</div>"
+            + Line(1, "Rente", "", "€ 600,00", "€ 7.200,00")
+            + Line(2, "Aflossing", "", "€ 400,00", "€ 4.800,00")
+            + Line(3, "No part", "", "€ 10,00", "€ 120,00"),
             page);
     }
 
@@ -145,8 +145,36 @@ public sealed class BudgetPageTests : IDisposable
 
         var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
 
-        Assert.Contains(Line(2, "Aangifte", "Teruggave: € 120,00 per jaar", "-€ 10,00", "-€ 120,00"), page);
-        Assert.Contains("<strong class=\"name\">Totaal</strong>" + Sums("€ 40,00", "€ 480,00"), page);
+        Assert.Contains(Line(2, "Aangifte", "once a year · refund", "-€ 10,00", "-€ 120,00", "leaf"), page);
+        Assert.Contains(Total("€ 40,00", "€ 480,00"), page);
+    }
+
+    [Fact]
+    public async Task Groups_are_from_large_to_small_with_a_bar_and_closed()
+    {
+        var browser = await SignedIn();
+        Add("Small", "A", 25, Rhythm.Monthly);
+        Add("Large", "B", 100, Rhythm.Monthly);
+
+        var page = await Page(browser, "/budget");
+
+        Assert.True(page.IndexOf(">Large<", StringComparison.Ordinal) < page.IndexOf(">Small<", StringComparison.Ordinal));
+        Assert.Contains("aria-label=\"80% of the total\" width=\"100%\" height=\"6\"><rect width=\"100%\"", page);
+        Assert.Contains("<rect width=\"25%\"", page);
+        Assert.DoesNotContain("<details open", page);
+    }
+
+    [Fact]
+    public async Task Each_owner_has_a_tab_that_keeps_the_date()
+    {
+        var browser = await SignedIn();
+        Add("Home", "Water", 20, Rhythm.Monthly);
+        Add("Hobby", "Gym", 25, Rhythm.Monthly, "Robin");
+
+        var page = await Page(browser, "/budget?van=Robin&datum=2999-01-01");
+
+        Assert.Contains("<a href=\"/budget?van=joint&datum=2999-01-01\">Joint</a>", page);
+        Assert.Contains("<a href=\"/budget?van=Robin&datum=2999-01-01\" aria-current=\"page\">Robin</a>", page);
     }
 
     [Fact]
@@ -160,8 +188,8 @@ public sealed class BudgetPageTests : IDisposable
         var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
 
         Assert.Contains(
-            "<div class=\"row\"><span class=\"name\">Afrondingsverschil</span>" + Sums("€ 0,01", "€ 0,00") + "</div>"
-            + "<div class=\"row\"><strong class=\"name\">Totaal</strong>" + Sums("€ 25,00", "€ 300,00"),
+            "</details><div class=\"r leaf\"><span class=\"name\">Rounding difference</span><span></span>" + Sums("€ 0,01", "€ 0,00") + "</div>"
+            + Total("€ 25,00", "€ 300,00"),
             page);
     }
 
@@ -176,7 +204,7 @@ public sealed class BudgetPageTests : IDisposable
         var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
 
         Assert.Contains(
-            "</li></ul><div class=\"row\"><span class=\"name\">Afrondingsverschil</span>" + Sums("€ 0,01", "€ 0,00") + "</div></details>",
+            "<div class=\"r leaf\"><span class=\"name\">Rounding difference</span><span></span>" + Sums("€ 0,01", "€ 0,00") + "</div></details>",
             page);
     }
 
@@ -190,10 +218,10 @@ public sealed class BudgetPageTests : IDisposable
         var future = await Page(browser, "/budget?datum=2999-01-01");
         var now = await Page(browser, "/budget");
 
-        Assert.Contains("zoals het wordt op 1 January 2999, niet dat van vandaag", future);
-        Assert.Contains("€ 35,00 per maand", future);
-        Assert.DoesNotContain("€ 20,00", future);
-        Assert.DoesNotContain("€ 35,00", now);
+        Assert.Contains("as it will be on 1 January 2999, not that of today", future);
+        Assert.Contains("€ 35<small>,00</small>", future);
+        Assert.DoesNotContain("€ 20<small>", future);
+        Assert.DoesNotContain("€ 35<small>", now);
     }
 
     [Fact]
@@ -205,8 +233,8 @@ public sealed class BudgetPageTests : IDisposable
 
         var page = await Page(browser, "/budget?datum=2026-07-01");
 
-        Assert.Contains("In dit budget staat op deze datum niets.", page);
-        Assert.DoesNotContain("Totaal", page);
+        Assert.Contains("This budget has nothing on this date.", page);
+        Assert.DoesNotContain("Total", page);
     }
 
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();
@@ -215,11 +243,15 @@ public sealed class BudgetPageTests : IDisposable
         string? part = null, LineKind kind = LineKind.Bill) =>
         Store.AddLine(new NewLine(owner, group, name, part, kind, new AmountVersion(amount, rhythm, null)), User);
 
-    private static string Sums(string perMonth, string perYear) =>
-        $"<span class=\"sums\"><span>{perMonth} per maand</span><span>{perYear} per jaar</span></span>";
+    private static string Number(string amount) => $"<span class=\"n\">{amount[..^3]}<small>{amount[^3..]}</small></span>";
 
-    private static string Line(long id, string name, string amount, string perMonth, string perYear) =>
-        $"<li><div class=\"row\"><span class=\"name\"><a href=\"/budget/regel/{id}\">{name}</a><small>{amount}</small></span>{Sums(perMonth, perYear)}</div></li>";
+    private static string Sums(string perMonth, string perYear) => Number(perMonth) + Number(perYear);
+
+    private static string Total(string perMonth, string perYear) =>
+        "<div class=\"r sum\"><span class=\"name\">Total</span><span></span>" + Sums(perMonth, perYear) + "</div>";
+
+    private static string Line(long id, string name, string how, string perMonth, string perYear, string level = "part") =>
+        $"<a href=\"/budget/regel/{id}\" class=\"r {level}\"><span class=\"name\">{name}</span><span class=\"how\">{how}</span>{Sums(perMonth, perYear)}</a>";
 
     private static string WithoutSpaceAroundTags(string page) => Regex.Replace(page, @"(?<=>)\s+|\s+(?=<)", "");
 

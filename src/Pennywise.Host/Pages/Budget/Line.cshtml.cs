@@ -43,10 +43,10 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
 
     public static string KindLabel(LineKind kind) => kind switch
     {
-        LineKind.Bill => "Rekening",
+        LineKind.Bill => "Bill",
         LineKind.Reserve => "Reserve",
-        LineKind.Saving => "Sparen",
-        LineKind.Refund => "Teruggave",
+        LineKind.Saving => "Saving",
+        LineKind.Refund => "Refund",
         _ => kind.ToString(),
     };
 
@@ -88,9 +88,9 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         if (!Errors.ContainsKey("StopFrom"))
         {
             if (from < line.Start)
-                Errors["StopFrom"] = $"De regel begint op {Dutch.Date(line.Start.Value)}. Kies die datum of een latere.";
+                Errors["StopFrom"] = $"The line starts on {Dutch.Date(line.Start.Value)}. Choose that date or a later one.";
             else if (from == line.StoppedFrom)
-                Errors["StopFrom"] = "De regel stopt al op die datum.";
+                Errors["StopFrom"] = "The line already stops on that date.";
         }
 
         if (Errors.Count > 0)
@@ -108,7 +108,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
 
         var start = line.StoppedFrom is { } old && old < from ? old : from;
         DateOnly? until = line.StoppedFrom is { } other ? (other > from ? other : from) : null;
-        return Saved(line.Id, line, start, until, [$"De regel stopt vanaf {Dutch.Date(from)}."]);
+        return Saved(line.Id, line, start, until, [$"The line stops from {Dutch.Date(from)}."]);
     }
 
     private IActionResult Add()
@@ -119,10 +119,10 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
             ? BudgetView.Joint
             : BudgetForms.Owner(Form.Owner, Form.NewOwner, Owners);
         if (owner.Length == 0)
-            Errors["Owner"] = "Kies van wie de regel is.";
+            Errors["Owner"] = "Choose whose line it is.";
         Length(owner, "Owner", NameLength, Errors);
         if (!Enum.TryParse<LineKind>(Form.Kind, out var kind) || !Enum.IsDefined(kind))
-            Errors["Kind"] = "Kies een soort.";
+            Errors["Kind"] = "Choose a kind.";
 
         if (Errors.Count > 0)
             return Page();
@@ -143,7 +143,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         var current = Errors.ContainsKey("From") ? null : line.IgnoringStop(from);
         var newAmount = current is null || (current.Amount, current.Rhythm) != (version.Amount, version.Rhythm);
         if (newAmount && !Errors.ContainsKey("From") && from >= line.StoppedFrom)
-            Errors["From"] = $"De regel stopt op {Dutch.Date(line.StoppedFrom.Value)}. Een nieuw bedrag moet eerder beginnen.";
+            Errors["From"] = $"The line stops on {Dutch.Date(line.StoppedFrom.Value)}. A new amount must start earlier.";
 
         if (Errors.Count > 0)
             return Page();
@@ -151,9 +151,9 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         var renamed = (group, name, part) != (line.Group, line.Name, line.Part);
         if (!renamed && !newAmount)
         {
-            var nothing = new List<string> { "Er is niets veranderd, dus er is niets opgeslagen.", Read(version) };
+            var nothing = new List<string> { "Nothing changed, so nothing is saved.", Read(version) };
             if (Clean(Form.Note) is not null)
-                nothing.Add("De notitie is niet bewaard.");
+                nothing.Add("The note is not kept.");
             Notice = new Notice(nothing);
             return Page();
         }
@@ -170,11 +170,11 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
 
         var lines = new List<string>();
         if (renamed)
-            lines.Add("De naam is aangepast, ook voor eerdere datums.");
+            lines.Add("The name is changed, also for earlier dates.");
         if (!newAmount)
         {
-            lines.Add("Aan de bedragen verandert niets.");
-            return Redirected(line.Id, new Notice(["Opgeslagen.", .. lines]));
+            lines.Add("The amounts do not change.");
+            return Redirected(line.Id, new Notice(["Saved.", .. lines]));
         }
 
         lines.Add(Read(version));
@@ -190,17 +190,17 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         var total = BudgetView.Of(lines, store.Incomes(), after.Owner, from).All.Total;
         var whose = IndexModel.Label(after.Owner);
 
-        var text = new List<string> { "Opgeslagen." };
+        var text = new List<string> { "Saved." };
         text.AddRange(extra);
-        text.Add($"Dit verandert de periode {Period(from, until)}.");
+        text.Add($"This changes the period {Period(from, until)}.");
         if (until is { } next && next != after.StoppedFrom && after.On(next) is { } later)
-            text.Add($"Vanaf {Dutch.Date(next)} geldt {Dutch.Euro(later.Amount)} {Dutch.Rhythm(later.Rhythm)}.");
-        text.Add($"Verschil voor deze regel: {Dutch.Change(perYear / 12)} per maand, {Dutch.Change(perYear)} per jaar.");
-        text.Add($"Verschil voor het totaal ({whose}): {Dutch.Change(perYear / 12)} per maand, {Dutch.Change(perYear)} per jaar.");
-        text.Add($"Het totaal is dan {Dutch.Euro(total.PerMonth)} per maand, {Dutch.Euro(total.PerYear)} per jaar.");
+            text.Add($"From {Dutch.Date(next)} it is {Dutch.Euro(later.Amount)} {Dutch.Rhythm(later.Rhythm)}.");
+        text.Add($"Difference for this line: {Dutch.Change(perYear / 12)} per month, {Dutch.Change(perYear)} per year.");
+        text.Add($"Difference for the total ({whose}): {Dutch.Change(perYear / 12)} per month, {Dutch.Change(perYear)} per year.");
+        text.Add($"The total is then {Dutch.Euro(total.PerMonth)} per month, {Dutch.Euro(total.PerYear)} per year.");
 
         return Redirected(id, new Notice(text, new NoticeLink(
-            $"Bekijk het budget op {Dutch.Date(from)}",
+            $"See the budget on {Dutch.Date(from)}",
             $"/budget?van={Uri.EscapeDataString(after.Owner)}&datum={Input(from)}")));
     }
 
@@ -211,17 +211,17 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         var last = History[0];
         var lines = new List<string>
         {
-            $"{last.Who} heeft deze regel gewijzigd terwijl je bezig was. Er is niets opgeslagen.",
+            $"{last.Who} changed this line while you were busy. Nothing is saved.",
             $"{last.What}.",
-            "Hieronder staat de regel zoals die nu is. Vul je wijziging opnieuw in als die nog nodig is.",
+            "Below is the line as it is now. Enter your change again if it is still needed.",
         };
         if (Clean(typed.Amount) is { } amount)
-            lines.Add($"Je had als bedrag ingevuld: “{amount}”.");
+            lines.Add($"You entered this amount: “{amount}”.");
         if (Clean(typed.Name) is { } name)
-            lines.Add($"Je had als naam ingevuld: “{name}”.");
+            lines.Add($"You entered this name: “{name}”.");
 
         if (Clean(typed.From) is { } from)
-            lines.Add($"Je had als “Geldt vanaf” ingevuld: {from}.");
+            lines.Add($"You entered this as “Counts from”: {from}.");
 
         Errors.Clear();
         Form = Stored();
@@ -238,21 +238,21 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
     private static IEnumerable<string> OtherTypedValues(LineForm typed, LineForm stored)
     {
         if (Clean(typed.Group) is { } group && group != stored.Group)
-            yield return $"Je had als groep ingevuld: “{group}”.";
+            yield return $"You entered this group: “{group}”.";
 
         var part = Clean(typed.Part);
         if (part != stored.Part)
-            yield return part is null ? "Je had het onderdeel leeggemaakt." : $"Je had als onderdeel ingevuld: “{part}”.";
+            yield return part is null ? "You emptied the part." : $"You entered this part: “{part}”.";
 
         if ((Clean(typed.Every), typed.Unit) != (stored.Every, stored.Unit))
-            yield return $"Je had als “Elke” ingevuld: “{Clean(typed.Every)}”, met als periode {UnitLabel(typed.Unit)}.";
+            yield return $"You entered this as “Every”: “{Clean(typed.Every)}”, with {UnitLabel(typed.Unit)} as the period.";
     }
 
     private static string UnitLabel(string? unit) => unit switch
     {
-        Weeks => "weken",
-        Years => "jaren",
-        _ => "maanden",
+        Weeks => "weeks",
+        Years => "years",
+        _ => "months",
     };
 
     private AmountVersion ReadAmount()
@@ -261,7 +261,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         var rhythm = Rhythm.Monthly;
         var most = Form.Unit == Years ? MostEvery / 12 : MostEvery;
         if (!int.TryParse(Form.Every, out var every) || every < 1 || every > most)
-            Errors["Every"] = $"Vul een heel getal in van 1 tot en met {most}.";
+            Errors["Every"] = $"Enter a whole number from 1 to {most}.";
         else if (Form.Unit == Months)
             rhythm = Rhythm.EveryMonths(every);
         else if (Form.Unit == Years)
@@ -269,7 +269,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         else if (Form.Unit == Weeks)
             rhythm = Rhythm.EveryWeeks(every);
         else
-            Errors["Every"] = "Kies maanden, weken of jaren.";
+            Errors["Every"] = "Choose months, weeks or years.";
 
         var from = Date(Form.From, "From", Errors);
         Length(Form.Note, "Note", NoteLength, Errors);
@@ -282,9 +282,9 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         var name = Clean(Form.Name);
         var part = Clean(Form.Part);
         if (group is null)
-            Errors["Group"] = "Vul een groep in.";
+            Errors["Group"] = "Enter a group.";
         if (name is null)
-            Errors["Name"] = "Vul een naam in.";
+            Errors["Name"] = "Enter a name.";
         Length(group, "Group", NameLength, Errors);
         Length(name, "Name", NameLength, Errors);
         Length(part, "Part", NameLength, Errors);
@@ -292,7 +292,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
     }
 
     private string Read(AmountVersion version) =>
-        $"Je typte “{Form.Amount!.Trim()}”. Gelezen als {Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)}.";
+        $"You typed “{Form.Amount!.Trim()}”. Read as {Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)}.";
 
     private LineForm Stored()
     {
@@ -342,6 +342,6 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
     {
         StatusCode = StatusCodes.Status404NotFound,
         ContentType = "text/plain; charset=utf-8",
-        Content = "Deze budgetregel bestaat niet.",
+        Content = "This budget line does not exist.",
     };
 }

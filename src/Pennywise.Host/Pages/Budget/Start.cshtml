@@ -1,22 +1,39 @@
 @page
 @using Pennywise.Core
-@using Pennywise.Excel
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
-@model Pennywise.Host.Pages.Budget.StartModel
+@model StartModel
 @{
-    ViewData["Title"] = "Startblad";
+    var checkedSheet = Model.Empty && Model.Result is not null;
+    ViewData["Title"] = checkedSheet ? "Check your budget" : "Start sheet";
+    ViewData["OwnHead"] = true;
     ViewData["Checking"] = true;
 }
+<div class="sheet">
 @if (Model.Problem is { } problem)
 {
 <p class="notice" role="alert">@problem</p>
 }
+<div class="head">
+<div>
+@if (checkedSheet)
+{
+<span class="state">Not saved yet</span>
+}
+<h1>@ViewData["Title"]</h1>
+@if (checkedSheet)
+{
+<p class="muted">This is what Pennywise read from <strong><bdi>@Model.FileName</bdi></strong>.@(Model.Payload is null ? "" : " Open a group to see its lines, then save it at the bottom of the screen.")</p>
+}
+</div>
+</div>
 @if (!Model.Empty)
 {
 <section class="card">
-<h2>Er is al een budget</h2>
-<p>Het startblad vult alleen een leeg budget. Er is niets veranderd.</p>
-<p><a href="/budget">Naar het budget</a></p>
+<h2>There is already a budget</h2>
+<p>The start sheet fills only an empty budget. Nothing changed.</p>
+<p><a class="button" href="/budget">Go to the budget</a></p>
 </section>
 }
 else
@@ -24,33 +41,54 @@ else
 @if (Model.Result is { Errors.Count: > 0 } wrong)
 {
 <section class="card" role="alert">
-<h2>Er is niets opgeslagen</h2>
-<p>Verbeter dit in het startblad en kies het bestand opnieuw.</p>
+<h2>Nothing is saved</h2>
+<p>Correct this in the start sheet and choose the file again.</p>
 <ul>
 @foreach (var error in wrong.Errors)
 {
-<li>@(error.Sheet is null ? "" : $"Blad {error.Sheet}{(error.Row is null ? "" : $", rij {error.Row}")}: ")@error.Message</li>
+<li>@(error.Sheet is null ? "" : $"Sheet “{error.Sheet}”{(error.Row is null ? "" : $", row {error.Row}")}: ")@error.Message</li>
 }
 </ul>
+</section>
+}
+@if (Model.Payload is null)
+{
+<section class="card">
+<h2>@(Model.Result is null ? "Choose your start sheet" : "Choose another file")</h2>
+<p><a href="/budget/start?handler=Leeg">Download the empty start sheet</a></p>
+<p>Sheet “Budget”: “Van” (“Gezamenlijk” or a name), “Groep”, “Regel”, “Onderdeel” (can be empty), “Soort” (“Rekening”, “Reservering”, “Sparen” or “Teruggave”), “Bedrag”, “Elke” (empty is 1) and “Eenheid” (“maand”, “jaar” or “week”).</p>
+<p>Sheet “Inkomen”: “Van” (a name) and “Bedrag” per month.</p>
+<form method="post" action="/budget/start?handler=Controleren" enctype="multipart/form-data" asp-antiforgery="true">
+<p><label>Excel file (.xlsx, at most 5 MB) <input type="file" name="bestand" accept=".xlsx"></label></p>
+<p><button>Check the file</button></p>
+</form>
 </section>
 }
 @if (Model.Views.Count > 0)
 {
 @if (Model.Payload is null)
 {
-<p class="notice">Hieronder staan alleen de rijen zonder fout. De totalen zijn zonder de rijen met een fout.</p>
+<p class="notice">Below are only the rows without an error. The totals are without the rows with an error.</p>
 }
-else
+var tabs = Model.Views.Count is > 1 and <= 8;
+<div class="@(tabs ? "switch" : null)">
+@for (var index = 0; index < Model.Views.Count; index++)
 {
-<p>Uit het blad: regels: @Model.Result!.Rows.Count, inkomens: @Model.Result.Incomes.Count. Er is nog niets opgeslagen.</p>
+    var (owner, view) = Model.Views[index];
+    if (tabs)
+    {
+<input type="radio" name="whose" id="whose-@index" checked="@(index == 0)">
+<label for="whose-@index">@IndexModel.Label(owner)</label>
+    }
+
+<section aria-label="@IndexModel.Label(owner)">
+@if (!tabs)
+{
+<h2>@IndexModel.Label(owner)</h2>
 }
-@foreach (var (owner, view) in Model.Views)
-{
-<section>
-<h2>@Pennywise.Host.Pages.Budget.IndexModel.Label(owner)</h2>
 @if (view.All.Rows.Count == 0)
 {
-<p>Geen regels.</p>
+<p>No lines.</p>
 }
 else
 {
@@ -58,38 +96,36 @@ else
 }
 </section>
 }
+</div>
 <section>
-<h2>Inkomen</h2>
+<h2>Income</h2>
 @if (Model.Result!.Incomes.Count == 0)
 {
-<p>Geen inkomen in het blad.</p>
+<p>No income in the sheet.</p>
 }
 else
 {
-<ul>
+<div class="ledger">
+<div class="r cap"><span>Person</span><span></span><span class="n">per month</span><span></span></div>
 @foreach (var income in Model.Result.Incomes)
 {
-<li>@income.Owner: @Dutch.Euro(income.Amount) per maand</li>
+<div class="r"><span class="name"><bdi>@income.Owner</bdi></span><span></span><span class="n">@Dutch.Amount(income.Amount)</span><span></span></div>
 }
-</ul>
+</div>
 }
 </section>
 }
-@if (Model.Payload is { } payload)
+}
+</div>
+@section Savebar {
+@if (Model.Empty && Model.Payload is { } payload)
 {
-<form method="post" action="/budget/start?handler=Opslaan" asp-antiforgery="true">
+<form class="savebar" method="post" action="/budget/start?handler=Opslaan" asp-antiforgery="true">
 <input type="hidden" name="rijen" value="@payload">
-<p><button>Opslaan als startbudget</button></p>
+<div class="wrap">
+<p><strong>@BudgetForms.Count(Model.Result!.Rows.Count, "line") and @BudgetForms.Count(Model.Result.Incomes.Count, "income") read, no errors.</strong> <span class="muted">Nothing is saved until you press the button.</span></p>
+<div class="tools"><a class="button plain" href="/budget/start">Choose another file</a><button>Save as my budget</button></div>
+</div>
 </form>
 }
-<section class="card">
-<h2>@(Model.Result is null ? "Kies je startblad" : "Kies een ander bestand")</h2>
-<p><a href="/budget/start?handler=Leeg">Download het lege startblad</a></p>
-<p>Blad Budget: Van (Gezamenlijk of een naam), Groep, Regel, Onderdeel (mag leeg), Soort (Rekening, Reservering, Sparen of Teruggave), Bedrag, Elke (leeg is 1) en Eenheid (maand, jaar of week).</p>
-<p>Blad Inkomen: Van (een naam) en Bedrag per maand.</p>
-<form method="post" action="/budget/start?handler=Controleren" enctype="multipart/form-data" asp-antiforgery="true">
-<p><label>Excelbestand (.xlsx, hooguit 5 MB) <input type="file" name="bestand" accept=".xlsx"></label></p>
-<p><button>Controleren</button></p>
-</form>
-</section>
 }

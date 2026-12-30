@@ -141,7 +141,7 @@ public sealed class ExcelFollowerTests : IDisposable
         var newest = workbook.Worksheet("Geschiedenis").Row(4);
 
         Assert.Equal(
-            ["4 January 2027", "test", "Gezamenlijk / Wonen / Huur", "Stopt vanaf 1 February 2027", "verhuisd"],
+            ["4 January 2027", "test", "Gezamenlijk / Wonen / Huur", "Stops from 1 February 2027", "verhuisd"],
             Enumerable.Range(1, 5).Select(column => newest.Cell(column).GetString()));
     }
 

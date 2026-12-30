@@ -1,50 +1,75 @@
 @page
 @using Pennywise.Core
-@model Pennywise.Host.Pages.Budget.IndexModel
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@model IndexModel
 @{
     ViewData["Title"] = "Budget";
-    var date = Pennywise.Host.BudgetForms.Input(Model.Date);
+    ViewData["OwnHead"] = true;
+    var date = BudgetForms.Input(Model.Date);
+    var then = Model.Date == Model.Today ? "" : $"&datum={date}";
 }
+<div class="sheet">
+@await Html.PartialAsync("_Notice", Model.Notice)
 @foreach (var warning in Model.Warnings)
 {
 <p class="notice" role="alert">@warning</p>
 }
+<div class="head">
+<div>
+<h1>Budget</h1>
+@if (!Model.Empty)
+{
+<div class="dated muted">
+<span>@BudgetForms.Count(Model.Lines, "line"), as of @(Model.Date == Model.Today ? "today" : Dutch.Date(Model.Date)).</span>
+<details>
+<summary>Another date</summary>
+<form method="get" action="/budget">
+<input type="hidden" name="van" value="@Model.Owner">
+<label>Date <input type="date" name="datum" value="@date"></label>
+<button class="plain">Show</button>
+</form>
+</details>
+</div>
+}
+</div>
+@if (!Model.Empty)
+{
+<div class="tools">
+<nav class="tabs" aria-label="Whose budget">
+@foreach (var owner in Model.Owners)
+{
+<a href="/budget?van=@Uri.EscapeDataString(owner)@then" aria-current="@(owner == Model.Owner ? "page" : null)">@IndexModel.Label(owner)</a>
+}
+</nav>
+<a class="button plain" href="/budget/geschiedenis">History</a>
+<a class="button plain" href="/budget/inkomen">Incomes</a>
+<a class="button" href="/budget/regel">Add a line</a>
+</div>
+}
+</div>
 @if (Model.Empty)
 {
 <section class="card">
-<h2>Er is nog geen budget</h2>
-<p>Je vult het budget eerst met het startblad: een Excelbestand met vaste kolommen.</p>
-<p><a href="/budget/start">Budget vullen met het startblad</a></p>
-<p>Je kunt de regels ook zelf invoeren.</p>
+<h2>There is no budget yet</h2>
+<p>You first fill the budget with the start sheet: an Excel file with fixed columns. You can also add the lines yourself.</p>
+<p><a class="button" href="/budget/start">Fill the budget with the start sheet</a></p>
 </section>
-<p class="links"><a href="/budget/regel">Regel toevoegen</a> <a href="/budget/inkomen">Inkomen invoeren</a></p>
+<p class="tools"><a class="button plain" href="/budget/regel">Add a line</a> <a class="button plain" href="/budget/inkomen">Enter an income</a></p>
 }
 else
 {
-<p class="links"><a href="/budget/regel">Regel toevoegen</a> <a href="/budget/inkomen">Inkomen wijzigen</a> <a href="/budget/geschiedenis">Alle wijzigingen</a></p>
-<form class="filter" method="get" action="/budget">
-<label>Van
-<select name="van">
-@foreach (var owner in Model.Owners)
-{
-<option value="@owner" selected="@(owner == Model.Owner)">@Pennywise.Host.Pages.Budget.IndexModel.Label(owner)</option>
-}
-</select>
-</label>
-<label>Datum <input type="date" name="datum" value="@date"></label>
-<button>Toon</button>
-</form>
 @if (Model.Date < Model.Today)
 {
-<p class="notice">Je ziet het budget zoals het was op @Dutch.Date(Model.Date), niet dat van vandaag. De bedragen zijn van die datum, de namen zijn die van nu.</p>
+<p class="notice">You see the budget as it was on @Dutch.Date(Model.Date), not that of today. The amounts are of that date, the names are those of now.</p>
 }
 else if (Model.Date > Model.Today)
 {
-<p class="notice">Je ziet het budget zoals het wordt op @Dutch.Date(Model.Date), niet dat van vandaag.</p>
+<p class="notice">You see the budget as it will be on @Dutch.Date(Model.Date), not that of today.</p>
 }
 @if (Model.View.All.Rows.Count == 0)
 {
-<p>In dit budget staat op deze datum niets.</p>
+<p>This budget has nothing on this date.</p>
 }
 else
 {
@@ -54,27 +79,9 @@ else
 @if (Model.View.Members.Count > 0)
 {
 <section>
-<h2>Inkomen en aandeel</h2>
-<p>Ieders aandeel in de <a href="/budget?van=joint&amp;datum=@date">gezamenlijke kosten</a> van @Dutch.Euro(Model.View.JointPerMonth) per maand volgt het inkomen.</p>
-<ul class="members">
-@foreach (var member in Model.View.Members)
-{
-<li class="card">
-<h3>@Pennywise.Host.Pages.Budget.IndexModel.Label(member.Owner)</h3>
-@if (member.Income is { } income)
-{
-<p>Inkomen: @Dutch.Euro(income.Amount) per maand</p>
-}
-else
-{
-<p>Nog geen inkomen op deze datum.</p>
-}
-@if (member.Share is { } share)
-{
-<p>Aandeel: @Dutch.Percent(share.Fraction), dat is @Dutch.Euro(share.PerMonth) per maand</p>
-}
-</li>
-}
-</ul>
+<h2>Income and share</h2>
+<p>Each share of the <a href="/budget?van=joint&amp;datum=@date">joint costs</a> of @Dutch.Euro(Model.View.JointPerMonth) follows the income.</p>
+@await Html.PartialAsync("_Incomes", Model.View.Members)
 </section>
 }
+</div>

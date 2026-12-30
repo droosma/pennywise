@@ -176,20 +176,14 @@ textarea { max-width: 100%; padding: 8px 12px; border: 1px solid var(--rule); bo
 /* Budget and start sheet */
 .filter { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; }
 .filter label { display: grid; }
-.group, .total { background: var(--band); border: 1px solid var(--rule); border-radius: 12px; margin-bottom: 12px; padding: 0 16px; }
-.group > summary, .row, .card summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; padding: 10px 0; }
-.group > summary, .card summary { cursor: pointer; min-height: 44px; font-weight: 600; }
-.group > summary::before, .card summary::before { content: "▸"; }
-.group[open] > summary::before, .card details[open] > summary::before { content: "▾"; }
+.total { background: var(--band); border: 1px solid var(--rule); border-radius: 12px; margin-bottom: 12px; padding: 0 16px; }
+.row, .card summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; padding: 10px 0; }
+.card summary { cursor: pointer; min-height: 44px; font-weight: 600; }
+.card summary::before { content: "▸"; }
+.card details[open] > summary::before { content: "▾"; }
 .name { flex: 1 1 10rem; }
 .name small { display: block; font-size: .875rem; font-weight: 400; color: var(--muted); }
 .name a, .links a { display: inline-flex; align-items: center; min-height: 44px; }
-.sums { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; margin-left: auto; font-variant-numeric: tabular-nums; }
-.sums span { min-width: 11rem; text-align: right; white-space: nowrap; }
-.lines, .members { list-style: none; margin: 0; padding: 0; }
-.lines li { border-top: 1px solid var(--rule); }
-.lines .lines { padding-left: 16px; }
-.members { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin: 0 0 8px; }
 
 /* Budget line, incomes, settings, accounts, import */
@@ -216,6 +210,40 @@ fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--rule); borde
 .payments { list-style: none; margin: 8px 0; padding: 0; }
 .payments li { border-top: 1px solid var(--rule); padding: 6px 0; }
 .payments small { display: block; color: var(--muted); }
+
+/* Budget: another date, a ledger of incomes, the owners on the check page */
+.dated { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.dated summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.dated form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 8px 0; }
+.dated label { display: grid; }
+.tabs { max-width: 100%; overflow-x: auto; }
+.tabs a { white-space: nowrap; }
+.sheet > .notice, .sheet > .card { margin-bottom: 24px; }
+.sheet > section:not(.card) { margin-top: 32px; }
+.sheet > [role="status"] { margin: -12px 0 12px; padding: 6px 16px; }
+.sheet h2 { margin-bottom: 8px; }
+.ledger.incomes { --cols: minmax(0, 1fr) 4rem 9rem 9rem; }
+.ledger.incomes .cap .n { white-space: normal; }
+@media (max-width: 44rem) {
+  .ledger.incomes { --cols: minmax(0, 1fr) 3rem 5.75rem 5.75rem; font-size: .875rem; }
+  .ledger.incomes .r { gap: 0 8px; }
+  .ledger.incomes .r > :nth-child(2), .ledger.incomes .r > :nth-child(4) { display: block; }
+}
+@media (min-width: 45rem) { .ledger { --cols: minmax(0, 1fr) 17rem 8rem 8.5rem; } }
+svg.share { display: block; }
+svg.share rect { fill: var(--bill); }
+.switch { display: flex; flex-wrap: wrap; }
+.switch > input { position: absolute; opacity: 0; }
+.switch > label { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; margin-bottom: 16px; border: 1px solid var(--rule); border-left-width: 0; color: var(--muted); cursor: pointer; }
+.switch > label:first-of-type { border-left-width: 1px; border-radius: 8px 0 0 8px; }
+.switch > label:last-of-type { border-radius: 0 8px 8px 0; }
+.switch > input:checked + label { color: var(--on-action); background: var(--action); font-weight: 600; }
+.switch > input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 2px; }
+.switch > section { display: none; flex-basis: 100%; order: 1; }
+.switch > input:nth-of-type(1):checked ~ section:nth-of-type(1), .switch > input:nth-of-type(2):checked ~ section:nth-of-type(2),
+.switch > input:nth-of-type(3):checked ~ section:nth-of-type(3), .switch > input:nth-of-type(4):checked ~ section:nth-of-type(4),
+.switch > input:nth-of-type(5):checked ~ section:nth-of-type(5), .switch > input:nth-of-type(6):checked ~ section:nth-of-type(6),
+.switch > input:nth-of-type(7):checked ~ section:nth-of-type(7), .switch > input:nth-of-type(8):checked ~ section:nth-of-type(8) { display: block; }
 
 /* Budget history */
 .changes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }

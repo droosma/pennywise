@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Html;
 using Pennywise.Core;
@@ -29,6 +30,9 @@ public static partial class Dutch
         return new HtmlString($"{text[..cents]}<small>{text[cents..]}</small>");
     }
 
+    public static IHtmlContent SmallCents(string text) =>
+        new HtmlString(Cents().Replace(HtmlEncoder.Default.Encode(text).Replace("&#x20AC;", "€"), "$1<small>$2</small>"));
+
     public static bool TryAmount(string text, out decimal amount)
     {
         amount = 0m;
@@ -53,11 +57,11 @@ public static partial class Dutch
 
     public static string Rhythm(Rhythm rhythm) => (rhythm.Months, rhythm.Weeks) switch
     {
-        (1, _) => "per maand",
-        (12, _) => "per jaar",
+        (1, _) => "per month",
+        (12, _) => "per year",
         (0, 1) => "per week",
-        (0, var weeks) => $"elke {weeks} weken",
-        (var months, _) => $"elke {months} maanden",
+        (0, var weeks) => $"every {weeks} weeks",
+        (var months, _) => $"every {months} months",
     };
 
     public static string Percent(decimal fraction) =>
@@ -73,6 +77,9 @@ public static partial class Dutch
 
     public static string Date(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{date.Day} {Months[date.Month - 1]} {date.Year}");
+
+    [GeneratedRegex("(€ [0-9.]+)(,[0-9]{2})")]
+    private static partial Regex Cents();
 
     [GeneratedRegex(@"^(?<sign>-)?\s*(?:(?<whole>[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,2}|[0-9]{1,9})(?:,(?<cents>[0-9]{1,2}))?|(?<whole>[0-9]{1,9})\.(?<cents>[0-9]{1,2}))\z")]
     private static partial Regex TypedAmount();

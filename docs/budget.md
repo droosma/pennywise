@@ -1,29 +1,29 @@
 # Budget
 
-This page is about the budget and income in Pennywise, their history, and the Excel file that follows them. The screens are in Dutch, so this page gives the Dutch words.
+This page is about the budget and income in Pennywise, their history, and the Excel file that follows them. The screens are in English. The Excel files use Dutch words.
 
-There is one joint budget (`Gezamenlijk`) and one for each person. A budget has groups, a group has lines, and a line can have parts, for example the interest and the repayment of a mortgage.
+There is one joint budget (`Joint`, in the Excel files `Gezamenlijk`) and one for each person. A budget has groups, a group has lines, and a line can have parts, for example the interest and the repayment of a mortgage.
 
-The menu item `Budget` (`/budget`) shows one budget with the totals per month and per year. Select a group to see its lines, and select a line to change it. Under the budget, `Inkomen en aandeel` shows the income of each person and their share of the joint costs. The share follows the income.
+The menu item `Budget` (`/budget`) shows one budget with the totals per month and per year. The tabs select the joint budget or the budget of a person. The groups are from large to small. Select a group to see its lines, and select a line to change it. Under the budget, `Income and share` shows the income of each person and their share of the joint costs. The share follows the income.
 
-To fill an empty budget, use the [start sheet](#start-sheet) or add the lines yourself with `Regel toevoegen` and `Inkomen invoeren`.
+To fill an empty budget, use the [start sheet](#start-sheet) or add the lines yourself with `Add a line` and `Enter an income`.
 
 ## Lines
 
 ### Kinds
 
-Each line has a kind (`Soort`).
+Each line has a kind (`Kind`).
 
 | On the line form | In the Excel files | Meaning |
 |---|---|---|
-| `Rekening` | `Rekening` | A bill that will come |
+| `Bill` | `Rekening` | A bill that will come |
 | `Reserve` | `Reservering` | Money for something that may not happen |
-| `Sparen` | `Sparen` | Money for a goal |
-| `Teruggave` | `Teruggave` | Money that comes back. It makes the totals lower |
+| `Saving` | `Sparen` | Money for a goal |
+| `Refund` | `Teruggave` | Money that comes back. It makes the totals lower |
 
 ### Rhythms
 
-The rhythm says how often the amount comes: each N weeks, months or years. You type the number in `Elke` and select the period. On the line form, the number is at most 600 weeks or months, or 50 years.
+The rhythm says how often the amount comes: each N weeks, months or years. You type the number in `Every` and select the period. On the line form, the number is at most 600 weeks or months, or 50 years.
 
 | Rhythm | Per year |
 |---|---|
@@ -31,34 +31,34 @@ The rhythm says how often the amount comes: each N weeks, months or years. You t
 | Each N years | amount ÷ N |
 | Each N weeks | amount × 365.25 ÷ (7 × N) |
 
-The amount per month is the amount per year ÷ 12. Pennywise rounds only what it shows. When the rounded rows do not add up to the rounded total, a row `Afrondingsverschil` shows the difference.
+The amount per month is the amount per year ÷ 12. Pennywise rounds only what it shows. When the rounded rows do not add up to the rounded total, a row `Rounding difference` shows the difference.
 
 ## Start dates and changes
 
-A new amount does not replace the old one. It has a date from which it counts (`Geldt vanaf`). The form proposes the first day of the next month, or the start of the line when that is later.
+A new amount does not replace the old one. It has a date from which it counts (`Counts from`). The form proposes the first day of the next month, or the start of the line when that is later.
 
 | You want to | Do this |
 |---|---|
-| Add a line | `Regel toevoegen`. The line counts from its date. Before that date it is not in the budget |
+| Add a line | `Add a line`. The line counts from its date. Before that date it is not in the budget |
 | Change an amount or a rhythm | Select the line, type the new values and the date. The old values count until that date |
 | Correct a wrong amount | Save the right amount with the same date |
-| Stop a line | Select the line and use `Stoppen vanaf`. The line counts until that date. A line that stops on its start date never counts |
+| Stop a line | Select the line and use `Stop from`. The line counts until that date. A line that stops on its start date never counts |
 | Change the group, name or part | Select the line and type the new name. The new name also shows on earlier dates |
-| Change the income | `Inkomen wijzigen`. Type the income per month of one person and the date |
+| Change the income | `Incomes`. Type the income per month of one person and the date |
 
-The kind of a line and whose it is (`Van`) cannot change. Stop the line and add a new one.
+The kind of a line and whose it is (`Whose`) cannot change. Stop the line and add a new one.
 
 A new amount must start before the stop date of its line. A later amount that you saved before stays, and counts from its own date.
 
 After you save a new line, a new amount, a stop date or an income, the page shows the period that changes and the difference per month and per year.
 
-To see the budget of another day, select a date on the budget page and then `Toon`. The amounts are of that date, and the names are those of now.
+To see the budget of another day, select `Another date` on the budget page, choose a date and then `Show`. The amounts are of that date, and the names are those of now.
 
 ## History
 
-`Alle wijzigingen` (`/budget/geschiedenis`) shows each change of the budget and the income, the newest first, 50 on a page. A change shows who made it, when, the old and new amount, the date from which it counts, the difference per year and the note (`Notitie`). A new name or a moved stop date shows words and no amounts.
+`History` (`/budget/geschiedenis`) shows each change of the budget and the income, the newest first, 50 on a page. A change shows who made it, when, the old and new amount, the date from which it counts, the difference per year and the note (`Note`). A new name or a moved stop date shows words and no amounts.
 
-For one line, select the line and then `Bedragen en verschil per jaar van deze regel`. Nothing in the app changes or removes the history.
+For one line, select the line and then `Amounts and difference per year of this line`. Nothing in the app changes or removes the history.
 
 ## Start sheet
 
@@ -88,7 +88,7 @@ Sheet `Inkomen`, one row for each person:
 
 Each sheet holds at most 2000 rows, and a text at most 100 characters. `Van`, `Groep`, `Regel` and `Onderdeel` together must be different on each row.
 
-`Controleren` shows the rows and totals, and saves nothing. When a row is wrong, the page names the sheet and the row. When all rows are right, `Opslaan als startbudget` saves them. These amounts have no start date: they count from the beginning. Pennywise keeps no copy of the file.
+`Check the file` shows the groups and totals, and saves nothing. The page says `Not saved yet`. When a row is wrong, the page names the sheet and the row. When all rows are right, `Save as my budget`, at the bottom of the screen, saves them. These amounts have no start date: they count from the beginning. Pennywise keeps no copy of the file.
 
 ## The Excel file
 
@@ -100,9 +100,9 @@ The file is in the [data folder](../README.md#data-folder), or in the folder of 
 |---|---|
 | `Budget` | The budget of the date in `Stand op`, one row for each line or part, with formulas for per month, per year, the totals and the shares. Below them, what changes later |
 | `Inkomen` | The income of each person on that date |
-| `Geschiedenis` | Every change, the newest first |
+| `Geschiedenis` | Every change, the newest first. The text of a change is in English |
 
-Pennywise writes the file 2 seconds after a change, when it starts, when it stops, and when the date changes. When it cannot write the file, for example because Excel holds it open, the start page says `Het Excelbestand loopt achter`, the old file stays as it is, and Pennywise tries again every minute. A budget without anything in it does not replace an existing file.
+Pennywise writes the file 2 seconds after a change, when it starts, when it stops, and when the date changes. When it cannot write the file, for example because Excel holds it open, the start page says `The Excel file is behind`, the old file stays as it is, and Pennywise tries again every minute. A budget without anything in it does not replace an existing file.
 
 ### Go on without the app
 

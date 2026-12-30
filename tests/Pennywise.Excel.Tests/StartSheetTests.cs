@@ -37,22 +37,22 @@ public sealed class StartSheetTests
     {
         var result = StartSheet.Read(new MemoryStream(StartSheet.Template()));
 
-        Assert.Equal(new StartError("Budget", null, "Er staat geen enkele regel in het blad."), Assert.Single(result.Errors));
+        Assert.Equal(new StartError("Budget", null, "The sheet has no lines."), Assert.Single(result.Errors));
     }
 
     [Theory]
-    [InlineData(4, "Gokje", "Onbekende soort “Gokje”.")]
-    [InlineData(5, null, "Bedrag is leeg.")]
-    [InlineData(5, "twaalf", "Bedrag is geen getal: “twaalf”.")]
-    [InlineData(5, -1, "Bedrag moet 0 of meer zijn")]
-    [InlineData(5, 1.005, "meer dan twee cijfers achter de komma")]
-    [InlineData(6, 1.5, "Elke moet een heel getal")]
-    [InlineData(6, 0, "Elke moet een heel getal")]
-    [InlineData(7, "dag", "Onbekende eenheid “dag”.")]
-    [InlineData(7, null, "Eenheid is leeg.")]
-    [InlineData(0, null, "Van is leeg.")]
-    [InlineData(1, null, "Groep is leeg.")]
-    [InlineData(2, null, "Regel is leeg.")]
+    [InlineData(4, "Gokje", "Unknown “Soort” value “Gokje”. Choose from: “Rekening”, “Reservering”, “Sparen”, “Teruggave”.")]
+    [InlineData(5, null, "“Bedrag” is empty.")]
+    [InlineData(5, "twaalf", "“Bedrag” is not a number: “twaalf”.")]
+    [InlineData(5, -1, "“Bedrag” must be 0 or more")]
+    [InlineData(5, 1.005, "more than two decimals")]
+    [InlineData(6, 1.5, "“Elke” must be a whole number")]
+    [InlineData(6, 0, "“Elke” must be a whole number")]
+    [InlineData(7, "dag", "Unknown “Eenheid” value “dag”.")]
+    [InlineData(7, null, "“Eenheid” is empty.")]
+    [InlineData(0, null, "“Van” is empty.")]
+    [InlineData(1, null, "“Groep” is empty.")]
+    [InlineData(2, null, "“Regel” is empty.")]
     public void A_wrong_cell_is_reported_with_its_row_number(int column, object? value, string message)
     {
         var wrong = (object?[])Water.Clone();
@@ -74,7 +74,7 @@ public sealed class StartSheetTests
 
         var error = Assert.Single(result.Errors);
         Assert.Equal(3, error.Row);
-        Assert.Contains("op rij 2", error.Message);
+        Assert.Contains("on row 2", error.Message);
     }
 
     [Fact]
@@ -102,13 +102,13 @@ public sealed class StartSheetTests
         Assert.Equal(21m, Assert.Single(result.Rows).Amount);
         var error = Assert.Single(result.Errors);
         Assert.Equal(3, error.Row);
-        Assert.Contains("Bedrag heeft een formule met een fout", error.Message);
+        Assert.Contains("“Bedrag” has a formula with an error", error.Message);
     }
 
     [Theory]
-    [InlineData("Gezamenlijk", 100, "niet van Gezamenlijk")]
-    [InlineData("Kim", null, "Bedrag is leeg.")]
-    [InlineData("robin", 100, "Dubbel inkomen")]
+    [InlineData("Gezamenlijk", 100, "not to “Gezamenlijk”")]
+    [InlineData("Kim", null, "“Bedrag” is empty.")]
+    [InlineData("robin", 100, "Duplicate income")]
     public void A_wrong_income_is_reported_with_its_row_number(string owner, int? amount, string message)
     {
         var result = Read([Water], [["Robin", 3000], [owner, amount]]);
@@ -123,7 +123,7 @@ public sealed class StartSheetTests
     {
         var result = Read([[.. Water, "let op"]]);
 
-        Assert.Contains("rechts van de kolommen", Assert.Single(result.Errors).Message);
+        Assert.Contains("to the right of the columns", Assert.Single(result.Errors).Message);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public sealed class StartSheetTests
     {
         var result = StartSheet.Read(new MemoryStream("Van;Groep"u8.ToArray()));
 
-        Assert.Contains("niet te lezen als Excelbestand", Assert.Single(result.Errors).Message);
+        Assert.Contains("cannot be read as an Excel file", Assert.Single(result.Errors).Message);
     }
 
     private sealed record Formula(string Text);
