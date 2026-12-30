@@ -39,7 +39,6 @@ Each line has:
   - `reserve`: only if needed (health insurance excess, pest control, repairs). See [Reserves](#reserves);
   - `saving`: goes to a pot;
   - `refund`: money that comes back (tax);
-  - `reimbursement`: money from outside for costs that are in the budget, such as charging a work car at home. It has a rate rule: a base price plus a surcharge.
 
 ### Who pays what
 
@@ -178,6 +177,12 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 - For each month the app shows what each person should deposit, what came in, and the difference. It says when a standing order has to change because the share changes.
 - **A personal cost in a joint bill.** One bill can hold a cost of one person, such as a personal insurance in the package of the household. The line stays in the budget of that person and is marked `Paid through the joint account`. Then three things follow: the joint payment is split over the joint lines and this one; that person deposits the share plus this amount; and the joint budget and the shares do not change. It may come in as one amount or as two.
 - Deposits are in no total of costs and in no comparison with the budget.
+
+### Money that comes back on a cost
+
+**Decided (2026-12-30).**
+
+- **Money that pays a part of a cost goes on the line of that cost.** Somebody outside the household can pay a part, for example an employer that pays for charging a car at home. That is no budget line of its own: the bill is higher because of it, and this money makes it lower again. The line shows both: what was paid, what came back, and what is left as own costs. The budget is about the own costs.
 
 ### Paid first, paid back later
 
