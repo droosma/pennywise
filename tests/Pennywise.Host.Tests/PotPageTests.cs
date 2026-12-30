@@ -52,6 +52,22 @@ public sealed partial class PotPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_saving_that_is_corrected_to_a_reserve_is_under_the_emergencies_with_a_full_year()
+    {
+        var browser = await SignedIn();
+        Sample();
+        Balance(5000);
+        var id = Budget.AddLine(
+            new NewLine(BudgetView.Joint, "Wonen", "Repairs", null, LineKind.Saving,
+                new AmountVersion(25, Rhythm.Monthly, null)), User);
+
+        Budget.CorrectLine(id, BudgetView.Joint, LineKind.Reserve, User, null, Budget.Changes()[^1].Id);
+        var page = await Get(browser);
+
+        Assert.Matches($"regel={id}\">Repairs</a>[^\n]*\n[^\n]*\n<span class=\"n\">€ 300<small>,00</small></span>\n<span class=\"of\">full</span>", page);
+    }
+
+    [Fact]
     public async Task Too_little_money_says_how_much_is_short_and_still_names_each_part()
     {
         var browser = await SignedIn();

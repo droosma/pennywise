@@ -40,6 +40,8 @@ Each line has:
   - `saving`: goes to a pot;
   - `refund`: money that comes back (tax);
 
+**Decided.** A wrong kind or owner is corrected on the line. The correction counts for the whole life of the line, also in the past, and gets its own row in the history. Old rows of the history do not change. Payments and rules stay with the line.
+
 ### Who pays what
 
 **Decided:** each partner's share of the joint costs follows their share of the joint income. The app calculates it in one place, so both partners always see the same number.

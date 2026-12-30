@@ -550,6 +550,128 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Single(Store.Incomes());
     }
 
+    [Fact]
+    public async Task A_wrong_kind_is_corrected_without_stopping_the_line_and_is_in_the_history_with_name_and_date()
+    {
+        var browser = await SignedIn();
+        var id = AddSaving();
+
+        var page = await Corrected(browser, id, Correction(Seen(id), "Reserve", "joint", note: "Typed wrong"));
+
+        var line = Assert.Single(Store.Lines());
+        Assert.Equal((id, LineKind.Reserve), (line.Id, line.Kind));
+        Assert.Null(line.StoppedFrom);
+        Assert.Contains("Kind: Saving → Reserve, also for the past.", page);
+        var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
+        Assert.Contains($"{today}, Sam: Kind: Saving → Reserve. Note: Typed wrong", page);
+        Assert.Contains("Line added: € 10,00 per month", page);
+        Assert.Contains("This also changes the past: use it to correct a mistake.", page);
+        var history = await Page(browser, $"/budget/geschiedenis?regel={id}");
+        Assert.Contains("corrected. Kind: Saving → Reserve", history);
+    }
+
+    [Fact]
+    public async Task A_line_that_moves_to_a_person_changes_both_totals_by_the_same_amount()
+    {
+        var browser = await SignedIn();
+        var id = AddSaving();
+
+        var page = await Corrected(browser, id, Correction(Seen(id), "Saving", "joint", newOwner: "Kim"));
+
+        Assert.Equal("Kim", Assert.Single(Store.Lines()).Owner);
+        Assert.Contains("Owner: Joint → Kim, also for the past.", page);
+        Assert.Contains("Per month: Joint € 0,00 (-€ 10,00), Kim € 10,00 (+€ 10,00).", page);
+    }
+
+    [Fact]
+    public async Task A_new_owner_is_asked_first_when_payments_are_on_the_line()
+    {
+        var browser = await SignedIn();
+        var id = AddSaving();
+        Pay(id);
+        var seen = Seen(id);
+
+        var asked = await Html(await Post(browser, $"/budget/regel/{id}?handler=Correct",
+            Correction(seen, "Saving", "joint", newOwner: "Kim")));
+
+        Assert.Contains("1 payment is on this line.", asked);
+        Assert.Contains("name=\"Confirmed\" value=\"Kim\">Move to Kim</button>", asked);
+        Assert.Equal(BudgetView.Joint, Assert.Single(Store.Lines()).Owner);
+        Assert.Equal(seen, Seen(id));
+
+        await Corrected(browser, id, [.. Correction(seen, "Saving", "joint", newOwner: "Kim"), ("Confirmed", "Kim")]);
+
+        Assert.Equal("Kim", Assert.Single(Store.Lines()).Owner);
+        var payment = Assert.Single(_host.Services.GetRequiredService<TransactionStore>().Payments());
+        Assert.Equal(id, Assert.Single(payment.Parts).LineId);
+    }
+
+    [Fact]
+    public async Task A_correction_without_a_change_says_that_nothing_is_saved()
+    {
+        var browser = await SignedIn();
+        var id = AddSaving();
+        var seen = Seen(id);
+
+        var page = await Html(await Post(browser, $"/budget/regel/{id}?handler=Correct", Correction(seen, "Saving", "joint")));
+
+        Assert.Contains("Nothing changed, so nothing is saved.", page);
+        Assert.Equal(seen, Seen(id));
+    }
+
+    [Theory]
+    [InlineData("Kind", "Gift", "Choose a kind.")]
+    [InlineData("Owner", "", "Choose whose line it is.")]
+    public async Task A_wrong_correction_saves_nothing(string field, string value, string message)
+    {
+        var browser = await SignedIn();
+        var id = AddSaving();
+        var seen = Seen(id);
+
+        var page = await Html(await Post(browser, $"/budget/regel/{id}?handler=Correct",
+            With(Correction(seen, "Reserve", "joint"), (field, value))));
+
+        Assert.Contains($"<p class=\"error\">{message}", page);
+        Assert.Equal(seen, Seen(id));
+    }
+
+    [Fact]
+    public async Task A_stale_correction_saves_nothing_and_says_what_was_chosen()
+    {
+        var browser = await SignedIn();
+        var id = AddSaving();
+        var seen = Seen(id);
+        Store.ChangeAmount(id, new AmountVersion(30, Rhythm.Monthly, new DateOnly(2000, 1, 1)), null, User);
+
+        var page = await Html(await Post(browser, $"/budget/regel/{id}?handler=Correct", Correction(seen, "Reserve", "joint")));
+
+        Assert.Contains("Sam changed this line while you were busy. Nothing is saved.", page);
+        Assert.Contains("You chose this kind: Reserve.", page);
+        Assert.Equal(LineKind.Saving, Assert.Single(Store.Lines()).Kind);
+    }
+
+    private long AddSaving() => Store.AddLine(
+        new NewLine(BudgetView.Joint, "Wonen", "Water", null, LineKind.Saving, new AmountVersion(10, Rhythm.Monthly, null)),
+        User);
+
+    private void Pay(long line)
+    {
+        var transactions = _host.Services.GetRequiredService<TransactionStore>();
+        transactions.AddAccount("NL00TEST0123456789", "Joint account", AccountKind.Joint, BudgetView.Joint);
+        var added = transactions.Import(
+            [new BankTransaction("NL00TEST0123456789", "1", new DateOnly(2026, 12, 1), -10m, "NL00TEST0000000002",
+                "Water company", "Transfer", "Water", null, null)],
+            "sample.csv", User).Added;
+        transactions.Place(Assert.Single(added).Id, new Placement.OnLines([(line, -10m)]), new PlacedBy.Person(User));
+    }
+
+    private Task<string> Corrected(HttpClient browser, long id, (string Name, string Value)[] fields) =>
+        Saved(browser, $"/budget/regel/{id}", $"/budget/regel/{id}?handler=Correct", fields);
+
+    private static (string Name, string Value)[] Correction(
+        long seen, string kind, string owner, string newOwner = "", string note = "") =>
+        [("Seen", $"{seen}"), ("Kind", kind), ("Owner", owner), ("NewOwner", newOwner), ("CorrectNote", note)];
+
     private static (string Name, string Value)[] With(
         (string Name, string Value)[] fields, params (string Name, string Value)[] changed) =>
         [.. fields.Where(field => changed.All(other => other.Name != field.Name)), .. changed];

@@ -2,6 +2,7 @@ using System.Globalization;
 using Pennywise.Core;
 using Pennywise.Data;
 using Pennywise.Excel;
+using Pennywise.Host.Pages.Budget;
 
 namespace Pennywise.Host;
 
@@ -107,8 +108,19 @@ public static class BudgetForms
             ChangeKind.LineRenamed => $"Name: {Title(old!)} → {Title(now)}",
             ChangeKind.IncomeAdded =>
                 $"Income of {now.Owner}: {(old is null ? "nothing" : Dutch.Euro(old.Amount!.Value))} → {Dutch.Euro(now.Amount!.Value)} per month{Since(now)}",
+            ChangeKind.LineCorrected => Correction(old!, now),
             _ => change.Kind.ToString(),
         };
+    }
+
+    public static string Correction(ChangeValue old, ChangeValue now)
+    {
+        var parts = new List<string>();
+        if (now.Kind is { } kind)
+            parts.Add($"Kind: {LineModel.KindLabel(old.Kind!.Value)} → {LineModel.KindLabel(kind)}");
+        if (now.Owner is { } owner)
+            parts.Add($"Owner: {IndexModel.Label(old.Owner!)} → {IndexModel.Label(owner)}");
+        return string.Join(". ", parts);
     }
 
     public static string Money(ChangeValue value) => $"{Dutch.Euro(value.Amount!.Value)} {Dutch.Rhythm(value.Rhythm!.Value)}";

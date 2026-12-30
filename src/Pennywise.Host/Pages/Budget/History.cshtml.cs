@@ -106,6 +106,8 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
                 return row with { What = $"stop date moved, was {Dutch.Date(old.From!.Value)}" };
             case ChangeKind.LineRenamed:
                 return row with { What = $"name changed from {Title(old!)} to {Title(now)}" };
+            case ChangeKind.LineCorrected:
+                return row with { What = $"corrected. {Correction(old!, now)}" };
             case ChangeKind.IncomeAdded:
                 return row with
                 {

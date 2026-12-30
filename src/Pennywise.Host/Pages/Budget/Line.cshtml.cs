@@ -21,11 +21,14 @@ public sealed class LineForm
     public string? Note { get; set; }
     public string? StopFrom { get; set; }
     public string? StopNote { get; set; }
+    public string? CorrectNote { get; set; }
+    public string? Confirmed { get; set; }
     public long Seen { get; set; }
 }
 
 [ExpiredForm]
-public sealed class LineModel(BudgetStore store, Users users, SavedNotices notices, TimeProvider time) : PageModel
+public sealed class LineModel(
+    BudgetStore store, TransactionStore transactions, Users users, SavedNotices notices, TimeProvider time) : PageModel
 {
     public const string Months = "months";
     public const string Weeks = "weeks";
@@ -40,6 +43,8 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public IReadOnlyList<string> Groups { get; private set; } = [];
     public IReadOnlyList<HistoryEntry> History { get; private set; } = [];
+    public string? AskOwner { get; private set; }
+    public int Payments { get; private set; }
 
     public static string KindLabel(LineKind kind) => kind switch
     {
@@ -111,18 +116,110 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         return Saved(line.Id, line, start, until, [$"The line stops from {Dutch.Date(from)}."]);
     }
 
+    public IActionResult OnPostCorrect(long? id, LineForm form)
+    {
+        if (!Load(id) || Line is not { } line)
+            return Missing();
+
+        if (form.Seen != Seen(line.Id))
+            return Conflict(form);
+
+        Form = Stored();
+        Form.Kind = form.Kind;
+        Form.Owner = form.Owner;
+        Form.NewOwner = form.NewOwner;
+        Form.CorrectNote = form.CorrectNote;
+        var kind = ReadKind(form.Kind);
+        var owner = ReadOwner(form);
+        Length(form.CorrectNote, "CorrectNote", NoteLength, Errors);
+        if (Errors.Count > 0)
+            return Page();
+
+        if (kind == line.Kind && owner == line.Owner)
+        {
+            var nothing = new List<string> { "Nothing changed, so nothing is saved." };
+            if (Clean(form.CorrectNote) is not null)
+                nothing.Add("The note is not kept.");
+            Notice = new Notice(nothing);
+            return Page();
+        }
+
+        if (owner != line.Owner && form.Confirmed != owner)
+        {
+            Payments = transactions.Payments().Count(payment => payment.Parts.Any(part => part.LineId == line.Id));
+            if (Payments > 0)
+            {
+                AskOwner = owner;
+                return Page();
+            }
+        }
+
+        try
+        {
+            store.CorrectLine(line.Id, owner, kind, UserId, Clean(form.CorrectNote), form.Seen);
+        }
+        catch (ChangedMeanwhileException)
+        {
+            Load(line.Id);
+            return Conflict(form);
+        }
+
+        return Corrected(line, owner, kind);
+    }
+
+    private IActionResult Corrected(BudgetLine before, string owner, LineKind kind)
+    {
+        var date = DefaultFrom(before);
+        var after = store.Lines();
+        var earlier = after.Select(line => line.Id == before.Id ? before : line).ToList();
+        var incomes = store.Incomes();
+        var totals = new[] { before.Owner, owner }.Distinct()
+            .Select(whose =>
+            {
+                var total = BudgetView.Of(after, incomes, whose, date).All.Total.PerMonth;
+                return (Whose: whose, Total: total,
+                    Difference: total - BudgetView.Of(earlier, incomes, whose, date).All.Total.PerMonth);
+            })
+            .Where(total => total.Difference != 0)
+            .Select(total => $"{IndexModel.Label(total.Whose)} {Dutch.Euro(total.Total)} ({Dutch.Change(total.Difference)})")
+            .ToList();
+
+        var correction = Correction(
+            new ChangeValue(Owner: before.Owner, Kind: before.Kind),
+            new ChangeValue(Owner: owner == before.Owner ? null : owner, Kind: kind == before.Kind ? null : kind));
+        var text = new List<string> { "Saved.", $"{correction}, also for the past." };
+        if (totals.Count > 0)
+            text.Add($"Per month: {string.Join(", ", totals)}.");
+
+        return Redirected(before.Id, new Notice(text, new NoticeLink(
+            $"See the budget on {Dutch.Date(date)}",
+            $"/budget?van={Uri.EscapeDataString(owner)}&datum={Input(date)}")));
+    }
+
+    private LineKind ReadKind(string? text)
+    {
+        if (!Enum.TryParse<LineKind>(text, out var kind) || !Enum.IsDefined(kind))
+            Errors["Kind"] = "Choose a kind.";
+        return kind;
+    }
+
+    private string ReadOwner(LineForm form)
+    {
+        var owner = Clean(form.NewOwner) is null && form.Owner == BudgetView.Joint
+            ? BudgetView.Joint
+            : BudgetForms.Owner(form.Owner, form.NewOwner, Owners);
+        if (owner.Length == 0)
+            Errors["Owner"] = "Choose whose line it is.";
+        Length(owner, "Owner", NameLength, Errors);
+        return owner;
+    }
+
     private IActionResult Add()
     {
         var version = ReadAmount();
         var (group, name, part) = ReadNames();
-        var owner = Clean(Form.NewOwner) is null && Form.Owner == BudgetView.Joint
-            ? BudgetView.Joint
-            : BudgetForms.Owner(Form.Owner, Form.NewOwner, Owners);
-        if (owner.Length == 0)
-            Errors["Owner"] = "Choose whose line it is.";
-        Length(owner, "Owner", NameLength, Errors);
-        if (!Enum.TryParse<LineKind>(Form.Kind, out var kind) || !Enum.IsDefined(kind))
-            Errors["Kind"] = "Choose a kind.";
+        var owner = ReadOwner(Form);
+        var kind = ReadKind(Form.Kind);
 
         if (Errors.Count > 0)
             return Page();
@@ -137,6 +234,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         if (Form.Seen != Seen(line.Id))
             return Conflict(Form);
 
+        (Form.Kind, Form.Owner, Form.NewOwner) = (line.Kind.ToString(), line.Owner, null);
         var version = ReadAmount();
         var (group, name, part) = ReadNames();
         var from = version.From ?? default;
@@ -223,6 +321,11 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         if (Clean(typed.From) is { } from)
             lines.Add($"You entered this as “Counts from”: {from}.");
 
+        if (typed.Unit is null && Enum.TryParse<LineKind>(typed.Kind, out var kind) && Enum.IsDefined(kind))
+            lines.Add($"You chose this kind: {KindLabel(kind)}.");
+        if (typed.Unit is null && (Clean(typed.NewOwner) ?? Clean(typed.Owner)) is { } owner)
+            lines.Add($"You chose this owner: {IndexModel.Label(owner)}.");
+
         Errors.Clear();
         Form = Stored();
         if (typed.Unit is not null)
@@ -231,6 +334,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         Form.StopFrom = typed.StopFrom ?? Form.StopFrom;
         Form.Note = typed.Note;
         Form.StopNote = typed.StopNote;
+        Form.CorrectNote = typed.CorrectNote;
         ModelState.Clear();
         return Page();
     }
@@ -304,8 +408,7 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
                 Seen = _changes.Select(change => change.Id).DefaultIfEmpty().Max(),
             };
 
-        if (Line.Start > from)
-            from = Line.Start.Value;
+        from = DefaultFrom(Line);
         var version = Line.IgnoringStop(from)!;
         var (every, unit) = version.Rhythm switch
         {
@@ -316,8 +419,14 @@ public sealed class LineModel(BudgetStore store, Users users, SavedNotices notic
         return new LineForm
         {
             Amount = Input(version.Amount), Every = every.ToString(), Unit = unit, Group = Line.Group, Name = Line.Name,
-            Part = Line.Part, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
+            Part = Line.Part, Kind = Line.Kind.ToString(), Owner = Line.Owner, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
         };
+    }
+
+    private DateOnly DefaultFrom(BudgetLine line)
+    {
+        var next = FirstOfNextMonth(time);
+        return line.Start is { } start && start > next ? start : next;
     }
 
     private bool Load(long? id)
