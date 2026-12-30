@@ -111,7 +111,6 @@ else
 }
 else
 {
-var fresh = pot.BalanceDate is { } date && BudgetForms.Today(Time).DayNumber - date.DayNumber <= 14;
 <div class="pot">
 <div>
 <h1>@pot.Name</h1>
@@ -129,7 +128,7 @@ else
 @Html.AntiForgeryToken()
 <label for="balance">Balance of today</label>
 <input type="text" inputmode="decimal" id="balance" name="balance" value="@Model.Typed" aria-invalid="@(Model.Error is null ? null : "true")">
-<button class="@(fresh ? "plain" : null)">Save</button>
+<button class="@(pot.Fresh ? "plain" : null)">Save</button>
 @if (Model.Error is { } error)
 {
 <p class="error" role="alert">@error</p>
@@ -189,7 +188,7 @@ else
 <text>The balance is @old.Days days old. Type the balance of today.</text>
         break;
     case Doubt.PaymentsAfterBalance after:
-<text><a href="/transacties?van=@BudgetForms.Input(after.BalanceDate.AddDays(1))">@after.Count @(after.Count == 1 ? "payment is" : "payments are") dated after the balance</a> of @Dutch.Date(after.BalanceDate), so the balance does not count @(after.Count == 1 ? "it" : "them").</text>
+<text><a href="/transacties?rekening=@Model.AccountId&van=@BudgetForms.Input(after.BalanceDate.AddDays(1))">@after.Count @(after.Count == 1 ? "payment is" : "payments are") dated after the balance</a> of @Dutch.Date(after.BalanceDate), so the balance does not count @(after.Count == 1 ? "it" : "them").</text>
         break;
     case Doubt.OpenQuestions open:
 <text>@open.Count @(open.Count == 1 ? "question about payments is" : "questions about payments are") open. <a href="/transacties/vragen">Answer @(open.Count == 1 ? "it" : "them")</a></text>
@@ -209,7 +208,7 @@ else
 </ul>
 </section>
 }
-<p class="tools"><a class="button @(fresh ? null : "plain")" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
+<p class="tools"><a class="button @(pot.Fresh ? null : "plain")" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
 </div>
 </div>
 }

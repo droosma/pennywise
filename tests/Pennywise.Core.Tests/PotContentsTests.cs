@@ -57,6 +57,7 @@ public class PotContentsTests
         var pot = Pots.Contents(input, Today);
 
         Assert.Equal(doubt, pot.Doubts.Contains(new Doubt.OldBalance(age)));
+        Assert.Equal(!doubt, pot.Fresh);
     }
 
     [Fact]
@@ -125,6 +126,46 @@ public class PotContentsTests
 
         Assert.True(Assert.Single(pot.ReserveLines).Full);
         Assert.Contains(pot.Doubts, doubt => doubt is Doubt.StartUnknown);
+    }
+
+    [Fact]
+    public void A_used_reserve_without_a_start_was_full_on_the_day_of_the_first_payment()
+    {
+        var input = Sample(balance: 5000) with
+        {
+            Lines = [Line(4, "Health excess", LineKind.Reserve, 385)],
+            ReserveStarts = new Dictionary<long, ReserveStart>(),
+            Payments = [Paid(4, new(2026, 5, 10), 90)],
+        };
+
+        var reserve = Assert.Single(Pots.Contents(input, new DateOnly(2026, 5, 20)).ReserveLines);
+
+        Assert.Equal((295m, false, new ReserveUse(new(2026, 5, 10), 90)), (reserve.Held, reserve.Full, reserve.LastUse!));
+    }
+
+    [Fact]
+    public void A_reserve_without_a_start_was_full_at_the_amount_of_the_first_payment()
+    {
+        var input = Sample(balance: 5000) with
+        {
+            Lines =
+            [
+                Line(4, "Repairs", LineKind.Reserve, 600) with
+                {
+                    Versions =
+                    [
+                        new AmountVersion(600, Rhythm.Yearly, null),
+                        new AmountVersion(300, Rhythm.Yearly, new(2026, 6, 1)),
+                    ],
+                },
+            ],
+            ReserveStarts = new Dictionary<long, ReserveStart>(),
+            Payments = [Paid(4, new(2026, 3, 10), 200)],
+        };
+
+        var reserve = Assert.Single(Pots.Contents(input, new DateOnly(2026, 5, 20)).ReserveLines);
+
+        Assert.Equal(500m, reserve.Held);
     }
 
     [Fact]

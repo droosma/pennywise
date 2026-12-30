@@ -11,6 +11,7 @@ public sealed class IndexModel(
     TimeProvider time) : PageModel
 {
     public PotContents? Pot { get; private set; }
+    public long AccountId { get; private set; }
     public Notice? Notice { get; private set; }
     public string? Typed { get; private set; }
     public string? Error { get; private set; }
@@ -59,6 +60,7 @@ public sealed class IndexModel(
 
         var input = new PotInput(account, balances.Last(account.Id), balances.Buffer, lines, transactions.Payments(),
             balances.DueMonths(), balances.ReserveStarts(), questions.Count());
+        AccountId = account.Id;
         Pot = Pots.Contents(input, BudgetForms.Today(time));
     }
 }

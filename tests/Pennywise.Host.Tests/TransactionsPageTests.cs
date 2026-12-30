@@ -314,6 +314,38 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_list_of_an_account_shows_only_its_payments_and_keeps_that_choice()
+    {
+        var browser = await SignedIn();
+        Add("2026-03-01", -30m, "Van de lasten");
+        const string other = "NL00TEST0000000009";
+        Store.AddAccount(other, "Gezamenlijk", AccountKind.Joint, "joint");
+        Store.Import(
+            [new BankTransaction(other, "other-1", new DateOnly(2026, 3, 2), -20m, Shop, "Van de ander", "Incasso", "Termijn", null, null)],
+            "knab.csv", User);
+        var account = Store.Accounts().Single(known => known.Name == "Lasten").Id;
+
+        var page = await Get(browser, $"{Page}?rekening={account}");
+
+        Assert.Contains("1 payment</span><strong>Total -€ 30,00</strong>", page);
+        Assert.Contains("You only see payments of the account <bdi>Lasten</bdi>.", page);
+        Assert.Contains($"<input type=\"hidden\" name=\"rekening\" value=\"{account}\">", page);
+        Assert.DoesNotContain("Van de ander", page);
+    }
+
+    [Fact]
+    public async Task An_account_that_does_not_exist_is_named()
+    {
+        var browser = await SignedIn();
+        Add("2026-03-01", -1m, "Winkel");
+
+        var page = await Get(browser, $"{Page}?rekening=99");
+
+        Assert.Contains("This account does not exist. You see the payments of all accounts.", page);
+        Assert.Contains("1 payment</span>", page);
+    }
+
+    [Fact]
     public async Task A_period_that_ends_before_it_starts_is_named()
     {
         var browser = await SignedIn();

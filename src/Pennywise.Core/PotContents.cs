@@ -30,9 +30,13 @@ public abstract record Doubt
 
 public sealed record PotContents(string Name, decimal? Balance, DateOnly? BalanceDate, decimal Bills, decimal ReservesHeld,
     decimal Buffer, decimal? NoPurpose, IReadOnlyList<FloatLine> BillLines, IReadOnlyList<ReserveLine> ReserveLines,
-    IReadOnlyList<Doubt> Doubts)
+    IReadOnlyList<Doubt> Doubts, DateOnly Today)
 {
+    internal const int FreshDays = 14;
+
     private const int ComingUpCount = 3;
+
+    public bool Fresh => BalanceDate is { } date && Today.DayNumber - date.DayNumber <= FreshDays;
 
     public decimal MustStay => Bills + ReservesHeld + Buffer;
 
@@ -48,8 +52,6 @@ public sealed record PotContents(string Name, decimal? Balance, DateOnly? Balanc
 
 public static class Pots
 {
-    private const int FreshDays = 14;
-
     public static PotContents Contents(PotInput input, DateOnly today)
     {
         var lines = input.Lines
@@ -92,7 +94,7 @@ public static class Pots
         var held = reserves.Sum(reserve => reserve.Held);
         var balance = input.Balance?.Amount;
         return new PotContents(input.Account.Name, balance, input.Balance?.Date, billsTotal, held, input.Buffer,
-            balance - billsTotal - held - input.Buffer, bills, reserves, Doubts(input, bills, startUnknown, today));
+            balance - billsTotal - held - input.Buffer, bills, reserves, Doubts(input, bills, startUnknown, today), today);
     }
 
     private static FloatLine? Bill(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today)
@@ -107,7 +109,7 @@ public static class Pots
     {
         var firstSpent = spent.Count == 0 ? today : spent.Min(payment => payment.Date);
         var start = known
-            ?? new ReserveStart(firstSpent, line.On(today) is null ? 0m : Reserves.FullYear(line, today));
+            ?? new ReserveStart(firstSpent, line.On(today) is null ? 0m : Reserves.FullYear(line, firstSpent));
         var state = Reserves.On(line, start.Date, start.Amount, spent, today);
         var use = spent
             .Where(payment => payment.Amount > 0 && payment.Date >= start.Date)
@@ -128,7 +130,7 @@ public static class Pots
         if (input.Balance is { } balance)
         {
             var days = today.DayNumber - balance.Date.DayNumber;
-            if (days > FreshDays)
+            if (days > PotContents.FreshDays)
             {
                 doubts.Add(new Doubt.OldBalance(days));
             }

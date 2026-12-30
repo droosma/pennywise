@@ -30,12 +30,15 @@ public sealed class IndexModel(
 
     public Notice? Notice { get; private set; }
 
+    public string? AccountName { get; private set; }
+
     public List<string> Warnings { get; } = [];
 
-    public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? pagina, string? melding)
+    public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening, string? pagina, string? melding)
     {
         _names = BudgetForms.Names(users);
-        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
+        var accounts = store.Accounts();
+        Words = new PlacementWords(budget.Lines(), accounts, AccountForm.Owners(users));
         _rules = rules.All().ToDictionary(rule => rule.Id);
         Notice = notices.Find(melding);
 
@@ -54,7 +57,12 @@ public sealed class IndexModel(
         }
 
         long? rule = long.TryParse(door, out var number) ? number : null;
-        Filter = new PaymentFilter(line, rule, from, until, string.IsNullOrWhiteSpace(zoek) ? null : zoek.Trim());
+        var account = accounts.FirstOrDefault(known => long.TryParse(rekening, out var id) && known.Id == id);
+        if (!string.IsNullOrEmpty(rekening) && account is null)
+            Warnings.Add("This account does not exist. You see the payments of all accounts.");
+        AccountName = account?.Name;
+
+        Filter = new PaymentFilter(line, rule, from, until, string.IsNullOrWhiteSpace(zoek) ? null : zoek.Trim(), account?.Id);
 
         var payments = store.Payments();
         Empty = payments.Count == 0;
@@ -76,6 +84,8 @@ public sealed class IndexModel(
             query.Add($"tot={BudgetForms.Input(until)}");
         if (Filter.Search is { } search)
             query.Add($"zoek={Uri.EscapeDataString(search)}");
+        if (Filter.AccountId is { } account)
+            query.Add($"rekening={account}");
         if (page > 1)
             query.Add($"pagina={page}");
 

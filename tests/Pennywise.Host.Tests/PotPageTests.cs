@@ -185,6 +185,38 @@ public sealed partial class PotPageTests : IDisposable
         Assert.Contains("3 questions about payments are open.", page);
     }
 
+    [Fact]
+    public async Task Later_payments_late_unknown_and_unsaid_parts_are_said_with_their_links()
+    {
+        var browser = await SignedIn();
+        Account();
+        var insurance = Line("Insurance", LineKind.Bill, 600);
+        var tax = Line("Tax", LineKind.Bill, 300);
+        Line("Pest control", LineKind.Reserve, 200);
+        Pay(insurance, new(2025, 11, 1), 600);
+        Balance(5000, Today.AddDays(-2));
+        Import(Today.AddDays(-1), 10);
+
+        var page = await Get(browser);
+
+        Assert.Contains($"<a href=\"/transacties?rekening={_account}&van=2026-12-29\">1 payment is dated after the balance</a> of 28 December 2026, so the balance does not count it.", page);
+        Assert.Contains($"<a href=\"/transacties?regel={insurance}\">Insurance</a> is late: it was expected around 1 November 2026. It counts in full.", page);
+        Assert.Contains($"No payment or month is known for <a href=\"/transacties?regel={tax}\">Tax</a>. It counts in full. <a href=\"/instellingen\">Give the month</a>", page);
+        Assert.Contains("Nobody said what is already set aside for Pest control, so it counts as full before the first payment. <a href=\"/instellingen\">Say what is set aside</a>", page);
+    }
+
+    [Fact]
+    public async Task A_bill_more_than_a_year_away_is_named_with_its_year()
+    {
+        var browser = await SignedIn();
+        Account();
+        Pay(Line("Passport", LineKind.Bill, 80, Rhythm.EveryMonths(24)), new(2026, 3, 15), 80);
+
+        var page = await Get(browser);
+
+        Assert.Contains("Passport</a> <small class=\"when\">March 2028</small>", page);
+    }
+
     private Dictionary<string, long> Sample()
     {
         Account();
