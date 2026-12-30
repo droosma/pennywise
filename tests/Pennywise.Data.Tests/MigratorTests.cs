@@ -20,11 +20,28 @@ public sealed class MigratorTests : IDisposable
     {
         var ran = Migrator.Run(_database);
 
-        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free"], ran);
+        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person"], ran);
         Assert.Equal(
-            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free",
+            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person",
             Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
+    }
+
+    [Fact]
+    public void An_account_with_a_sign_in_id_as_owner_is_kept_and_gets_the_name_of_that_user()
+    {
+        Migrator.Run(_database, [.. Migrator.Embedded().Where(script => script.Number < 6)]);
+        Scalar(
+            "INSERT INTO app_user(id, name, added_at) VALUES ('aad:t:a', 'Sam', '2027-01-01'), ('aad:t:b', '', '2027-01-01'); " +
+            "INSERT INTO account(number, name, kind, owner) VALUES ('1000001', 'Eigen', 'Personal', 'aad:t:a'), " +
+            "('1000002', 'Samen', 'Joint', 'joint'), ('1000003', 'Naamloos', 'Personal', 'aad:t:b'), " +
+            "('1000004', 'Weg', 'Personal', 'aad:t:gone')");
+
+        Migrator.Run(_database);
+
+        Assert.Equal(
+            "1000001 Sam,1000002 joint,1000003 aad:t:b,1000004 aad:t:gone",
+            Scalar("SELECT group_concat(number || ' ' || owner) FROM (SELECT * FROM account ORDER BY number)"));
     }
 
     [Fact]
@@ -56,7 +73,7 @@ public sealed class MigratorTests : IDisposable
         Migrator.Run(_database);
         var schema = Schema();
         Migrator.Script broken = new(Latest + 1, "9999_broken",
-            "CREATE TABLE half(id TEXT); INSERT INTO app_user VALUES ('aad:t:o', 'Sam', '2026-01-01'); INSERT INTO nowhere VALUES (1);");
+            "CREATE TABLE half(id TEXT); INSERT INTO app_user VALUES ('aad:t:o', 'Sam', '2026-01-01', NULL); INSERT INTO nowhere VALUES (1);");
 
         var error = Assert.Throws<InvalidOperationException>(
             () => Migrator.Run(_database, [.. Migrator.Embedded(), broken]));

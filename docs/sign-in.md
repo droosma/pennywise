@@ -59,6 +59,14 @@ When an account that is not on the list signs in, the log shows a warning with i
 
 Pennywise keeps the list of waiting accounts only in memory, at most the last 20. After a restart, the person signs out and in again to be on it. On the same page you can decline a waiting account, or remove an account from the list. You cannot remove your own account.
 
+## Say who you are
+
+A budget line, an income and an account belong to `Gezamenlijk` or to a person, such as `Sam`. The persons are the names in the budget, so the second partner has a budget and accounts before the first sign-in.
+
+Each account that signs in can be one person, and each person can have one account. When your account has no person yet, the page `Overzicht` asks `Wie ben jij?`. On the page `Toegang` you can choose or change `Dit is` for each user. To rename a person is not possible.
+
+An account from before this choice has the sign-in name of its owner. When that user chooses a person, the account gets that person.
+
 ## Sign-in without Microsoft, for development
 
 A Debug build in the Development environment has a fake account. `dotnet run` gives both. Use a data folder for development only. If the fake account fills the list of your real data folder, you cannot add your own account with the setting.
