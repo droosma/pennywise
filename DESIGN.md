@@ -126,11 +126,15 @@ When a non-monthly bill is paid from the joint account, the app shows how much t
 
 ## Usage
 
-**Proposed.** Meter readings and prices are entered as raw numbers with a date. The app shows whether a difference comes from usage or from price.
+**Decided (2026-12-30).** The amount of a budget line can come from a calculation: rows of an amount times a price. Example: [docs/design/calc.html](docs/design/calc.html).
 
-- Power has separate import and export, each with its own price. Netting solar export against import ends in the Netherlands on 1 January 2027.
-- Car costs per kilometre: fuel, tyres, maintenance.
-- Power used to charge a car for work is kept apart, with the price that was valid on that date.
+- A row is a fixed cost (per day, month or year), a usage (`1.100 m³ × € 1,21`), a distance (`5.000 km, 18 km per litre, € 1,95`), wear (`€ 320 for tyres that last 40.000 km`) or a percentage of the rows above it, such as VAT. A row can be negative: power that is sent back, a tax credit.
+- An amount that more rows need, such as the kilometres of a year, is typed once.
+- Prices keep up to five decimals. Only the result is rounded to the cent.
+- `Use in the budget` makes a new amount of the line, from a date. The calculation is kept with that amount, so an earlier year can be opened as it was. Typing an amount by hand is still possible: then the line says that it no longer follows its calculation.
+- There are templates: power and gas, water, a car per kilometre, and an empty one.
+- **Power:** what comes from the grid and what the panels send back are two rows, each with its own price. In the Netherlands they are no longer netted from 1 January 2027.
+- **Meter readings** are typed with a date. The app shows the usage of the last 12 months beside the row, and what the year will cost when it goes on like this. That is a proposal, never a change by itself.
 
 ## Pots and write-offs
 
