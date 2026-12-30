@@ -6,7 +6,7 @@ namespace Pennywise.Excel;
 
 public sealed record SnapshotChange(string When, string Who, string? Line, string What, string? Note);
 
-public sealed record ReserveHolding(decimal Held, decimal? HeldForDeposit);
+public sealed record ReserveHolding(decimal Held, decimal? HeldForDeposit, decimal? PerYearForDeposit = null);
 
 public sealed record BudgetSnapshot(DateOnly Date, IReadOnlyList<BudgetLine> Lines, IReadOnlyList<Income> Incomes,
     IReadOnlyList<SnapshotChange> History, IReadOnlyDictionary<long, ReserveHolding>? Reserves = null);
@@ -128,8 +128,11 @@ public static class BudgetWorkbook
         var perYear =
             $"IF(H{row}=\"week\",F{row}*365.25/(7*G{row}),F{row}*12/(G{row}*IF(H{row}=\"jaar\",12,1)))" +
             $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)";
+        var target = reserve?.PerYearForDeposit is { } cap
+            ? $"MIN({perYear},{cap.ToString(CultureInfo.InvariantCulture)})"
+            : perYear;
         Formula(sheet.Cell(row, 10), reserve?.HeldForDeposit is { } held
-            ? $"IF(ROUNDDOWN({perYear},2)<={held.ToString(CultureInfo.InvariantCulture)},0,{perYear})"
+            ? $"MIN({target},12*MAX(0,ROUNDDOWN({target},2)-{held.ToString(CultureInfo.InvariantCulture)}))"
             : perYear);
         if (reserve is not null)
             Amount(sheet.Cell(row, 11), reserve.Held);

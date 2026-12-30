@@ -171,21 +171,16 @@ public sealed class IndexModel(
 
     private static ReserveField Reserve(BudgetLine line, ReserveStart? known, IReadOnlyList<Payment> payments, DateOnly today)
     {
-        var fullYear = Pennywise.Core.Reserves.FullYear(line, today);
-        var held = known?.Amount ?? fullYear;
-        if (known is null && Pennywise.Core.Reserves.Begins(line) is not null)
-        {
-            var spent = payments
-                .SelectMany(payment => payment.Parts
-                    .Where(part => part.LineId == line.Id)
-                    .Select(part => (payment.Transaction.Date, -part.Amount)))
-                .ToList();
-            var start = Pennywise.Core.Reserves.StartOf(line, known, spent, today);
-            var balance = Pennywise.Core.Reserves.On(line, start.Date, start.Amount, spent, today).Balance;
-            held = Math.Floor(balance * 100) / 100;
-        }
+        var spent = payments
+            .SelectMany(payment => payment.Parts
+                .Where(part => part.LineId == line.Id)
+                .Select(part => (payment.Transaction.Date, -part.Amount)))
+            .ToList();
+        var start = Pennywise.Core.Reserves.StartOf(line, known, spent, today);
+        var balance = Pennywise.Core.Reserves.On(line, start.Date, start.Amount, spent, today).Balance;
+        var held = known?.Amount ?? Math.Floor(balance * 100) / 100;
 
-        return new ReserveField(line, Title(line), fullYear, known, held);
+        return new ReserveField(line, Title(line), Pennywise.Core.Reserves.FullYear(line, today), known, held);
     }
 
     private static string Title(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
