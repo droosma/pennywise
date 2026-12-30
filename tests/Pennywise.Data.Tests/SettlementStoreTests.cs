@@ -47,6 +47,7 @@ public sealed class SettlementStoreTests : IDisposable
         _store.Settle([new Together(paid, [back], with, null, 0.50m)], Sam);
 
         Assert.Empty(_transactions.Unplaced());
+        Assert.Equal(50L, Scalar("SELECT difference_cents FROM settlement"));
         var parts = _transactions.Payments().Select(payment => Assert.Single(payment.Parts)).ToList();
         var group = parts[0].SettlementId!.Value;
         Assert.Equal(
@@ -54,7 +55,7 @@ public sealed class SettlementStoreTests : IDisposable
              new PlacedPart(119.50m, null, null, null, Sam, null, group)],
             parts);
 
-        _store.Undo(group, Sam);
+        _store.Undo(group);
 
         Assert.Equal([paid.Id, back.Id], _transactions.Unplaced().Select(payment => payment.Id));
     }
@@ -72,7 +73,7 @@ public sealed class SettlementStoreTests : IDisposable
         Assert.Equal("Paid from Savings", parts[0].Reason);
         Assert.Equal([_savings, _savings], parts.Skip(1).Select(part => part.OtherAccountId!.Value));
 
-        _store.Undo(parts[0].SettlementId!.Value, Sam);
+        _store.Undo(parts[0].SettlementId!.Value);
 
         Assert.Equal(3, _transactions.Unplaced().Count);
     }
@@ -89,7 +90,7 @@ public sealed class SettlementStoreTests : IDisposable
         var transfer = Assert.Single(_transactions.Payments()[1].Parts);
         Assert.Equal(_bills, transfer.OtherAccountId);
 
-        _store.Undo(transfer.SettlementId!.Value, Sam);
+        _store.Undo(transfer.SettlementId!.Value);
 
         Assert.Equal(2, _transactions.Unplaced().Count);
     }
@@ -111,9 +112,30 @@ public sealed class SettlementStoreTests : IDisposable
         _store.Settle([together], Sam);
 
         Assert.Equal(before, Parts(own.Id));
-        _store.Undo(Assert.Single(Parts(other.Id)).SettlementId!.Value, Sam);
+        _store.Undo(Assert.Single(Parts(other.Id)).SettlementId!.Value);
         Assert.Equal(before, Parts(own.Id));
         Assert.Contains(_transactions.Unplaced(), payment => payment.Id == other.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_bills_transfer_that_is_placed_already_stores_no_new_settlement(bool recognisedBefore)
+    {
+        var paid = Pay(-800m);
+        var back = Pay(800m, Bills);
+        var together = new Together(paid, [back], PaidWith.FromBills, _bills, 0m);
+        if (recognisedBefore)
+            _transactions.Place(back.Id, new Placement.Transfer(_bills), new PlacedBy.OwnAccount());
+        else
+            _store.Settle([together], Sam);
+        var before = Dump();
+        var settlements = Scalar("SELECT count(*) FROM settlement");
+
+        _store.Settle([together], Sam);
+
+        Assert.Equal(before, Dump());
+        Assert.Equal(settlements, Scalar("SELECT count(*) FROM settlement"));
     }
 
     [Fact]
@@ -134,9 +156,9 @@ public sealed class SettlementStoreTests : IDisposable
 
         Assert.Equal(sums, LineSums());
         var groups = new[] { first, second }.Select(group => Parts(group.Payment.Id)[0].SettlementId!.Value).ToList();
-        _store.Undo(groups[0], Sam);
+        _store.Undo(groups[0]);
         Assert.Equal(groups[1], Parts(second.Payment.Id)[0].SettlementId);
-        _store.Undo(groups[1], Sam);
+        _store.Undo(groups[1]);
         Assert.Equal(before, Dump());
     }
 
@@ -207,9 +229,9 @@ public sealed class SettlementStoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData(100)]
-    [InlineData(99.50)]
-    public void An_advance_is_closed_when_all_or_all_but_a_small_difference_came_back(decimal came)
+    [InlineData(100, 0)]
+    [InlineData(99.50, 50)]
+    public void An_advance_is_closed_when_all_or_all_but_a_small_difference_came_back(decimal came, long difference)
     {
         var paid = Pay(-100m);
         _store.PaidFor(paid.Id, "Kim", Sam);
@@ -217,6 +239,7 @@ public sealed class SettlementStoreTests : IDisposable
         _store.Settle([new Together(paid, [Pay(came)], PaidWith.PaidBack, null, 0m, "Kim")], Sam);
 
         Assert.Empty(_store.Open());
+        Assert.Equal(difference, Scalar("SELECT difference_cents FROM settlement WHERE kind = 'PaidBack'"));
     }
 
     [Fact]
@@ -229,13 +252,13 @@ public sealed class SettlementStoreTests : IDisposable
         var repayment = new Together(paid, [back], PaidWith.PaidBack, null, 0m, "Kim");
         _store.Settle([repayment], Sam);
 
-        _store.Undo(Parts(back.Id)[0].SettlementId!.Value, Sam);
+        _store.Undo(Parts(back.Id)[0].SettlementId!.Value);
 
         Assert.Equal(advance, Assert.Single(_store.Open()));
         Assert.Equal(back.Id, Assert.Single(_transactions.Unplaced()).Id);
 
         _store.Settle([repayment], Sam);
-        _store.Undo(advance.Id, Sam);
+        _store.Undo(advance.Id);
 
         Assert.Empty(_store.Open());
         Assert.Equal([paid.Id, back.Id], _transactions.Unplaced().Select(payment => payment.Id));

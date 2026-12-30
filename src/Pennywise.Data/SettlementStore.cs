@@ -27,7 +27,7 @@ public sealed class SettlementStore(Database database)
         transaction.Commit();
     }
 
-    public void Undo(long groupId, string userId)
+    public void Undo(long groupId)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
@@ -49,7 +49,7 @@ public sealed class SettlementStore(Database database)
             throw new InvalidOperationException("This payment is placed already. Load the page again.");
 
         var id = Add(connection, transaction, PaidForKind, paymentId, 0, person.Trim(), null, userId);
-        TransactionStore.Place(connection, transaction, paymentId, new Placement.Settled(id, 0),
+        TransactionStore.Place(connection, transaction, paymentId, new Placement.Settled(id),
             new PlacedBy.Person(userId));
         transaction.Commit();
     }
@@ -77,8 +77,7 @@ public sealed class SettlementStore(Database database)
             ? TransactionStore.ReadAccounts(connection, transaction).SingleOrDefault(own => own.Id == group.AccountId)
                 ?? throw new ArgumentException("Money from an own account needs that account.", nameof(group))
             : null;
-        var id = Add(connection, transaction, group.With.ToString(), group.Payment.Id, group.Difference, group.Person,
-            null, userId);
+        var placing = new List<(long Id, bool Transfer)>();
         foreach (var member in group.Others.Prepend(group.Payment))
         {
             var transfer = account is not null
@@ -92,10 +91,20 @@ public sealed class SettlementStore(Database database)
             if (placed is not null)
                 throw new InvalidOperationException(PlacedAlready);
 
-            Placement placement = account is null ? new Placement.Settled(id, group.Difference)
+            placing.Add((member.Id, transfer));
+        }
+
+        if (placing.Count == 0)
+            return;
+
+        var id = Add(connection, transaction, group.With.ToString(), group.Payment.Id, group.Difference, group.Person,
+            null, userId);
+        foreach (var (memberId, transfer) in placing)
+        {
+            Placement placement = account is null ? new Placement.Settled(id)
                 : transfer ? new Placement.Transfer(account.Id)
                 : new Placement.Outside($"Paid from {account.Name}");
-            TransactionStore.Place(connection, transaction, member.Id, placement, new PlacedBy.Person(userId), id);
+            TransactionStore.Place(connection, transaction, memberId, placement, new PlacedBy.Person(userId), id);
         }
     }
 
@@ -125,7 +134,7 @@ public sealed class SettlementStore(Database database)
         var id = Add(connection, transaction, nameof(PaidWith.PaidBack), advance.PaymentId, difference, advance.For,
             advance.Id, userId);
         foreach (var repayment in repayments)
-            TransactionStore.Place(connection, transaction, repayment.Id, new Placement.Settled(id, difference),
+            TransactionStore.Place(connection, transaction, repayment.Id, new Placement.Settled(id),
                 new PlacedBy.Person(userId));
     }
 
