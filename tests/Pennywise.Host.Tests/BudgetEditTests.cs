@@ -787,6 +787,19 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_name_and_group_in_one_save_say_both()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+
+        var page = await Saved(browser, $"/budget/regel/{id}",
+            With(Fields(Seen(id), "20", "2027-03-01", name: "Drinkwater"), ("Group", "Huis")));
+
+        Assert.Equal("Saved: Water is now called Drinkwater In the group Huis now", Message(page));
+        Assert.Single(Assert.Single(Store.Lines()).Versions);
+    }
+
+    [Fact]
     public async Task A_name_with_html_is_shown_as_text()
     {
         var browser = await SignedIn();
