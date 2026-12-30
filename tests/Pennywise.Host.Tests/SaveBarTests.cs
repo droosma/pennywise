@@ -92,14 +92,29 @@ public sealed partial class SaveBarTests : IDisposable
     {
         var browser = await SignedIn();
         await ImportedWithTwoLines(browser);
-        var place = $"/transacties/anders/{Store.Payments().Single().Id}";
 
-        foreach (var url in new[] { QuestionsPage, place, SettingsPage, AccountsPage, ImportPage })
+        foreach (var url in new[] { SettingsPage, AccountsPage, ImportPage })
         {
             var page = await Read(await browser.GetAsync(url));
 
             Assert.DoesNotContain("Not saved", page);
             Assert.DoesNotContain("savebar", page);
+        }
+    }
+
+    [Fact]
+    public async Task A_question_has_its_save_button_in_the_bar_before_anything_is_chosen()
+    {
+        var browser = await SignedIn();
+        await ImportedWithTwoLines(browser);
+
+        foreach (var url in new[] { QuestionsPage, $"/transacties/anders/{Store.Payments().Single().Id}" })
+        {
+            var page = await Read(await browser.GetAsync(url));
+
+            Assert.DoesNotContain("Not saved", page);
+            Assert.Equal("answer", Assert.Single(SaveBarButton().Matches(page)).Groups["form"].Value);
+            Assert.Single(Regex.Matches(page, "<form id=\"answer\""));
         }
     }
 

@@ -265,17 +265,22 @@ public sealed partial class ProposalsPageTests : IDisposable
         Propose(2, 60, reason: "A made-up gift");
         Propose(3, 80, line);
 
-        var page = await Read(await browser.GetAsync(QuestionsPage));
+        var ready = await Read(await browser.GetAsync(QuestionsPage));
+        var onLine = await Read(await browser.GetAsync($"{QuestionsPage}?vraag={IdOf("W1")}"));
+        var outside = await Read(await browser.GetAsync($"{QuestionsPage}?vraag={IdOf("X1")}"));
 
-        Assert.Contains("Qwen thinks: Wonen · Water (72%)", page);
-        Assert.Contains("Qwen thinks: Outside the budget (60%)", page);
-        Assert.DoesNotContain("(80%)", page);
-        Assert.Contains($"value=\"{line}\" checked=\"checked\"", page);
-        Assert.Contains("name=\"Reason\" value=\"A made-up gift\"", page);
-        Assert.Contains("1 proposal to approve at once", page);
+        Assert.DoesNotContain("(80%)", ready);
+        Assert.Contains("1 proposal to approve at once", ready);
+        Assert.Contains("Qwen thinks: Wonen · Water (72%)", onLine);
+        Assert.Contains("the guess of Qwen", onLine);
+        Assert.Contains($"value=\"{line}\" checked=\"checked\"", onLine);
+        Assert.Contains("Qwen thinks: Outside the budget (60%)", outside);
+        Assert.Contains("name=\"Reason\" value=\"A made-up gift\"", outside);
         Assert.Equal(3, Store.Unplaced().Count);
         Assert.Empty(Rules);
     }
+
+    private long IdOf(string reference) => Store.Unplaced().Single(row => row.Transaction.Reference == reference).Id;
 
     [Fact]
     public async Task After_an_import_the_page_gives_the_order_with_the_numbers_and_says_the_model_is_away()

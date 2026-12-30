@@ -15,8 +15,9 @@
         .Where(ids => ids.Count > 1 && ids.All(answer.Lines.Contains))
         .ToList();
     var covered = wholes.SelectMany(ids => ids).ToHashSet();
+    var onTop = fits.Select(fit => string.Join(',', fit.LineIds)).ToHashSet();
 }
-<form class="answer" id="@(card.Unsaved ? "pending" : "answer")" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
+<form id="@(card.Unsaved ? "pending" : "answer")" class="answer" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
 @if (host.Seen is { } seen)
 {
 <input type="hidden" name="seen" value="@seen">
@@ -122,11 +123,11 @@ else
 <div class="lines">
 @foreach (var group in choices.GroupBy(choice => (choice.Owner, choice.Group)))
 {
-<details open="@group.Any(choice => choice.LineIds.All(answer.Lines.Contains))">
+<details open="@group.Any(choice => choice.LineIds.All(answer.Lines.Contains) && !onTop.Contains(string.Join(',', choice.LineIds)))">
 <summary><span>@Where(group.Key.Group, group.Key.Owner)</span><span class="muted">@group.Count()</span></summary>
 @foreach (var choice in group)
 {
-    Option(choice.LineIds, choice.Name, choice.Group, Where(choice.Group, choice.Owner), choice.Amount);
+    Option(choice.LineIds, choice.Name, choice.Group, Where(choice.Group, choice.Owner), choice.Amount, onTop.Contains(string.Join(',', choice.LineIds)));
 }
 </details>
 }
@@ -151,11 +152,11 @@ else
     string Where(string group, string owner) =>
         owner == BudgetView.Joint ? group : $"{group} · {host.OwnerLabel(owner)}";
 
-    void Option(IReadOnlyList<long> ids, string name, string group, string where, AmountVersion? amount)
+    void Option(IReadOnlyList<long> ids, string name, string group, string where, AmountVersion? amount, bool shownOnTop = false)
     {
         var whole = ids.Count > 1;
-        var chosen = whole ? ids.All(answer.Lines.Contains) : answer.Lines.Contains(ids[0]) && !covered.Contains(ids[0]);
-<label class="option" data-name="@name" data-find="@name @group"><input type="checkbox" name="@(whole ? "Whole" : "Lines")" value="@string.Join(',', ids)" checked="@chosen"><span>@name<small class="where muted">@where</small></span><span class="n">@if (amount is not null) {@Dutch.Amount(Math.Abs(amount.Amount)) @Dutch.Rhythm(amount.Rhythm)}</span></label>
+        var chosen = !shownOnTop && (whole ? ids.All(answer.Lines.Contains) : answer.Lines.Contains(ids[0]) && !covered.Contains(ids[0]));
+<label class="option" data-name="@name" data-find="@name @group"><input type="checkbox" name="@(whole ? "Whole" : "Lines")" value="@string.Join(',', ids)" checked="@chosen"><span>@name<small class="where muted">@where</small></span><span class="n">@if (amount is not null) {@Dutch.Amount(Math.Abs(amount.Amount))@(" " + Dutch.Rhythm(amount.Rhythm))}</span></label>
     }
 
     void Chip(string value, string label)

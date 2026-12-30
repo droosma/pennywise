@@ -44,19 +44,29 @@ public sealed class OwnAccountsPageTests : IDisposable
         var browser = await SignedIn();
 
         var imported = await Import(browser, Year);
-        var questions = await Read(await browser.GetAsync(QuestionsPage));
+        var questions = await Read(await browser.GetAsync(await QuestionAbout(browser, Iban)));
+        var debit = await Read(await browser.GetAsync(await QuestionAbout(browser, Water)));
         var page = await Read(await browser.GetAsync(Page));
 
         Assert.Contains("3 accounts look like your own.", imported);
         Assert.Contains($"href=\"{Page}\"", imported);
         Assert.Contains($"href=\"{Page}\"", questions);
-        Assert.DoesNotContain($"{Page}?number={Water}", questions);
+        Assert.DoesNotContain($"{Page}?number={Water}", debit);
         Assert.Contains($"{Page}?number={Iban}", questions);
         Assert.Contains("value=\"Dieren Eten\"", page);
         Assert.Contains("A personal account needs that person in the budget first.", page);
         Assert.Contains("2 payments: <span class=\"n\">€ 0,00</span> in, <span class=\"n\">€ 20,00</span> out", page);
         Assert.Contains("1 December 2026", page);
         Assert.DoesNotContain(Water, page);
+    }
+
+    private async Task<string> QuestionAbout(HttpClient browser, string counter)
+    {
+        var id = _host.Services.GetRequiredService<TransactionStore>().Unplaced()
+            .First(row => row.Transaction.CounterAccount == counter).Id;
+        var page = await Read(await browser.GetAsync($"{QuestionsPage}?vraag={id}"));
+        Assert.Contains($"name=\"ids\" value=\"{id}", page);
+        return $"{QuestionsPage}?vraag={id}";
     }
 
     [Fact]
