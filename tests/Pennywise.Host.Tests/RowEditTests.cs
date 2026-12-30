@@ -211,7 +211,7 @@ public sealed class RowEditTests : IDisposable
         var page = await Html(await Save(browser, kim, ("Amount", "2064"), ("From", "2027-05-01")));
 
         Assert.Contains(
-            "On 1 May 2027, Health insurance, Sam cannot change with this line: the amount differs. Nothing is saved.", page);
+            "On 1 May 2027, Health insurance, Sam cannot change with this line: it is not the same on that date. Nothing is saved.", page);
         Assert.Equal(changes, Store.Changes().Count);
     }
 
@@ -268,6 +268,75 @@ public sealed class RowEditTests : IDisposable
         Assert.Contains("The page had expired. Nothing is saved.",
             await Page(browser, response.Headers.Location!.ToString()));
         Assert.Equal(changes, Store.Changes().Count);
+    }
+
+    [Fact]
+    public async Task The_link_of_the_other_reading_opens_the_row_with_that_amount_and_the_same_date()
+    {
+        var browser = await SignedIn();
+        var (kim, _) = Insurance();
+        var saved = await Page(browser,
+            (await Save(browser, kim, ("Amount", "2.064"), ("From", "2027-03-01"))).Headers.Location!.ToString());
+
+        var link = Regex.Match(saved, "<a href=\"([^\"]*)\">I meant € 2,06</a>");
+        var page = await Page(browser, link.Groups[1].Value);
+        var row = Block(page, kim);
+
+        Assert.Contains($"id=\"regel-{kim}\" open=\"open\">", page);
+        Assert.Contains("name=\"Amount\" inputmode=\"decimal\" autocomplete=\"off\" value=\"2,06\"", row);
+        Assert.Contains("name=\"From\" value=\"2027-03-01\"", row);
+    }
+
+    [Theory]
+    [InlineData("2026-05-31", "The line starts on 1 June 2026. Choose that date or a later one.")]
+    [InlineData("2026-12-20", "The line stops on 20 December 2026. A new amount must start earlier.")]
+    public async Task A_date_outside_the_life_of_the_line_is_refused_at_the_field(string from, string message)
+    {
+        var browser = await SignedIn();
+        var id = Store.AddLine(new NewLine(BudgetView.Joint, "People", "Water", null, LineKind.Bill,
+            new AmountVersion(20, Rhythm.Monthly, new DateOnly(2026, 6, 1))), User);
+        Store.StopLine(id, new DateOnly(2026, 12, 20), User);
+        var changes = Store.Changes().Count;
+
+        var row = Block(await Html(await Save(browser, id, ("Amount", "25"), ("From", from))), id);
+
+        Assert.Matches($"name=\"From\" value=\"{from}\" aria-invalid=\"true\" autofocus=\"autofocus\"><span class=\"error\">{Regex.Escape(message)}", row);
+        Assert.Equal(changes, Store.Changes().Count);
+    }
+
+    [Fact]
+    public async Task A_planned_change_of_one_of_the_saved_lines_is_named_in_the_message()
+    {
+        var browser = await SignedIn();
+        var (kim, sam) = Insurance();
+        Store.ChangeAmount(sam, new AmountVersion(2100, Rhythm.Yearly, January.AddMonths(3)), null, User);
+
+        var response = await Save(browser, kim, ("Amount", "2064"));
+
+        Assert.Contains(
+            "From 1 January 2027. A planned change takes over on 1 April 2027 for Health insurance, Sam",
+            Message(await Page(browser, response.Headers.Location!.ToString())));
+    }
+
+    [Fact]
+    public async Task An_amount_saved_on_the_page_of_the_line_can_be_undone()
+    {
+        var browser = await SignedIn();
+        var (kim, _) = Insurance();
+        var fields = await Fields(browser, kim);
+        var response = await TemporaryHost.Submit(browser, $"/budget/regel/{kim}", $"/budget/regel/{kim}",
+        [
+            .. With(fields, ("Amount", "2064")).Where(field => field.Name is "Amount" or "Every" or "Unit" or "From"),
+            ("Seen", $"{Store.Changes().Where(change => change.LineId == kim).Max(change => change.Id)}"),
+            ("Group", "People"), ("Name", "Health insurance"), ("Part", "Kim"),
+        ]);
+        var saved = await Page(browser, response.Headers.Location!.ToString());
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Equal(1986m, Amount(kim));
+        Assert.StartsWith("Undone: Health insurance, Kim € 2.064,00 → € 1.986,00 per year",
+            Message(await Page(browser, undone.Headers.Location!.ToString())));
     }
 
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();

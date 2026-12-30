@@ -148,17 +148,22 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return (long)command.ExecuteScalar()!;
     }
 
-    public void ChangeLine(long lineId, string group, string name, string? part, AmountVersion? amount, string? note,
-        string userId, long seen) => Write((connection, transaction) =>
+    public long? ChangeLine(long lineId, string group, string name, string? part, AmountVersion? amount, string? note,
+        string userId, long seen)
     {
-        CheckSeen(connection, transaction, lineId, seen);
-        var line = Line(connection, transaction, lineId);
-        if ((line.Group, line.Name, line.Part) != (group, name, part))
-            Rename(connection, transaction, lineId, group, name, part, userId, note);
-        if (amount is not null)
-            ChangeAmount(connection, transaction, lineId, amount, note, userId);
-        return lineId;
-    });
+        long? change = null;
+        Write((connection, transaction) =>
+        {
+            CheckSeen(connection, transaction, lineId, seen);
+            var line = Line(connection, transaction, lineId);
+            if ((line.Group, line.Name, line.Part) != (group, name, part))
+                Rename(connection, transaction, lineId, group, name, part, userId, note);
+            if (amount is not null)
+                change = ChangeAmount(connection, transaction, lineId, amount, note, userId);
+            return lineId;
+        });
+        return change;
+    }
 
     public void CorrectLine(long lineId, string owner, LineKind kind, string userId, string? note, long seen) =>
         Write((connection, transaction) =>

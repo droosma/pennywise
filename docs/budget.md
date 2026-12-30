@@ -48,7 +48,7 @@ Pennywise offers other lines that can change in the same save. These lines have 
 
 The last choice goes before this table. Lines that changed together are ticked, and a line that you left out is not. More than six other lines are folded. All lines of one save are saved together or not at all, and each one gets its own row in the history.
 
-`Undo` in the message adds the old amounts again from the same date. The history keeps both changes. Pennywise refuses it when somebody changed one of these lines after your save.
+`Undo` in the message adds the old amounts again from the same date. The history keeps both changes. Pennywise refuses it when somebody changed one of these lines after your save. A new amount on the page of a line also has `Undo`. It takes back the amount and the rhythm, not a new name or group.
 
 ## Start dates and changes
 

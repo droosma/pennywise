@@ -2,9 +2,9 @@ namespace Pennywise.Core;
 
 public sealed record Offer(BudgetLine Line, AmountVersion Now, bool OtherPart, bool Ticked);
 
-public static class Together
+public static class LineOffers
 {
-    public static IReadOnlyList<Offer> Offers(IReadOnlyList<BudgetLine> lines, long id, DateOnly date,
+    public static IReadOnlyList<Offer> For(IReadOnlyList<BudgetLine> lines, long id, DateOnly date,
         IReadOnlyCollection<string> persons, IReadOnlyDictionary<(long Line, long Other), bool> lastTime)
     {
         var line = lines.SingleOrDefault(other => other.Id == id);
