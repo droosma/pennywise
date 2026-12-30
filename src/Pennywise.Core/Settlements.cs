@@ -53,15 +53,16 @@ public static partial class Settlements
                 foreach (var (payment, others, source) in equal)
                 {
                     if (Members(payment, others).Any(contested.Contains))
+                    {
+                        taken.UnionWith(Members(payment, others));
                         continue;
+                    }
 
                     var (with, accountId) = source!.Value;
                     found.Add(new Together(payment, others, with, accountId, Difference(payment, others),
                         with is PaidWith.PaidBack or PaidWith.PassedOn ? Person(payment, others, household) : null));
                     taken.UnionWith(Members(payment, others));
                 }
-
-                taken.UnionWith(contested);
             }
         }
 
@@ -218,29 +219,28 @@ public static partial class Settlements
     private static string? PaidBy(BankTransaction row, IReadOnlyList<string> household)
     {
         var sender = row.CounterName.Trim();
-        var named = NameAfterVan(row.Description);
-        var mentioned = household.Where(person => Mentions(sender, person) || Mentions(row.Description, person)).ToList();
-        if (mentioned.Count == 1)
-            return mentioned[0];
+        if (sender.Length > 0 && !IsBank(sender))
+            return HouseholdName(sender, household) ?? sender;
 
-        var bank = IsBank(sender);
-        return HouseholdName(named ?? (bank ? "" : sender), household)
-            ?? named
-            ?? (bank || sender.Length == 0 ? null : sender);
+        var named = NameAfterVan(row.Description);
+        return HouseholdName($"{sender}\n{row.Description}", household)
+            ?? (named is null ? null : HouseholdName(named, household) ?? HouseholdInitial(named, household))
+            ?? named;
     }
 
-    private static string? HouseholdName(string name, IReadOnlyList<string> household)
-    {
-        var matches = household.Where(person => Mentions(name, person)).ToList();
-        if (matches.Count == 0 && InitialAndSurname().Match(name.Trim()) is { Success: true } written)
-        {
-            matches = household
-                .Where(person => !person.Contains(' ')
-                    && person.StartsWith(written.Groups["initial"].Value, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
+    private static string? HouseholdName(string text, IReadOnlyList<string> household) =>
+        household.Where(person => Mentions(text, person)).ToList() is [var only] ? only : null;
 
-        return matches.Count == 1 ? matches[0] : null;
+    private static string? HouseholdInitial(string name, IReadOnlyList<string> household)
+    {
+        if (InitialAndSurname().Match(name) is not { Success: true } written)
+            return null;
+
+        var matches = household
+            .Where(person => !person.Contains(' ')
+                && person.StartsWith(written.Groups["initial"].Value, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return matches is [var only] ? only : null;
     }
 
     private static bool Mentions(string text, string person) =>
