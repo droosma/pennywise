@@ -50,16 +50,19 @@ public sealed class BalanceStore(Database database)
         ?? Scalar("SELECT CASE WHEN count(*) = 1 THEN min(id) END FROM account WHERE kind = $kind",
             ("$kind", nameof(AccountKind.Bills))) as long?;
 
-    public IReadOnlyDictionary<long, ReserveStart> ReserveStarts()
+    public IReadOnlyDictionary<long, ReserveStart> ReserveStarts() =>
+        ReserveHistory().ToDictionary(line => line.Key, line => line.Last());
+
+    public ILookup<long, ReserveStart> ReserveHistory()
     {
         using var connection = database.Open();
-        using var command = Command(connection, null, "SELECT line_id, date, cents FROM reserve_start");
+        using var command = Command(connection, null, "SELECT line_id, date, cents FROM reserve_start ORDER BY date");
         using var reader = command.ExecuteReader();
-        var starts = new Dictionary<long, ReserveStart>();
+        var starts = new List<(long Line, ReserveStart Start)>();
         while (reader.Read())
-            starts.Add(reader.GetInt64(0), new ReserveStart(Date(reader, 1)!.Value, Euros(reader.GetInt64(2))));
+            starts.Add((reader.GetInt64(0), new ReserveStart(Date(reader, 1)!.Value, Euros(reader.GetInt64(2)))));
 
-        return starts;
+        return starts.ToLookup(start => start.Line, start => start.Start);
     }
 
     public IReadOnlyDictionary<long, int> DueMonths()
@@ -91,7 +94,7 @@ public sealed class BalanceStore(Database database)
         foreach (var (line, start) in settings.ReserveStarts)
             Execute(connection, transaction,
                 "INSERT INTO reserve_start(line_id, date, cents) VALUES ($line, $date, $cents) " +
-                "ON CONFLICT(line_id) DO UPDATE SET date = $date, cents = $cents",
+                "ON CONFLICT(line_id, date) DO UPDATE SET cents = $cents",
                 ("$line", line), ("$date", Text(start.Date)), ("$cents", Cents(start.Amount)));
         foreach (var (line, month) in settings.DueMonths)
             Execute(connection, transaction,

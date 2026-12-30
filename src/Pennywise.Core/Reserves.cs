@@ -59,7 +59,7 @@ public static class Reserves
     }
 
     public static IReadOnlyDictionary<long, ReserveState> States(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
-        IReadOnlyDictionary<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date)
+        ILookup<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date)
     {
         var paid = payments
             .Where(payment => payment.Transaction.Date <= date)
@@ -70,8 +70,8 @@ public static class Reserves
         var states = new Dictionary<long, ReserveState>();
         foreach (var line in lines.Where(line => line.Owner == BudgetView.Joint && line.Kind == LineKind.Reserve))
         {
-            var known = starts.GetValueOrDefault(line.Id);
-            if (known is null ? !unsaidIsFull : known.Date > date)
+            var known = starts[line.Id].Where(start => start.Date <= date).MaxBy(start => start.Date);
+            if (known is null && !unsaidIsFull)
             {
                 continue;
             }

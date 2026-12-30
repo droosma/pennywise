@@ -2,7 +2,8 @@ namespace Pennywise.Core;
 
 public sealed record DepositMonth(DateOnly Month, decimal Total, IReadOnlyList<Share> Shares, IReadOnlyList<string> Reasons);
 
-public sealed record DepositBasis(DateOnly Date, IReadOnlyDictionary<long, ReserveState> Reserves);
+public sealed record DepositBasis(DateOnly Date, IReadOnlyDictionary<long, ReserveState> Reserves,
+    IReadOnlyList<Payment> Payments);
 
 public static class Deposits
 {
@@ -48,7 +49,7 @@ public static class Deposits
                 (_, null) => "stops",
                 _ when full.Contains(line.Id) && !wasFull.Contains(line.Id) => "is full",
                 _ when wasFull.Contains(line.Id) && !full.Contains(line.Id) =>
-                    reserves.TryGetValue(line.Id, out var state) && state.Balance < before.Reserves[line.Id].Balance
+                    Used(line.Id, month, before)
                         ? "was used"
                         : "is not full any more",
                 _ => "has a new amount",
@@ -56,6 +57,10 @@ public static class Deposits
             yield return $"{name} {what}: {Money.Euro(Math.Abs(change))} {(change > 0 ? "more" : "less")}";
         }
     }
+
+    private static bool Used(long lineId, DateOnly month, DepositBasis before) => before.Payments.Any(payment =>
+        payment.Transaction.Date > ReserveDate(before.Date) && payment.Transaction.Date <= ReserveDate(month)
+        && payment.Parts.Any(part => part.LineId == lineId && part.Amount < 0));
 
     private static IEnumerable<string> IncomeReasons(DateOnly month, IReadOnlyList<Income> incomes, DateOnly before)
     {
