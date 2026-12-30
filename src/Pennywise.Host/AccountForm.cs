@@ -32,6 +32,12 @@ public sealed class AccountForm
     public static string Label(IReadOnlyList<(string Value, string Label)> options, string value) =>
         options.FirstOrDefault(option => option.Value == value).Label ?? value;
 
+    public static Account? Bills(TransactionStore store, BalanceStore balances)
+    {
+        var id = balances.BillsAccount;
+        return store.Accounts().FirstOrDefault(account => account.Id == id);
+    }
+
     public static string? BillsChange(Account? before, Account? after) =>
         before is null || before.Id == after?.Id ? null
         : after is null ? "Pennywise has no bills account now. Choose one under Own accounts."

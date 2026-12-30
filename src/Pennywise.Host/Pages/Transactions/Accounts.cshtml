@@ -54,6 +54,10 @@ else if (Model.Removing == account.Id)
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@account.Id">
 <p><strong>Remove @account.Name? @OwnAccountsModel.Count(known.Transfers.Count, "payment") to and from it @(known.Transfers.Count == 1 ? "becomes a question" : "become questions") again.</strong></p>
+@if (known.Rules > 0)
+{
+<p>@OwnAccountsModel.Count(known.Rules, "rule") of yours that @(known.Rules == 1 ? "points" : "point") to it @(known.Rules == 1 ? "is" : "are") removed too. Adding the account again does not bring @(known.Rules == 1 ? "it" : "them") back.</p>
+}
 @if (known.IsBills)
 {
 <p>It is the bills account. Pennywise then has no bills account.</p>

@@ -6,13 +6,13 @@ using Pennywise.Data;
 namespace Pennywise.Host.Pages.Transactions;
 
 public sealed record KnownAccount(
-    Account Account, AccountForm Form, bool IsBills, string? Kept, IReadOnlyList<Payment> Transfers);
+    Account Account, AccountForm Form, bool IsBills, string? Kept, IReadOnlyList<Payment> Transfers, int Rules);
 
 public sealed record OtherAccount(OwnAccountGuess Guess, AccountForm Form, IReadOnlyList<Payment> Payments);
 
 [ExpiredForm]
 public sealed class AccountsModel(
-    TransactionStore store, BalanceStore balances, Users users, Importer importer, SavedNotices notices) : PageModel
+    TransactionStore store, BalanceStore balances, RuleStore rules, Users users, Importer importer, SavedNotices notices) : PageModel
 {
     public const string JointQuestion = "Are the yearly bills really paid from the joint account?";
 
@@ -63,10 +63,13 @@ public sealed class AccountsModel(
             _typed = form;
             if (!other)
                 Form = form;
-            return Refuse(problem, other ? $"other-{number}" : "account");
+            var refused = !other ? "account"
+                : store.Accounts().Any(account => account.Number == number) ? null
+                : $"other-{number}";
+            return Refuse(problem, refused);
         }
 
-        var before = BillsAccount();
+        var before = AccountForm.Bills(store, balances);
         form.AddTo(store);
         var id = store.Accounts().Single(account => account.Number == number).Id;
         var transfers = importer.PlaceUnplaced().Values
@@ -88,7 +91,7 @@ public sealed class AccountsModel(
             return Refuse(problem, $"change-{id}");
         }
 
-        var before = BillsAccount();
+        var before = AccountForm.Bills(store, balances);
         store.ChangeAccount(id, form.Name.Trim(), Enum.Parse<AccountKind>(form.Kind), form.Owner);
         return Saved(before, $"Saved: {form.Name.Trim()}.");
     }
@@ -97,7 +100,8 @@ public sealed class AccountsModel(
     {
         var account = store.Accounts().FirstOrDefault(account => account.Id == id);
         var transfers = TransfersTo(store.Payments(), id).Select(payment => payment.Id).ToHashSet();
-        var before = BillsAccount();
+        var before = AccountForm.Bills(store, balances);
+        var removedRules = RulesTo(rules.All(), id);
         if (account is null || !store.RemoveAccount(id, CurrentUser.From(User)!.Id))
             return Refuse("This account cannot be removed. Nothing is saved.", null);
 
@@ -106,6 +110,8 @@ public sealed class AccountsModel(
         var text = $"Removed: {account.Name}. {questions} {(transfers.Count - placed == 1 ? "is a question" : "are questions")} again.";
         if (placed > 0)
             text += $" {OwnAccountsModel.Count(placed, "payment")} placed by your rules.";
+        if (removedRules > 0)
+            text += $" {OwnAccountsModel.Count(removedRules, "rule")} to it removed too.";
         return Saved(before, text);
     }
 
@@ -114,7 +120,7 @@ public sealed class AccountsModel(
         if (store.Accounts().FirstOrDefault(account => account.Id == bills) is not { } account)
             return Refuse("Choose an account from the list. Nothing is saved.", null);
 
-        var before = BillsAccount();
+        var before = AccountForm.Bills(store, balances);
         if (account.Kind == AccountKind.Joint && !confirmed && before?.Id != account.Id)
         {
             Asked = account;
@@ -138,15 +144,9 @@ public sealed class AccountsModel(
     private RedirectToPageResult Saved(Account? before, string text, bool tellChange = true)
     {
         List<string> lines = [text];
-        if (tellChange && AccountForm.BillsChange(before, BillsAccount()) is { } change)
+        if (tellChange && AccountForm.BillsChange(before, AccountForm.Bills(store, balances)) is { } change)
             lines.Add(change);
         return RedirectToPage(new { melding = notices.Add(new Notice(lines)) });
-    }
-
-    private Account? BillsAccount()
-    {
-        var id = balances.BillsAccount;
-        return store.Accounts().FirstOrDefault(account => account.Id == id);
     }
 
     private static List<Payment> TransfersTo(IReadOnlyList<Payment> payments, long id) =>
@@ -154,11 +154,15 @@ public sealed class AccountsModel(
             .OrderByDescending(payment => payment.Transaction.Date)
             .ToList();
 
+    private static int RulesTo(IReadOnlyList<Rule> all, long id) =>
+        all.Count(rule => rule.Target is RuleTarget.Transfer transfer && transfer.AccountId == id);
+
     private void Read()
     {
         Owners = AccountForm.Owners(users);
         var accounts = store.Accounts();
         var payments = store.Payments();
+        var all = rules.All();
         var bills = balances.BillsAccount;
         Accounts = accounts
             .Select(account => new KnownAccount(
@@ -178,7 +182,8 @@ public sealed class AccountsModel(
                     : balances.Last(account.Id) is not null
                         ? "A balance was typed for it, so it cannot be removed."
                         : null,
-                TransfersTo(payments, account.Id)))
+                TransfersTo(payments, account.Id),
+                RulesTo(all, account.Id)))
             .ToList();
 
         var stored = payments
