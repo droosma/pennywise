@@ -53,7 +53,7 @@ public sealed class TransactionStore(Database database)
         var old = ReadAccounts(connection, transaction).Single(account => account.Id == id);
         Execute(connection, transaction, "UPDATE account SET name = $name, kind = $kind, owner = $owner WHERE id = $id",
             ("$name", name), ("$kind", kind.ToString()), ("$owner", owner), ("$id", id));
-        if (kind == AccountKind.Bills)
+        if (old.Kind != kind && kind == AccountKind.Bills)
             MakeBillsAccount(connection, transaction, id);
         else if (old.Kind != kind)
             Execute(connection, transaction,
@@ -417,11 +417,16 @@ public sealed class TransactionStore(Database database)
             ("$buffer", Cents(BalanceStore.DefaultBuffer)), ("$id", id));
     }
 
-    private static void NotOwn(SqliteConnection connection, SqliteTransaction transaction, string number, string userId) =>
+    private static void NotOwn(SqliteConnection connection, SqliteTransaction transaction, string number, string userId)
+    {
+        if (Transactions(connection, transaction, "").All(stored => Account.Normalize(stored.Transaction.CounterAccount) != number))
+            return;
+
         Execute(connection, transaction,
             "INSERT OR IGNORE INTO not_own_account(number, user_id, answered_at) " +
             "VALUES ($number, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
             ("$number", number), ("$user", userId));
+    }
 
     private static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql,
         params (string Name, object? Value)[] parameters)
