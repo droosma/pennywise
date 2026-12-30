@@ -21,10 +21,10 @@ public sealed class AccessTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Fact]
-    public async Task A_refused_account_waits_once_and_gets_in_after_Toevoegen_without_a_new_sign_in()
+    public async Task A_refused_account_waits_once_and_gets_in_after_Add_without_a_new_sign_in()
     {
         var owner = await SignedIn(Owner, "Robin Voorbeeld");
-        Assert.DoesNotContain("op toegang", await owner.GetStringAsync("/"));
+        Assert.DoesNotContain("waiting for access", await owner.GetStringAsync("/"));
         var stranger = await Refused("Kim Voorbeeld");
         for (var load = 0; load < 10; load++)
             await stranger.GetStringAsync("/geen-toegang");
@@ -33,10 +33,10 @@ public sealed class AccessTests : IDisposable
         var waiting = await owner.GetStringAsync(Page);
         var question = await owner.GetStringAsync($"{Page}?toevoegen={StrangerId}");
 
-        Assert.Contains("Er wacht iemand op toegang.", start);
-        Assert.Contains($"href=\"{Page}\">Toegang</a>", start);
+        Assert.Contains("Somebody is waiting for access.", start);
+        Assert.Contains($"href=\"{Page}\">Access</a>", start);
         Assert.Single(Regex.Matches(waiting, "name=\"toevoegen\""));
-        Assert.Contains("kan daarna alles zien, ook de persoonlijke budgetten.", question);
+        Assert.Contains("can then see everything, also the personal budgets.", question);
         Assert.Null(Users.Find(StrangerId));
 
         var added = await Post(owner, "Toevoegen", StrangerId);
@@ -61,7 +61,7 @@ public sealed class AccessTests : IDisposable
         Assert.Equal("/geen-toegang", fromStranger.Headers.Location!.AbsolutePath);
         Assert.Equal($"{Page}?fout=verlopen", withoutToken.Headers.Location!.OriginalString);
         Assert.Contains(
-            "De pagina was verlopen. Er is niets veranderd.",
+            "The page had expired. Nothing changed.",
             await Text(await owner.GetAsync(withoutToken.Headers.Location)));
         Assert.Null(Users.Find(StrangerId));
     }
@@ -75,13 +75,13 @@ public sealed class AccessTests : IDisposable
 
         var response = await Post(owner, "Toevoegen", madeUp);
 
-        Assert.Contains("Dit account wacht niet op toegang.", await Text(response));
+        Assert.Contains("This account is not waiting for access.", await Text(response));
         Assert.Null(Users.Find(madeUp));
         Assert.Single(Users.All());
     }
 
     [Fact]
-    public async Task Weigeren_only_removes_the_waiting_entry()
+    public async Task Decline_only_removes_the_waiting_entry()
     {
         var owner = await SignedIn(Owner);
         var stranger = await Refused();
@@ -137,8 +137,36 @@ public sealed class AccessTests : IDisposable
 
         var response = await Post(owner, "Verwijderen", OwnerId);
 
-        Assert.Contains("Je kunt je eigen account niet verwijderen.", await Text(response));
+        Assert.Contains("You cannot remove your own account.", await Text(response));
         Assert.NotNull(Users.Find(OwnerId));
+    }
+
+    [Fact]
+    public async Task The_owner_sees_no_Remove_at_the_own_account()
+    {
+        var owner = await SignedIn(Owner, "Robin Voorbeeld");
+
+        var alone = await owner.GetStringAsync(Page);
+        var asked = await owner.GetStringAsync($"{Page}?verwijderen={OwnerId}");
+
+        Assert.DoesNotContain(">Remove</button>", alone);
+        Assert.DoesNotContain(">Remove</button>", asked);
+    }
+
+    [Fact]
+    public async Task Remove_asks_first()
+    {
+        var owner = await SignedIn(Owner);
+        Users.Add(StrangerId, "Kim Voorbeeld", DateTimeOffset.UnixEpoch);
+
+        var list = await owner.GetStringAsync(Page);
+        var question = await owner.GetStringAsync($"{Page}?verwijderen={StrangerId}");
+
+        Assert.Single(Regex.Matches(list, ">Remove</button>"));
+        Assert.DoesNotContain("handler=Verwijderen", list);
+        Assert.Contains("Remove <bdi>Kim Voorbeeld</bdi>?", question);
+        Assert.Contains("handler=Verwijderen", question);
+        Assert.NotNull(Users.Find(StrangerId));
     }
 
     [Fact]

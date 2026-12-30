@@ -4,7 +4,7 @@
     var questions = User.Identity?.IsAuthenticated == true && page != "/Error" ? OpenQuestions.Count() : (int?)null;
 }
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,18 +14,26 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header>
-<a class="brand" href="/"><img src="/icon.svg" alt="" width="40" height="40">Pennywise</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Pennywise</a>
 <nav aria-label="Menu">
-<a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overzicht</a>
+<a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overview</a>
 <a href="/budget" aria-current="@(page?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
 <a href="/transacties" aria-current="@(page?.StartsWith("/Transactions/") == true && page != "/Transactions/Questions" ? "page" : null)">Transactions</a>
 <a href="/transacties/vragen" aria-current="@(page == "/Transactions/Questions" ? "page" : null)">Questions@(questions is { } count ? $" ({count})" : "")</a>
-<a href="/instellingen" aria-current="@(page == "/Settings/Index" ? "page" : null)">Instellingen</a>
-<a href="/instellingen/toegang" aria-current="@(ViewContext.RouteData.Values["page"] is "/Settings/Access" ? "page" : null)">Toegang</a>
+<a href="/instellingen" aria-current="@(page == "/Settings/Index" ? "page" : null)">Settings</a>
+<a href="/instellingen/toegang" aria-current="@(ViewContext.RouteData.Values["page"] is "/Settings/Access" ? "page" : null)">Access</a>
 </nav>
-</header>
-<main>
+@if (Pennywise.Host.CurrentUser.From(User) is { } user)
+{
+<form class="who" method="post" action="/afmelden">
+@Html.AntiForgeryToken()
+<span><bdi>@Pennywise.Host.Pages.Settings.AccessModel.Name(user.Name)</bdi></span>
+<button>Sign out</button>
+</form>
+}
+</div></header>
+<main class="wrap">
 <h1>@ViewData["Title"]</h1>
 @RenderBody()
 </main>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Html;
 using Pennywise.Core;
 
 namespace Pennywise.Host;
@@ -10,8 +11,8 @@ public static partial class Dutch
 
     private static readonly string[] Months =
     [
-        "januari", "februari", "maart", "april", "mei", "juni",
-        "juli", "augustus", "september", "oktober", "november", "december",
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
     ];
 
     public static string Euro(decimal amount)
@@ -19,6 +20,13 @@ public static partial class Dutch
         var rounded = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
         var sign = rounded < 0 ? "-" : "";
         return $"{sign}€ {Math.Abs(rounded).ToString("N2", Numbers)}";
+    }
+
+    public static HtmlString Amount(decimal amount)
+    {
+        var text = Euro(amount);
+        var cents = text.LastIndexOf(',');
+        return new HtmlString($"{text[..cents]}<small>{text[cents..]}</small>");
     }
 
     public static bool TryAmount(string text, out decimal amount)

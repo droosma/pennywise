@@ -21,6 +21,8 @@ public static partial class SignIn
     private const string SignOutPath = "/afmelden";
     private const string NoAccessPath = "/geen-toegang";
     private const string RefusalLogged = "refusal-logged";
+    private const string SessionKey = "session";
+    private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(90);
     private const string FakeUserId = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
 
 #if DEBUG
@@ -40,6 +42,7 @@ public static partial class SignIn
         builder.Services.AddSingleton(new Options(microsoft, fake));
         builder.Services.AddSingleton<Users>();
         builder.Services.AddSingleton<AccessRequests>();
+        builder.Services.AddSingleton<SignedOutSessions>();
         builder.Services.AddDataProtection()
             .SetApplicationName("pennywise")
             .PersistKeysToFileSystem(new DirectoryInfo(
@@ -54,11 +57,24 @@ public static partial class SignIn
                 cookie.Cookie.HttpOnly = true;
                 cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 cookie.Cookie.SameSite = SameSiteMode.Lax;
-                cookie.ExpireTimeSpan = TimeSpan.FromDays(90);
+                cookie.ExpireTimeSpan = SessionLifetime;
                 cookie.SlidingExpiration = true;
                 cookie.LoginPath = SignInPath;
                 cookie.AccessDeniedPath = NoAccessPath;
                 cookie.ReturnUrlParameter = "returnUrl";
+                cookie.Events.OnSigningIn = context =>
+                {
+                    context.Properties.Items.TryAdd(SessionKey, Guid.NewGuid().ToString("N"));
+                    return Task.CompletedTask;
+                };
+                cookie.Events.OnValidatePrincipal = context =>
+                {
+                    var signedOut = context.HttpContext.RequestServices.GetRequiredService<SignedOutSessions>();
+                    if (!context.Properties.Items.TryGetValue(SessionKey, out var session) || signedOut.Contains(session!))
+                        context.RejectPrincipal();
+
+                    return Task.CompletedTask;
+                };
             });
 
         if (microsoft)
@@ -90,8 +106,8 @@ public static partial class SignIn
             if (!await antiforgery.IsRequestValidAsync(context))
                 return Results.Redirect($"{SignInPath}?fout=verlopen");
 
-            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return Results.Redirect(SignInPath);
+            await EndSession(context);
+            return Results.Redirect($"{SignInPath}?afgemeld=1");
         }).AllowAnonymous();
 
         app.MapGet(NoAccessPath, async (HttpContext context, IAntiforgery antiforgery, Users users) =>
@@ -105,14 +121,25 @@ public static partial class SignIn
             await LogRefusalOnce(context, user);
 
             var encoder = HtmlEncoder.Default;
-            return Page("Geen toegang", $"""
-                <p>{encoder.Encode(user.Name)}, dit account staat niet op de lijst van deze Pennywise.</p>
-                <p>Vraag iemand die al toegang heeft om je toe te voegen, op de pagina Toegang. Sta je daar niet bij? Meld je dan af en weer aan.</p>
-                <p>Dit is het nummer van je account:</p>
+            return Page(context, antiforgery, "No access", $"""
+                <p>{encoder.Encode(user.Name)}, this account is not on the list of this Pennywise.</p>
+                <p>Ask somebody who has access to add you, on the page Access. Are you not listed there? Then sign out and sign in again.</p>
+                <p>This is the number of your account:</p>
                 <p><code>{encoder.Encode(user.Id)}</code></p>
-                {Form(context, antiforgery, SignOutPath, "Afmelden")}
                 """);
         }).AllowAnonymous();
+    }
+
+    private static async Task EndSession(HttpContext context)
+    {
+        var session = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (session.Succeeded && session.Properties.Items.TryGetValue(SessionKey, out var id))
+        {
+            var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+            context.RequestServices.GetRequiredService<SignedOutSessions>().Add(id!, now + SessionLifetime, now);
+        }
+
+        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     }
 
     internal static void CheckFakeLogin(bool enabled, bool debugBuild, bool development)
@@ -227,20 +254,26 @@ public static partial class SignIn
         var returnUrl = LocalUrl(context.Request.Query["returnUrl"]);
         var message = context.Request.Query["fout"].ToString() switch
         {
-            "geweigerd" => "Het aanmelden bij Microsoft is niet gelukt. Probeer het opnieuw.",
-            "onbereikbaar" => "Microsoft is nu niet bereikbaar. Controleer de internetverbinding en probeer het opnieuw.",
-            "verlopen" => "De pagina was verlopen. Probeer het opnieuw.",
+            "geweigerd" => "Signing in at Microsoft did not work. Try again.",
+            "onbereikbaar" => "Microsoft cannot be reached now. Check the internet connection and try again.",
+            "verlopen" => "The page had expired. Try again.",
             _ => null,
         };
 
         var body = message is null ? "" : $"<p role=\"alert\"><strong>{message}</strong></p>";
-        body += options.Microsoft
-            ? Form(context, antiforgery, SignInPath, "Aanmelden met Microsoft", returnUrl)
-            : "<p>Aanmelden met Microsoft is niet ingesteld. De beheerder moet dat eerst doen.</p>";
-        if (options.Fake)
-            body += Form(context, antiforgery, SignInPath, "Nep-aanmelding (alleen voor ontwikkeling)", returnUrl, "nep");
+        if (context.Request.Query.ContainsKey("afgemeld") && CurrentUser.From(context.User) is null)
+        {
+            body += "<p role=\"status\"><strong>You are signed out</strong></p>" +
+                "<p>Your Microsoft account itself stays signed in in this browser.</p>";
+        }
 
-        return Page("Aanmelden", body);
+        body += options.Microsoft
+            ? Form(context, antiforgery, SignInPath, "Sign in with Microsoft", returnUrl)
+            : "<p>Signing in with Microsoft is not set up. The person who runs Pennywise has to do that first.</p>";
+        if (options.Fake)
+            body += Form(context, antiforgery, SignInPath, "Fake sign-in (development only)", returnUrl, "nep");
+
+        return Page(context, antiforgery, "Sign in", body);
     }
 
     private static string Form(
@@ -256,10 +289,10 @@ public static partial class SignIn
         return $"<form method=\"post\" action=\"{action}\">{hidden}<p><button{named}>{button}</button></p></form>";
     }
 
-    private static IResult Page(string title, string body) => Results.Content(
+    private static IResult Page(HttpContext context, IAntiforgery antiforgery, string title, string body) => Results.Content(
         $"""
         <!DOCTYPE html>
-        <html lang="nl">
+        <html lang="en">
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -269,7 +302,8 @@ public static partial class SignIn
         <link rel="stylesheet" href="/app.css">
         </head>
         <body>
-        <main>
+        <header class="top"><div class="wrap"><a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Pennywise</a>{Who(context, antiforgery)}</div></header>
+        <main class="wrap">
         <h1>{title}</h1>
         {body}
         </main>
@@ -277,6 +311,18 @@ public static partial class SignIn
         </html>
         """,
         "text/html; charset=utf-8");
+
+    private static string Who(HttpContext context, IAntiforgery antiforgery)
+    {
+        if (CurrentUser.From(context.User) is not { } user)
+            return "";
+
+        var encoder = HtmlEncoder.Default;
+        var token = antiforgery.GetAndStoreTokens(context);
+        return $"<form class=\"who\" method=\"post\" action=\"{SignOutPath}\">" +
+            $"<input type=\"hidden\" name=\"{encoder.Encode(token.FormFieldName)}\" value=\"{encoder.Encode(token.RequestToken!)}\">" +
+            $"<span><bdi>{encoder.Encode(AccessRequests.Short(user.Name))}</bdi></span><button>Sign out</button></form>";
+    }
 
     private static void FillEmptyList(WebApplication app)
     {

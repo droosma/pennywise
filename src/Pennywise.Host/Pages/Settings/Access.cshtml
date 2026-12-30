@@ -2,7 +2,7 @@
 @using Pennywise.Host.Pages.Settings
 @model AccessModel
 @{
-    ViewData["Title"] = "Toegang";
+    ViewData["Title"] = "Access";
 }
 @if (Model.Message is { } message)
 {
@@ -11,26 +11,42 @@
 @if (Model.Asked is { } asked)
 {
 <section class="card">
-<h2><bdi>@AccessModel.Name(asked.Name)</bdi> toevoegen?</h2>
+<h2>Add <bdi>@AccessModel.Name(asked.Name)</bdi>?</h2>
 <p><code>@asked.Id</code></p>
-<p><bdi>@AccessModel.Name(asked.Name)</bdi> kan daarna alles zien, ook de persoonlijke budgetten.</p>
+<p><bdi>@AccessModel.Name(asked.Name)</bdi> can then see everything, also the personal budgets.</p>
 <div class="actions">
 <form method="post" action="/instellingen/toegang?handler=Toevoegen">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@asked.Id">
-<button>Toevoegen</button>
+<button>Add</button>
 </form>
-<a href="/instellingen/toegang">Annuleren</a>
+<a href="/instellingen/toegang">Cancel</a>
+</div>
+</section>
+}
+else if (Model.Removing is { } removing)
+{
+<section class="card">
+<h2>Remove <bdi>@AccessModel.Name(removing.Name)</bdi>?</h2>
+<p><code>@removing.Id</code></p>
+<p><bdi>@AccessModel.Name(removing.Name)</bdi> can then not get into this Pennywise any more.</p>
+<div class="actions">
+<form method="post" action="/instellingen/toegang?handler=Verwijderen">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@removing.Id">
+<button>Remove</button>
+</form>
+<a href="/instellingen/toegang">Cancel</a>
 </div>
 </section>
 }
 else
 {
 <section>
-<h2>Wacht op toegang</h2>
+<h2>Waiting for access</h2>
 @if (Model.Waiting.Count == 0)
 {
-<p>Er wacht niemand.</p>
+<p>Nobody is waiting.</p>
 }
 else
 {
@@ -40,16 +56,16 @@ else
 <li class="card">
 <h3><bdi>@AccessModel.Name(request.Name)</bdi></h3>
 <p><code>@request.Id</code></p>
-<p>Aangemeld op @Model.When(request.At)</p>
+<p>Signed in on @Model.When(request.At)</p>
 <div class="actions">
 <form method="get" action="/instellingen/toegang">
 <input type="hidden" name="toevoegen" value="@request.Id">
-<button>Toevoegen</button>
+<button>Add</button>
 </form>
 <form method="post" action="/instellingen/toegang?handler=Weigeren">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@request.Id">
-<button class="secondary">Weigeren</button>
+<button class="secondary">Decline</button>
 </form>
 </div>
 </li>
@@ -59,12 +75,12 @@ else
 </section>
 }
 <section>
-<h2>Mag naar binnen</h2>
+<h2>May come in</h2>
 <ul class="people">
 @foreach (var user in Model.Listed)
 {
 <li class="card">
-<h3><bdi>@AccessModel.Name(user.Name)</bdi>@(user.Id == Model.Me ? " (jij)" : "")</h3>
+<h3><bdi>@AccessModel.Name(user.Name)</bdi>@(user.Id == Model.Me ? " (you)" : "")</h3>
 <p><code>@user.Id</code></p>
 @if (Model.Persons.Count > 0)
 {
@@ -83,13 +99,15 @@ else
 <p><button>Save</button></p>
 </form>
 }
+@if (user.Id != Model.Me)
+{
 <div class="actions">
-<form method="post" action="/instellingen/toegang?handler=Verwijderen">
-@Html.AntiForgeryToken()
-<input type="hidden" name="id" value="@user.Id">
-<button class="secondary">Verwijderen</button>
+<form method="get" action="/instellingen/toegang">
+<input type="hidden" name="verwijderen" value="@user.Id">
+<button class="secondary">Remove</button>
 </form>
 </div>
+}
 </li>
 }
 </ul>

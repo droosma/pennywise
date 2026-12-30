@@ -49,7 +49,7 @@ public sealed class ExcelFollower : IHostedService, IDisposable
     public string Local(DateTimeOffset moment)
     {
         var local = TimeZoneInfo.ConvertTime(moment, _time.LocalTimeZone);
-        return $"{Dutch.Date(DateOnly.FromDateTime(local.DateTime))} om {local:HH\\:mm}";
+        return $"{Dutch.Date(DateOnly.FromDateTime(local.DateTime))} at {local:HH\\:mm}";
     }
 
     public void BudgetChanged()

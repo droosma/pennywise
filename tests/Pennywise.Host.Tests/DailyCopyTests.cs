@@ -108,9 +108,9 @@ public sealed class DailyCopyTests : IDisposable
         var page = await browser.GetStringAsync("/");
 
         Assert.Contains("role=\"alert\"", page);
-        Assert.Contains("De kopie is niet gelukt", page);
-        Assert.Contains("op 4 januari 2027 geen kopie", page);
-        Assert.Contains("Maak eerst een budget", page);
+        Assert.Contains("The copy did not work", page);
+        Assert.Contains("a copy of the data on 4 January 2027", page);
+        Assert.Contains("Make a budget first", page);
     }
 
     [Fact]

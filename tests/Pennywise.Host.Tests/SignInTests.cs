@@ -200,7 +200,7 @@ public sealed class SignInTests : IDisposable
 
         var signedOut = await TemporaryHost.Submit(browser, "/geen-toegang", "/afmelden");
 
-        Assert.Equal("/aanmelden", signedOut.Headers.Location!.OriginalString);
+        Assert.Equal("/aanmelden?afgemeld=1", signedOut.Headers.Location!.OriginalString);
         Assert.Equal("/aanmelden", (await browser.GetAsync("/")).Headers.Location!.AbsolutePath);
     }
 
@@ -214,7 +214,7 @@ public sealed class SignInTests : IDisposable
         var response = await browser.PostAsync(action, new FormUrlEncodedContent([]));
         var page = await browser.GetStringAsync(response.Headers.Location);
 
-        Assert.Contains("De pagina was verlopen. Probeer het opnieuw.", page);
+        Assert.Contains("The page had expired. Try again.", page);
     }
 
     [Theory]
@@ -246,8 +246,8 @@ public sealed class SignInTests : IDisposable
         var response = await browser.GetAsync($"/signin-oidc?{refusal}&state={Uri.EscapeDataString(state)}");
         var page = await browser.GetStringAsync(response.Headers.Location);
 
-        Assert.Contains("Het aanmelden bij Microsoft is niet gelukt. Probeer het opnieuw.", page);
-        Assert.Contains("Aanmelden met Microsoft</button>", page);
+        Assert.Contains("Signing in at Microsoft did not work. Try again.", page);
+        Assert.Contains("Sign in with Microsoft</button>", page);
         Assert.Contains("value=\"/budget\"", page);
     }
 
@@ -272,7 +272,7 @@ public sealed class SignInTests : IDisposable
         var response = await TemporaryHost.Submit(browser, "/aanmelden", "/aanmelden");
         var page = await browser.GetStringAsync(response.Headers.Location);
 
-        Assert.Contains("Microsoft is nu niet bereikbaar.", page);
+        Assert.Contains("Microsoft cannot be reached now.", page);
     }
 
     [Theory]
@@ -284,7 +284,7 @@ public sealed class SignInTests : IDisposable
 
         var page = await _host.CreateBrowser().GetStringAsync("/aanmelden");
 
-        Assert.Contains("Aanmelden met Microsoft is niet ingesteld.", page);
+        Assert.Contains("Signing in with Microsoft is not set up.", page);
         Assert.DoesNotContain("<form", page);
     }
 
@@ -374,7 +374,7 @@ public sealed class SignInTests : IDisposable
         var page = await browser.GetStringAsync("/aanmelden");
         await TemporaryHost.Submit(browser, "/aanmelden", "/aanmelden", ("nep", ""));
 
-        Assert.DoesNotContain("Nep-aanmelding", page);
+        Assert.DoesNotContain("Fake sign-in", page);
         Assert.Equal("/aanmelden", (await browser.GetAsync("/")).Headers.Location!.AbsolutePath);
     }
 

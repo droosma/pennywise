@@ -38,7 +38,7 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, Sample));
 
-        Assert.Contains("Periode: 1 december 2026 tot en met 20 december 2026.", page);
+        Assert.Contains("Periode: 1 December 2026 tot en met 20 December 2026.", page);
         Assert.Contains("Regels in het bestand: <strong>5</strong>", page);
         AssertCounts(page, added: 5, onLines: 1, transfers: 1, outside: 1, questions: 2, known: 0, errors: 0);
         Assert.Contains("Hypotheek: -€ 1.234,56", page);
@@ -128,7 +128,7 @@ public sealed partial class ImportTests : IDisposable
 
         Assert.Equal(warned, page.Contains("Er zit een gat tussen de bestanden"));
         if (warned)
-            Assert.Contains("tussen 1 december 2026 en 11 december 2026", page);
+            Assert.Contains("tussen 1 December 2026 en 11 December 2026", page);
     }
 
     [Fact]
