@@ -34,6 +34,15 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return ReadLines(connection, null);
     }
 
+    public long LastLineAddedOrStopped()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT COALESCE(MAX(id), 0) FROM budget_change WHERE kind IN ($added, $stopped)",
+            ("$added", nameof(ChangeKind.LineAdded)), ("$stopped", nameof(ChangeKind.LineStopped)));
+        return (long)command.ExecuteScalar()!;
+    }
+
     public long AddLine(NewLine line, string userId, string? note = null, long? seen = null) => Write((connection, transaction) =>
     {
         if (seen is { } after && Repeated(connection, transaction, line, userId, after) is { } existing)

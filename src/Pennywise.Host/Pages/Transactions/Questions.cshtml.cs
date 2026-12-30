@@ -6,7 +6,7 @@ namespace Pennywise.Host.Pages.Transactions;
 [ExpiredForm]
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
-    OwnAccountGuesses guesses)
+    OwnAccountGuesses guesses, ProposalStore proposals)
     : AnswerPageModel(store, budget, rules, users, importer)
 {
     private const string AlreadyAnswered = "This question is already answered. Nothing is saved.";
@@ -64,6 +64,7 @@ public sealed class QuestionsModel(
             return;
         }
 
+        proposals.Forget(Core.Questions.Key(question));
         var done = new List<string> { $"Saved: {Count(placements.Count)} placed." };
         if (rule is not null)
             done.AddRange(Followed(question, target, replaces));

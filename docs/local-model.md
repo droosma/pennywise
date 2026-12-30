@@ -1,6 +1,17 @@
 # Local model
 
-Pennywise can connect to a model that runs in your own house, on a server with an OpenAI-compatible interface. Set `Model__Url` to its base address, for example `http://127.0.0.1:8080/v1`, and set `Model__Name`. Without `Model__Url` there is no model. Pennywise does not ask the model anything yet.
+Pennywise can connect to a model that runs in your own house, on a server with an OpenAI-compatible interface. Set `Model__Url` to its base address, for example `http://127.0.0.1:8080/v1`, and set `Model__Name`. Without `Model__Url` there is no model.
+
+## Proposals
+
+Pennywise asks the model about each group of open payments of the questions page, in the background: after an import and at the start, four groups at the same time. It keeps the answers as proposals. A proposal places nothing, and no page shows the proposals yet.
+
+For each group the model gets the name of the other party, the direction, how each payment was paid, how many payments there are, their amounts, months and descriptions, and whether an earlier answer has the same creditor. It also gets the budget lines with their names and amounts, and up to ten groups that somebody placed before. Pennywise removes account numbers and long numbers from the texts.
+
+- When the model is away, Pennywise tries again after 1 minute, then after 5 and then every 15 minutes.
+- When an answer cannot be used, Pennywise asks once more and then keeps `unknown`. A wrong key has this result too. Give `Model__Name` another value, or add a budget line, to ask again.
+- A group is asked once for each model and budget. When a budget line is added or stopped, Pennywise asks again for the proposals below `Model__Limit`, which is 80 without a setting. Another `Model__Name` asks again for all open groups.
+- An answer on the questions page wins over an answer of the model that comes later.
 
 Pennywise connects only to these addresses: `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` (Tailscale), `fc00::/7` and `fe80::/10`. It checks each new connection, so a name that later points to the internet is refused too. It uses no proxy, follows no redirect and downloads no certificates. When a setting is wrong or the address is on the internet, Pennywise starts without a model and writes an error to its log.
 

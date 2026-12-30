@@ -10,11 +10,15 @@ public sealed record Imported(
 
 public sealed class Importer(TransactionStore transactions, RuleStore rules, BudgetStore budget)
 {
+    public event Action? FileImported;
+
     public Imported Import(IReadOnlyList<BankTransaction> file, string fileName, string userId)
     {
         var gaps = Gaps(file);
         var counts = transactions.Import(file, fileName, userId);
-        return new Imported(counts, PlaceUnplaced(), gaps);
+        var placed = PlaceUnplaced();
+        FileImported?.Invoke();
+        return new Imported(counts, placed, gaps);
     }
 
     public IReadOnlyDictionary<long, Placement> PlaceUnplaced()
