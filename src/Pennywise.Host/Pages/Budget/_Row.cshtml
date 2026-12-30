@@ -1,0 +1,90 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@model Row
+@{
+    var form = Model.Form;
+    var errors = Model.Errors;
+    var wrong = new[] { "Amount", "Every", "From", "Also" }.FirstOrDefault(errors.ContainsKey);
+    var focus = wrong ?? (Model.Open ? "Amount" : null);
+    var parts = Model.Offers.Where(offer => offer.OtherPart).ToList();
+    var others = Model.Offers.Where(offer => !offer.OtherPart).ToList();
+}
+<form method="post" action="@ViewData["Action"]">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Line" value="@Model.Id">
+<input type="hidden" name="Seen" value="@form.Seen">
+@if (Model.Messages.Count > 0)
+{
+<div class="told" role="alert">
+@foreach (var message in Model.Messages)
+{
+<p>@message</p>
+}
+</div>
+}
+<label>Amount<input class="n" name="Amount" inputmode="decimal" autocomplete="off" value="@form.Amount" aria-invalid="@(errors.ContainsKey("Amount") ? "true" : null)" autofocus="@(focus == "Amount")">@{ Error("Amount"); }</label>
+<label>Every<input class="every" name="Every" inputmode="numeric" autocomplete="off" value="@form.Every" aria-invalid="@(errors.ContainsKey("Every") ? "true" : null)" autofocus="@(focus == "Every")">@{ Error("Every"); }</label>
+<label>Period<select name="Unit">
+<option value="@BudgetForms.Months" selected="@(form.Unit == BudgetForms.Months)">months</option>
+<option value="@BudgetForms.Weeks" selected="@(form.Unit == BudgetForms.Weeks)">weeks</option>
+<option value="@BudgetForms.Years" selected="@(form.Unit == BudgetForms.Years)">years</option>
+</select></label>
+<label>From<input type="date" name="From" value="@form.From" aria-invalid="@(errors.ContainsKey("From") ? "true" : null)" autofocus="@(focus == "From")">@{ Error("From"); }</label>
+@foreach (var offer in parts)
+{
+<label class="also">@{ Tick(offer, focus == "Also"); } Same for @offer.Line.Part, now also @Dutch.Euro(Model.Now(offer))</label>
+}
+@if (others.Count > 6)
+{
+<details class="others" open="@(others.Any(offer => offer.Ticked))">
+<summary>Also change @others.Count other lines@(Same(others) is { } all ? $", all {Dutch.Euro(all)} now" : "")</summary>
+@{ Others(); }
+</details>
+}
+else if (others.Count > 0)
+{
+    Others();
+}
+@if (errors.ContainsKey("Also"))
+{
+<p class="error wide">@errors["Also"]</p>
+}
+<button>Save</button>
+<a class="more" href="/budget/regel/@Model.Id">Name, group, stop, history</a>
+</form>
+
+@functions {
+    void Error(string field)
+    {
+        if (Model.Errors.TryGetValue(field, out var message))
+        {
+<span class="error">@message</span>
+        }
+    }
+
+    void Tick(Offer offer, bool focus)
+    {
+<input type="hidden" name="Offered" value="@offer.Line.Id"><input type="checkbox" name="Also" value="@offer.Line.Id" checked="@offer.Ticked" autofocus="@focus">
+    }
+
+    decimal? Same(IReadOnlyList<Offer> offers) =>
+        offers.Select(Model.Now).Distinct().ToList() is [var only] ? only : null;
+
+    void Others()
+    {
+        var list = Model.Offers.Where(offer => !offer.OtherPart).ToList();
+        var same = Same(list);
+<div class="ticks">
+<span>Also change:</span>
+@foreach (var offer in list)
+{
+<label class="tick">@{ Tick(offer, false); } @(offer.Line.Part is null ? offer.Line.Name : $"{offer.Line.Name}, {offer.Line.Part}")@(same is null ? $", {Dutch.Euro(Model.Now(offer))} now" : "")</label>
+}
+@if (same is { } amount)
+{
+<span>@(list.Count == 1 ? "" : "all ")@Dutch.Euro(amount) now</span>
+}
+</div>
+    }
+}

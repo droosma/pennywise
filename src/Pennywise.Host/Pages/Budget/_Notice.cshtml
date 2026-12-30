@@ -1,7 +1,7 @@
 @model object?
 @if (Model is Pennywise.Host.ChangeNotice change)
 {
-<section class="saved" role="status">
+<section class="saved@(change.Undo is null ? "" : " stays")" role="status">
 @if (change.Total is null && change.When.Length == 0)
 {
 <p>@change.What</p>
@@ -45,6 +45,21 @@ else
 @if (change.Link is { } link)
 {
 <p><a href="@link.Url">@link.Text</a></p>
+}
+@if (change.Undo is { } undo)
+{
+<form method="post" action="@undo.Url">
+@Html.AntiForgeryToken()
+@foreach (var id in undo.Changes)
+{
+<input type="hidden" name="change" value="@id">
+}
+@foreach (var group in undo.Open)
+{
+<input type="hidden" name="open" value="@group">
+}
+<button class="undo">Undo</button>
+</form>
 }
 </div>
 }

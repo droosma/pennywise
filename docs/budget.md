@@ -4,7 +4,7 @@ This page is about the budget and income in Pennywise, their history, and the Ex
 
 There is one joint budget (`Joint`, in the Excel files `Gezamenlijk`) and one for each person. A budget has groups, a group has lines, and a line can have parts, for example the interest and the repayment of a mortgage.
 
-The menu item `Budget` (`/budget`) shows one budget with the totals per month and per year. The tabs select the joint budget or the budget of a person. The groups are from large to small. Select a group to see its lines, and select a line to change it. Under the budget, `Income and share` shows the income of each person and their share of the joint costs. The share follows the income.
+The menu item `Budget` (`/budget`) shows one budget with the totals per month and per year. The tabs select the joint budget or the budget of a person. The groups are from large to small. Select a group to see its lines, and select a line to change its amount [in its row](#change-an-amount-in-its-row). Under the budget, `Income and share` shows the income of each person and their share of the joint costs. The share follows the income.
 
 To fill an empty budget, use the [start sheet](#start-sheet) or add the lines yourself with `Add a line` and `Enter an income`.
 
@@ -33,14 +33,31 @@ The rhythm says how often the amount comes: each N weeks, months or years. You t
 
 The amount per month is the amount per year ÷ 12. Pennywise rounds only what it shows. When the rounded rows do not add up to the rounded total, a row `Rounding difference` shows the difference.
 
+## Change an amount in its row
+
+A line opens under itself with the amount, the rhythm (`Every` and `Period`) and the date (`From`). Type the amount and press Enter, or select `Save`. The page comes back at the line. Escape closes the line again. The link `Name, group, stop, history` goes to the page of the line.
+
+`From` proposes the first day of the next month, and in November and December 1 January. It is never before the start of the line.
+
+Pennywise offers other lines that can change in the same save. These lines have the same budget, kind, amount and rhythm on the date in `From`:
+
+| Line | Tick |
+|---|---|
+| Another part of the same name in the same group | On when both parts are persons of the household, else off |
+| A line without a part in the same group, when this line has no part | Off |
+
+The last choice goes before this table. Lines that changed together are ticked, and a line that you left out is not. More than six other lines are folded. All lines of one save are saved together or not at all, and each one gets its own row in the history.
+
+`Undo` in the message adds the old amounts again from the same date. The history keeps both changes. Pennywise refuses it when somebody changed one of these lines after your save.
+
 ## Start dates and changes
 
-A new amount does not replace the old one. It has a date from which it counts (`Counts from`). The form proposes the first day of the next month, or the start of the line when that is later.
+A new amount does not replace the old one. It has a date from which it counts (`Counts from`). The form proposes the first day of the next month, in November and December 1 January, or the start of the line when that is later.
 
 | You want to | Do this |
 |---|---|
 | Add a line | `Add a line`. The line counts from its date. Before that date it is not in the budget |
-| Change an amount or a rhythm | Select the line, type the new values and the date. The old values count until that date |
+| Change an amount or a rhythm | [In the row of the line](#change-an-amount-in-its-row). The old values count until the new date |
 | Correct a wrong amount | Save the right amount with the same date |
 | Stop a line | Select the line and use `Stop from`. The line counts until that date. A line that stops on its start date never counts |
 | Change the group, name or part | Select the line and type the new name. The new name also shows on earlier dates |

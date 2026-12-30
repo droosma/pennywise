@@ -73,6 +73,7 @@ else if (Model.Date > Model.Today)
 }
 else
 {
+ViewData["Rows"] = Model;
 @await Html.PartialAsync("_Tree", Model.View.All)
 }
 }
@@ -85,3 +86,4 @@ else
 </section>
 }
 </div>
+<script src="/edit.js" defer></script>

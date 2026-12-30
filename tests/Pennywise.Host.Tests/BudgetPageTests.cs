@@ -100,7 +100,7 @@ public sealed class BudgetPageTests : IDisposable
 
         var page = await browser.GetStringAsync("/budget?van=%3Cscript%3Eo%3C%2Fscript%3E&datum=%3Cscript%3E");
 
-        Assert.DoesNotContain("<script", page);
+        Assert.Equal("<script src=\"/edit.js\"", Assert.Single(Regex.Matches(page, "<script[^>]*?(?= defer>)|<script")).Value);
         Assert.Contains("&lt;script&gt;g&lt;/script&gt;", page);
         Assert.Contains("&lt;script&gt;n&lt;/script&gt;", page);
         Assert.Contains("&lt;script&gt;o&lt;/script&gt;", page);
@@ -251,9 +251,11 @@ public sealed class BudgetPageTests : IDisposable
         "<div class=\"r sum\"><span class=\"name\">Total</span><span></span>" + Sums(perMonth, perYear) + "</div>";
 
     private static string Line(long id, string name, string how, string perMonth, string perYear, string level = "part") =>
-        $"<a href=\"/budget/regel/{id}\" class=\"r {level}\"><span class=\"name\">{name}</span><span class=\"how\">{how}</span>{Sums(perMonth, perYear)}</a>";
+        $"<details class=\"edit\" id=\"regel-{id}\"><summary class=\"r {level}\"><span class=\"name\">{name}</span><span class=\"how\">{how}</span>{Sums(perMonth, perYear)}</summary></details>";
 
-    private static string WithoutSpaceAroundTags(string page) => Regex.Replace(page, @"(?<=>)\s+|\s+(?=<)", "");
+    private static string WithoutSpaceAroundTags(string page) => Regex.Replace(
+        Regex.Replace(page, "<form method=\"post\" action=\"/budget\\?.*?</form>", "", RegexOptions.Singleline),
+        @"(?<=>)\s+|\s+(?=<)", "");
 
     private static async Task<string> Page(HttpClient browser, string path) =>
         WebUtility.HtmlDecode(await browser.GetStringAsync(path));

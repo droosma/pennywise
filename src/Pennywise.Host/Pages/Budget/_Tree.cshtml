@@ -9,20 +9,20 @@
 <div class="r cap"><span>Group</span><span></span><span class="n">per month</span><span class="n">per year</span></div>
 @foreach (var group in groups)
 {
-<details>
+<details data-group="@group.Name" open="@((ViewData["Rows"] as IndexModel)?.OpenGroups.Contains(group.Name!) == true)">
 <summary class="r"><span class="name">@group.Name</span>@{ Bar(group.Total.PerYear, largest); Sums(group.Total); }</summary>
 @foreach (var row in group.Rows)
 {
     if (row.Rows.Count == 0)
     {
-        Line(row, "leaf");
+        await Line(row, "leaf");
         continue;
     }
 
 <div class="r line"><span class="name">@row.Name</span><span></span>@{ Sums(row.Total); }</div>
     foreach (var part in row.Rows)
     {
-        Line(part, "part");
+        await Line(part, "part");
     }
 
     Difference(row.Rounding, "part");
@@ -55,12 +55,16 @@
         }
     }
 
-    void Line(BudgetRow row, string level)
+    async Task Line(BudgetRow row, string level)
     {
         var name = row.Name ?? "No part";
-        if (row.LineId is { } id && ViewData["Checking"] is not true)
+        if (row.LineId is { } id && ViewData["Rows"] is IndexModel rows)
         {
-<a href="/budget/regel/@id" class="r @level"><span class="name">@name</span><span class="how">@How(row)</span>@{ Sums(row.Total); }</a>
+            var edit = rows.Row(id);
+<details class="edit" id="regel-@id" open="@edit.Open">
+<summary class="r @level"><span class="name">@name</span><span class="how">@How(row)</span>@{ Sums(row.Total); }</summary>
+@await Html.PartialAsync("_Row", edit, new ViewDataDictionary(ViewData) { ["Action"] = rows.Action(id) })
+</details>
         }
         else
         {
