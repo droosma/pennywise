@@ -244,9 +244,15 @@ public sealed class TransactionStore(Database database)
         return others;
     }
 
-    private static void Place(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
-        Placement placement, PlacedBy by)
+    internal static void Place(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
+        Placement placement, PlacedBy by, long? settlement = null)
     {
+        foreach (var earlier in Parts(connection, transaction, transactionId)[transactionId]
+            .Select(part => part.SettlementId).OfType<long>().Distinct().ToList())
+        {
+            SettlementStore.TakeApart(connection, transaction, earlier);
+        }
+
         var (account, amount) = Payment(connection, transaction, transactionId);
         IReadOnlyList<(long? LineId, long? OtherAccountId, string? Reason, decimal Amount)> parts = placement switch
         {
@@ -255,6 +261,7 @@ public sealed class TransactionStore(Database database)
             Placement.Outside outside => string.IsNullOrWhiteSpace(outside.Reason)
                 ? throw new ArgumentException("A payment outside the budget needs a reason.", nameof(placement))
                 : [(null, null, outside.Reason, amount)],
+            Placement.Settled => [(null, null, null, amount)],
             _ => throw new ArgumentOutOfRangeException(nameof(placement)),
         };
 
@@ -267,10 +274,11 @@ public sealed class TransactionStore(Database database)
         foreach (var part in parts)
             Insert(connection, transaction,
                 "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
-                "placed_by_rule) VALUES ($id, $cents, $line, $other, $reason, $user, $rule)",
+                "placed_by_rule, settlement_id) VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $settlement)",
                 ("$id", transactionId), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
                 ("$other", part.OtherAccountId), ("$reason", part.Reason),
-                ("$user", (by as PlacedBy.Person)?.UserId), ("$rule", (by as PlacedBy.Rule)?.RuleId));
+                ("$user", (by as PlacedBy.Person)?.UserId), ("$rule", (by as PlacedBy.Rule)?.RuleId),
+                ("$settlement", (placement as Placement.Settled)?.GroupId ?? settlement));
     }
 
     public Period? Stored(long accountId)
@@ -362,8 +370,8 @@ public sealed class TransactionStore(Database database)
     private static ILookup<long, PlacedPart> Parts(SqliteConnection connection, SqliteTransaction transaction, long? transactionId)
     {
         using var command = Command(connection, transaction,
-            "SELECT transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule " +
-            "FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
+            "SELECT transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule, " +
+            "settlement_id FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
         using var reader = command.ExecuteReader();
         var parts = new List<(long Transaction, PlacedPart Part)>();
         while (reader.Read())
@@ -373,7 +381,8 @@ public sealed class TransactionStore(Database database)
                 reader.IsDBNull(3) ? null : reader.GetInt64(3),
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5),
-                reader.IsDBNull(6) ? null : reader.GetInt64(6))));
+                reader.IsDBNull(6) ? null : reader.GetInt64(6),
+                reader.IsDBNull(7) ? null : reader.GetInt64(7))));
         }
 
         return parts.ToLookup(part => part.Transaction, part => part.Part);
@@ -496,7 +505,7 @@ public sealed class TransactionStore(Database database)
             : throw new ArgumentException($"There is no account {transfer.OtherAccountId}.", nameof(transfer));
     }
 
-    private static List<Account> ReadAccounts(SqliteConnection connection, SqliteTransaction? transaction)
+    internal static List<Account> ReadAccounts(SqliteConnection connection, SqliteTransaction? transaction)
     {
         using var command = Command(connection, transaction, "SELECT id, number, name, kind, owner FROM account ORDER BY id");
         using var reader = command.ExecuteReader();

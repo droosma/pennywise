@@ -8,6 +8,8 @@ public sealed record Together(
     StoredTransaction Payment, IReadOnlyList<StoredTransaction> Others, PaidWith With, long? AccountId,
     decimal Difference, string? Person = null);
 
+public sealed record Advance(long Id, long PaymentId, string For, decimal Amount, decimal Back, DateOnly Date);
+
 public static partial class Settlements
 {
     private const decimal Smallest = 10m;
@@ -17,11 +19,7 @@ public static partial class Settlements
     public static IReadOnlyList<Together> Suggest(
         IReadOnlyList<StoredTransaction> open, IReadOnlyList<Account> own, long? billsAccount)
     {
-        var household = own
-            .Select(account => account.Owner.Trim())
-            .Where(owner => owner.Length > 0 && !owner.Equals(BudgetView.Joint, StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var household = Household(own);
         var numbers = own.ToDictionary(account => Account.Normalize(account.Number), account => account.Id);
         var candidates = LookedAt(open);
         var taken = new HashSet<long>();
@@ -102,6 +100,57 @@ public static partial class Settlements
                 ? id
                 : null;
     }
+
+    public static IReadOnlyList<Together> Repayments(
+        IReadOnlyList<Advance> advances, IReadOnlyList<StoredTransaction> paid, IReadOnlyList<StoredTransaction> open,
+        IReadOnlyList<Account> own)
+    {
+        var numbers = own.Select(account => Account.Normalize(account.Number)).ToHashSet();
+        var names = Household(own)
+            .Concat(advances.Select(advance => advance.For))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var back = advances.ToDictionary(advance => advance.Id, advance => advance.Back);
+        var found = new List<Together>();
+
+        foreach (var incoming in open
+            .Where(payment => payment.Transaction.Amount > 0
+                && !numbers.Contains(Account.Normalize(payment.Transaction.CounterAccount)))
+            .OrderBy(payment => payment.Transaction.Date)
+            .ThenBy(payment => payment.Id))
+        {
+            var amount = incoming.Transaction.Amount;
+            var person = PaidBy(incoming.Transaction, names);
+            var advance = advances
+                .Where(advance => advance.For.Equals(person, StringComparison.OrdinalIgnoreCase)
+                    && advance.Date <= incoming.Transaction.Date
+                    && !Closes(advance.Amount, back[advance.Id])
+                    && (amount <= advance.Amount - back[advance.Id] || Near(amount, advance.Amount - back[advance.Id])))
+                .OrderByDescending(advance => Near(amount, advance.Amount - back[advance.Id]))
+                .ThenBy(advance => advance.Date)
+                .ThenBy(advance => advance.Id)
+                .FirstOrDefault();
+            if (advance is null)
+                continue;
+
+            var stillOpen = advance.Amount - back[advance.Id];
+            back[advance.Id] += amount;
+            found.Add(new Together(
+                paid.Single(payment => payment.Id == advance.PaymentId), [incoming], PaidWith.PaidBack, null,
+                Closes(advance.Amount, back[advance.Id]) ? stillOpen - amount : 0, advance.For));
+        }
+
+        return found;
+    }
+
+    public static bool Closes(decimal amount, decimal back) => back > 0 && (back >= amount || Near(amount, back));
+
+    private static List<string> Household(IReadOnlyList<Account> own) =>
+        own
+            .Select(account => account.Owner.Trim())
+            .Where(owner => owner.Length > 0 && !owner.Equals(BudgetView.Joint, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     public static bool Near(decimal one, decimal other) =>
         Math.Abs(one - other) <= Tolerance(Math.Max(Math.Abs(one), Math.Abs(other)));

@@ -35,6 +35,7 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     public string Belongs(PlacedPart part) =>
         part.LineId is { } line ? Line(line)
         : part.OtherAccountId is { } account ? $"Transfer, own account {Account(account)}"
+        : part.Reason is null && part.SettlementId is not null ? "Settled, outside the budget"
         : $"Outside the budget: {part.Reason}";
 
     public static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..];
