@@ -44,7 +44,7 @@ Examples: [edit.html](edit.html) and [update.html](update.html). Before, one amo
 2. **What changes often is in the row; the rest is one link away.** In the row: amount, rhythm, from when. On the page of the line: name, group, stop, note, history.
 3. **Many amounts are one task, not many.** `Update all amounts` has a field for every amount, one date for all, and one button. Each amount is as the bill has it, per month or per year, with the old one beside it.
 4. **Show the result before saving:** how many amounts changed, and the new total. Changed rows are marked.
-5. **The same change is made once.** Two lines with the same name, amount and rhythm for two people, such as a health insurance, usually change together. The form of the one offers `Same for Sam, now also € 1.986,00`, with the tick on. The message after saving names both.
+5. **The same change is made once.** Two lines with the same name, amount and rhythm for two people, such as a health insurance, usually change together. The form of the one offers `Same for Sam, now also € 1.986,00`, with the tick on. The message after saving names both. Lines that only share a group and an amount are offered with the tick off: that can be a coincidence. What was changed together before is ticked the next time.
 6. **Undo instead of "Are you sure?"** for a change that can be taken back. Undo adds the old amount to the history; it removes nothing.
 7. A default that is right most of the time: a change counts from the first day of the next month, and in November and December from 1 January.
 8. A refused form keeps everything that was typed, and goes to the first field that is wrong.
