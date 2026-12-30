@@ -8,7 +8,7 @@ using static Pennywise.Host.BudgetForms;
 namespace Pennywise.Host.Pages.Budget;
 
 [ExpiredForm]
-public sealed class IndexModel(BudgetStore store, Users users, SavedNotices notices, TimeProvider time) : PageModel
+public sealed class IndexModel(BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices, TimeProvider time) : PageModel
 {
     private IReadOnlyList<BudgetLine> _lines = [];
     private IReadOnlyList<string> _persons = [];
@@ -199,7 +199,7 @@ public sealed class IndexModel(BudgetStore store, Users users, SavedNotices noti
                 Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
         }
 
-        View = BudgetView.Of(_lines, incomes, Owner, Date);
+        View = BudgetView.Of(_lines, incomes, Owner, Date, reserves.Full(_lines, Date));
         Lines = _lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
     }
 

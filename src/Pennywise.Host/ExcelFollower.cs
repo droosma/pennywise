@@ -16,6 +16,9 @@ public sealed class ExcelFollower : IHostedService, IDisposable
 
     private readonly BudgetStore _store;
     private readonly Users _users;
+    private readonly BalanceStore _balances;
+    private readonly TransactionStore _transactions;
+    private readonly ReserveReader _reserves;
     private readonly TimeProvider _time;
     private readonly ILogger<ExcelFollower> _logger;
     private readonly Lock _state = new();
@@ -27,12 +30,16 @@ public sealed class ExcelFollower : IHostedService, IDisposable
     private DateOnly? _writtenFor;
     private FollowState _current = new(null, null, null);
 
-    public ExcelFollower(string folder, BudgetStore store, Users users, TimeProvider time, ILogger<ExcelFollower> logger)
+    public ExcelFollower(string folder, BudgetStore store, Users users, BalanceStore balances, TransactionStore transactions,
+        TimeProvider time, ILogger<ExcelFollower> logger)
     {
         (_store, _users, _time, _logger) = (store, users, time, logger);
+        (_balances, _transactions, _reserves) = (balances, transactions, new ReserveReader(balances, transactions));
         FilePath = Path.Combine(Path.GetFullPath(folder), FileName);
         _timer = time.CreateTimer(_ => Follow(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         store.Written += BudgetChanged;
+        balances.Written += BudgetChanged;
+        transactions.Written += BudgetChanged;
     }
 
     public string FilePath { get; }
@@ -85,6 +92,8 @@ public sealed class ExcelFollower : IHostedService, IDisposable
     public void Dispose()
     {
         _store.Written -= BudgetChanged;
+        _balances.Written -= BudgetChanged;
+        _transactions.Written -= BudgetChanged;
         _timer.Dispose();
     }
 
@@ -150,7 +159,15 @@ public sealed class ExcelFollower : IHostedService, IDisposable
                 change.LineId is { } id ? titles.GetValueOrDefault(id) : null, entry.What, entry.Note))
             .ToList();
 
-        Replace(new BudgetSnapshot(today, lines, incomes, history));
+        Replace(new BudgetSnapshot(today, lines, incomes, history, Holdings(lines, today)));
+    }
+
+    private Dictionary<long, ReserveHolding> Holdings(IReadOnlyList<BudgetLine> lines, DateOnly today)
+    {
+        var held = _reserves.On(lines, today);
+        return _reserves.ForDeposit(lines, today).ToDictionary(state => state.Key, state => new ReserveHolding(
+            Math.Round(held[state.Key].Balance, 2, MidpointRounding.AwayFromZero),
+            Math.Floor(state.Value.Balance * 100) / 100));
     }
 
     private void Replace(BudgetSnapshot snapshot)

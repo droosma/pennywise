@@ -13,6 +13,8 @@ public sealed class BalanceStore(Database database)
 {
     internal const decimal DefaultBuffer = 250m;
 
+    public event Action? Written;
+
     public void Add(Balance balance)
     {
         using var connection = database.Open();
@@ -100,6 +102,7 @@ public sealed class BalanceStore(Database database)
                 ("$line", line), ("$month", month));
 
         transaction.Commit();
+        Written?.Invoke();
     }
 
     private object? Scalar(string sql, params (string Name, object? Value)[] parameters)
