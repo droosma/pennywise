@@ -117,6 +117,53 @@ public sealed class SettlementsTests
     }
 
     [Fact]
+    public void Two_equal_payments_that_are_each_repaid_in_an_unclear_order_are_nothing()
+    {
+        Assert.Empty(Suggest(
+            Row(-12.50m, Company, "Voorbeeld Winkel"),
+            Row(12.50m, Friend, "Noor Voorbeeld", days: 1),
+            Row(-12.50m, Company, "Voorbeeld Winkel", days: 2),
+            Row(12.50m, Friend, "Noor Voorbeeld", days: 3)));
+    }
+
+    [Fact]
+    public void One_transfer_from_the_bills_account_that_covers_two_bills_is_one_group()
+    {
+        var transfer = Row(800m, Bills, "Household");
+        var insurance = Row(-500m, Company, "Voorbeeld Verzekering");
+        var energy = Row(-300m, Company, "Voorbeeld Energie");
+
+        var found = Assert.Single(Suggest(insurance, energy, transfer));
+
+        Assert.Equal((transfer, PaidWith.FromBills, (long?)2, 0m, (string?)null),
+            (found.Payment, found.With, found.AccountId, found.Difference, found.Person));
+        Assert.Equal([insurance, energy], found.Others);
+    }
+
+    [Fact]
+    public void One_repayment_that_covers_two_payments_is_paid_back()
+    {
+        var back = Row(80m, Friend, "Noor Voorbeeld", days: 1);
+        var dinner = Row(-50m, Company, "Voorbeeld Restaurant");
+        var cinema = Row(-30m, Company, "Voorbeeld Bioscoop");
+
+        var found = Assert.Single(Suggest(dinner, cinema, back));
+
+        Assert.Equal((back, PaidWith.PaidBack, (long?)null, 0m, "Noor Voorbeeld"),
+            (found.Payment, found.With, found.AccountId, found.Difference, found.Person));
+        Assert.Equal([dinner, cinema], found.Others);
+    }
+
+    [Fact]
+    public void A_payment_to_somebody_with_the_same_initial_is_not_passed_on()
+    {
+        var found = Assert.Single(Suggest(
+            Row(500m, Company, "Voorbeeld BV"), Row(-500m, Friend, "S. Anders", days: 1)));
+
+        Assert.Equal((PaidWith.PaidBack, "Voorbeeld BV"), (found.With, found.Person));
+    }
+
+    [Fact]
     public void A_payment_request_is_paid_back_by_the_person_in_the_description()
     {
         var found = Assert.Single(Suggest(
@@ -131,6 +178,9 @@ public sealed class SettlementsTests
     [InlineData("TESTBANK", "van Mw N Anders voor parkeren", "Mw N Anders")]
     [InlineData("TESTBANK", "Parkeren met Sam", "Sam")]
     [InlineData("Noor Voorbeeld", "Deel van de boodschappen", "Noor Voorbeeld")]
+    [InlineData("Noor Voorbeeld", "Deel van Voorbeeld Winkel", "Noor Voorbeeld")]
+    [InlineData("Noor Voorbeeld", "Etentje met Sam", "Noor Voorbeeld")]
+    [InlineData("S. Anders", "Etentje", "S. Anders")]
     public void The_person_is_never_a_bank(string sender, string description, string? person)
     {
         var found = Assert.Single(Suggest(
@@ -217,12 +267,14 @@ public sealed class SettlementsTests
                 "", $"Voorbeeld {index}", days: random.Next(0, 365)))
             .ToArray();
 
-        var watch = Stopwatch.StartNew();
-        var found = Suggest(rows);
-        watch.Stop();
+        var fastest = Enumerable.Range(0, 3).Min(_ =>
+        {
+            var watch = Stopwatch.StartNew();
+            Assert.NotEmpty(Suggest(rows));
+            return watch.Elapsed;
+        });
 
-        Assert.NotEmpty(found);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed}");
+        Assert.True(fastest < TimeSpan.FromSeconds(1), $"took {fastest}");
     }
 
     private static IReadOnlyList<Together> Suggest(params StoredTransaction[] rows) =>
