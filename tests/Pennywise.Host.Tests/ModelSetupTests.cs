@@ -27,6 +27,8 @@ public sealed class ModelSetupTests : IDisposable
 
     [Theory]
     [InlineData("http://8.8.8.8/v1", "test-model", "", "Model:Url is not in a private network")]
+    [InlineData("http://0.0.0.0:8080/v1", "test-model", "", "Model:Url is not the address of a server")]
+    [InlineData("http://[::]:8080/v1", "test-model", "", "Model:Url is not the address of a server")]
     [InlineData("127.0.0.1:8080", "test-model", "", "Model:Url is not an http or https address")]
     [InlineData("http://127.0.0.1:8080/v1", "", "", "Model:Name is missing")]
     [InlineData("http://127.0.0.1:8080/v1", "test-model", "yes", "Model:Think is not true or false")]
@@ -42,6 +44,19 @@ public sealed class ModelSetupTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Null(_host.Services.GetService<ModelClient>());
         Assert.Contains((LogLevel.Error, WithoutModel + problem), _host.Log);
+    }
+
+    [Fact]
+    public async Task A_name_that_cannot_be_resolved_at_the_start_keeps_the_model()
+    {
+        _host.Settings["Model:Url"] = "http://model.invalid/v1";
+        _host.Settings["Model:Name"] = "test-model";
+
+        var response = await _host.CreateClient().GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(_host.Services.GetService<ModelClient>());
+        Assert.DoesNotContain(_host.Log, entry => entry.Level >= LogLevel.Error);
     }
 
     [Theory]
