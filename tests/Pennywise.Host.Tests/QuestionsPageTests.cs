@@ -39,7 +39,8 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var asked = await Read(await browser.GetAsync(Page));
 
-        Assert.Contains("12 payments, total <strong>-€ 240,00</strong>", asked);
+        Assert.Contains("<span class=\"n\">€ 240<small>,00</small></span>", asked);
+        Assert.Contains("12 payments of € 20,00", asked);
         Assert.Contains("Earlier payments: 9", asked);
         Assert.Contains("Questions (1)</a>", asked);
         Assert.Contains($"From now on: money you pay to account {Water}", asked);
@@ -126,9 +127,10 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Choose one kind of payment to save this", asked);
         Assert.Contains($"name=\"Lines\" value=\"{line}\" checked=\"checked\"", asked);
         Assert.Contains("name=\"Reason\" value=\"cadeau\"", asked);
+        Assert.Contains("value=\"else\" checked=\"checked\"", asked);
         Assert.Single(Store.Unplaced());
 
-        await Answer(browser, Ids(), ("Other", "else"), ("Lines", $"{line}"), ("Reason", "cadeau"));
+        await Answer(browser, Ids(), ("Other", "else"), ("Reason", "cadeau"));
 
         Assert.Equal("cadeau", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
     }
@@ -347,7 +349,7 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task After_saving_the_message_is_where_the_question_was_just_above_the_next_one()
+    public async Task After_saving_the_message_is_above_the_next_question_with_the_largest_total()
     {
         var browser = await SignedIn();
         await Import(browser,
@@ -358,8 +360,9 @@ public sealed partial class QuestionsPageTests : IDisposable
         var page = await Answer(browser, third, ("Reason", "cadeau"));
 
         var message = page.IndexOf("id=\"saved\"", StringComparison.Ordinal);
-        Assert.True(page.IndexOf("-€ 108,00", StringComparison.Ordinal) < message);
-        Assert.True(message < page.IndexOf("-€ 106,00", StringComparison.Ordinal));
+        var next = page.IndexOf("class=\"paidfor\"", StringComparison.Ordinal);
+        Assert.True(message >= 0 && message < next);
+        Assert.Contains("€ 109<small>,00</small>", page[next..]);
     }
 
     [Fact]
@@ -534,6 +537,118 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Contains("The page had expired", await Read(await browser.GetAsync(response.Headers.Location)));
     }
+
+    [Fact]
+    public async Task A_line_that_fits_is_on_top_with_its_reason_and_one_press_saves_it()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("<b>Water</b>", 20m);
+        await Import(browser, Row("T1", "02-12-2026", "20,00", Town));
+
+        var response = await browser.GetStringAsync(Page);
+        var asked = WebUtility.HtmlDecode(response);
+
+        Assert.DoesNotContain("<b>Water</b>", response);
+        Assert.Contains("<h2>Fits best</h2>", asked);
+        Assert.Contains("<small class=\"where muted\">Wonen · same amount</small>", asked);
+        Assert.Contains($"<input type=\"checkbox\" name=\"Lines\" value=\"{line}\"", asked);
+        Assert.Contains("<small>,00</small> per year</span></label>", asked);
+        Assert.Contains("Save and next</button>", asked);
+    }
+
+    [Fact]
+    public async Task Without_a_fit_there_is_no_heading_and_the_search_is_there()
+    {
+        var browser = await SignedIn();
+        AddLine("Water", 20m);
+        await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
+
+        var asked = await Read(await browser.GetAsync(Page));
+
+        Assert.DoesNotContain("Fits best", asked);
+        Assert.Contains("class=\"find\"", asked);
+    }
+
+    [Fact]
+    public async Task The_line_of_the_same_party_is_offered_first_the_next_time()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 900m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", Water));
+        await Answer(browser, Ids(), ("Lines", $"{line}"));
+        await Import(browser, Row("W2", "01-12-2026", "25,00", Water));
+
+        var asked = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains("Wonen · chosen last time", asked);
+    }
+
+    [Fact]
+    public async Task A_line_with_parts_is_one_choice_that_saves_all_its_parts()
+    {
+        var browser = await SignedIn();
+        var parts = new[] { AddLine("Local taxes", 300m, "Property"), AddLine("Local taxes", 200m, "Sewer") };
+        await Import(browser, Row("T1", "02-12-2026", "500,00", Town));
+
+        var asked = await Read(await browser.GetAsync(Page));
+        await Answer(browser, Ids(), ("Whole", string.Join(',', parts)));
+
+        Assert.Contains("data-name=\"Local taxes, all 2 parts\"", asked);
+        Assert.Equal(parts, Assert.Single(Store.Payments()).Parts.Select(part => part.LineId!.Value).Order());
+    }
+
+    [Theory]
+    [InlineData(1, "", false)]
+    [InlineData(2, "", true)]
+    [InlineData(1, "NL00ZZZ000000000000", true)]
+    public async Task Doing_it_by_itself_is_on_for_more_payments_or_a_creditor(int payments, string creditor, bool on)
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            [.. Enumerable.Range(1, payments).Select(number => Row($"W{number}", "01-12-2026", "20,00", Water, creditor))]);
+
+        var asked = await Read(await browser.GetAsync(Page));
+
+        Assert.Equal(on, asked.Contains("name=\"Always\" value=\"true\" checked=\"checked\""));
+        Assert.Contains("Do this by itself next time", asked);
+    }
+
+    [Fact]
+    public async Task A_reason_chip_and_a_typed_reason_are_asked_about_and_neither_is_dropped()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
+
+        var asked = await Answer(browser, Ids(), ("Other", "Holiday or day out"), ("Other", "else"), ("Reason", "cadeau"));
+
+        Assert.Contains("You filled in more than one reason. Choose which one it is.", asked);
+        Assert.Contains("name=\"Reason\" value=\"cadeau\"", asked);
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task The_largest_total_is_asked_first_and_skip_puts_it_at_the_end()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("W1", "01-12-2026", "20,00", Water), Row("T1", "02-12-2026", "50,00", Town));
+        var town = Store.Unplaced().Single(row => row.Transaction.Reference == "T1").Id;
+        var water = Store.Unplaced().Single(row => row.Transaction.Reference == "W1").Id;
+
+        var first = await Read(await browser.GetAsync(Page));
+        var skipped = await Read(await browser.GetAsync($"{Page}?later={town}"));
+        var list = await Read(await browser.GetAsync($"{Page}/lijst"));
+
+        Assert.Contains($"name=\"ids\" value=\"{town}\"", first);
+        Assert.Contains($"href=\"{Page}?later={town}\">Skip</a>", first);
+        Assert.Contains($"name=\"ids\" value=\"{water}\"", skipped);
+        Assert.Contains($"name=\"later\" value=\"{town}\"", skipped);
+        Assert.True(list.IndexOf($"?vraag={town}", StringComparison.Ordinal)
+            < list.IndexOf($"?vraag={water}", StringComparison.Ordinal));
+    }
+
+    private long AddLine(string name, decimal yearly, string part) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
+        new NewLine("joint", "Wonen", name, part, LineKind.Bill, new AmountVersion(yearly, Rhythm.EveryMonths(12), null)),
+        User);
 
     private long AddLine(string name, decimal yearly) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
         new NewLine("joint", "Wonen", name, null, LineKind.Bill, new AmountVersion(yearly, Rhythm.EveryMonths(12), null)),

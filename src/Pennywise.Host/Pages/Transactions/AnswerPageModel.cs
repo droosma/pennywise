@@ -128,8 +128,10 @@ public abstract class AnswerPageModel(
             return AskAccount(question, answer);
 
         var filled = Filled(answer, reasons);
-        if (filled.Count > 1 || reasons.Count > 1)
+        var said = reasons.Count + (answer.Other.Contains(Answer.Else) ? 1 : 0);
+        if (filled.Count > 1 || said > 1)
         {
+            ShowFilled(answer);
             var both = filled.Count > 1 ? string.Join(" and ", filled) : "more than one reason";
             return Ask(question, answer, Field.Kind,
                 $"You filled in {both}. Choose which one it is.", "Choose one kind of payment to save this");
@@ -234,6 +236,14 @@ public abstract class AnswerPageModel(
             Active = new Card(question, answer, new Problem(Field.Split, message, todo), ids, target);
             return null;
         }
+    }
+
+    private static void ShowFilled(Answer answer)
+    {
+        if (answer.Account is not null && !answer.Other.Contains(Answer.Transfer))
+            answer.Other.Add(Answer.Transfer);
+        if (!string.IsNullOrWhiteSpace(answer.Reason) && !answer.Other.Contains(Answer.Else))
+            answer.Other.Add(Answer.Else);
     }
 
     private static List<string> Filled(Answer answer, List<string> reasons)
