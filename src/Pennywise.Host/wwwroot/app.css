@@ -276,3 +276,22 @@ nav.links { align-items: center; }
 @media (max-width: 44rem) {
   .pick td:nth-child(3) { font-weight: 400; }
 }
+
+/* The pot on the start page: bars are SVG, because the content security policy refuses style attributes */
+.pot h1 { margin-bottom: 0; }
+.split { display: block; width: 100%; overflow: visible; }
+.split rect { fill: var(--c); stroke: var(--ground); stroke-width: 2px; }
+.for svg.meter { display: block; width: 100%; }
+.for .meter rect { fill: var(--c); }
+.for a, .kind a, .side dt a { text-decoration: none; }
+.for a:hover, .kind a:hover, .side dt a:hover { text-decoration: underline; }
+.for a { display: inline-flex; align-items: center; min-height: 36px; }
+.for .note { grid-column: 1 / -1; order: 5; color: var(--muted); font-size: .875rem; padding-bottom: 4px; }
+.more { margin: -28px 0 28px; }
+.more summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
+.more .for { margin: 0; }
+.kind .short { text-align: right; }
+.balance { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.balance input { width: 9rem; }
+.balance .error { flex-basis: 100%; }
+.doubts { margin: 0; padding-left: 20px; display: grid; gap: 8px; }

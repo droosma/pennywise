@@ -2,13 +2,14 @@ namespace Pennywise.Core;
 
 public enum FloatBasis { SinceLastPayment, DueMonth, NothingKnown, Overdue }
 
-public sealed record FloatLine(long LineId, decimal MustStay, DateOnly? LastPaid, DateOnly? Next, FloatBasis Basis);
+public sealed record FloatLine(long LineId, string Name, decimal Amount, decimal MustStay, DateOnly? LastPaid, DateOnly? Next, FloatBasis Basis);
 
 public static class Float
 {
     public static FloatLine For(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today)
     {
-        var nothing = new FloatLine(line.Id, 0m, lastPaid, null, FloatBasis.NothingKnown);
+        var name = line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
+        var nothing = new FloatLine(line.Id, name, 0m, 0m, lastPaid, null, FloatBasis.NothingKnown);
         var current = line.On(today) ?? line.Versions.MinBy(version => version.From ?? DateOnly.MinValue);
         if (line.Kind != LineKind.Bill || today >= line.StoppedFrom || current is null)
         {
@@ -35,7 +36,7 @@ public static class Float
             : months == 0 || basis is FloatBasis.NothingKnown or FloatBasis.Overdue ? amount
             : amount * Math.Min(StartedMonths(lastPaid ?? next!.Value.AddMonths(-months), today), months) / months;
 
-        return new FloatLine(line.Id, mustStay, lastPaid, next, basis);
+        return new FloatLine(line.Id, name, amount, mustStay, lastPaid, next, basis);
     }
 
     public static bool NeedsDueMonth(BudgetLine line, DateOnly today) =>

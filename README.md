@@ -8,7 +8,9 @@ Your data stays on your own machine, in files that you can open without the app.
 
 ## What it does now
 
-Pennywise is in development. The view of what is in the pot is not there yet. See [DESIGN.md](DESIGN.md) for the plan.
+Pennywise is in development. See [DESIGN.md](DESIGN.md) for the plan.
+
+The start page shows the bills account as a pot: the balance that you type, the bills that are coming, what is reserved for emergencies, the buffer and what has no purpose yet. [docs/pot.md](docs/pot.md) explains it.
 
 For the budget, you can:
 

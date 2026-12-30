@@ -1,0 +1,105 @@
+@using System.Globalization
+@using Pennywise.Core
+@using Pennywise.Host
+@model PotContents
+@{
+    const int Open = 5;
+    var segments = new[] { ("bill", Model.Bills), ("reserve", Model.ReservesHeld), ("buffer", Model.Buffer), ("rest", Math.Max(0m, Model.NoPurpose ?? 0m)) };
+    var whole = segments.Sum(segment => segment.Item2);
+    var largest = Model.BillLines.Take(Open).ToList();
+    var others = Model.BillLines.Skip(Open).ToList();
+}
+@if (whole > 0)
+{
+var x = 0m;
+<svg class="split" aria-hidden="true">
+@foreach (var (kind, amount) in segments)
+{
+var width = Math.Max(0m, amount) / whole * 100;
+<rect class="@kind" x="@Percent(x)" width="@Percent(width)" height="100%" rx="3" />
+x += width;
+}
+</svg>
+}
+<h2 class="kind bill"><span>For bills that are coming</span><span class="n">@Dutch.Amount(Model.Bills)</span></h2>
+@if (Model.BillLines.Count == 0)
+{
+<p class="muted only">No bill that does not come every month.</p>
+}
+else
+{
+<ul class="for bill">
+@foreach (var bill in largest)
+{
+    await BillRow(bill);
+}
+</ul>
+}
+@if (others.Count > 0)
+{
+<details class="more">
+<summary>@others.Count more @(others.Count == 1 ? "bill" : "bills"), @Dutch.Euro(others.Sum(bill => bill.MustStay))</summary>
+<ul class="for bill">
+@foreach (var bill in others)
+{
+    await BillRow(bill);
+}
+</ul>
+</details>
+}
+<h2 class="kind reserve"><span>Reserved for emergencies</span><span class="n">@Dutch.Amount(Model.ReservesHeld)</span></h2>
+@if (Model.ReserveLines.Count == 0)
+{
+<p class="muted only">Nothing is reserved. There is no reserve in the joint budget.</p>
+}
+else
+{
+<ul class="for reserve">
+@foreach (var reserve in Model.ReserveLines)
+{
+var fraction = reserve.Target > 0 ? Math.Min(1m, reserve.Held / reserve.Target) : 0m;
+<li>
+<span><a href="/transacties?regel=@reserve.LineId">@reserve.Name</a></span>
+<svg class="meter" role="img" aria-label="@Percent(Math.Floor(fraction * 100)) there"><rect width="@Percent(fraction * 100)" height="100%" rx="3" /></svg>
+<span class="n">@Dutch.Amount(reserve.Held)</span>
+<span class="of">@(reserve.Full ? "full" : $"of {Short(reserve.Target)}")</span>
+@if (!reserve.Full && reserve.LastUse is { } use)
+{
+<span class="note">Used on @Dutch.Date(use.Date): @Dutch.Euro(use.Amount)@(reserve.Shortage > 0 ? $", {Dutch.Euro(reserve.Shortage)} more than was reserved" : "")</span>
+}
+</li>
+}
+</ul>
+}
+<h2 class="kind buffer only"><span><a href="/instellingen">Buffer</a></span><span class="n">@Dutch.Amount(Model.Buffer)</span></h2>
+@if (Model.NoPurpose is { } rest)
+{
+<h2 class="kind rest only"><span><a href="/transacties">No purpose yet</a></span>@if (rest < 0)
+{<span class="n short">@Dutch.Euro(-rest) short</span>}
+else
+{<span class="n">@Dutch.Amount(rest)</span>}</h2>
+}
+
+@functions {
+    static string Short(decimal amount) => Dutch.Euro(amount) is var text && text.EndsWith(",00", StringComparison.Ordinal) ? text[..^3] : text;
+
+    static string Percent(decimal value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+    static string When(FloatLine bill) => bill.Next is not { } next ? "month not known"
+        : bill.Basis == FloatBasis.Overdue ? $"expected in {Dutch.Month(next.Month)}"
+        : Dutch.Month(next.Month);
+}
+
+@{
+    async Task BillRow(FloatLine bill)
+    {
+        var fraction = bill.Amount > 0 ? Math.Min(1m, bill.MustStay / bill.Amount) : 0m;
+<li>
+<span><a href="/transacties?regel=@bill.LineId">@bill.Name</a> <small class="when">@When(bill)</small></span>
+<svg class="meter" role="img" aria-label="@Percent(Math.Floor(fraction * 100)) there"><rect width="@Percent(fraction * 100)" height="100%" rx="3" /></svg>
+<span class="n">@Dutch.Amount(bill.MustStay)</span>
+<span class="of">@(fraction >= 1m ? "complete" : $"of {Short(bill.Amount)}")</span>
+</li>
+        await Task.CompletedTask;
+    }
+}
