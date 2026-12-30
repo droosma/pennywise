@@ -1,0 +1,25 @@
+@using Pennywise.Core
+@using Pennywise.Host.Pages.Budget
+@model IReadOnlyList<Member>
+<div class="ledger incomes">
+<div class="r cap"><span>Person</span><span class="n">Share</span><span class="n">Income per month</span><span class="n">Share per month</span></div>
+@foreach (var member in Model)
+{
+<div class="r">
+<span class="name"><bdi>@IndexModel.Label(member.Owner)</bdi></span>
+<span class="n">@(member.Share is { } part ? Dutch.Percent(part.Fraction) : "")</span>
+@if (member.Income is { } income)
+{
+<span class="n">@Dutch.Amount(income.Amount)</span>
+}
+else
+{
+<span class="n muted">No income yet</span>
+}
+<span class="n">@if (member.Share is { } share)
+{
+@Dutch.Amount(share.PerMonth)
+}</span>
+</div>
+}
+</div>

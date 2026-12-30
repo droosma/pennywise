@@ -34,8 +34,12 @@
 }
 </div></header>
 <main class="wrap">
+@if (ViewData["OwnHead"] is not true)
+{
 <h1>@ViewData["Title"]</h1>
+}
 @RenderBody()
 </main>
+@await RenderSectionAsync("Savebar", required: false)
 </body>
 </html>

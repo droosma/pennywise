@@ -26,15 +26,21 @@ public sealed class StartPageTests : IDisposable
 
         var check = await Check(browser, Sample());
 
-        Assert.Contains("regels: 11, inkomens: 2. Er is nog niets opgeslagen.", check);
-        Assert.Contains("Rekening: € 21,00 per maand", check);
-        Assert.Contains("Robin: € 3.000,00 per maand", check);
+        Assert.Contains("11 lines and 2 incomes read, no errors.", check);
+        Assert.Contains("Nothing is saved until you press the button.", check);
+        Assert.Contains("<span class=\"state\">Not saved yet</span>", check);
+        Assert.Contains("<strong><bdi>start.xlsx</bdi></strong>", check);
+        Assert.Contains("Save as my budget</button>", check);
+        Assert.Matches("<form class=\"savebar\"[^>]*>(?s).*</form>\\s*</body>", check);
+        Assert.DoesNotContain("<details open", check);
         Assert.Empty(Store.Lines());
 
         var saved = await Save(browser, Payload(check));
 
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
-        Assert.Equal("/budget", saved.Headers.Location!.OriginalString);
+        var after = await Page(browser, saved.Headers.Location!.OriginalString);
+        Assert.StartsWith("/budget?melding=", saved.Headers.Location.OriginalString);
+        Assert.Contains("Saved: 11 lines and 2 incomes", after);
         Assert.Equal(11, Store.Lines().Count);
         Assert.All(Store.Lines(), line => Assert.Null(Assert.Single(line.Versions).From));
         Assert.Equal(2, Store.Incomes().Count);
@@ -69,9 +75,9 @@ public sealed class StartPageTests : IDisposable
 
         var page = await Check(browser, SampleWith("E6", "Gokje"));
 
-        Assert.Contains("Er is niets opgeslagen", page);
-        Assert.Contains("Blad Budget, rij 6: Onbekende soort “Gokje”.", page);
-        Assert.Contains("De totalen zijn zonder de rijen met een fout.", page);
+        Assert.Contains("Nothing is saved", page);
+        Assert.Contains("Sheet “Budget”, row 6: Unknown “Soort” value “Gokje”.", page);
+        Assert.Contains("The totals are without the rows with an error.", page);
         Assert.DoesNotContain("name=\"rijen\"", page);
         Assert.Empty(Store.Lines());
         Assert.Empty(Store.Incomes());
@@ -91,17 +97,17 @@ public sealed class StartPageTests : IDisposable
             new Dictionary<string, string> { ["rijen"] = payload, ["__RequestVerificationToken"] = token }));
         var checkedAgain = await Upload(browser, token, Sample());
 
-        Assert.Contains("Er is al een budget", page);
+        Assert.Contains("There is already a budget", page);
         Assert.DoesNotContain("action=\"/budget", page);
-        Assert.Contains("Er is al een budget", WebUtility.HtmlDecode(await saved.Content.ReadAsStringAsync()));
-        Assert.Contains("Er is al een budget", WebUtility.HtmlDecode(await checkedAgain.Content.ReadAsStringAsync()));
+        Assert.Contains("There is already a budget", WebUtility.HtmlDecode(await saved.Content.ReadAsStringAsync()));
+        Assert.Contains("There is already a budget", WebUtility.HtmlDecode(await checkedAgain.Content.ReadAsStringAsync()));
         Assert.Single(Store.Lines());
         Assert.Empty(Store.Incomes());
     }
 
     [Theory]
-    [InlineData(10, "niet te lezen als Excelbestand")]
-    [InlineData(5 * 1024 * 1024 + 1, "Het bestand is groter dan 5 MB.")]
+    [InlineData(10, "cannot be read as an Excel file")]
+    [InlineData(5 * 1024 * 1024 + 1, "The file is larger than 5 MB.")]
     public async Task A_file_that_cannot_be_used_gives_a_message(int size, string message)
     {
         var browser = await SignedIn();
@@ -120,7 +126,7 @@ public sealed class StartPageTests : IDisposable
         var response = await Upload(browser, await Token(browser), new byte[6 * 1024 * 1024]);
 
         Assert.Equal("/budget/start?fout=groot", response.Headers.Location!.OriginalString);
-        Assert.Contains("Het bestand is groter dan 5 MB.", await Page(browser, "/budget/start?fout=groot"));
+        Assert.Contains("The file is larger than 5 MB.", await Page(browser, "/budget/start?fout=groot"));
     }
 
     [Fact]
@@ -130,7 +136,7 @@ public sealed class StartPageTests : IDisposable
 
         var response = await Save(browser, "veranderd");
 
-        Assert.Contains("De controle is verlopen.", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+        Assert.Contains("The check has expired.", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
         Assert.Empty(Store.Lines());
     }
 
@@ -143,8 +149,8 @@ public sealed class StartPageTests : IDisposable
         var response = await browser.PostAsync("/budget/start?handler=Controleren", content);
         var download = await browser.GetAsync("/budget/start?handler=Leeg");
 
-        Assert.Contains("Kies eerst een bestand.", await response.Content.ReadAsStringAsync());
-        Assert.Equal("startblad.xlsx", download.Content.Headers.ContentDisposition!.FileName);
+        Assert.Contains("Choose a file first.", await response.Content.ReadAsStringAsync());
+        Assert.Equal("start-sheet.xlsx", download.Content.Headers.ContentDisposition!.FileName);
         using var workbook = new XLWorkbook(new MemoryStream(await download.Content.ReadAsByteArrayAsync()));
         Assert.Equal(["Budget", "Inkomen"], workbook.Worksheets.Select(sheet => sheet.Name));
     }
@@ -195,7 +201,7 @@ public sealed class StartPageTests : IDisposable
     private static string Payload(string page) => Regex.Match(page, "name=\"rijen\" value=\"([^\"]+)\"").Groups[1].Value;
 
     private static List<string> Totals(string page) => Regex
-        .Matches(Regex.Replace(page, @"(?<=>)\s+|\s+(?=<)", ""), "<strong class=\"name\">Totaal</strong><span class=\"sums\">.*?</span></span>")
+        .Matches(Regex.Replace(page, @"(?<=>)\s+|\s+(?=<)", ""), "<div class=\"r sum\">.*?</div>")
         .Select(match => match.Value)
         .ToList();
 

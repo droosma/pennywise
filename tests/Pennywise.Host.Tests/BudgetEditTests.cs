@@ -26,8 +26,8 @@ public sealed class BudgetEditTests : IDisposable
 
         var next = BudgetForms.Input(BudgetForms.FirstOfNextMonth(TimeProvider.System));
         Assert.Contains($"name=\"From\" value=\"{next}\"", page);
-        Assert.Contains("Regel toevoegen", page);
-        Assert.DoesNotContain("Stop de regel", page);
+        Assert.Contains("Add a line", page);
+        Assert.DoesNotContain("Stop the line", page);
     }
 
     [Fact]
@@ -40,10 +40,10 @@ public sealed class BudgetEditTests : IDisposable
         var line = Assert.Single(Store.Lines());
         Assert.Equal(1234m, line.On(new DateOnly(2027, 3, 1))!.Amount);
         Assert.Null(line.On(new DateOnly(2027, 2, 28)));
-        Assert.Contains("Je typte “1.234”. Gelezen als € 1.234,00 per maand.", page);
-        Assert.Contains("Verschil voor deze regel: +€ 1.234,00 per maand, +€ 14.808,00 per jaar.", page);
-        Assert.Contains("Verschil voor het totaal (Gezamenlijk): +€ 1.234,00 per maand", page);
-        Assert.Contains("Regel toegevoegd: € 1.234,00 per maand, vanaf 1 March 2027. Notitie: Nieuw contract", page);
+        Assert.Contains("You typed “1.234”. Read as € 1.234,00 per month.", page);
+        Assert.Contains("Difference for this line: +€ 1.234,00 per month, +€ 14.808,00 per year.", page);
+        Assert.Contains("Difference for the total (Joint): +€ 1.234,00 per month", page);
+        Assert.Contains("Line added: € 1.234,00 per month, from 1 March 2027. Note: Nieuw contract", page);
     }
 
     [Fact]
@@ -59,10 +59,10 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Equal(35.5m, line.On(new DateOnly(2027, 3, 1))!.Amount);
         var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
         Assert.Contains(
-            $"{today}, Sam: Bedrag: € 20,00 per maand → € 35,50 per maand, vanaf 1 March 2027. Notitie: Hoger tarief", page);
-        Assert.Contains("Dit verandert de periode vanaf 1 March 2027.", page);
-        Assert.Contains("Verschil voor deze regel: +€ 15,50 per maand, +€ 186,00 per jaar.", page);
-        Assert.Contains("Het totaal is dan € 35,50 per maand, € 426,00 per jaar.", page);
+            $"{today}, Sam: Amount: € 20,00 per month → € 35,50 per month, from 1 March 2027. Note: Hoger tarief", page);
+        Assert.Contains("This changes the period from 1 March 2027 on.", page);
+        Assert.Contains("Difference for this line: +€ 15,50 per month, +€ 186,00 per year.", page);
+        Assert.Contains("The total is then € 35,50 per month, € 426,00 per year.", page);
     }
 
     [Fact]
@@ -74,16 +74,16 @@ public sealed class BudgetEditTests : IDisposable
 
         var page = await Saved(browser, $"/budget/regel/{id}", Fields(Seen(id), "10", "2027-03-01"));
 
-        Assert.Contains("Dit verandert de periode van 1 March 2027 tot en met 30 June 2027.", page);
-        Assert.Contains("Vanaf 1 July 2027 geldt € 50,00 per maand.", page);
-        Assert.Contains("Verschil voor deze regel: -€ 10,00 per maand, -€ 120,00 per jaar.", page);
+        Assert.Contains("This changes the period from 1 March 2027 up to and including 30 June 2027.", page);
+        Assert.Contains("From 1 July 2027 it is € 50,00 per month.", page);
+        Assert.Contains("Difference for this line: -€ 10,00 per month, -€ 120,00 per year.", page);
     }
 
     [Theory]
-    [InlineData("abc", "Dit is geen bedrag.")]
-    [InlineData("-5", "Een bedrag kan niet onder nul zijn.")]
-    [InlineData("", "Vul een bedrag in.")]
-    [InlineData("12,345", "Dit is geen bedrag.")]
+    [InlineData("abc", "This is not an amount.")]
+    [InlineData("-5", "An amount cannot be below zero.")]
+    [InlineData("", "Enter an amount.")]
+    [InlineData("12,345", "This is not an amount.")]
     public async Task A_wrong_amount_changes_nothing_and_keeps_what_was_typed(string amount, string message)
     {
         var browser = await SignedIn();
@@ -102,10 +102,10 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Every", "0", "Vul een heel getal in van 1 tot en met 600.")]
-    [InlineData("From", "1-3-2027", "Vul een geldige datum in.")]
-    [InlineData("Group", " ", "Vul een groep in.")]
-    [InlineData("Name", "", "Vul een naam in.")]
+    [InlineData("Every", "0", "Enter a whole number from 1 to 600.")]
+    [InlineData("From", "1-3-2027", "Enter a valid date.")]
+    [InlineData("Group", " ", "Enter a group.")]
+    [InlineData("Name", "", "Enter a name.")]
     public async Task A_wrong_field_shows_a_message_and_saves_nothing(string field, string value, string message)
     {
         var browser = await SignedIn();
@@ -128,9 +128,9 @@ public sealed class BudgetEditTests : IDisposable
         var response = await Post(browser, $"/budget/regel/{id}", Fields(seen, "40", "2027-03-01"));
         var page = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
-        Assert.Contains("Sam heeft deze regel gewijzigd terwijl je bezig was. Er is niets opgeslagen.", page);
+        Assert.Contains("Sam changed this line while you were busy. Nothing is saved.", page);
         Assert.Contains("name=\"Amount\" value=\"30,00\"", page);
-        Assert.Contains("Je had als bedrag ingevuld: “40”.", page);
+        Assert.Contains("You entered this amount: “40”.", page);
         Assert.Contains($"name=\"Seen\" value=\"{Seen(id)}\"", page);
         Assert.Equal(30m, Assert.Single(Store.Lines()).On(new DateOnly(2027, 3, 1))!.Amount);
     }
@@ -143,7 +143,7 @@ public sealed class BudgetEditTests : IDisposable
 
         var page = await Saved(browser, $"/budget/regel/{id}", Fields(Seen(id), "20,00", "2027-03-01", name: "Drinkwater"));
 
-        Assert.Contains("De naam is aangepast, ook voor eerdere datums.", page);
+        Assert.Contains("The name is changed, also for earlier dates.", page);
         Assert.Single(Assert.Single(Store.Lines()).Versions);
     }
 
@@ -157,7 +157,7 @@ public sealed class BudgetEditTests : IDisposable
             Fields(Seen(id), "20,00", "2027-03-01", name: "Drinkwater", note: "Andere leverancier"));
 
         var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
-        Assert.Contains($"{today}, Sam: Naam: Wonen / Water → Wonen / Drinkwater. Notitie: Andere leverancier", page);
+        Assert.Contains($"{today}, Sam: Name: Wonen / Water → Wonen / Drinkwater. Note: Andere leverancier", page);
         Assert.Equal([ChangeKind.LineAdded, ChangeKind.LineRenamed], Store.Changes().Select(change => change.Kind));
     }
 
@@ -171,9 +171,9 @@ public sealed class BudgetEditTests : IDisposable
             Fields(Seen(id), "25", "2027-03-01", name: "Drinkwater", note: "Andere leverancier"));
 
         var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
-        Assert.Contains($"{today}, Sam: Naam: Wonen / Water → Wonen / Drinkwater. Notitie: Andere leverancier", page);
+        Assert.Contains($"{today}, Sam: Name: Wonen / Water → Wonen / Drinkwater. Note: Andere leverancier", page);
         Assert.Contains(
-            $"{today}, Sam: Bedrag: € 20,00 per maand → € 25,00 per maand, vanaf 1 March 2027. Notitie: Andere leverancier", page);
+            $"{today}, Sam: Amount: € 20,00 per month → € 25,00 per month, from 1 March 2027. Note: Andere leverancier", page);
     }
 
     [Theory]
@@ -189,7 +189,7 @@ public sealed class BudgetEditTests : IDisposable
         var response = await Post(browser, "/budget/regel",
             With(Fields(0, "10", "2027-03-01"), (field, new string('a', most + 1))));
 
-        Assert.Contains($"<p class=\"error\">Gebruik hooguit {most} tekens.", await Html(response));
+        Assert.Contains($"<p class=\"error\">Use at most {most} characters.", await Html(response));
         Assert.Empty(Store.Changes());
     }
 
@@ -202,7 +202,7 @@ public sealed class BudgetEditTests : IDisposable
         var response = await Post(browser, $"/budget/regel/{id}?handler=Stop", ("Seen", $"{Seen(id)}"),
             ("StopFrom", "2027-03-01"), ("StopNote", new string('a', 501)));
 
-        Assert.Contains("<p class=\"error\">Gebruik hooguit 500 tekens.", await Html(response));
+        Assert.Contains("<p class=\"error\">Use at most 500 characters.", await Html(response));
         Assert.Null(Assert.Single(Store.Lines()).StoppedFrom);
         Assert.Single(Store.Changes());
     }
@@ -218,7 +218,7 @@ public sealed class BudgetEditTests : IDisposable
             [("Seen", "0"), ("NewOwner", "Robin"), ("Amount", "100"), ("From", "2027-03-01"), ("Note", "")],
             (field, new string('a', most + 1))));
 
-        Assert.Contains($"<p class=\"error\">Gebruik hooguit {most} tekens.", await Html(response));
+        Assert.Contains($"<p class=\"error\">Use at most {most} characters.", await Html(response));
         Assert.Empty(Store.Incomes());
     }
 
@@ -231,7 +231,7 @@ public sealed class BudgetEditTests : IDisposable
 
         var response = await Post(browser, $"/budget/regel/{id}", Fields(Seen(id), "20", "2027-03-01"));
 
-        Assert.Contains("Er is niets veranderd", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+        Assert.Contains("Nothing changed", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
         Assert.Equal(changes, Store.Changes().Count);
     }
 
@@ -247,8 +247,8 @@ public sealed class BudgetEditTests : IDisposable
         var line = Assert.Single(Store.Lines());
         Assert.NotNull(line.On(new DateOnly(2027, 2, 28)));
         Assert.Null(line.On(new DateOnly(2027, 3, 1)));
-        Assert.Contains("Verschil voor deze regel: -€ 20,00 per maand, -€ 240,00 per jaar.", page);
-        Assert.Contains("Stopt vanaf 1 March 2027. Notitie: Opgezegd", page);
+        Assert.Contains("Difference for this line: -€ 20,00 per month, -€ 240,00 per year.", page);
+        Assert.Contains("Stops from 1 March 2027. Note: Opgezegd", page);
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class BudgetEditTests : IDisposable
 
         var response = await Post(browser, $"/budget/regel/{id}", Fields(Seen(id), "25", "2027-04-01"));
 
-        Assert.Contains("Een nieuw bedrag moet eerder beginnen.",
+        Assert.Contains("A new amount must start earlier.",
             WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
         Assert.Single(Assert.Single(Store.Lines()).Versions);
     }
@@ -277,7 +277,7 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var page = await browser.GetStringAsync(response.Headers.Location);
-        Assert.Contains("De pagina was verlopen. Er is niets opgeslagen.", WebUtility.HtmlDecode(page));
+        Assert.Contains("The page had expired. Nothing is saved.", WebUtility.HtmlDecode(page));
         Assert.Empty(Store.Changes());
     }
 
@@ -289,7 +289,7 @@ public sealed class BudgetEditTests : IDisposable
         var response = await browser.GetAsync("/budget/regel/99");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("Deze budgetregel bestaat niet.", await response.Content.ReadAsStringAsync());
+        Assert.Equal("This budget line does not exist.", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -302,10 +302,10 @@ public sealed class BudgetEditTests : IDisposable
         var page = await Saved(browser, "/budget/inkomen", ("Seen", $"{LastIncome()}"), ("Owner", "Robin"),
             ("Amount", "3.250,00"), ("From", "2027-03-01"), ("Note", "Loonsverhoging"));
 
-        Assert.Contains("Gelezen als € 3.250,00 per maand.", page);
-        Assert.Contains("Verschil voor Robin: +€ 250,00 per maand, +€ 3.000,00 per jaar.", page);
-        Assert.Contains("Het totale inkomen is dan € 5.250,00 per maand", page);
-        Assert.Contains("vanaf 1 March 2027. Notitie: Loonsverhoging", page);
+        Assert.Contains("Read as € 3.250,00 per month.", page);
+        Assert.Contains("Difference for Robin: +€ 250,00 per month, +€ 3.000,00 per year.", page);
+        Assert.Contains("The total income is then € 5.250,00 per month", page);
+        Assert.Contains("from 1 March 2027. Note: Loonsverhoging", page);
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public sealed class BudgetEditTests : IDisposable
         var page = await Saved(browser, "/budget/inkomen", ("Seen", $"{LastIncome()}"), ("Owner", "Robin"),
             ("Amount", "3000"), ("From", "2027-03-01"));
 
-        Assert.Contains("Vanaf 1 July 2027 geldt € 3.200,00 per maand.", page);
+        Assert.Contains("From 1 July 2027 it is € 3.200,00 per month.", page);
     }
 
     [Fact]
@@ -333,20 +333,20 @@ public sealed class BudgetEditTests : IDisposable
             ("Amount", "10"), ("From", "2027-03-01"));
 
         var wrongPage = WebUtility.HtmlDecode(await wrong.Content.ReadAsStringAsync());
-        Assert.Contains("Dit is geen bedrag.", wrongPage);
+        Assert.Contains("This is not an amount.", wrongPage);
         Assert.Contains("name=\"Amount\" value=\"abc\"", wrongPage);
         var stalePage = WebUtility.HtmlDecode(await stale.Content.ReadAsStringAsync());
-        Assert.Contains("Sam heeft een inkomen gewijzigd terwijl je bezig was.", stalePage);
-        Assert.Contains("€ 3.000,00 per maand", stalePage);
+        Assert.Contains("Sam changed an income while you were busy.", stalePage);
+        Assert.Contains("€ 3.000,00 per month", stalePage);
         Assert.Single(Store.Incomes());
     }
 
     [Theory]
-    [InlineData("2", "years", 24, 0, "2", "years", "elke 24 maanden")]
-    [InlineData("50", "years", 600, 0, "50", "years", "elke 600 maanden")]
-    [InlineData("24", "months", 24, 0, "2", "years", "elke 24 maanden")]
-    [InlineData("4", "weeks", 0, 4, "4", "weeks", "elke 4 weken")]
-    [InlineData("600", "weeks", 0, 600, "600", "weeks", "elke 600 weken")]
+    [InlineData("2", "years", 24, 0, "2", "years", "every 24 months")]
+    [InlineData("50", "years", 600, 0, "50", "years", "every 600 months")]
+    [InlineData("24", "months", 24, 0, "2", "years", "every 24 months")]
+    [InlineData("4", "weeks", 0, 4, "4", "weeks", "every 4 weeks")]
+    [InlineData("600", "weeks", 0, 600, "600", "weeks", "every 600 weeks")]
     public async Task A_rhythm_in_years_or_weeks_is_saved_and_shown_again(
         string every, string unit, int months, int weeks, string shownEvery, string shownUnit, string read)
     {
@@ -357,15 +357,15 @@ public sealed class BudgetEditTests : IDisposable
         var line = Assert.Single(Store.Lines());
         var rhythm = Assert.Single(line.Versions).Rhythm;
         Assert.Equal((months, weeks), (rhythm.Months, rhythm.Weeks));
-        Assert.Contains($"Gelezen als € 10,00 {read}.", page);
+        Assert.Contains($"Read as € 10,00 {read}.", page);
         Assert.Contains($"name=\"Every\" value=\"{shownEvery}\"", page);
         Assert.Contains($"<option value=\"{shownUnit}\" selected=\"selected\">", page);
     }
 
     [Theory]
-    [InlineData("51", "years", "Vul een heel getal in van 1 tot en met 50.")]
-    [InlineData("601", "weeks", "Vul een heel getal in van 1 tot en met 600.")]
-    [InlineData("1", "days", "Kies maanden, weken of jaren.")]
+    [InlineData("51", "years", "Enter a whole number from 1 to 50.")]
+    [InlineData("601", "weeks", "Enter a whole number from 1 to 600.")]
+    [InlineData("1", "days", "Choose months, weeks or years.")]
     public async Task A_rhythm_out_of_range_saves_nothing(string every, string unit, string message)
     {
         var browser = await SignedIn();
@@ -377,8 +377,8 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Theory]
-    [InlineData("2027-07-01", "van 1 March 2027 tot en met 30 June 2027", "+€ 20,00 per maand, +€ 240,00 per jaar")]
-    [InlineData("2027-02-01", "van 1 February 2027 tot en met 28 February 2027", "-€ 20,00 per maand, -€ 240,00 per jaar")]
+    [InlineData("2027-07-01", "from 1 March 2027 up to and including 30 June 2027", "+€ 20,00 per month, +€ 240,00 per year")]
+    [InlineData("2027-02-01", "from 1 February 2027 up to and including 28 February 2027", "-€ 20,00 per month, -€ 240,00 per year")]
     public async Task A_stop_date_that_moves_changes_the_period_between_the_two_dates(string to, string period, string difference)
     {
         var browser = await SignedIn();
@@ -388,13 +388,13 @@ public sealed class BudgetEditTests : IDisposable
         var page = await Stopped(browser, id, to);
 
         Assert.Equal(DateOnly.Parse(to, CultureInfo.InvariantCulture), Assert.Single(Store.Lines()).StoppedFrom);
-        Assert.Contains($"Dit verandert de periode {period}.", page);
-        Assert.Contains($"Verschil voor deze regel: {difference}.", page);
+        Assert.Contains($"This changes the period {period}.", page);
+        Assert.Contains($"Difference for this line: {difference}.", page);
     }
 
     [Theory]
-    [InlineData("2027-02-28", "De regel begint op 1 March 2027. Kies die datum of een latere.")]
-    [InlineData("2027-07-01", "De regel stopt al op die datum.")]
+    [InlineData("2027-02-28", "The line starts on 1 March 2027. Choose that date or a later one.")]
+    [InlineData("2027-07-01", "The line already stops on that date.")]
     public async Task A_stop_date_that_cannot_be_used_says_why(string date, string message)
     {
         var browser = await SignedIn();
@@ -421,8 +421,8 @@ public sealed class BudgetEditTests : IDisposable
         var line = Assert.Single(Store.Lines());
         Assert.Equal(start, line.StoppedFrom);
         Assert.Null(line.On(start));
-        Assert.Contains("Dit verandert de periode vanaf 1 March 2027.", page);
-        Assert.Contains("Het totaal is dan € 0,00 per maand", page);
+        Assert.Contains("This changes the period from 1 March 2027 on.", page);
+        Assert.Contains("The total is then € 0,00 per month", page);
     }
 
     [Fact]
@@ -436,16 +436,16 @@ public sealed class BudgetEditTests : IDisposable
         var response = await Post(browser, $"/budget/regel/{id}?handler=Stop", ("Seen", $"{seen}"), ("StopFrom", "2027-03-01"));
         var page = await Html(response);
 
-        Assert.Contains("Sam heeft deze regel gewijzigd terwijl je bezig was. Er is niets opgeslagen.", page);
+        Assert.Contains("Sam changed this line while you were busy. Nothing is saved.", page);
         Assert.Contains("name=\"StopFrom\" value=\"2027-03-01\"", page);
-        Assert.DoesNotContain("Je had het onderdeel", page);
-        Assert.DoesNotContain("Je had als “Elke”", page);
+        Assert.DoesNotContain("You emptied the part", page);
+        Assert.DoesNotContain("You entered this as “Every”", page);
         Assert.Null(Assert.Single(Store.Lines()).StoppedFrom);
     }
 
     [Theory]
-    [InlineData("20", "Er is niets veranderd")]
-    [InlineData("abc", "Dit is geen bedrag.")]
+    [InlineData("20", "Nothing changed")]
+    [InlineData("abc", "This is not an amount.")]
     public async Task The_stop_date_stays_filled_in_after_the_other_form_is_shown_again(string amount, string message)
     {
         var browser = await SignedIn();
@@ -471,9 +471,9 @@ public sealed class BudgetEditTests : IDisposable
             ("Group", "Huis"), ("Part", "Vastrecht"), ("Every", "2"), ("Unit", "weeks")));
         var page = await Html(response);
 
-        Assert.Contains("Je had als groep ingevuld: “Huis”.", page);
-        Assert.Contains("Je had als onderdeel ingevuld: “Vastrecht”.", page);
-        Assert.Contains("Je had als “Elke” ingevuld: “2”, met als periode weken.", page);
+        Assert.Contains("You entered this group: “Huis”.", page);
+        Assert.Contains("You entered this part: “Vastrecht”.", page);
+        Assert.Contains("You entered this as “Every”: “2”, with weeks as the period.", page);
     }
 
     [Fact]
@@ -487,8 +487,8 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Single(Store.Lines());
         Assert.Single(Store.Changes());
-        Assert.Contains("Verschil voor deze regel: +€ 10,00 per maand", first);
-        Assert.Contains("Verschil voor deze regel: +€ 10,00 per maand", second);
+        Assert.Contains("Difference for this line: +€ 10,00 per month", first);
+        Assert.Contains("Difference for this line: +€ 10,00 per month", second);
     }
 
     [Fact]
@@ -506,6 +506,7 @@ public sealed class BudgetEditTests : IDisposable
     [InlineData("joint", "Alex", "Alex")]
     [InlineData("Robin", " Alex ", "Alex")]
     [InlineData("Robin", "gezamenlijk", "joint")]
+    [InlineData("Robin", "Joint", "joint")]
     [InlineData("joint", "ROBIN", "Robin")]
     [InlineData("Robin", "", "Robin")]
     public async Task A_typed_owner_of_a_line_goes_before_the_chosen_one(string chosen, string typed, string owner)
@@ -536,6 +537,7 @@ public sealed class BudgetEditTests : IDisposable
     [Theory]
     [InlineData("", "")]
     [InlineData("Robin", "Gezamenlijk")]
+    [InlineData("", "Joint")]
     public async Task An_income_without_a_person_is_refused(string chosen, string typed)
     {
         var browser = await SignedIn();
@@ -544,7 +546,7 @@ public sealed class BudgetEditTests : IDisposable
         var response = await Post(browser, "/budget/inkomen", ("Seen", $"{LastIncome()}"), ("Owner", chosen),
             ("NewOwner", typed), ("Amount", "100"), ("From", "2027-03-01"));
 
-        Assert.Contains("<p class=\"error\">Kies van wie het inkomen is.", await Html(response));
+        Assert.Contains("<p class=\"error\">Choose whose income it is.", await Html(response));
         Assert.Single(Store.Incomes());
     }
 

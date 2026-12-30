@@ -153,7 +153,7 @@ public sealed class SettingsTests : IDisposable
         var response = await browser.PostAsync(Page, new FormUrlEncodedContent(new Dictionary<string, string>()));
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("De pagina was verlopen", await Read(await browser.GetAsync(response.Headers.Location)));
+        Assert.Contains("The page had expired", await Read(await browser.GetAsync(response.Headers.Location)));
     }
 
     private long Add(string name, LineKind kind, decimal amount, Rhythm rhythm, string owner = "joint") => Budget.AddLine(

@@ -5,9 +5,10 @@
 @{
     var line = Model.Line;
     var form = Model.Form;
-    ViewData["Title"] = line is null ? "Regel toevoegen" : "Regel wijzigen";
+    ViewData["Title"] = line is null ? "Add a line" : "Edit the line";
     var action = line is null ? "/budget/regel" : $"/budget/regel/{line.Id}";
 }
+<div class="sheet">
 <p class="links"><a href="/budget">Back to the budget</a>@if (line is not null)
 {
 <a href="/transacties?regel=@line.Id">Payments of this line</a>
@@ -15,39 +16,39 @@
 @await Html.PartialAsync("_Notice", Model.Notice)
 @if (Model.Errors.Count > 0)
 {
-<p class="notice" role="alert">Er is niets opgeslagen. Kijk bij de velden met een melding.</p>
+<p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>
 }
 @if (line?.StoppedFrom is { } stopped)
 {
-<p class="notice">Deze regel stopt op @Dutch.Date(stopped).</p>
+<p class="notice">This line stops on @Dutch.Date(stopped).</p>
 }
 <form class="form" method="post" action="@action">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
-<label>Bedrag
-<input type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
+<label>Amount
+<input class="n" type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
 </label>
 @{ Error("Amount"); }
 <div class="pair">
-<label>Elke
+<label>Every
 <input type="text" inputmode="numeric" name="Every" value="@form.Every" aria-invalid="@Invalid("Every")">
 </label>
-<label>Periode
+<label>Period
 <select name="Unit">
-<option value="@LineModel.Months" selected="@(form.Unit == LineModel.Months)">maanden</option>
-<option value="@LineModel.Weeks" selected="@(form.Unit == LineModel.Weeks)">weken</option>
-<option value="@LineModel.Years" selected="@(form.Unit == LineModel.Years)">jaren</option>
+<option value="@LineModel.Months" selected="@(form.Unit == LineModel.Months)">months</option>
+<option value="@LineModel.Weeks" selected="@(form.Unit == LineModel.Weeks)">weeks</option>
+<option value="@LineModel.Years" selected="@(form.Unit == LineModel.Years)">years</option>
 </select>
 </label>
 </div>
 @{ Error("Every"); }
-<label>Geldt vanaf
+<label>Counts from
 <input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")">
 </label>
 @{ Error("From"); }
 @if (line is null)
 {
-<label>Soort
+<label>Kind
 <select name="Kind">
 @foreach (var kind in Enum.GetValues<LineKind>())
 {
@@ -57,7 +58,7 @@
 </label>
     Error("Kind");
 <div class="pair">
-<label>Van
+<label>Whose
 <select name="Owner">
 @foreach (var owner in Model.Owners)
 {
@@ -65,7 +66,7 @@
 }
 </select>
 </label>
-<label>Of een nieuwe naam
+<label>Or a new name
 <input type="text" name="NewOwner" value="@form.NewOwner">
 </label>
 </div>
@@ -73,9 +74,9 @@
 }
 else
 {
-<p class="hint">Soort: @LineModel.KindLabel(line.Kind). Van: @IndexModel.Label(line.Owner). Die staan vast: stop deze regel en voeg een nieuwe toe als dat anders moet.</p>
+<p class="hint">Kind: @LineModel.KindLabel(line.Kind). Whose: @IndexModel.Label(line.Owner). These are fixed: stop this line and add a new one if they must be different.</p>
 }
-<label>Groep
+<label>Group
 <input type="text" name="Group" value="@form.Group" list="groups" aria-invalid="@Invalid("Group")">
 </label>
 <datalist id="groups">
@@ -85,42 +86,43 @@ else
 }
 </datalist>
 @{ Error("Group"); }
-<label>Naam
+<label>Name
 <input type="text" name="Name" value="@form.Name" aria-invalid="@Invalid("Name")">
 </label>
 @{ Error("Name"); }
-<label>Onderdeel (mag leeg)
+<label>Part (can be empty)
 <input type="text" name="Part" value="@form.Part" aria-invalid="@Invalid("Part")">
 </label>
 @{ Error("Part"); }
-<label>Notitie (mag leeg)
+<label>Note (can be empty)
 <textarea name="Note" rows="2">@form.Note</textarea>
 </label>
 @{ Error("Note"); }
-<button>Opslaan</button>
+<button>Save</button>
 </form>
 @if (line is not null)
 {
 <section>
-<h2>Stoppen</h2>
+<h2>Stop</h2>
 <form class="form" method="post" action="@action?handler=Stop">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
-<p class="hint">De regel blijft bewaard. Vóór deze datum telt hij gewoon mee. Per ongeluk toegevoegd? Stop hem op de datum waarop hij begint, dan telt hij nooit mee.</p>
-<label>Stoppen vanaf
+<p class="hint">The line is kept. Before this date it counts as usual. Added by mistake? Stop it on the date on which it starts, then it never counts.</p>
+<label>Stop from
 <input type="date" name="StopFrom" value="@form.StopFrom" aria-invalid="@Invalid("StopFrom")">
 </label>
 @{ Error("StopFrom"); }
-<label>Notitie (mag leeg)
+<label>Note (can be empty)
 <textarea name="StopNote" rows="2">@form.StopNote</textarea>
 </label>
 @{ Error("StopNote"); }
-<button>Stop de regel</button>
+<button class="plain">Stop the line</button>
 </form>
 </section>
 @await Html.PartialAsync("_History", Model.History)
-<p class="links"><a href="/budget/geschiedenis?regel=@line.Id">Bedragen en verschil per jaar van deze regel</a></p>
+<p class="links"><a href="/budget/geschiedenis?regel=@line.Id">Amounts and difference per year of this line</a></p>
 }
+</div>
 
 @functions {
     string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Excel;
 
 namespace Pennywise.Host;
 
@@ -24,16 +25,18 @@ public static class BudgetForms
 
     public static string Input(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
 
+    public static string Count(int count, string word) => count == 1 ? $"1 {word}" : $"{count} {word}s";
+
     public static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     public static decimal Amount(string? text, IDictionary<string, string> errors)
     {
         if (Clean(text) is null)
-            errors["Amount"] = "Vul een bedrag in.";
+            errors["Amount"] = "Enter an amount.";
         else if (!Dutch.TryAmount(text!, out var amount))
-            errors["Amount"] = "Dit is geen bedrag. Typ bijvoorbeeld 1.234,50.";
+            errors["Amount"] = "This is not an amount. Type for example 1.234,50.";
         else if (amount < 0)
-            errors["Amount"] = "Een bedrag kan niet onder nul zijn.";
+            errors["Amount"] = "An amount cannot be below zero.";
         else
             return amount;
 
@@ -46,28 +49,29 @@ public static class BudgetForms
             && date.Year is >= 2000 and <= 2999)
             return date;
 
-        errors[field] = "Vul een geldige datum in.";
+        errors[field] = "Enter a valid date.";
         return default;
     }
 
     public static void Length(string? text, string field, int most, IDictionary<string, string> errors)
     {
         if (text?.Length > most)
-            errors[field] = $"Gebruik hooguit {most} tekens.";
+            errors[field] = $"Use at most {most} characters.";
     }
 
     public static string Owner(string? chosen, string? added, IReadOnlyList<string> owners)
     {
         var name = Clean(added) ?? Clean(chosen) ?? "";
-        if (name.Equals("Gezamenlijk", StringComparison.OrdinalIgnoreCase))
+        if (name.Equals(StartSheet.JointWord, StringComparison.OrdinalIgnoreCase)
+            || name.Equals(BudgetView.Joint, StringComparison.OrdinalIgnoreCase))
             return BudgetView.Joint;
 
         return owners.FirstOrDefault(owner => owner.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
     }
 
     public static string Period(DateOnly from, DateOnly? until) => until is { } end
-        ? $"van {Dutch.Date(from)} tot en met {Dutch.Date(end.AddDays(-1))}"
-        : $"vanaf {Dutch.Date(from)}";
+        ? $"from {Dutch.Date(from)} up to and including {Dutch.Date(end.AddDays(-1))}"
+        : $"from {Dutch.Date(from)} on";
 
     public static IReadOnlyList<HistoryEntry> History(IEnumerable<Change> changes, Users users, TimeProvider time)
     {
@@ -96,19 +100,19 @@ public static class BudgetForms
         var (old, now) = (change.Old, change.New!);
         return change.Kind switch
         {
-            ChangeKind.LineAdded => $"Regel toegevoegd: {Money(now)}{Since(now)}",
-            ChangeKind.AmountChanged => $"Bedrag: {(old is null ? "niets" : Money(old))} → {Money(now)}{Since(now)}",
-            ChangeKind.LineStopped => $"Stopt vanaf {Dutch.Date(now.From!.Value)}",
-            ChangeKind.LineRenamed => $"Naam: {Title(old!)} → {Title(now)}",
+            ChangeKind.LineAdded => $"Line added: {Money(now)}{Since(now)}",
+            ChangeKind.AmountChanged => $"Amount: {(old is null ? "nothing" : Money(old))} → {Money(now)}{Since(now)}",
+            ChangeKind.LineStopped => $"Stops from {Dutch.Date(now.From!.Value)}",
+            ChangeKind.LineRenamed => $"Name: {Title(old!)} → {Title(now)}",
             ChangeKind.IncomeAdded =>
-                $"Inkomen van {now.Owner}: {(old is null ? "niets" : Dutch.Euro(old.Amount!.Value))} → {Dutch.Euro(now.Amount!.Value)} per maand{Since(now)}",
+                $"Income of {now.Owner}: {(old is null ? "nothing" : Dutch.Euro(old.Amount!.Value))} → {Dutch.Euro(now.Amount!.Value)} per month{Since(now)}",
             _ => change.Kind.ToString(),
         };
     }
 
     public static string Money(ChangeValue value) => $"{Dutch.Euro(value.Amount!.Value)} {Dutch.Rhythm(value.Rhythm!.Value)}";
 
-    private static string Since(ChangeValue value) => value.From is { } from ? $", vanaf {Dutch.Date(from)}" : "";
+    private static string Since(ChangeValue value) => value.From is { } from ? $", from {Dutch.Date(from)}" : "";
 
     public static string Title(ChangeValue value) =>
         string.Join(" / ", new[] { value.Group, value.Name, value.Part }.Where(text => text is not null));

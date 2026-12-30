@@ -2,48 +2,50 @@
 @using Pennywise.Host.Pages.Budget
 @model IncomesModel
 @{
-    ViewData["Title"] = "Inkomen";
+    ViewData["Title"] = "Income";
     var form = Model.Form;
 }
-<p class="links"><a href="/budget">Terug naar het budget</a></p>
+<div class="sheet">
+<p class="links"><a href="/budget">Back to the budget</a></p>
 @await Html.PartialAsync("_Notice", Model.Notice)
 @if (Model.Errors.Count > 0)
 {
-<p class="notice" role="alert">Er is niets opgeslagen. Kijk bij de velden met een melding.</p>
+<p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>
 }
 <form class="form" method="post" action="/budget/inkomen">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
 <div class="pair">
-<label>Van
+<label>Whose
 <select name="Owner">
-<option value="">Kies</option>
+<option value="">Choose</option>
 @foreach (var owner in Model.Owners)
 {
 <option value="@owner" selected="@(form.Owner == owner)">@owner</option>
 }
 </select>
 </label>
-<label>Of een nieuwe naam
+<label>Or a new name
 <input type="text" name="NewOwner" value="@form.NewOwner">
 </label>
 </div>
 @{ Error("Owner"); }
-<label>Inkomen per maand
-<input type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
+<label>Income per month
+<input class="n" type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
 </label>
 @{ Error("Amount"); }
-<label>Geldt vanaf
+<label>Counts from
 <input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")">
 </label>
 @{ Error("From"); }
-<label>Notitie (mag leeg)
+<label>Note (can be empty)
 <textarea name="Note" rows="2">@form.Note</textarea>
 </label>
 @{ Error("Note"); }
-<button>Opslaan</button>
+<button>Save</button>
 </form>
 @await Html.PartialAsync("_History", Model.History)
+</div>
 
 @functions {
     string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;

@@ -28,18 +28,18 @@ public sealed partial class HistoryPageTests : IDisposable
         var rows = Rows(await Page(browser, $"/budget/geschiedenis?regel={id}"));
 
         Assert.Equal(3, rows.Count);
-        Assert.Contains("Sam: bedrag gewijzigd", rows[0]);
-        Assert.Contains("<dt>Oud bedrag</dt><dd>€ 25,00 per maand</dd>", rows[0]);
-        Assert.Contains("<dt>Nieuw bedrag</dt><dd>€ 30,00 per maand</dd>", rows[0]);
-        Assert.Contains("<dt>Vanaf</dt><dd>1 January 2028</dd>", rows[0]);
-        Assert.Contains("<dt>Verschil per jaar</dt><dd>+€ 60,00 (+20%)</dd>", rows[0]);
-        Assert.Contains("<dt>Notitie</dt><dd>Premie 2028</dd>", rows[0]);
-        Assert.Contains("<dt>Oud bedrag</dt><dd>€ 20,00 per maand</dd>", rows[1]);
-        Assert.Contains("<dt>Nieuw bedrag</dt><dd>€ 25,00 per maand</dd>", rows[1]);
-        Assert.Contains("<dt>Verschil per jaar</dt><dd>+€ 60,00 (+25%)</dd>", rows[1]);
-        Assert.Contains("<dt>Oud bedrag</dt><dd>geen</dd>", rows[2]);
-        Assert.Contains("<dt>Nieuw bedrag</dt><dd>€ 20,00 per maand</dd>", rows[2]);
-        Assert.Contains("<dt>Verschil per jaar</dt><dd>+€ 240,00</dd>", rows[2]);
+        Assert.Contains("Sam: amount changed", rows[0]);
+        Assert.Contains("<dt>Old amount</dt><dd>€ 25<small>,00</small> per month</dd>", rows[0]);
+        Assert.Contains("<dt>New amount</dt><dd>€ 30<small>,00</small> per month</dd>", rows[0]);
+        Assert.Contains("<dt>From</dt><dd>1 January 2028</dd>", rows[0]);
+        Assert.Contains("<dt>Difference per year</dt><dd>+€ 60<small>,00</small> (+20%)</dd>", rows[0]);
+        Assert.Contains("<dt>Note</dt><dd>Premie 2028</dd>", rows[0]);
+        Assert.Contains("<dt>Old amount</dt><dd>€ 20<small>,00</small> per month</dd>", rows[1]);
+        Assert.Contains("<dt>New amount</dt><dd>€ 25<small>,00</small> per month</dd>", rows[1]);
+        Assert.Contains("<dt>Difference per year</dt><dd>+€ 60<small>,00</small> (+25%)</dd>", rows[1]);
+        Assert.Contains("<dt>Old amount</dt><dd>none</dd>", rows[2]);
+        Assert.Contains("<dt>New amount</dt><dd>€ 20<small>,00</small> per month</dd>", rows[2]);
+        Assert.Contains("<dt>Difference per year</dt><dd>+€ 240<small>,00</small></dd>", rows[2]);
         Assert.DoesNotContain("%", rows[2]);
     }
 
@@ -55,13 +55,13 @@ public sealed partial class HistoryPageTests : IDisposable
         var rows = Rows(await Page(browser, "/budget/geschiedenis"));
 
         Assert.Equal(4, rows.Count);
-        Assert.Contains("stopdatum verplaatst, was 1 March 2027", rows[0]);
-        Assert.Contains("regel gestopt", rows[2]);
-        Assert.Contains("<dt>Oud bedrag</dt><dd>€ 20,00 per maand</dd>", rows[2]);
-        Assert.Contains("<dt>Nieuw bedrag</dt><dd>geen</dd>", rows[2]);
-        Assert.Contains("<dt>Vanaf</dt><dd>1 March 2027</dd>", rows[2]);
-        Assert.Contains("<dt>Verschil per jaar</dt><dd>-€ 240,00 (-100%)</dd>", rows[2]);
-        Assert.Contains("<dt>Notitie</dt><dd>Opgezegd</dd>", rows[2]);
+        Assert.Contains("stop date moved, was 1 March 2027", rows[0]);
+        Assert.Contains("line stopped", rows[2]);
+        Assert.Contains("<dt>Old amount</dt><dd>€ 20<small>,00</small> per month</dd>", rows[2]);
+        Assert.Contains("<dt>New amount</dt><dd>none</dd>", rows[2]);
+        Assert.Contains("<dt>From</dt><dd>1 March 2027</dd>", rows[2]);
+        Assert.Contains("<dt>Difference per year</dt><dd>-€ 240<small>,00</small> (-100%)</dd>", rows[2]);
+        Assert.Contains("<dt>Note</dt><dd>Opgezegd</dd>", rows[2]);
     }
 
     [Fact]
@@ -78,10 +78,10 @@ public sealed partial class HistoryPageTests : IDisposable
         foreach (var change in Store.Changes())
             Assert.Contains($"id=\"wijziging-{change.Id}\"", page);
         var rows = Rows(page);
-        Assert.Contains("Inkomen van Robin", rows[0]);
-        Assert.Contains("<dt>Verschil per jaar</dt><dd>+€ 3.600,00 (+10%)</dd>", rows[0]);
-        Assert.Contains("naam gewijzigd van Wonen / Water naar Wonen / Drinkwater", rows[2]);
-        Assert.Contains($"<a href=\"/budget/geschiedenis?regel={id}\">Wonen / Drinkwater (Gezamenlijk)</a>", rows[3]);
+        Assert.Contains("Income of Robin", rows[0]);
+        Assert.Contains("<dt>Difference per year</dt><dd>+€ 3.600<small>,00</small> (+10%)</dd>", rows[0]);
+        Assert.Contains("name changed from Wonen / Water to Wonen / Drinkwater", rows[2]);
+        Assert.Contains($"<a href=\"/budget/geschiedenis?regel={id}\">Wonen / Drinkwater (Joint)</a>", rows[3]);
     }
 
     [Fact]
@@ -112,16 +112,16 @@ public sealed partial class HistoryPageTests : IDisposable
         var second = await Page(browser, $"/budget/geschiedenis?regel={id}&pagina=2");
 
         Assert.Equal(50, Rows(first).Count);
-        Assert.Contains($"href=\"/budget/geschiedenis?regel={id}&pagina=2\">Ouder</a>", first);
-        Assert.Contains("regel toegevoegd", Assert.Single(Rows(second)));
-        Assert.Contains($"href=\"/budget/geschiedenis?regel={id}&pagina=1\">Nieuwer</a>", second);
+        Assert.Contains($"href=\"/budget/geschiedenis?regel={id}&pagina=2\">Older</a>", first);
+        Assert.Contains("line added", Assert.Single(Rows(second)));
+        Assert.Contains($"href=\"/budget/geschiedenis?regel={id}&pagina=1\">Newer</a>", second);
     }
 
     [Theory]
-    [InlineData("regel=99", "Er is geen budgetregel “99”. Je ziet alle wijzigingen.")]
-    [InlineData("regel=abc", "Er is geen budgetregel “abc”. Je ziet alle wijzigingen.")]
-    [InlineData("pagina=2", "Er is geen bladzijde “2”. Je ziet de nieuwste wijzigingen.")]
-    [InlineData("pagina=0", "Er is geen bladzijde “0”. Je ziet de nieuwste wijzigingen.")]
+    [InlineData("regel=99", "There is no budget line “99”. You see all changes.")]
+    [InlineData("regel=abc", "There is no budget line “abc”. You see all changes.")]
+    [InlineData("pagina=2", "There is no page “2”. You see the newest changes.")]
+    [InlineData("pagina=0", "There is no page “0”. You see the newest changes.")]
     public async Task A_line_or_page_that_does_not_exist_says_so(string query, string warning)
     {
         var browser = await SignedIn();
@@ -138,7 +138,7 @@ public sealed partial class HistoryPageTests : IDisposable
     {
         var browser = await SignedIn();
 
-        Assert.Contains("Er is nog niets gewijzigd.", await Page(browser, "/budget/geschiedenis"));
+        Assert.Contains("Nothing has changed yet.", await Page(browser, "/budget/geschiedenis"));
     }
 
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();

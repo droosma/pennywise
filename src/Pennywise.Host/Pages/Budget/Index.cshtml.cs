@@ -5,7 +5,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Budget;
 
-public sealed class IndexModel(BudgetStore store, TimeProvider time) : PageModel
+public sealed class IndexModel(BudgetStore store, SavedNotices notices, TimeProvider time) : PageModel
 {
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
@@ -14,9 +14,12 @@ public sealed class IndexModel(BudgetStore store, TimeProvider time) : PageModel
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public BudgetView View { get; private set; } = null!;
     public List<string> Warnings { get; } = [];
+    public Notice? Notice { get; private set; }
+    public int Lines { get; private set; }
 
-    public void OnGet(string? datum, string? van)
+    public void OnGet(string? datum, string? van, string? melding)
     {
+        Notice = notices.Find(melding);
         var lines = store.Lines();
         var incomes = store.Incomes();
         Empty = lines.Count == 0;
@@ -29,7 +32,7 @@ public sealed class IndexModel(BudgetStore store, TimeProvider time) : PageModel
             if (DateOnly.TryParseExact(datum, BudgetForms.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                 Date = date;
             else
-                Warnings.Add($"Die datum klopt niet: “{datum}”. Je ziet het budget van vandaag.");
+                Warnings.Add($"That date is not right: “{datum}”. You see the budget of today.");
         }
 
         if (!string.IsNullOrEmpty(van))
@@ -37,11 +40,12 @@ public sealed class IndexModel(BudgetStore store, TimeProvider time) : PageModel
             if (Owners.Contains(van))
                 Owner = van;
             else
-                Warnings.Add($"Er is geen budget van “{van}”. Je ziet het gezamenlijke budget.");
+                Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
         }
 
         View = BudgetView.Of(lines, incomes, Owner, Date);
+        Lines = lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
     }
 
-    public static string Label(string owner) => owner == BudgetView.Joint ? "Gezamenlijk" : owner;
+    public static string Label(string owner) => owner == BudgetView.Joint ? "Joint" : owner;
 }

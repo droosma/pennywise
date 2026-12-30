@@ -1,6 +1,6 @@
+using Pennywise.Core;
 using Pennywise.Data;
 using Pennywise.Excel;
-using Pennywise.Host.Pages.Budget;
 
 namespace Pennywise.Host;
 
@@ -144,7 +144,7 @@ public sealed class ExcelFollower : IHostedService, IDisposable
             return;
 
         var titles = lines.ToDictionary(line => line.Id, line => string.Join(" / ",
-            new[] { IndexModel.Label(line.Owner), line.Group, line.Name, line.Part }.Where(text => text is not null)));
+            new[] { line.Owner == BudgetView.Joint ? StartSheet.JointWord : line.Owner, line.Group, line.Name, line.Part }.Where(text => text is not null)));
         var history = changes.OrderByDescending(change => change.Id)
             .Zip(BudgetForms.History(changes, _users, _time), (change, entry) => new SnapshotChange(entry.When, entry.Who,
                 change.LineId is { } id ? titles.GetValueOrDefault(id) : null, entry.What, entry.Note))
