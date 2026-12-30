@@ -120,6 +120,23 @@ public sealed class OwnAccountsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_bills_accounts_are_refused_and_no_account_is_saved()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Year);
+        Store.ChangeAccount(Store.Accounts().Single().Id, "Lasten", AccountKind.Joint, "joint");
+
+        var page = await Read(await TemporaryHost.Submit(browser, ImportPage, Page,
+            ("rows[0].Number", "1000001"), ("rows[0].Name", "Sparen"), ("rows[0].Kind", "Bills"),
+            ("rows[0].Owner", "joint"), ("rows[0].Own", "true"),
+            ("rows[1].Number", "1000002"), ("rows[1].Name", "Dieren"), ("rows[1].Kind", "Bills"),
+            ("rows[1].Owner", "joint"), ("rows[1].Own", "true")));
+
+        Assert.Contains("Only one account can be the bills account.", page);
+        Assert.Single(Store.Accounts());
+    }
+
+    [Fact]
     public async Task An_account_that_was_not_offered_is_not_added()
     {
         var browser = await SignedIn();

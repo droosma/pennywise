@@ -107,6 +107,20 @@ public sealed class OwnAccountsTests
     }
 
     [Fact]
+    public void No_bills_account_is_guessed_when_a_joint_account_is_the_bills_account()
+    {
+        StoredTransaction[] rows =
+        [
+            Row("1000002", Household, -100m, "Lasten"),
+            Row("1000002", Household, 30m, "Automatisch aanvullen"),
+        ];
+
+        var guesses = OwnAccounts.Suggest(rows, [new Account(1, "1000009", "Samen", AccountKind.Joint, "joint")], 1);
+
+        Assert.Equal([AccountKind.Pot], guesses.Select(guess => guess.Kind));
+    }
+
+    [Fact]
     public void One_person_at_another_bank_is_not_guessed_but_can_be_asked_for()
     {
         StoredTransaction[] rows = [Row("1000001", Household, -100m, "Sparen"), Row(Iban, "Sam Voorbeeld", -10m, "Eigen")];
