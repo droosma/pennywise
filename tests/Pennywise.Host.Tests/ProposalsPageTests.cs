@@ -184,6 +184,77 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refusal_keeps_the_ticks_that_were_removed()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2),
+            Row("Y1", "01-11-2026", "40,00", 3));
+        for (var party = 1; party <= 3; party++)
+            Propose(party, 95, line);
+        var listed = await Read(await browser.GetAsync(Page));
+        Assert.Equal(3, StillTicked(listed).Count);
+
+        await Import(browser, Row("W2", "01-12-2026", "20,00", 1), Row("X2", "01-12-2026", "30,00", 2));
+        var refused = await Approve(browser, Shown(listed), Without(listed, "Made Up 2"));
+
+        Assert.Contains("This list is not the same any more. Nothing is saved.", refused);
+        Assert.Equal(["Made Up 1", "Made Up 3"], StillTicked(refused).Order());
+        Assert.Equal(3, Shown(refused).Count);
+    }
+
+    [Fact]
+    public async Task A_tick_removed_from_a_group_that_changed_still_makes_it_a_question()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
+        Propose(1, 95, line);
+        Propose(2, 95, line);
+        var listed = await Read(await browser.GetAsync(Page));
+
+        await Import(browser, Row("X2", "01-12-2026", "30,00", 2));
+        var saved = await Approve(browser, Shown(listed), Without(listed, "Made Up 2"));
+
+        Assert.Contains("Saved: 1 payment placed. 1 rule made.", saved);
+        Assert.Contains("1 proposal without a tick: it is a question.", saved);
+        Assert.Contains("There are no proposals to approve.", saved);
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task A_reason_that_changed_after_the_page_was_opened_is_refused()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("A1", "01-11-2026", "245,00", 1));
+        Propose(1, 90, reason: "A made-up trip");
+        var listed = await Read(await browser.GetAsync(Page));
+
+        Propose(1, 90, reason: "A made-up gift");
+        var refused = await Approve(browser, Shown(listed), Shown(listed));
+
+        Assert.Contains("This list is not the same any more. Nothing is saved.", refused);
+        Assert.Contains("A made-up gift", refused);
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task Without_a_model_the_order_after_an_import_has_no_proposals()
+    {
+        _host.Settings.Remove("Model:Url");
+        _host.Settings.Remove("Model:Name");
+        var browser = await SignedIn();
+        Store.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
+
+        var imported = await Read(await TemporaryHost.Upload(browser, ImportPage,
+            string.Join('\n', Header, Row("W1", "01-11-2026", "20,00", 1))));
+
+        Assert.Contains("First your own accounts, then the rest", imported);
+        Assert.DoesNotContain("Proposals to approve", imported);
+        Assert.Contains("Other questions: 1", imported);
+    }
+
+    [Fact]
     public async Task The_questions_page_fills_in_a_proposal_below_the_limit_and_saves_nothing()
     {
         var browser = await SignedIn();
@@ -294,6 +365,11 @@ public sealed partial class ProposalsPageTests : IDisposable
     private static List<string> Shown(string page) =>
         Ticked().Matches(page).Select(match => match.Groups["value"].Value).ToList();
 
+    private static List<string> StillTicked(string page) => Ticked().Matches(page)
+        .Where(match => match.Groups["tick"].Success)
+        .Select(match => match.Groups["who"].Value)
+        .ToList();
+
     private static List<string> Without(string page, string who) => Ticked().Matches(page)
         .Where(match => match.Groups["who"].Value != who)
         .Select(match => match.Groups["value"].Value)
@@ -322,6 +398,6 @@ public sealed partial class ProposalsPageTests : IDisposable
         return browser;
     }
 
-    [GeneratedRegex("name=\"ticked\" value=\"(?<value>[^\"]+)\" checked aria-label=\"(?<who>[^\"]+) is right\"")]
+    [GeneratedRegex("name=\"ticked\" value=\"(?<value>[^\"]+)\"(?<tick> checked=\"checked\")? aria-label=\"(?<who>[^\"]+) is right\"")]
     private static partial Regex Ticked();
 }

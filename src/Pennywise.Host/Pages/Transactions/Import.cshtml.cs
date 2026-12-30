@@ -5,7 +5,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Transactions;
 
-public sealed record NextSteps(int OwnAccounts, int Proposals, int Rest);
+public sealed record NextSteps(int OwnAccounts, int? Proposals, int Rest);
 
 [ExpiredForm]
 [RequestFormLimits(MultipartBodyLengthLimit = BodyLimit, MemoryBufferThreshold = BodyLimit)]
@@ -83,7 +83,7 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
         Guessed = guesses.Read().Guesses.Count;
         var questions = Questions.Group(open.Payments());
         var ready = proposed.For(questions).Values.Count(proposed.Ready);
-        Next = new NextSteps(Guessed, ready, questions.Count - ready);
+        Next = new NextSteps(Guessed, proposed.ModelName is null ? null : ready, questions.Count - ready);
         Rows = rows.Count;
         Period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
         MayBeCutOff = read.MayBeCutOff;
