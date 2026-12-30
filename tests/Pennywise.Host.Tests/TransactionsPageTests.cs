@@ -297,6 +297,29 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_period_that_ends_before_it_starts_is_named()
+    {
+        var browser = await SignedIn();
+        Add("2026-03-01", -1m, "Winkel");
+
+        var page = await Get(browser, $"{Page}?van=2026-04-01&tot=2026-02-01");
+
+        Assert.Contains("“From” is after “Up to and including”, so nothing falls in this period.", page);
+        Assert.Contains("0 payments</span>", page);
+    }
+
+    [Fact]
+    public async Task A_payment_that_does_not_exist_cannot_be_placed_differently()
+    {
+        var browser = await SignedIn();
+
+        var response = await browser.GetAsync("/transacties/anders/99");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("This payment does not exist.", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Without_payments_the_page_points_to_the_import()
     {
         var browser = await SignedIn();

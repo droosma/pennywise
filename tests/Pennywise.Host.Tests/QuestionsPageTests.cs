@@ -41,7 +41,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         Assert.Contains("12 payments, total <strong>-€ 240,00</strong>", asked);
         Assert.Contains("Earlier payments: 9", asked);
-        Assert.Contains("Vragen (1)</a>", asked);
+        Assert.Contains("Questions (1)</a>", asked);
         Assert.Contains($"From now on: money you pay to account {Water}", asked);
 
         var saved = await Answer(browser, Ids(), ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
@@ -49,7 +49,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Saved: 12 payments placed.", saved);
         Assert.Contains("goes to Wonen · Water.", saved);
         Assert.Contains("There are no open questions.", saved);
-        Assert.Contains("Vragen (0)</a>", saved);
+        Assert.Contains("Questions (0)</a>", saved);
         Assert.Empty(Store.Unplaced());
 
         await Import(browser, Row("W13", "01-01-2027", "20,00", Water));
@@ -67,12 +67,12 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, water, ("Kind", "lines"), ("Lines", $"{line}"));
 
-        Assert.Contains("Vragen (1)</a>", saved);
+        Assert.Contains("Questions (1)</a>", saved);
         Assert.Empty(RuleStore.All());
 
         await Import(browser, Row("W2", "01-12-2026", "20,00", Water));
 
-        Assert.Contains("Vragen (2)</a>", await Read(await browser.GetAsync(Page)));
+        Assert.Contains("Questions (2)</a>", await Read(await browser.GetAsync(Page)));
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var browser = await SignedIn();
         var line = AddLine("Water", 20m);
         await Import(browser, Row("W1", "01-11-2026", "20,00", Water), Row("W2", "01-12-2026", "20,00", Water, "NL00ZZZ000000000000"));
-        Assert.Contains("Vragen (2)</a>", await Read(await browser.GetAsync(Page)));
+        Assert.Contains("Questions (2)</a>", await Read(await browser.GetAsync(Page)));
         var first = Store.Unplaced().Where(row => row.Transaction.Reference == "W1").Select(row => row.Id).ToList();
 
         var saved = await Answer(browser, first, ("Kind", "lines"), ("Lines", $"{line}"), ("Always", "true"));
@@ -209,7 +209,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Saved: 1 payment placed.", saved);
         Assert.Contains("Also placed at once from other open questions: 1 payment.", saved);
         Assert.Contains("There are no open questions.", saved);
-        Assert.Contains("Vragen (0)</a>", saved);
+        Assert.Contains("Questions (0)</a>", saved);
         Assert.Empty(Store.Unplaced());
     }
 
