@@ -100,6 +100,56 @@ public sealed class ScenarioPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_large_bill_is_a_one_off_amount_below_zero()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("New roof", January, User);
+
+        var saved = await Post(browser, id,
+        [
+            .. Fields(("Sam", "Income", "2027-01", "", "3000")),
+            ("OneOffs[0].Name", "Roof"), ("OneOffs[0].Month", "2027-05"), ("OneOffs[0].Amount", "-2.500"),
+        ]);
+        var page = await Read(await browser.GetAsync(saved.Headers.Location));
+
+        Assert.Equal(-2500m, Assert.Single(Scenario(id).OneOffs).Amount);
+        Assert.Contains("name=\"OneOffs[0].Amount\" value=\"-2500,00\"", page);
+    }
+
+    [Theory]
+    [InlineData("Incomes[0].Amount", "-2.500")]
+    [InlineData("Savings", "-1")]
+    [InlineData("Keep", "-1")]
+    public async Task An_income_or_savings_below_zero_is_refused(string field, string typed)
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+        var before = Scenario(id);
+
+        var page = await Send(browser, id,
+            [.. Fields(("Sam", "Income", "2027-01", "", "3000")), (field, typed)]);
+
+        Assert.Contains("An amount cannot be below zero.", page);
+        Assert.Contains($"name=\"{field}\" value=\"{typed}\"", page);
+        Assert.Equivalent(before, Scenario(id), strict: true);
+    }
+
+    [Fact]
+    public async Task Savings_to_keep_above_the_savings_that_count_are_refused()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+        var before = Scenario(id);
+
+        var page = await Send(browser, id,
+            [.. Fields(("Sam", "Income", "2027-01", "", "3000")), ("Savings", "1.000"), ("Keep", "2.000")]);
+
+        Assert.Contains("This is more than the savings that count.", page);
+        Assert.Contains("name=\"Keep\" value=\"2.000\"", page);
+        Assert.Equivalent(before, Scenario(id), strict: true);
+    }
+
+    [Fact]
     public async Task A_gap_without_income_is_saved_and_its_months_are_named()
     {
         var browser = await WithIncomes();
@@ -180,6 +230,25 @@ public sealed class ScenarioPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_removed_one_off_amount_leaves_the_other_rows()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Less", January, User);
+
+        var page = await Send(browser, id,
+        [
+            .. Fields(("Sam", "Income", "2027-01", "", "3000")),
+            ("OneOffs[0].Name", "Severance pay"), ("OneOffs[0].Month", "2027-04"), ("OneOffs[0].Amount", "10000"),
+            ("OneOffs[1].Name", "Holiday pay"), ("OneOffs[1].Month", "2027-05"), ("OneOffs[1].Amount", "1500"),
+            ("remove", "oneoff:1"),
+        ]);
+
+        Assert.DoesNotContain("Holiday pay", page);
+        Assert.Contains("name=\"OneOffs[0].Name\" value=\"Severance pay\"", page);
+        Assert.Contains("name=\"Incomes[0].Amount\" value=\"3000\"", page);
+    }
+
+    [Fact]
     public async Task A_name_that_is_taken_is_refused_on_both_pages()
     {
         var browser = await WithIncomes();
@@ -214,6 +283,34 @@ public sealed class ScenarioPageTests : IDisposable
         await TemporaryHost.Submit(browser, $"/scenarios?weg={id}", "/scenarios?handler=Remove", ("id", $"{id}"));
 
         Assert.Equal("Job loss (copy)", Assert.Single(Store.All()).Name);
+    }
+
+    [Fact]
+    public async Task A_second_copy_gets_a_number()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+
+        await Copy(browser, id);
+        await Copy(browser, id);
+
+        Assert.Equal(["Job loss", "Job loss (copy 2)", "Job loss (copy)"],
+            Store.All().Select(scenario => scenario.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_copy_of_the_longest_name_is_shortened_to_fit()
+    {
+        var browser = await WithIncomes();
+        var name = new string('a', 100);
+        var id = Store.Add(name, January, User);
+
+        await Copy(browser, id);
+        await Copy(browser, id);
+
+        Assert.Equal(
+            [new string('a', 91) + " (copy 2)", new string('a', 93) + " (copy)", name],
+            Store.All().Select(scenario => scenario.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -259,6 +356,9 @@ public sealed class ScenarioPageTests : IDisposable
         }
         Assert.Equal("Secret plan", Assert.Single(Store.All()).Name);
     }
+
+    private static Task<HttpResponseMessage> Copy(HttpClient browser, long id) =>
+        TemporaryHost.Submit(browser, "/scenarios", "/scenarios?handler=Copy", ("id", $"{id}"));
 
     private static (string, string)[] Fields(params (string Owner, string Name, string From, string UpTo, string Amount)[] incomes) =>
     [
