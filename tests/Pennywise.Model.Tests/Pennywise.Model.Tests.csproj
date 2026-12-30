@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pennywise.Model\Pennywise.Model.csproj" />
+    <ProjectReference Include="..\..\tools\Pennywise.Measure\Pennywise.Measure.csproj" />
   </ItemGroup>
 
 </Project>
