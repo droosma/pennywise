@@ -18,8 +18,8 @@ public sealed class ReserveReader(BalanceStore balances, TransactionStore transa
     public IReadOnlyDictionary<long, ReserveState> ForDeposit(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
         On(lines, Deposits.ReserveDate(date));
 
-    public IReadOnlySet<long> Full(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
-        Deposits.Full(lines, ForDeposit(lines, date), date);
+    public IReadOnlyDictionary<long, decimal> Added(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
+        Deposits.Added(lines, ForDeposit(lines, date), date);
 
     public DepositOutlook Outlook(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Income> incomes, DateOnly today)
     {

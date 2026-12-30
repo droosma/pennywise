@@ -7,56 +7,69 @@ public sealed record DepositBasis(DateOnly Date, IReadOnlyDictionary<long, Reser
 
 public static class Deposits
 {
-    public static DateOnly ReserveDate(DateOnly date) => new DateOnly(date.Year, date.Month, 1).AddDays(-1);
+    public static DateOnly ReserveDate(DateOnly date) => FirstOf(date).AddDays(-1);
 
-    public static IReadOnlySet<long> Full(IReadOnlyList<BudgetLine> lines, IReadOnlyDictionary<long, ReserveState> reserves,
-        DateOnly date) => lines
-        .Where(line => line.Kind == LineKind.Reserve && line.PerYear(date) > 0
-            && reserves.TryGetValue(line.Id, out var state) && state.Balance >= Math.Floor(line.PerYear(date) * 100) / 100)
-        .Select(line => line.Id)
-        .ToHashSet();
+    public static IReadOnlyDictionary<long, decimal> Added(IReadOnlyList<BudgetLine> lines,
+        IReadOnlyDictionary<long, ReserveState> reserves, DateOnly date) => lines
+        .Where(line => line.Kind == LineKind.Reserve && line.PerYear(date) > 0 && reserves.ContainsKey(line.Id))
+        .ToDictionary(line => line.Id, line =>
+        {
+            var target = line.PerYear(FirstOf(date));
+            return Math.Max(0m, Math.Min(target / 12, Left(target, reserves[line.Id])));
+        });
 
     public static DepositMonth For(DateOnly month, IReadOnlyList<BudgetLine> lines,
         IReadOnlyDictionary<long, ReserveState> reserves, IReadOnlyList<Income> incomes, DepositBasis? before = null)
     {
-        var total = Cents(BudgetView.JointPerMonthOn(lines, month, Full(lines, reserves, month)));
+        var total = Cents(BudgetView.JointPerMonthOn(lines, month, Added(lines, reserves, month)));
         var reasons = before is null
             ? []
             : LineReasons(month, lines, reserves, before).Concat(IncomeReasons(month, incomes, before.Date)).ToList();
-        return new DepositMonth(new DateOnly(month.Year, month.Month, 1), total, Shares.Divide(total, incomes, month), reasons);
+        return new DepositMonth(FirstOf(month), total, Shares.Divide(total, incomes, month), reasons);
     }
 
     private static IEnumerable<string> LineReasons(DateOnly month, IReadOnlyList<BudgetLine> lines,
         IReadOnlyDictionary<long, ReserveState> reserves, DepositBasis before)
     {
-        var full = Full(lines, reserves, month);
-        var wasFull = Full(lines, before.Reserves, before.Date);
+        var added = Added(lines, reserves, month);
+        var wasAdded = Added(lines, before.Reserves, before.Date);
         foreach (var line in lines.Where(line => line.Owner == BudgetView.Joint)
             .OrderBy(line => line.Name, StringComparer.Ordinal).ThenBy(line => line.Part, StringComparer.Ordinal))
         {
-            var then = wasFull.Contains(line.Id) ? 0m : line.PerMonth(before.Date);
-            var now = full.Contains(line.Id) ? 0m : line.PerMonth(month);
+            var reserve = added.ContainsKey(line.Id);
+            var then = wasAdded.TryGetValue(line.Id, out var earlier) ? earlier : line.PerMonth(before.Date);
+            var now = added.TryGetValue(line.Id, out var later) ? later : line.PerMonth(month);
             var change = Cents(now - then);
             if (change == 0m)
             {
                 continue;
             }
 
+            var full = reserve && now == 0m;
+            var wasFull = wasAdded.ContainsKey(line.Id) && then == 0m;
+            var target = line.PerYear(FirstOf(month));
+            var oldTarget = line.PerYear(FirstOf(before.Date));
             var name = line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
-            var what = (line.On(before.Date), line.On(month)) switch
+            var difference = $"{Money.Euro(Math.Abs(change))} {(change > 0 ? "more" : "less")}";
+            yield return (line.On(before.Date), line.On(month)) switch
             {
-                (null, _) => "starts",
-                (_, null) => "stops",
-                _ when full.Contains(line.Id) && !wasFull.Contains(line.Id) => "is full",
-                _ when wasFull.Contains(line.Id) && !full.Contains(line.Id) =>
-                    Used(line.Id, month, before)
-                        ? "was used"
-                        : "is not full any more",
-                _ => "has a new amount",
+                (null, _) => $"{name} starts: {difference}",
+                (_, null) => $"{name} stops: {difference}",
+                _ when full && !wasFull => $"{name} is full: {difference}",
+                _ when wasFull && Used(line.Id, month, before) => $"{name} was used: {difference}",
+                _ when reserve && !full && target > oldTarget => Left(target, reserves[line.Id]) <= target / 12
+                    ? $"{name} goes up: {Money.Euro(Cents(now))} once"
+                    : $"{name} fills up to its new amount: {Money.Euro(Cents(now))} a month",
+                _ when wasFull => $"{name} is not full any more: {difference}",
+                _ when reserve && change < 0 && target == oldTarget => $"{name} is almost full: {difference}",
+                _ => $"{name} has a new amount: {difference}",
             };
-            yield return $"{name} {what}: {Money.Euro(Math.Abs(change))} {(change > 0 ? "more" : "less")}";
         }
     }
+
+    private static DateOnly FirstOf(DateOnly date) => new(date.Year, date.Month, 1);
+
+    private static decimal Left(decimal target, ReserveState state) => Math.Floor(target * 100) / 100 - Cents(state.Balance);
 
     private static bool Used(long lineId, DateOnly month, DepositBasis before) => before.Payments.Any(payment =>
         payment.Transaction.Date > ReserveDate(before.Date) && payment.Transaction.Date <= ReserveDate(month)

@@ -34,7 +34,7 @@ public class DepositTests
 
         var (_, november) = Months(10, [higher], Incomes, []);
 
-        Assert.Equal(["Pest control is not full any more: € 33,33 more"], november.Reasons);
+        Assert.Equal(["Pest control fills up to its new amount: € 33,33 a month"], november.Reasons);
     }
 
     [Fact]
@@ -119,20 +119,91 @@ public class DepositTests
         Assert.Equal(["Pest control is not full any more: € 16,67 more"], july.Reasons);
     }
 
-    [Fact]
-    public void A_new_reserve_with_a_start_date_counts_until_twelve_deposits_filled_it()
+    [Theory]
+    [InlineData(100, 8.33)]
+    [InlineData(200, 16.67)]
+    public void A_reserve_that_starts_at_nothing_is_full_after_twelve_deposits(int perYear, double perMonth)
     {
-        var first = new DateOnly(2027, 1, 1);
-        var line = Pests with { Versions = [new(200, Rhythm.Yearly, first)] };
+        var line = Line(2, "Pest control", LineKind.Reserve, perYear, Rhythm.Yearly);
+        var starts = Starts(new ReserveStart(new(2026, 12, 31), 0));
 
-        decimal Total(int month) => Deposits.For(first.AddMonths(month), [line],
-            Reserves.States([line], [], Starts(), true, Deposits.ReserveDate(first.AddMonths(month))), Incomes).Total;
-        decimal Held(int month) =>
-            Reserves.States([line], [], Starts(), true, first.AddMonths(month))[line.Id].Balance;
+        var totals = Enumerable.Range(0, 13).Select(month => new DateOnly(2027, 1, 1).AddMonths(month))
+            .Select(date => Deposits.For(date, [line],
+                Reserves.States([line], [], starts, true, Deposits.ReserveDate(date)), Incomes).Total);
 
-        Assert.All(Enumerable.Range(0, 12), month => Assert.Equal(16.67m, Total(month)));
-        Assert.Equal(0m, Total(12));
-        Assert.Equal((16.67m, 33.33m), (Math.Round(Held(0), 2), Math.Round(Held(1), 2)));
+        Assert.Equal([.. Enumerable.Repeat((decimal)perMonth, 12), 0m], totals);
+    }
+
+    [Fact]
+    public void A_new_reserve_with_a_start_date_is_full_from_that_date()
+    {
+        var line = Pests with { Versions = [new(200, Rhythm.Yearly, new DateOnly(2027, 1, 1))] };
+
+        ReserveState On(DateOnly date) => Reserves.States([line], [], Starts(), true, date)[line.Id];
+
+        Assert.Equal((0m, 200m, 200m), (On(new(2026, 12, 30)).Balance, On(new(2027, 1, 1)).Balance, On(new(2027, 2, 1)).Balance));
+        Assert.Equal(0m, Deposits.For(new(2027, 1, 1), [line],
+            Reserves.States([line], [], Starts(), true, new(2026, 12, 31)), Incomes).Total);
+    }
+
+    [Fact]
+    public void A_small_raise_of_a_full_reserve_is_added_once()
+    {
+        var line = Raised(2, "Pest control", 360, 384);
+
+        var (january, february) = (Unsaid(1, line), Unsaid(2, line));
+
+        Assert.Equal((24m, 0m), (january.Total, february.Total));
+        Assert.Equal(["Pest control goes up: € 24,00 once"], january.Reasons);
+        Assert.Equal(["Pest control is full: € 24,00 less"], february.Reasons);
+    }
+
+    [Fact]
+    public void A_large_raise_of_a_full_reserve_fills_it_month_by_month()
+    {
+        var line = Raised(2, "Pest control", 200, 400);
+
+        Assert.Equal([.. Enumerable.Repeat(33.33m, 6), 0m], Enumerable.Range(1, 7).Select(month => Unsaid(month, line).Total));
+        Assert.Equal(["Pest control fills up to its new amount: € 33,33 a month"], Unsaid(1, line).Reasons);
+    }
+
+    [Fact]
+    public void Two_reserves_that_go_up_in_one_month_are_both_named()
+    {
+        var january = Unsaid(1, Raised(2, "Pest control", 360, 384), Raised(3, "Roof", 200, 400));
+
+        Assert.Equal(57.33m, january.Total);
+        Assert.Equal(["Pest control goes up: € 24,00 once", "Roof fills up to its new amount: € 33,33 a month"],
+            january.Reasons);
+    }
+
+    [Fact]
+    public void A_lower_amount_adds_nothing_and_leaves_the_rest_without_a_purpose()
+    {
+        var line = Raised(2, "Pest control", 384, 360);
+        var january = new DateOnly(2027, 1, 1);
+
+        var pot = Pots.Contents(new PotInput(new Account(1, "NL00TEST0123456789", "Bills account", AccountKind.Bills, "joint"),
+            new Balance(1, january, 384, "Sam"), 0, [line], [], new Dictionary<long, int>(), new Dictionary<long, ReserveStart>(), 0),
+            january);
+
+        Assert.Equal(0m, Unsaid(1, line).Total);
+        Assert.Equal((360m, 24m), (pot.ReservesHeld, pot.NoPurpose));
+    }
+
+    private static DepositMonth Unsaid(int month, params BudgetLine[] lines)
+    {
+        var date = new DateOnly(2027, month, 1);
+        var before = date.AddMonths(-1);
+        var reserves = Reserves.States(lines, [], Starts(), true, Deposits.ReserveDate(before));
+        return Deposits.For(date, lines, Reserves.States(lines, [], Starts(), true, Deposits.ReserveDate(date)), Incomes,
+            new DepositBasis(before, reserves, []));
+    }
+
+    private static BudgetLine Raised(long id, string name, int from, int to)
+    {
+        var line = Line(id, name, LineKind.Reserve, from, Rhythm.Yearly);
+        return line with { Versions = [.. line.Versions, new(to, Rhythm.Yearly, new DateOnly(2027, 1, 1))] };
     }
 
     private static DepositMonth Month(int month, bool unsaidIsFull, ReserveStart[] starts)
@@ -147,7 +218,7 @@ public class DepositTests
     private static (DepositMonth Now, DepositMonth Next) Months(int month, IReadOnlyList<BudgetLine> lines,
         IReadOnlyList<Income> incomes, IReadOnlyList<Payment> payments)
     {
-        var starts = Starts(new ReserveStart(new(2027, 5, 15), 183.34m));
+        var starts = Starts(new ReserveStart(new(2027, 5, 15), 183.33m));
         var now = new DateOnly(2027, month, 20);
         var next = new DateOnly(2027, month + 1, 1);
         var before = Reserves.States(lines, payments, starts, false, Deposits.ReserveDate(now));

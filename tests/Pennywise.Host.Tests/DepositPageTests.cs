@@ -30,7 +30,7 @@ public sealed class DepositPageTests : IDisposable
     public async Task A_reserve_that_fills_lowers_next_month_and_the_start_page_says_so()
     {
         var browser = await SignedIn();
-        Sample(setAside: 183.34m);
+        Sample(setAside: 183.33m);
 
         var page = await Get(browser, "/budget/inleg");
         var start = await Get(browser, "/");
@@ -186,26 +186,31 @@ public sealed class DepositPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_new_reserve_with_a_start_date_starts_at_nothing_on_every_page()
+    public async Task A_raised_reserve_has_the_same_amounts_in_the_app_and_the_excel_file_in_each_month()
     {
         var browser = await SignedIn();
-        _host.Services.GetRequiredService<TransactionStore>()
-            .AddAccount("NL00TEST0123456789", "Bills account", AccountKind.Bills, "joint");
-        var pests = Budget.AddLine(new NewLine("joint", "Home", "Pest control", null, LineKind.Reserve,
-            new AmountVersion(200, Rhythm.Yearly, new(2027, 1, 1))), User);
+        var pests = Sample(setAside: null);
+        Budget.ChangeAmount(pests, new AmountVersion(400, Rhythm.Yearly, new(2027, 1, 1)), null, User);
 
-        var settings = await Get(browser, "/instellingen");
-        var start = await Get(browser, "/");
-        _clock.Fixed = new DateTimeOffset(new DateOnly(2027, 2, 1), new TimeOnly(12, 0), TimeSpan.Zero);
-        var deposit = await Get(browser, "/budget/inleg");
-        var later = await Get(browser, "/instellingen");
+        foreach (var (month, held, prefill, perMonth, total) in new[]
+        {
+            (1, 233.33, "233,33", 33.33, "933<small>,33"),
+            (2, 266.67, "266,66", 33.33, "933<small>,33"),
+            (6, 400, "400,00", 33.33, "933<small>,33"),
+            (7, 400, "400,00", 0, "900<small>,00"),
+        })
+        {
+            _clock.Fixed = new DateTimeOffset(new DateOnly(2027, month, 15), new TimeOnly(12, 0), TimeSpan.Zero);
+            await _host.SignIn(browser, Listed);
 
-        Assert.Contains($"name=\"Reserves[{pests}]\" value=\"0,00\"", settings);
-        Assert.Contains("Nobody said what is already set aside for Pest control, so it starts at nothing on the start date.", start);
-        Assert.DoesNotContain("as full before the first payment", start);
-        Assert.Contains("datum=2027-02-01\">€ 16<small>,67</small></a>", deposit);
-        Assert.DoesNotContain("does not count", deposit);
-        Assert.Contains($"name=\"Reserves[{pests}]\" value=\"33,33\"", later);
+            var excel = await ExcelReserve();
+            var settings = await Get(browser, "/instellingen");
+            var page = await Get(browser, "/budget/inleg");
+
+            Assert.Equal((perMonth, held), (Math.Round(excel.PerMonth, 2), excel.Held));
+            Assert.Contains($"name=\"Reserves[{pests}]\" value=\"{prefill}\"", settings);
+            Assert.Contains($"datum=2027-{month:00}-15\">€ {total}</small></a>", page);
+        }
     }
 
     [Fact]
