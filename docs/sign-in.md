@@ -23,7 +23,7 @@ Set the client ID and the secret as environment variables. Never put the secret 
 ```bash
 export Auth__Microsoft__ClientId='<application (client) ID>'
 export Auth__Microsoft__ClientSecret='<secret value>'
-dotnet run --project src/Pennywise.Host
+dotnet run -c Release --no-launch-profile --project src/Pennywise.Host -- --urls http://localhost:5090
 ```
 
 Pennywise needs both variables at each start. Without them, the sign-in page says `Signing in with Microsoft is not set up`.
@@ -40,7 +40,7 @@ Do this for the first user, when the list is empty.
 
    ```bash
    export Auth__AllowedUsers__0='aad:<tenant id>:<object id>'
-   dotnet run --project src/Pennywise.Host
+   dotnet run -c Release --no-launch-profile --project src/Pennywise.Host -- --urls http://localhost:5090
    ```
 
 6. Open <http://localhost:5090> again. You see the page `Overview`.
@@ -79,7 +79,7 @@ An account from before this choice has the sign-in name of its owner. When that 
 
 ## Sign-in without Microsoft, for development
 
-A Debug build in the Development environment has a fake account. `dotnet run` gives both. Use a data folder for development only. If the fake account fills the list of your real data folder, you cannot add your own account with the setting.
+A Debug build in the Development environment has a fake account. `dotnet run` gives both. Use a data folder for development only. Without `Data__Folder`, each start gets a new temporary folder. To keep the data between starts, choose a folder of its own. Pennywise does not start in Development on your [real data](../README.md#development-and-your-data). A folder that an earlier version made is refused too: choose a new one.
 
 ```bash
 export Data__Folder="$HOME/pennywise-dev"

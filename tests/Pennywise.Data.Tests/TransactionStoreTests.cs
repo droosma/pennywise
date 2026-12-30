@@ -18,7 +18,7 @@ public sealed class TransactionStoreTests : IDisposable
     public TransactionStoreTests()
     {
         _database = new Database(Path.Combine(_root, "data"));
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         _store = new TransactionStore(_database);
         _bills = _store.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
         _savings = _store.AddAccount(Savings, "Savings", AccountKind.Pot, "joint");

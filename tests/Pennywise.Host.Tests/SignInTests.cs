@@ -313,7 +313,7 @@ public sealed class SignInTests : IDisposable
     public void The_allowed_users_do_not_refill_a_list_that_has_users()
     {
         var database = new Database(_host.Folder);
-        Migrator.Run(database);
+        Migrator.Run(database, development: true);
         new Users(database).Add("aad:kept", "Robin", DateTimeOffset.UnixEpoch);
 
         _host.CreateClient();

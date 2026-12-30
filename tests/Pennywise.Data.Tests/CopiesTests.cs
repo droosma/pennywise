@@ -26,7 +26,7 @@ public sealed class CopiesTests : IDisposable
     [Fact]
     public void A_copy_opens_as_a_database_with_the_same_rows_while_the_app_writes()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         var users = new Users(_database);
         users.Add("aad:t:a", "Robin", Monday);
         using var writer = _database.Open();
@@ -48,7 +48,7 @@ public sealed class CopiesTests : IDisposable
     [Fact]
     public void A_copy_with_the_same_name_is_replaced()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         _copies.Make(Copies.Daily, Monday);
         new Users(_database).Add("aad:t:a", "Robin", Monday);
 
@@ -65,7 +65,7 @@ public sealed class CopiesTests : IDisposable
             return;
 
         const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         Directory.CreateDirectory(_copies.Folder);
         File.SetUnixFileMode(_copies.Folder, ownerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
 
@@ -77,7 +77,7 @@ public sealed class CopiesTests : IDisposable
     [Fact]
     public void The_15th_daily_copy_removes_the_oldest_daily_one_and_no_migration_copy()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         _copies.Make("before-0001", Monday.AddDays(-30));
         File.WriteAllText(Path.Combine(_copies.Folder, "eigen-kopie.db"), "");
         for (var day = 0; day < 15; day++)
@@ -97,7 +97,7 @@ public sealed class CopiesTests : IDisposable
     [Fact]
     public void The_6th_migration_copy_removes_the_oldest_migration_one_and_no_daily_copy()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         _copies.Make(Copies.Daily, Monday.AddDays(-30));
         for (var number = 1; number <= 6; number++)
             _copies.Make($"before-000{number}", Monday);
@@ -113,7 +113,7 @@ public sealed class CopiesTests : IDisposable
     [Fact]
     public void A_copy_from_before_a_migration_opens_with_the_old_number()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         new Users(_database).Add("aad:t:a", "Robin", Monday);
         Migrator.Script next = new(Latest + 1, "9999_next", "CREATE TABLE later(id TEXT)");
 
@@ -129,8 +129,8 @@ public sealed class CopiesTests : IDisposable
     [Fact]
     public void A_new_database_and_an_up_to_date_one_get_no_migration_copy()
     {
-        Migrator.Run(_database);
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
+        Migrator.Run(_database, development: true);
 
         Assert.False(Directory.Exists(_copies.Folder));
     }
@@ -138,7 +138,7 @@ public sealed class CopiesTests : IDisposable
     [Fact]
     public void A_migration_without_a_copy_does_not_run_and_says_why()
     {
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         File.WriteAllText(_copies.Folder, "");
         Migrator.Script next = new(Latest + 1, "9999_next", "CREATE TABLE later(id TEXT)");
 

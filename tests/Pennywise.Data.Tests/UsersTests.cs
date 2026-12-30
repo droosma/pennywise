@@ -14,7 +14,7 @@ public sealed class UsersTests : IDisposable
     public UsersTests()
     {
         var database = new Database(_root);
-        Migrator.Run(database);
+        Migrator.Run(database, development: true);
         _users = new Users(database);
         _accounts = new TransactionStore(database);
         _budget = new BudgetStore(database, TimeProvider.System);

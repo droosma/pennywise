@@ -10,7 +10,7 @@ public sealed class SignedOutSessionsTests : IDisposable
     public SignedOutSessionsTests()
     {
         _database = new Database(_folder);
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
     }
 
     public void Dispose()

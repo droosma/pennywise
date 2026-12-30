@@ -18,7 +18,7 @@ public sealed class BudgetStoreTests : IDisposable
     public BudgetStoreTests()
     {
         _database = new Database(Path.Combine(_root, "data"));
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         _store = new BudgetStore(_database, _clock);
     }
 

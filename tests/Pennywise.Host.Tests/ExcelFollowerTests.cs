@@ -23,7 +23,7 @@ public sealed class ExcelFollowerTests : IDisposable
     public ExcelFollowerTests()
     {
         _database = new Database(_root);
-        Migrator.Run(_database);
+        Migrator.Run(_database, development: true);
         _store = new BudgetStore(_database, _time);
         _folder = Path.Combine(_root, "excel");
     }

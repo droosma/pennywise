@@ -90,6 +90,7 @@ public sealed class DataFolderTests : IDisposable
             command.ExecuteNonQuery();
         }
 
+        _host.Environment = "Production";
         var error = Assert.Throws<InvalidOperationException>(() => _host.CreateClient());
 
         Assert.Contains("Start a newer version of Pennywise", error.Message);
