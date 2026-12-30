@@ -37,7 +37,7 @@
     var outside = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.Outside).ToList();
     var questions = added.Where(row => !result.Placed.ContainsKey(row.Id)).ToList();
 
-<partial name="_OwnAccountsFirst" model="Model.Guessed" />
+<partial name="_NextSteps" model="Model.Next" />
     @if (Model.MayBeCutOff)
     {
 <section class="card" role="alert">

@@ -25,6 +25,13 @@
 </section>
 }
 <partial name="_OwnAccountsFirst" model="Model.Guessed" />
+<partial name="_ModelState" />
+@if (Model.Ready > 0)
+{
+<section class="card">
+<p><a href="/transacties/voorstellen">@(Model.Ready == 1 ? "1 proposal" : $"{Model.Ready} proposals") to approve at once</a></p>
+</section>
+}
 @if (Model.Active is null && Model.Questions.Count == 0)
 {
 <section class="card">
@@ -41,7 +48,7 @@ else
 }
 @foreach (var question in Model.Questions)
 {
-    await Show(new Pennywise.Host.Pages.Transactions.Card(question, new Pennywise.Host.Pages.Transactions.Answer(), null, [], null));
+    await Show(Model.Fresh(question));
 }
 
 @{
@@ -50,6 +57,7 @@ else
         var question = card.Question;
         var latest = question.Latest.Transaction;
         var open = card.Unsaved || ReferenceEquals(card, Model.Active);
+        var thought = ReferenceEquals(card, Model.Active) ? null : Model.Thought(question);
 <section class="question card">
 <h2>@Pennywise.Host.PlacementWords.Who(latest)</h2>
 <p>@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments"), total <strong>@Dutch.Euro(question.Total)</strong></p>
@@ -71,7 +79,11 @@ else
 </tbody></table>
 </details>
 }
-<details open="@open">
+@if (thought is not null)
+{
+<p>@Model.Thinks(thought)<br><small>@thought.Reason</small></p>
+}
+<details open="@(open || thought is not null)">
 <summary>Answer</summary>
 @{ await Html.RenderPartialAsync("_AnswerForm", ((Pennywise.Host.Pages.Transactions.AnswerPageModel)Model, card)); }
 </details>

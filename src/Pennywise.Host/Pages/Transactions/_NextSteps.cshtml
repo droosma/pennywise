@@ -1,0 +1,41 @@
+@model Pennywise.Host.Pages.Transactions.NextSteps
+@if (Model.OwnAccounts + Model.Proposals + Model.Rest > 0)
+{
+<section class="card">
+<h2>First your own accounts, then the proposals, then the rest</h2>
+<ol>
+<li>
+@if (Model.OwnAccounts > 0)
+{
+<p>@(Model.OwnAccounts == 1 ? "1 account looks" : $"{Model.OwnAccounts} accounts look") like your own. Confirm them at once, and the transfers to them need no answer.</p>
+<p class="links"><a href="/transacties/eigen-rekeningen">Confirm own accounts</a></p>
+}
+else
+{
+<p>No own accounts to confirm.</p>
+}
+</li>
+<li>
+@if (Model.Proposals > 0)
+{
+<p class="links"><a href="/transacties/voorstellen">Proposals to approve: @Model.Proposals</a></p>
+}
+else
+{
+<p>Proposals to approve: 0</p>
+}
+</li>
+<li>
+@if (Model.Rest > 0)
+{
+<p class="links"><a href="/transacties/vragen">Other questions: @Model.Rest</a></p>
+}
+else
+{
+<p>Other questions: 0</p>
+}
+</li>
+</ol>
+<partial name="_ModelState" />
+</section>
+}

@@ -30,6 +30,7 @@ builder.Services.AddSingleton<OpenQuestions>();
 builder.Services.AddSingleton<OwnAccountGuesses>();
 var modelProblem = builder.AddModel();
 builder.Services.AddSingleton<ProposalStore>();
+builder.Services.AddSingleton<OpenProposals>();
 builder.Services.AddSingleton<ProposalWorker>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ProposalWorker>());
 builder.Services.AddRazorPages();
