@@ -16,12 +16,7 @@ public static partial class Dutch
         "July", "August", "September", "October", "November", "December",
     ];
 
-    public static string Euro(decimal amount)
-    {
-        var rounded = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
-        var sign = rounded < 0 ? "-" : "";
-        return $"{sign}€ {Math.Abs(rounded).ToString("N2", Numbers)}";
-    }
+    public static string Euro(decimal amount) => Money.Euro(amount);
 
     public static HtmlString Amount(decimal amount)
     {

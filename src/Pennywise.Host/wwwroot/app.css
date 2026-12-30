@@ -446,3 +446,14 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 
 .row .when { flex: 1 1 0; }
 .row .when small { display: block; }
+
+/* The deposit of this month and the next, and a reserve that does not count: its reason shows on a phone too */
+.ledger.deposit { --cols: minmax(0, 1fr) 9rem 9rem; }
+.ledger.deposit a.n { text-decoration: none; }
+.ledger.deposit a.n:hover { text-decoration: underline; }
+@media (max-width: 44rem) {
+  .ledger.deposit { --cols: minmax(0, 1fr) 6.5rem 6.5rem; font-size: .875rem; }
+  .ledger.deposit .r { gap: 0 8px; }
+  .ledger.deposit .r > :nth-child(2) { display: block; }
+  .ledger .r.full > .how { display: block; grid-column: 1 / -1; grid-row: 2; }
+}

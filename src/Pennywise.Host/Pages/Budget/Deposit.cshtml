@@ -1,0 +1,83 @@
+@page "/budget/inleg"
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@model DepositModel
+@{
+    ViewData["Title"] = "Deposit";
+    var now = Model.Outlook.Now;
+    var next = Model.Outlook.Next;
+    var nowName = $"{Dutch.Month(now.Month.Month)} {now.Month.Year}";
+    var nextName = $"{Dutch.Month(next.Month.Month)} {next.Month.Year}";
+}
+<div class="sheet">
+<p class="links"><a href="/budget">Back to the budget</a></p>
+@if (Model.Empty)
+{
+<section class="card">
+<h2>There is no budget yet</h2>
+<p>Without budget lines there is nothing to deposit.</p>
+<p><a class="button" href="/budget/start">Fill the budget with the start sheet</a></p>
+</section>
+}
+else
+{
+<p>What goes into the joint account per month.</p>
+<div class="ledger deposit">
+<div class="r cap"><span>Person</span><span class="n">@nowName</span><span class="n">@nextName</span></div>
+@foreach (var person in Model.Persons)
+{
+<div class="r">
+<span class="name"><bdi>@person</bdi></span>
+@foreach (var month in new[] { now, next })
+{
+<span class="n">@if (month.Shares.FirstOrDefault(share => share.Owner == person) is { } share)
+{
+@Dutch.Amount(share.PerMonth)
+}</span>
+}
+</div>
+}
+<div class="r sum">
+<span class="name">Total</span>
+<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Today)">@Dutch.Amount(now.Total)</a>
+<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(next.Month)">@Dutch.Amount(next.Total)</a>
+</div>
+</div>
+@if (Model.Persons.Count == 0)
+{
+<p class="notice">There is no income yet, so the total is not divided. <a href="/budget/inkomen">Enter the incomes</a></p>
+}
+<section>
+<h2>What changes in @nextName</h2>
+@if (next.Reasons.Count > 0)
+{
+<ul>
+@foreach (var reason in next.Reasons)
+{
+<li>@reason</li>
+}
+</ul>
+}
+else
+{
+<p>Nothing. It is the same as @(nowName).</p>
+}
+</section>
+@if (Model.FullNext.Count > 0)
+{
+<section>
+<h2>Full in @nextName, does not count</h2>
+<ul>
+@foreach (var reserve in Model.FullNext)
+{
+<li><a href="/transacties?regel=@reserve.LineId">@reserve.Name</a>: @Dutch.Euro(reserve.PerMonth) per month</li>
+}
+</ul>
+@if (Model.Unsaid.Count > 0)
+{
+<p class="muted">Nobody said what is already set aside for @string.Join(", ", Model.Unsaid), so it counts as full before the first payment. <a href="/instellingen">Say what is set aside</a></p>
+}
+</section>
+}
+}
+</div>

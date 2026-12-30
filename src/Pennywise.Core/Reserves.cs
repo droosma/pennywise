@@ -51,6 +51,39 @@ public static class Reserves
         return new ReserveState(balance, target, perMonth, fullOn, shortage);
     }
 
+    public static ReserveStart StartOf(BudgetLine line, ReserveStart? known,
+        IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date)
+    {
+        var firstSpent = spent.Count == 0 ? date : spent.Min(payment => payment.Date);
+        return known ?? new ReserveStart(firstSpent, line.On(date) is null ? 0m : FullYear(line, firstSpent));
+    }
+
+    public static IReadOnlyDictionary<long, ReserveState> States(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
+        IReadOnlyDictionary<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date)
+    {
+        var paid = payments
+            .Where(payment => payment.Transaction.Date <= date)
+            .SelectMany(payment => payment.Parts
+                .Where(part => part.LineId is not null)
+                .Select(part => (LineId: part.LineId!.Value, payment.Transaction.Date, Amount: -part.Amount)))
+            .ToLookup(part => part.LineId);
+        var states = new Dictionary<long, ReserveState>();
+        foreach (var line in lines.Where(line => line.Owner == BudgetView.Joint && line.Kind == LineKind.Reserve))
+        {
+            var known = starts.GetValueOrDefault(line.Id);
+            if (known is null ? !unsaidIsFull : known.Date > date)
+            {
+                continue;
+            }
+
+            var spent = paid[line.Id].Select(part => (part.Date, part.Amount)).ToList();
+            var start = StartOf(line, known, spent, date);
+            states.Add(line.Id, On(line, start.Date, start.Amount, spent, date));
+        }
+
+        return states;
+    }
+
     public static decimal FullYear(BudgetLine line, DateOnly today)
     {
         var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);

@@ -50,6 +50,12 @@ The last choice goes before this table. Lines that changed together are ticked, 
 
 `Undo` in the message takes the new amounts out again, so the budget is as before the save. An amount that you save later counts as if the undone save did not happen. The history keeps both changes. Pennywise refuses it when somebody changed one of these lines after your save. A new amount on the page of a line also has `Undo`. It takes back the amount and the rhythm, not a new name or group.
 
+## Deposit
+
+`Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too.
+
+A [reserve](pot.md) that is full does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. Whether a reserve is full is decided on the last day of the month before. So a reserve that fills, or that you use, changes the deposit from the first day of the next month. An amount that you type on the settings page as already set aside counts the same way.
+
 ## Start dates and changes
 
 A new amount does not replace the old one. It has a date from which it counts (`Counts from`). The form proposes the first day of the next month, in November and December 1 January, or the start of the line when that is later.
@@ -113,11 +119,11 @@ Each sheet holds at most 2000 rows, and a text at most 100 characters. `Van`, `G
 
 Pennywise writes `Pennywise.xlsx` again after every change of the budget or the income, so that you can go on if Pennywise ever stops. It never reads the file, and it overwrites what you change in it.
 
-The file is in the [data folder](../README.md#data-folder), or in the folder of the setting `Excel__Folder`. It holds your budget and income. If you put it in a synced folder, the sync service gets it. It does not hold your payments.
+The file is in the [data folder](../README.md#data-folder), or in the folder of the setting `Excel__Folder`. It holds your budget, your income and what each reserve holds. If you put it in a synced folder, the sync service gets it. It does not hold your payments.
 
 | Sheet | What it holds |
 |---|---|
-| `Budget` | The budget of the date in `Stand op`, one row for each line or part, with formulas for per month, per year, the totals and the shares. Below them, what changes later |
+| `Budget` | The budget of the date in `Stand op`, one row for each line or part, with formulas for per month, per year, the totals and the shares. `Gereserveerd` is what each reserve holds on that date. A full reserve has 0 per month. Below them, what changes later |
 | `Inkomen` | The income of each person on that date |
 | `Geschiedenis` | Every change, the newest first. The text of a change is in English |
 
@@ -127,7 +133,7 @@ Pennywise writes the file 2 seconds after a change, when it starts, when it stop
 
 1. Copy `Pennywise.xlsx` to a new name. Work only in the copy, because Pennywise overwrites the original if it runs again.
 2. To change a line, change `Bedrag`, `Elke` or `Eenheid` on the sheet `Budget`. The totals and the shares follow.
-3. To stop a line, set its `Bedrag` to 0.
+3. To stop a line, set its `Bedrag` to 0. A full reserve counts again when you make its `Bedrag` per year higher than what it held at the start of the month.
 4. To add a line, insert a row in its group and fill the columns. Copy the formulas of `Per maand` and `Per jaar` from another row. Make sure that the total of the group includes the new row.
 5. To change an income, change `Bedrag per maand` on the sheet `Inkomen`. To add a person, add a row on the sheet `Inkomen` and a row in the share list under the budget, and widen the formulas of that list.
 6. Look at the list `Wat later verandert` under the budget. These changes do not count in the totals. Make each one yourself on its date.

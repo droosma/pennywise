@@ -1,3 +1,4 @@
+using System.Globalization;
 using ClosedXML.Excel;
 using Pennywise.Core;
 
@@ -5,8 +6,10 @@ namespace Pennywise.Excel;
 
 public sealed record SnapshotChange(string When, string Who, string? Line, string What, string? Note);
 
+public sealed record ReserveHolding(decimal Held, decimal HeldForDeposit);
+
 public sealed record BudgetSnapshot(DateOnly Date, IReadOnlyList<BudgetLine> Lines, IReadOnlyList<Income> Incomes,
-    IReadOnlyList<SnapshotChange> History);
+    IReadOnlyList<SnapshotChange> History, IReadOnlyDictionary<long, ReserveHolding>? Reserves = null);
 
 public static class BudgetWorkbook
 {
@@ -63,7 +66,7 @@ public static class BudgetWorkbook
     {
         Text(sheet.Cell(2, 1), "Stand op");
         Day(sheet.Cell(2, 2), snapshot.Date);
-        Header(sheet, 3, "Van", "Groep", "Regel", "Onderdeel", "Soort", "Bedrag", "Elke", "Eenheid", "Per maand", "Per jaar");
+        Header(sheet, 3, "Van", "Groep", "Regel", "Onderdeel", "Soort", "Bedrag", "Elke", "Eenheid", "Per maand", "Per jaar", "Gereserveerd");
         sheet.SheetView.FreezeRows(3);
 
         var lines = snapshot.Lines.ToDictionary(line => line.Id);
@@ -80,7 +83,10 @@ public static class BudgetWorkbook
             {
                 var first = row;
                 foreach (var leaf in Leaves(group))
-                    Line(sheet, row++, lines[leaf.LineId!.Value], leaf.Version!);
+                {
+                    var id = leaf.LineId!.Value;
+                    Line(sheet, row++, lines[id], leaf.Version!, snapshot.Reserves?.GetValueOrDefault(id));
+                }
 
                 Text(sheet.Cell(row, 1), Label(owner));
                 Text(sheet.Cell(row, 2), $"Totaal {group.Name}");
@@ -93,7 +99,7 @@ public static class BudgetWorkbook
             Text(sheet.Cell(row, 1), $"Totaal {Label(owner)}");
             Sums(sheet, row, totals.Count == 0 ? "0" : string.Join('+', totals.Select(total => $"J{total}")));
             sheet.Row(row).Style.Font.Bold = true;
-            sheet.Range(row, 1, row, 10).Style.Border.TopBorder = XLBorderStyleValues.Thin;
+            sheet.Range(row, 1, row, 11).Style.Border.TopBorder = XLBorderStyleValues.Thin;
             if (owner == BudgetView.Joint)
                 joint = row;
             row += 2;
@@ -101,13 +107,13 @@ public static class BudgetWorkbook
 
         row = SharesOf(sheet, row, joint, incomes);
         Later(sheet, row, snapshot);
-        Widths(sheet, 24, 22, 24, 18, 14, 14, 14, 10, 14, 14);
+        Widths(sheet, 24, 22, 24, 18, 14, 14, 14, 10, 14, 14, 14);
     }
 
     private static IEnumerable<BudgetRow> Leaves(BudgetRow row) =>
         row.LineId is null ? row.Rows.SelectMany(Leaves) : [row];
 
-    private static void Line(IXLWorksheet sheet, int row, BudgetLine line, AmountVersion version)
+    private static void Line(IXLWorksheet sheet, int row, BudgetLine line, AmountVersion version, ReserveHolding? reserve)
     {
         var (every, unit) = Every(version.Rhythm);
         Text(sheet.Cell(row, 1), Label(line.Owner));
@@ -119,9 +125,18 @@ public static class BudgetWorkbook
         sheet.Cell(row, 7).Value = every;
         Text(sheet.Cell(row, 8), unit);
         Formula(sheet.Cell(row, 9), $"J{row}/12");
-        Formula(sheet.Cell(row, 10),
+        var perYear =
             $"IF(H{row}=\"week\",F{row}*365.25/(7*G{row}),F{row}*12/(G{row}*IF(H{row}=\"jaar\",12,1)))" +
-            $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)");
+            $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)";
+        if (reserve is null)
+        {
+            Formula(sheet.Cell(row, 10), perYear);
+            return;
+        }
+
+        var full = reserve.HeldForDeposit.ToString(CultureInfo.InvariantCulture);
+        Formula(sheet.Cell(row, 10), $"IF(ROUNDDOWN({perYear},2)<={full},0,{perYear})");
+        Amount(sheet.Cell(row, 11), reserve.Held);
     }
 
     private static (int Every, string Unit) Every(Rhythm rhythm) => rhythm switch

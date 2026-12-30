@@ -58,6 +58,10 @@
     async Task Line(BudgetRow row, string level)
     {
         var name = row.Name ?? "No part";
+        if (row.Full)
+        {
+            level += " full";
+        }
         if (row.LineId is { } id && ViewData["Rows"] is IndexModel rows)
         {
             var edit = rows.Row(id);
@@ -75,6 +79,11 @@
     string How(BudgetRow row)
     {
         var version = row.Version!;
+        if (row.Full)
+        {
+            return $"{Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)} · reserve · full, does not count";
+        }
+
         var often = (version.Rhythm.Months, version.Rhythm.Weeks) switch
         {
             (1, _) => null,

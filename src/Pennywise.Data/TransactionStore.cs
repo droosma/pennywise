@@ -34,6 +34,8 @@ public sealed record Answered(MadeRule? Rule);
 
 public sealed class TransactionStore(Database database)
 {
+    public event Action? Written;
+
     public IReadOnlyList<Account> Accounts()
     {
         using var connection = database.Open();
@@ -441,6 +443,7 @@ public sealed class TransactionStore(Database database)
         using var transaction = connection.BeginTransaction();
         var result = write(connection, transaction);
         transaction.Commit();
+        Written?.Invoke();
         return result;
     }
 
