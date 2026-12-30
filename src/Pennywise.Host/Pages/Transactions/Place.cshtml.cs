@@ -142,8 +142,7 @@ public sealed class PlaceModel(
 
         _payment = payment;
         var question = Core.Questions.Group([new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)])[0];
-        var counter = Account.Normalize(payment.Transaction.CounterAccount);
-        _ownAccount = Words.Accounts.Any(account => account.Id != payment.AccountId && Account.Normalize(account.Number) == counter);
+        _ownAccount = Core.Rules.Match(payment.Transaction, Words.Accounts, []) is RuleTarget.Transfer;
         Question = _ownAccount ? question with { Conditions = null } : question;
         return true;
     }

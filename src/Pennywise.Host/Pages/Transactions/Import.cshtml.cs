@@ -28,9 +28,7 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
 
     public bool MayBeCutOff { get; private set; }
 
-    public IReadOnlyDictionary<long, BudgetLine> Lines { get; private set; } = new Dictionary<long, BudgetLine>();
-
-    public IReadOnlyDictionary<long, Account> Accounts { get; private set; } = new Dictionary<long, Account>();
+    public PlacementWords Words { get; private set; } = null!;
 
     public void OnGet(string? fout)
     {
@@ -77,8 +75,7 @@ public sealed class ImportModel(TransactionStore store, BudgetStore budget, User
         Rows = rows.Count;
         Period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
         MayBeCutOff = read.MayBeCutOff;
-        Lines = budget.Lines().ToDictionary(line => line.Id);
-        Accounts = store.Accounts().ToDictionary(account => account.Id);
+        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
     }
 
     private bool AddAccounts(List<BankTransaction> rows, List<AccountForm> filled)

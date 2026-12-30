@@ -10,7 +10,7 @@ public sealed class IndexModel(
 {
     public const int PageSize = 50;
 
-    private IReadOnlyList<(string Value, string Label)> _owners = [];
+    private IReadOnlyDictionary<string, string> _names = new Dictionary<string, string>();
 
     private IReadOnlyDictionary<long, Rule> _rules = new Dictionary<long, Rule>();
 
@@ -34,8 +34,8 @@ public sealed class IndexModel(
 
     public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? pagina, string? melding)
     {
-        _owners = AccountForm.Owners(users);
-        Words = new PlacementWords(budget.Lines(), store.Accounts(), _owners);
+        _names = BudgetForms.Names(users);
+        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
         _rules = rules.All().ToDictionary(rule => rule.Id);
         Notice = notices.Find(melding);
 
@@ -90,8 +90,10 @@ public sealed class IndexModel(
         var part = row.Parts[0];
         if (part.UserId is { } user)
         {
-            var name = _owners.FirstOrDefault(owner => owner.Value == user).Label;
-            return ($"Placed by {name ?? "somebody who is no longer on the list"}", null);
+            var name = _names.TryGetValue(user, out var known)
+                ? known.Length > 0 ? known : user
+                : "somebody who is no longer on the list";
+            return ($"Placed by {name}", null);
         }
 
         if (part.RuleId is not { } id)
