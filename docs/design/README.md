@@ -91,6 +91,7 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [b
 10. The menu with the name and `Sign out` is one row from 1100 pixels.
 11. **A page is judged with the full made-up household**, dark and light, at 1280 and 390 pixels: more than 50 budget lines, three budgets, a year of payments. A page that is only seen with three rows has not been seen.
 12. **A history answers "what did it do to the total?"** Example: [history.html](history.html). First the difference in the year, then one row for each change: from when, which line, was, is, and the difference per month. Who typed it and the note are behind a click. What does not change an amount is behind one link, and the first import is not a change.
+13. **The timeline shows where money goes.** Example: [timeline.html](timeline.html). Time runs down, the newest at the top; each account is a vertical line. A payment is a dot on its account, with the budget line behind the colour of its group; a move between own accounts is one curved line. A colour never stands without its name, and the list has the same payments.
 
 ## Rules for messages
 
