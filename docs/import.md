@@ -41,7 +41,7 @@ A drop of a file on another page of Pennywise does nothing.
 
 ### A new account
 
-When a file is of an account that Pennywise does not know, it stores nothing of that file yet and asks for a name (`Name`), a kind (`Kind`) and whose it is (`Whose`). The other files are saved. Fill these in and choose that file again.
+When a file is of an account that Pennywise does not know, it stores nothing of that file yet and asks for a name (`Name`), a kind (`Kind`) and whose it is (`Whose`). The other files are saved. Fill these in and choose that file again. Files that you drop or choose before these fields are filled in are added to the ones that wait.
 
 | Kind | Meaning |
 |---|---|

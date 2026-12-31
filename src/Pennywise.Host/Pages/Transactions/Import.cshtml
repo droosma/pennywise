@@ -18,7 +18,7 @@
 }
 @if (Model.Files.Count > 0)
 {
-    var saved = Model.Files.Any(file => file.Counts is not null);
+    var saved = Model.Files.Any(file => file.Status != "Not saved");
 <section class="card files" role="status">
 <h2>@(saved ? "Imported" : "Nothing is saved")</h2>
 <ul>

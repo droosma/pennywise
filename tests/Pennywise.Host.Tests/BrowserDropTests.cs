@@ -66,13 +66,13 @@ public sealed class BrowserDropTests : IDisposable
     public async Task A_drop_before_the_new_account_is_filled_in_waits_and_still_names_the_left_out_file()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");
-        var file = Write("new.csv", Csv("N1").Replace(Bills + ";", "NL00TEST0000000006;"));
+        var file = Write("new.csv", UnknownCsv("N1"));
         await chrome.Drop(5, 300, file);
         await chrome.WaitFor("document.querySelector('fieldset') !== null && document.readyState === 'complete'");
 
         await chrome.Drop(5, 300, file, Write("photo.jpg", "not a statement"));
         await chrome.WaitFor("document.querySelector('.progress').textContent.includes('Fill in')");
-        var progress = await chrome.Evaluate("[...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|')");
+        var progress = await Progress(chrome);
 
         Assert.Equal("photo.jpg: not a CSV file, left out|1 file chosen. Fill in the account and press Import.", progress);
         Assert.Empty(Store.Unplaced());
@@ -84,6 +84,56 @@ public sealed class BrowserDropTests : IDisposable
 
         Assert.Contains("photo.jpg", await chrome.Evaluate("document.querySelector('.files').textContent"));
         Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_second_drop_while_the_new_account_is_not_filled_in_keeps_the_first_files()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Drop(5, 300, Write("new.csv", UnknownCsv("N1")));
+        await chrome.WaitFor("document.querySelector('fieldset') !== null && document.readyState === 'complete'");
+
+        await chrome.Drop(5, 300, Write("a.csv", Csv("A1")));
+        await chrome.Drop(5, 300, Write("b.csv", Csv("B1")));
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('2 files')");
+
+        Assert.Equal("a.csv,b.csv", await chrome.Evaluate("[...document.querySelector('input[type=file]').files].map(f => f.name)"));
+    }
+
+    [Fact]
+    public async Task Files_that_are_chosen_while_an_import_runs_do_not_start_another_one()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Evaluate("document.querySelector('#import').addEventListener('submit', e => e.preventDefault())");
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")));
+        await chrome.WaitFor("document.querySelector('.progress').textContent !== ''");
+
+        await chrome.Choose("input[type=file]", Write("b.csv", Csv("B1")));
+
+        Assert.Equal("a.csv: importing…", await chrome.Evaluate("document.querySelector('.progress').textContent"));
+    }
+
+    [Fact]
+    public async Task A_drop_without_a_CSV_file_says_that_nothing_is_imported()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+
+        await chrome.Drop(5, 300, Write("photo.jpg", "not a statement"));
+        await chrome.WaitFor("document.querySelector('.progress').textContent !== ''");
+
+        Assert.Equal("photo.jpg: not a CSV file, left out|Nothing is imported.", await Progress(chrome));
+    }
+
+    [Fact]
+    public async Task A_drop_of_more_than_20_files_says_that_nothing_is_imported()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+
+        await chrome.Drop(5, 300, [.. Enumerable.Range(1, 21).Select(number => Write($"{number}.csv", Csv($"A{number}")))]);
+        await chrome.WaitFor("document.querySelector('.progress').textContent !== ''");
+
+        Assert.Equal("Choose at most 20 files at once. Nothing is imported.", await Progress(chrome));
+        Assert.Empty(Store.Unplaced());
     }
 
     [Fact]
@@ -122,6 +172,11 @@ public sealed class BrowserDropTests : IDisposable
 
         return chrome;
     }
+
+    private static Task<string> Progress(Chrome chrome) =>
+        chrome.Evaluate("[...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|')");
+
+    private static string UnknownCsv(string reference) => Csv(reference).Replace(Bills + ";", "NL00TEST0000000006;");
 
     private string Write(string name, string content)
     {
