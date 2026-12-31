@@ -136,6 +136,7 @@ public static partial class IngCsv
         var counter = Account.Normalize(field(3).Length > 0 ? field(3) : said.Value("IBAN") ?? "");
         var name = field(1);
         var description = said.Description;
+        var toSavings = false;
         if (counter.Length == 0)
         {
             if (Savings().Match(name) is { Success: true } inName)
@@ -145,18 +146,21 @@ public static partial class IngCsv
                 name = inName.Groups["account"].Value;
                 description = Without(description);
                 description = description.Length > 0 ? description : rest;
+                toSavings = true;
             }
             else if (Savings().Match(description) is { Success: true } inText)
             {
                 counter = inText.Groups["number"].Value.ToUpperInvariant();
                 name = inText.Groups["account"].Value;
                 description = Without(description);
+                toSavings = true;
             }
         }
 
-        content = IngKey.Hash(account, field(0), (sign * amount).ToString("0.00", CultureInfo.InvariantCulture), name, counter,
+        content = IngKey.Hash(account, field(0), (sign * amount).ToString("0.00", CultureInfo.InvariantCulture),
+            toSavings ? "" : name, counter,
             description, said.Value("Mandate") ?? "", said.Value("Creditor") ?? "", said.Value("Reference") ?? "",
-            Digits().Replace(said.Value("Time") ?? "", ""), said.Value("Term") ?? "");
+            Digits().Replace(said.Value("Time") ?? "", ""), said.Value("Term") ?? "", said.Value("Transaction") ?? "");
         payment = new BankTransaction(account, "", date, sign * amount, counter,
             field(4) == CardPayment ? WithoutPlace(name) : name, field(7), description,
             said.Value("Mandate"), said.Value("Creditor"));
@@ -234,7 +238,7 @@ public static partial class IngCsv
             "Creditor" => IbanValue().IsMatch(next),
             "Time" or "ValueDate" => DateValue().IsMatch(next),
             "Card" => next.Length > 0 && char.IsAsciiDigit(next[0]),
-            "Mandate" or "Term" or "Reference" => CodeValue().IsMatch(next),
+            "Mandate" or "Term" or "Reference" or "Transaction" => CodeValue().IsMatch(next),
             "Name" or "OtherParty" => next.Length > 0 && !char.IsLower(next[0]),
             _ => true,
         };
@@ -243,6 +247,7 @@ public static partial class IngCsv
     [GeneratedRegex(@"(?<!\S)(?:(?<Name>Name|Naam)|(?<Description>Description|Omschrijving)|(?<IBAN>IBAN)|" +
         @"(?<Reference>Reference|Kenmerk)|(?<Mandate>Mandate ID|Machtiging ID)|(?<Creditor>Creditor ID|Incassant ID)|" +
         @"(?<Time>Date/time|Datum/Tijd)|(?<ValueDate>Value date|Valutadatum)|(?<Card>Card sequence no\.?|Card no|Pasvolgnr)|(?<Term>Term)|" +
+        @"(?<Transaction>Transaction|Transactie)|" +
         @"(?<OtherParty>Other party)):\s*")]
     private static partial Regex Label();
 
