@@ -270,7 +270,7 @@ When another rule also matches payments that went back to the questions, that ru
 
 ## Find and correct payments
 
-`Transactions` (`/transacties`) shows the payments, the newest first, 50 on a page. Filter by `Budget line`, `From`, `Up to and including` and `Search` (the title, the name, the description, the other account, the reference, the mandate or the creditor ID), and select `Show`. The total is of all payments that match, on all pages. With a filter on a budget line, only the part of a split payment on that line counts.
+`Transactions` (`/transacties`) shows the payments in one line each, the newest first, under a heading for each month with what went out and what came in. These totals leave out moves between own accounts, except on `Own accounts` and on the list of one account. Select a payment, or press Enter, to open it: what the bank says, who or which rule placed it, the parts of a split, and `Change the budget line`, `Split` and `Give it a name`. The search field finds a name, an amount such as `58,40`, a budget line, the description, the other account, the reference, the mandate or the creditor ID. The chips show `All`, `To do`, the joint budget, each person, `Own accounts` or `Not in the budget`. `More filters` holds one budget line and the dates. A filtered list also shows the total of all payments that match. With a filter on a budget line or a person, only the part of a split payment that matches counts. A page has 100 payments; `Show earlier` goes back in time. The page of a budget line shows its payments in the same way.
 
 ### Money that comes back on a cost
 
@@ -282,4 +282,4 @@ A repayment is never the last payment of a bill, so it does not change what must
 
 Each placed payment says who or what placed it: a person, a rule, or `Recognised as an own account`.
 
-To correct one, select `Place differently`, give the new answer and select `Save`. Only this payment moves. With `Always do this from now on`, the new rule replaces a rule with the same conditions, and places open payments. Other payments that are already placed stay where they are. When the rule that placed the payment before still exists and says something else, the page tells you, with a link to it.
+To correct one, open it, select `Change the budget line`, give the new answer and select `Save`. Only this payment moves. With `Always do this from now on`, the new rule replaces a rule with the same conditions, and places open payments. Other payments that are already placed stay where they are. When the rule that placed the payment before still exists and says something else, the page tells you, with a link to it.

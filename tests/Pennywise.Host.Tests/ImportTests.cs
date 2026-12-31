@@ -43,7 +43,7 @@ public sealed partial class ImportTests : IDisposable
         Assert.Contains("1 December 2026 up to and including 20 December 2026 · 5 new", page);
         Assert.Contains("Rows in the file: <strong>5</strong>", page);
         AssertCounts(page, added: 5, onLines: 1, transfers: 1, outside: 1, questions: 2, known: 0, errors: 0);
-        Assert.Contains("Voorbeeld Hypotheken 2 December 2026 Wonen · Hypotheek -€ 1.234,56", Text(page));
+        Assert.Contains("2 Voorbeeld Hypotheken Hypotheek Wonen − € 1.234,56", Regex.Replace(Text(page), @"\s+", " "));
         Assert.Contains("Transfer, own account Sparen", page);
         Assert.Contains("Outside the budget: cadeau", page);
         Assert.Equal(2, Store.Unplaced().Count);
@@ -546,7 +546,7 @@ public sealed partial class ImportTests : IDisposable
 
     private static string Text(string page) => Space().Replace(Tag().Replace(Cents().Replace(BankSays().Replace(page, ""), ""), " "), " ");
 
-    [GeneratedRegex("<details class=\"behind bank\">.*?</details>", RegexOptions.Singleline)]
+    [GeneratedRegex("<details class=\"behind bank\"[^>]*>.*?</details>", RegexOptions.Singleline)]
     private static partial Regex BankSays();
 
     [GeneratedRegex("</?small>(?=,)|(?<=,[0-9]{2})</small>")]

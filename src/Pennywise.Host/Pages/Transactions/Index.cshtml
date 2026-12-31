@@ -5,10 +5,16 @@
 @model IndexModel
 @{
     ViewData["Title"] = "Transactions";
+    ViewData["OwnHead"] = true;
     var filter = Model.Filter;
 }
-<p class="links"><a href="/transacties/inlezen">Import a file</a> <a href="/transacties/regels">Rules for payments</a> <a href="/transacties/rekeningen">Own accounts</a></p>
+<div class="sheet wide">
+<div class="head"><div><h1>Transactions</h1></div>
+<p class="tools"><a class="button" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/regels">Rules</a><a class="button plain" href="/transacties/rekeningen">Accounts</a></p></div>
+@if (Model.Rows?.Notice is null || !Model.Rows.Shown.Any(row => row.Payment.Id == Model.Rows.Open))
+{
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+}
 @foreach (var warning in Model.Warnings)
 {
 <p class="notice" role="alert">@warning</p>
@@ -21,19 +27,36 @@
 }
 else
 {
-<form class="filter" method="get" action="/transacties">
+<form class="txf" method="get" action="/transacties">
+<input type="search" name="zoek" value="@filter.Search" placeholder="Search a name, an amount or a budget line" aria-label="Search">
+<nav class="chips" aria-label="Show">
+@foreach (var chip in Model.Chips)
+{
+<a class="chip@(chip.On ? " on" : "")" href="@chip.Url" aria-current="@(chip.On ? "true" : null)">@chip.Label@if (chip.Count is { } count) {<text> <b>@count</b></text>}</a>
+}
+</nav>
+<details class="filters" open="@(filter.LineId is not null || filter.From is not null || filter.Until is not null)">
+<summary>More filters</summary>
+<div class="filter">
 <label>Budget line
 <select name="regel">
 <option value="">All budget lines</option>
-@foreach (var line in Model.Words.Lines)
+@foreach (var owner in Model.Words.Lines.GroupBy(line => Model.Words.Person(line) ?? "Joint"))
 {
-<option value="@line.Id" selected="@(line.Id == filter.LineId)">@Model.Words.Line(line.Id)</option>
+<optgroup label="@owner.Key">
+@foreach (var line in owner)
+{
+<option value="@line.Id" selected="@(line.Id == filter.LineId)">@line.Group · @Model.Words.Named(line)</option>
+}
+</optgroup>
 }
 </select>
 </label>
 <label>From <input type="date" name="van" value="@(filter.From is { } from ? BudgetForms.Input(from) : "")"></label>
 <label>Up to and including <input type="date" name="tot" value="@(filter.Until is { } until ? BudgetForms.Input(until) : "")"></label>
-<label>Search <input type="search" name="zoek" value="@filter.Search"></label>
+<button class="plain">Show</button>
+</div>
+</details>
 @if (filter.RuleId is { } rule)
 {
 <input type="hidden" name="door" value="@rule">
@@ -42,12 +65,15 @@ else
 {
 <input type="hidden" name="rekening" value="@account">
 }
-<button>Show</button>
-</form>
-@if (filter != new PaymentFilter())
+@if (Model.Toon is { } toon)
 {
-<p class="links"><a href="/transacties">Show all</a></p>
+<input type="hidden" name="toon" value="@toon">
 }
+@if (filter.Owner is { } wie)
+{
+<input type="hidden" name="wie" value="@wie">
+}
+</form>
 @if (filter.RuleId is not null)
 {
 <p class="notice">You only see payments that one rule placed.</p>
@@ -56,10 +82,13 @@ else
 {
 <p class="notice">You only see payments of the account <bdi>@accountName</bdi>.</p>
 }
-<div class="sheet">
+@if (filter != new PaymentFilter())
+{
 <div class="total">
 @{
-    var counted = AnswerPageModel.Count(Model.List.Rows.Count) + (filter.LineId is { } chosen ? $" on {Model.Words.Line(chosen)}" : "");
+    var chosen = filter.LineId is { } chosenLine ? Model.Words.Find(chosenLine) : null;
+    var counted = AnswerPageModel.Count(Model.List.Rows.Count)
+        + (chosen is null ? "" : $" on {Model.Words.PersonFirst(chosen.Id)}");
 }
 @if (Model.Costs is not { } costs)
 {
@@ -75,79 +104,35 @@ else
     await Html.RenderPartialAsync("/Pages/Shared/_Costs.cshtml",
         new CostsShown(costs, filter.LineId!.Value, null, Model.WholeLine));
 }
-@if (filter.LineId is not null)
+@if (filter.LineId is not null || filter.Owner is not null)
 {
-<p class="hint">Of a split payment, only the part on this budget line counts.</p>
+<p class="hint">Of a split payment, only the part on @(filter.LineId is null ? "these budget lines" : "this budget line") counts.</p>
 }
 @if (Model.List.Unplaced is { Count: > 0 } unplaced)
 {
 <p class="hint">Of these not placed yet: @AnswerPageModel.Count(unplaced.Count), total @Dutch.Euro(unplaced.Sum(row => row.Amount)). <a href="/transacties/vragen">Go to the questions</a></p>
 }
 </div>
-@if (Model.List.Rows.Count > 0)
-{
-<table class="pick paid"><thead><tr><th>Payment</th><th>Belongs to</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var row in Model.Shown)
-{
-    var payment = row.Payment.Transaction;
-    var read = Model.Words.Read(payment);
-<tr class="payment">
-<td class="what"><strong>@read.Title</strong>
-<small>@Dutch.Date(payment.Date)</small>
-@if (read.Line.Length > 0)
-{
-<small>@read.Line</small>
+<p class="links"><a href="/transacties">Show all</a></p>
 }
-<partial name="_BankSays" model="payment" />
-@if (row.Amount != payment.Amount)
+@if (!Model.Rows!.WithTransfers && Model.List.Rows.Any(row => row.Parts.Any(part => part.OtherAccountId is not null)))
 {
-<small>Part of @Dutch.Euro(payment.Amount)</small>
+<p class="hint">The totals of a month leave out moves between own accounts.</p>
 }
-</td>
-<td class="belongs">
-@if (row.Parts.Count == 0)
-{
-<div>Not placed yet. <a href="/transacties/vragen">Answer</a></div>
-}
-else if (row.Parts.Count == 1)
-{
-<div>@Model.Words.Belongs(row.Parts[0])</div>
-}
-else
-{
-@foreach (var part in row.Parts)
-{
-<div>@Model.Words.Belongs(part): @Dutch.Euro(part.Amount)</div>
-}
-}
-@if (Model.Words.AboveLines(row.Payment) is { } above)
-{
-<small>@above</small>
-}
-@if (Model.PlacedBy(row) is var (text, link))
-{
-<small>@if (link is null) { @text } else { <a href="@link">@text</a> }</small>
-<div class="links"><a href="/transacties/anders/@(row.Payment.Id)?terug=@Uri.EscapeDataString(Model.ListUrl(Model.Number))">Place differently</a></div>
-}
-</td>
-<td class="n amount">@Dutch.Amount(row.Amount)</td>
-</tr>
-}
-</tbody></table>
-}
+<partial name="/Pages/Shared/_Payments.cshtml" model="Model.Rows" />
 @if (Model.Pages > 1)
 {
 <nav class="links" aria-label="Pages">
 @if (Model.Number > 1)
 {
-<a href="@Model.ListUrl(Model.Number - 1)">Previous</a>
+<a href="@Model.ListUrl(Model.Number - 1)">Show later</a>
 }
 <span>Page @Model.Number of @Model.Pages</span>
 @if (Model.Number < Model.Pages)
 {
-<a href="@Model.ListUrl(Model.Number + 1)">Next</a>
+<a href="@Model.ListUrl(Model.Number + 1)">Show earlier</a>
 }
 </nav>
 }
-</div>
 }
+</div>

@@ -29,6 +29,23 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         return $"{line.Group} · {name}{owner}";
     }
 
+    public BudgetLine Find(long lineId) => Lines.Single(line => line.Id == lineId);
+
+    public string? Person(BudgetLine line) =>
+        line.Owner == BudgetView.Joint ? null : AccountForm.Label(owners, line.Owner);
+
+    public string Named(BudgetLine line) =>
+        line.Part is null || line.Part == Person(line) ? line.Name : line.Title;
+
+    public string PersonFirst(long lineId)
+    {
+        var line = Find(lineId);
+        var person = Person(line) is { } owner ? $"{owner}: " : "";
+        return $"{person}{line.Group} · {Named(line)}";
+    }
+
+    public string BelongsPersonFirst(PlacedPart part) => part.LineId is { } line ? PersonFirst(line) : Belongs(part);
+
     public string Account(long accountId) => Accounts.Single(account => account.Id == accountId).Name;
 
     public string Belongs(PlacedPart part) =>

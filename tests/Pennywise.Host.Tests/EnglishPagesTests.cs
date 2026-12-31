@@ -149,6 +149,6 @@ public sealed partial class EnglishPagesTests : IDisposable
         RegexOptions.IgnoreCase)]
     private static partial Regex DutchWord();
 
-    [GeneratedRegex("<td class=\"n amount\">")]
+    [GeneratedRegex("<(td|span) class=\"n amount\">")]
     private static partial Regex AmountCell();
 }

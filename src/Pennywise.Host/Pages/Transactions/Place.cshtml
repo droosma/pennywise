@@ -4,7 +4,7 @@
 @using Pennywise.Host.Pages.Transactions
 @model PlaceModel
 @{
-    ViewData["Title"] = "Place differently";
+    ViewData["Title"] = Model.Payment.Parts.Count == 0 ? "What was this for?" : "Change the budget line";
     var row = Model.Payment.Transaction;
 }
 <p class="links"><a href="@Model.Back">Back to the list</a></p>

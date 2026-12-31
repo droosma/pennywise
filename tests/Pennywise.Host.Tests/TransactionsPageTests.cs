@@ -28,6 +28,8 @@ public sealed partial class TransactionsPageTests : IDisposable
 
     private RuleStore Rules => _host.Services.GetRequiredService<RuleStore>();
 
+    private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
+
     [Fact]
     public async Task A_line_shows_only_its_part_of_a_split_payment_and_the_total_counts_that_part()
     {
@@ -476,20 +478,20 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_page_has_fifty_rows_and_the_total_is_of_the_whole_list()
+    public async Task A_page_has_a_hundred_rows_and_the_total_is_of_the_whole_list()
     {
         var browser = await SignedIn();
-        foreach (var number in Enumerable.Range(1, 51))
+        foreach (var number in Enumerable.Range(1, 101))
             Add("2026-03-01", -1m, $"Winkel {number}");
 
-        var first = await Get(browser, Page);
-        var second = await Get(browser, $"{Page}?pagina=2");
+        var first = await Get(browser, $"{Page}?zoek=Winkel");
+        var second = await Get(browser, $"{Page}?zoek=Winkel&pagina=2");
 
-        Assert.Contains("51 payments</span><strong>Total -€ 51,00</strong>", first);
-        Assert.Equal(50, Row().Count(first));
-        Assert.Contains("href=\"/transacties?pagina=2\">Next</a>", first);
+        Assert.Contains("101 payments</span><strong>Total -€ 101,00</strong>", first);
+        Assert.Equal(100, Row().Count(first));
+        Assert.Contains("href=\"/transacties?zoek=Winkel&pagina=2\">Show earlier</a>", first);
         Assert.Equal(1, Row().Count(second));
-        Assert.Contains("Total -€ 51,00", second);
+        Assert.Contains("Total -€ 101,00", second);
     }
 
     [Fact]
@@ -502,7 +504,7 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         Assert.Contains("This budget line does not exist.", page);
         Assert.Contains("That date is not right: “morgen”.", page);
-        Assert.Contains("1 payment</span>", page);
+        Assert.Equal(1, Row().Count(page));
     }
 
     [Fact]
@@ -534,7 +536,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         var page = await Get(browser, $"{Page}?rekening=99");
 
         Assert.Contains("This account does not exist. You see the payments of all accounts.", page);
-        Assert.Contains("1 payment</span>", page);
+        Assert.Equal(1, Row().Count(page));
     }
 
     [Fact]
@@ -566,6 +568,142 @@ public sealed partial class TransactionsPageTests : IDisposable
         var browser = await SignedIn();
 
         Assert.Contains("There are no payments yet.", await Get(browser, Page));
+    }
+
+    [Fact]
+    public async Task A_line_of_a_person_has_the_person_before_it_and_never_behind_it()
+    {
+        var browser = await SignedIn();
+        var motor = Budget.AddLine(new NewLine("Sam", "Motorcycle", "Insurance", null, LineKind.Bill,
+            new AmountVersion(58.40m, Rhythm.EveryMonths(1), null)), User);
+        Store.Place(Add("2026-03-16", -58.40m, "Motor Voorbeeld"), new Placement.OnLines([(motor, -58.40m)]), new PlacedBy.Person(User));
+
+        var page = await Get(browser, Page);
+        var filtered = await Get(browser, $"{Page}?regel={motor}");
+
+        Assert.Contains("<b class=\"person\">Sam</b><span>Insurance</span><small>Motorcycle</small>", page);
+        Assert.Contains("on Sam: Motorcycle · Insurance</span>", filtered);
+        Assert.DoesNotContain("· Sam", page);
+        Assert.DoesNotContain("· Sam", filtered);
+    }
+
+    [Theory]
+    [InlineData("58,40")]
+    [InlineData("Motor+Voorbeeld")]
+    [InlineData("Motorcycle")]
+    public async Task A_search_finds_an_amount_a_name_and_a_budget_line(string search)
+    {
+        var browser = await SignedIn();
+        var motor = Budget.AddLine(new NewLine("Sam", "Motorcycle", "Insurance", null, LineKind.Bill,
+            new AmountVersion(58.40m, Rhythm.EveryMonths(1), null)), User);
+        Store.Place(Add("2026-03-16", -58.40m, "Motor Voorbeeld"), new Placement.OnLines([(motor, -58.40m)]), new PlacedBy.Person(User));
+        Add("2026-03-17", -12m, "Winkel");
+
+        var page = await Get(browser, $"{Page}?zoek={search}");
+
+        Assert.Equal(1, Row().Count(page));
+        Assert.Contains("<strong>Motor Voorbeeld</strong>", page);
+    }
+
+    [Fact]
+    public async Task The_chip_to_do_has_the_number_of_the_menu_and_shows_what_is_not_placed()
+    {
+        var browser = await SignedIn();
+        Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Add("2026-03-02", -20m, "Winkel");
+        Store.Place(Add("2026-03-03", -10m, "Kapper"), new Placement.Outside("cadeau"), new PlacedBy.Person(User));
+
+        var page = await Get(browser, $"{Page}?toon=te-doen");
+
+        Assert.Contains("Questions (2)</a>", page);
+        Assert.Contains("To do <b>2</b></a>", page);
+        Assert.Equal(2, Row().Count(page));
+        Assert.Contains(">What was this for?</a>", page);
+        Assert.DoesNotContain("Kapper", page);
+    }
+
+    [Fact]
+    public async Task A_split_payment_says_in_how_many_parts_and_shows_them_when_opened()
+    {
+        var browser = await SignedIn();
+        var parts = new[] { "Building", "Contents", "Legal", "Liability", "Travel" }
+            .Select(part => Budget.AddLine(new NewLine("joint", "Home", "Insurance", part, LineKind.Bill,
+                new AmountVersion(10m, Rhythm.EveryMonths(1), null)), User))
+            .ToList();
+        Store.Place(Add("2026-03-18", -50m, "Verzekeraar"),
+            new Placement.OnLines([.. parts.Select(line => (line, -10m))]), new PlacedBy.Person(User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<span>Insurance, 5 parts</span><small>Home</small>", page);
+        Assert.Equal(5, Regex.Count(page, "<li><span>"));
+        Assert.Contains("Insurance (Travel) <small>Home</small>\n</span><span class=\"n\">− € 10<small>,00</small>", page);
+    }
+
+    [Fact]
+    public async Task Months_say_what_went_out_and_came_in_without_moves_between_own_accounts()
+    {
+        const string savings = "NL00TEST0000000002";
+        var browser = await SignedIn();
+        Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Add("2026-03-02", 100m, "Werkgever");
+        var other = Store.AddAccount(savings, "Sparen", AccountKind.Pot, "joint");
+        Store.Place(Add("2026-03-03", -400m, "Sparen"), new Placement.Transfer(other), new PlacedBy.Person(User));
+
+        var all = await Get(browser, Page);
+        var own = await Get(browser, $"{Page}?toon=eigen");
+
+        Assert.Contains("<h2>March 2026<span class=\"n\">− € 30<small>,00</small></span><span class=\"n in\">+ € 100<small>,00</small>", all);
+        Assert.Contains("The totals of a month leave out moves between own accounts.", all);
+        Assert.Contains("class=\"tx move\"", all);
+        Assert.Contains("<h2>March 2026<span class=\"n\">− € 400<small>,00</small>", own);
+    }
+
+    [Fact]
+    public async Task A_changed_payment_comes_back_open_at_the_same_row_on_the_list_and_on_the_line()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Person(User));
+        var line = await Get(browser, $"/budget/regel/{sewer}");
+        Assert.DoesNotContain("id=\"payments\"", line);
+        var link = Link().Match(await Get(browser, Page)).Groups[1].Value;
+
+        var saved = await Place(browser, link, ("Lines", $"{sewer}"));
+        var after = await Get(browser, saved.Headers.Location!.OriginalString);
+
+        Assert.EndsWith($"&rij={payment}", saved.Headers.Location!.OriginalString);
+        Assert.Contains($"id=\"r{payment}\" open", after);
+        Assert.Contains("<summary autofocus", after);
+
+        var onLine = await Get(browser, $"/budget/regel/{sewer}");
+        var fromLine = Link().Match(onLine).Groups[1].Value;
+        var back = await Place(browser, fromLine, ("Other", "else"), ("Reason", "cadeau"));
+
+        Assert.Contains($"id=\"r{payment}\"", onLine);
+        Assert.StartsWith($"/budget/regel/{sewer}?melding=", back.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(back.Headers.Location!.OriginalString)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_person_chip_shows_only_the_part_of_that_person()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var gym = Budget.AddLine(new NewLine("Sam", "Sport", "Gym", null, LineKind.Bill,
+            new AmountVersion(10m, Rhythm.EveryMonths(1), null)), User);
+        Store.Place(Add("2026-03-01", -30m, "Sportschool"), new Placement.OnLines([(water, -20m), (gym, -10m)]), new PlacedBy.Person(User));
+        Add("2026-03-02", -5m, "Winkel");
+
+        var page = await Get(browser, $"{Page}?wie=Sam");
+        var unknown = await Get(browser, $"{Page}?wie=Nobody");
+
+        Assert.Equal(1, Row().Count(page));
+        Assert.Contains("Part of -€ 30,00", page);
+        Assert.Contains("1 payment</span><strong>Total -€ 10,00</strong>", page);
+        Assert.Contains("This choice does not exist.", unknown);
     }
 
     private long AddLine(string name) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
@@ -627,6 +765,6 @@ public sealed partial class TransactionsPageTests : IDisposable
     [GeneratedRegex("href=\"(/transacties/anders/[^\"]+)\"")]
     private static partial Regex Link();
 
-    [GeneratedRegex("<tr class=\"payment\">")]
+    [GeneratedRegex("<details class=\"tx ")]
     private static partial Regex Row();
 }

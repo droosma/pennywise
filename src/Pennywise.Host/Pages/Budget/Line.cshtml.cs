@@ -31,8 +31,11 @@ public sealed class LineForm
 [ExpiredForm]
 public sealed class LineModel(
     BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices,
-    TransactionStore transactions, BalanceStore balances, TimeProvider time) : PageModel
+    TransactionStore transactions, RuleStore rules, BankNames names, BalanceStore balances, TimeProvider time) : PageModel
 {
+    private const int Listed = 100;
+
+    public PaymentRows? Rows { get; private set; }
     private ReserveBook? _book;
     private IReadOnlyList<BudgetLine> _lines = [];
 
@@ -66,12 +69,14 @@ public sealed class LineModel(
     };
 
     public IActionResult OnGet(long? id, string? melding, string? fout, string? bedrag, string? vanaf,
-        string? groep, string? van)
+        string? groep, string? van, long? rij)
     {
         if (!Load(id))
             return Missing();
 
         Notice = fout == "verlopen" ? Host.Notice.Expired : (object?)notices.FindChange(melding) ?? notices.Find(melding);
+        if (Line is not null)
+            Rows = PaymentsOf(Line.Id, rij);
         Form = Stored(DateOnly.TryParseExact(vanaf, DateFormat, out var at) ? at : null);
         if (Line is not null && Dutch.TryAmount(bedrag ?? "", out var amount))
             Form.Amount = Input(amount);
@@ -82,6 +87,19 @@ public sealed class LineModel(
         }
 
         return Page();
+    }
+
+    private PaymentRows PaymentsOf(long lineId, long? rij)
+    {
+        var words = new PlacementWords(_lines, transactions.Accounts(), AccountForm.Owners(users), names.Read());
+        var list = PaymentList.Of(Book.Payments, new PaymentFilter(lineId), words.Naming, _lines);
+        var shown = list.Rows.Where((row, index) => index < Listed || row.Payment.Id == rij).ToList();
+        return new PaymentRows(
+            words, list, shown, rules.All().ToDictionary(rule => rule.Id), Names(users), $"/budget/regel/{lineId}")
+        {
+            HiddenLine = lineId,
+            Open = rij,
+        };
     }
 
     public IActionResult OnPost(long? id, LineForm form)

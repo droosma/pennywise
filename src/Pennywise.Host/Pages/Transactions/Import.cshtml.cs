@@ -32,7 +32,7 @@ public sealed record ImportedFile(
 public sealed class ImportModel(
     TransactionStore store, BalanceStore balances, BudgetStore budget, Users users, Importer importer,
     OwnAccountGuesses guesses, OpenQuestions open, OpenProposals proposed, TogetherProposals together,
-    BankNames names) : PageModel
+    BankNames names, RuleStore rules) : PageModel
 {
     public const int FileLimit = 10 * 1024 * 1024;
     public const int FileCount = 20;
@@ -40,6 +40,12 @@ public sealed class ImportModel(
     private const string TooLarge = "This file is larger than 10 MB. Nothing is saved. Download a shorter period at Knab.";
 
     private sealed record Upload(string FileName, List<BankTransaction> Rows, KnabResult? Read, string? Problem);
+
+    private IReadOnlyDictionary<long, Payment> _stored = new Dictionary<long, Payment>();
+
+    private IReadOnlyDictionary<long, Rule> _rules = new Dictionary<long, Rule>();
+
+    private IReadOnlyDictionary<string, string> _users = new Dictionary<string, string>();
 
     public string? Message { get; private set; }
 
@@ -60,6 +66,12 @@ public sealed class ImportModel(
     public string? BillsChange { get; private set; }
 
     public PlacementWords Words { get; private set; } = null!;
+
+    public PaymentRows Listed(IEnumerable<StoredTransaction> added)
+    {
+        var list = PaymentList.Of(added.Select(row => _stored[row.Id]), new PaymentFilter(), Words.Naming);
+        return new PaymentRows(Words, list, list.Rows, _rules, _users, "/transacties");
+    }
 
     public void OnGet(string? fout)
     {
@@ -130,6 +142,9 @@ public sealed class ImportModel(
         Next = new NextSteps(guesses.Read().Guesses.Count, groups.Count, proposed.ModelName is null ? null : ready,
             open.Questions().Count);
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
+        _stored = store.Payments().ToDictionary(payment => payment.Id);
+        _rules = rules.All().ToDictionary(rule => rule.Id);
+        _users = BudgetForms.Names(users);
     }
 
     private static Upload Refused(string fileName, string problem) => new(Path.GetFileName(fileName), [], null, problem);

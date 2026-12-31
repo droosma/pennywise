@@ -6,8 +6,8 @@
 }
 @if (PartyNames.Key(payment) is not null)
 {
-<details class="behind">
-<summary>Call this</summary>
+<details class="behind call">
+<summary class="@ViewData["SummaryClass"]">@(ViewData["Summary"] ?? "Call this")</summary>
 <form method="post" asp-page="/Transactions/Name">
 <input type="hidden" name="id" value="@id">
 <input type="hidden" name="back" value="@back">

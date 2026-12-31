@@ -120,7 +120,7 @@ public sealed class PlaceModel(
     {
         var parts = Store.Payments().Single(payment => payment.Id == id).Parts;
         var row = _payment.Transaction;
-        var now = parts.Count == 1 ? $": {Words.Belongs(parts[0])}" : $" {parts.Count} lines";
+        var now = parts.Count == 1 ? $": {Words.BelongsPersonFirst(parts[0])}" : $" {parts.Count} lines";
         var text = new List<string>
         {
             $"Saved: {Words.Read(row).Title}, {Dutch.Euro(row.Amount)}, {Dutch.Date(row.Date)}",
@@ -153,10 +153,10 @@ public sealed class PlaceModel(
         var key = notices.Add(new Notice(text, link)
         {
             Split = parts.Count > 1
-                ? new SplitShown(parts.Select(part => (Words.Belongs(part), part.Amount)).ToList(), change)
+                ? new SplitShown(parts.Select(part => (Words.BelongsPersonFirst(part), part.Amount)).ToList(), change)
                 : null,
         });
-        return Redirect($"{Back}{(Back.Contains('?') ? '&' : '?')}melding={key}");
+        return Redirect(PaymentReturn.To(Back, key, id));
     }
 
     private PageResult Stale()
@@ -186,7 +186,7 @@ public sealed class PlaceModel(
     private bool Load(long id, string? terug)
     {
         ReadWords();
-        if (Url.IsLocalUrl(terug) && terug.StartsWith("/transacties", StringComparison.Ordinal))
+        if (Url.IsLocalUrl(terug) && PaymentReturn.Allowed(terug))
             Back = terug;
 
         if (Store.Payments().SingleOrDefault(payment => payment.Id == id) is not { } payment)

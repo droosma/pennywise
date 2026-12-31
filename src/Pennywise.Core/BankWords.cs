@@ -3,7 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace Pennywise.Core;
 
-public sealed record Readable(string Title, string Line, string Original);
+public sealed record Readable(string Title, string Line, string Original)
+{
+    public string Due { get; init; } = "";
+}
 
 public sealed record Naming(IReadOnlyList<string> Household)
 {
@@ -27,7 +30,7 @@ public static partial class BankWords
         if (given is not null)
         {
             var said = words.Equals(given, StringComparison.OrdinalIgnoreCase) ? "" : words;
-            return new Readable(given, Short(said, due), payment.Description);
+            return new Readable(given, Short(said, due), payment.Description) { Due = due };
         }
 
         var name = Spaced(payment.CounterName);
@@ -51,7 +54,7 @@ public static partial class BankWords
         if (rest.Equals(shown, StringComparison.OrdinalIgnoreCase))
             rest = "";
 
-        return new Readable(shown, Short(rest, due), payment.Description);
+        return new Readable(shown, Short(rest, due), payment.Description) { Due = due };
     }
 
     public static string Words(BankTransaction payment)

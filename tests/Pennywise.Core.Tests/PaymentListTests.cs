@@ -34,6 +34,49 @@ public sealed class PaymentListTests
     }
 
     [Theory]
+    [InlineData(PaymentKind.ToDo, "1")]
+    [InlineData(PaymentKind.OwnAccounts, "2")]
+    [InlineData(PaymentKind.NotInTheBudget, "3")]
+    public void A_kind_shows_only_its_payments(PaymentKind kind, string found)
+    {
+        var list = PaymentList.Of(
+        [
+            Payment(1, new DateOnly(2026, 1, 1), -1m),
+            Payment(2, new DateOnly(2026, 1, 1), -2m, new PlacedPart(-2m, null, 7, null, null, null)),
+            Payment(3, new DateOnly(2026, 1, 1), -3m, new PlacedPart(-3m, null, null, "gift", null, null)),
+            Payment(4, new DateOnly(2026, 1, 1), -4m, Part(-4m, 1)),
+        ], new PaymentFilter(Kind: kind));
+
+        Assert.Equal(found, string.Join(',', list.Rows.Select(row => row.Payment.Id)));
+    }
+
+    [Fact]
+    public void A_month_sums_what_went_out_and_came_in_and_moves_only_when_asked()
+    {
+        var list = PaymentList.Of(
+        [
+            Payment(1, new DateOnly(2026, 1, 1), -30m),
+            Payment(2, new DateOnly(2026, 1, 2), 100m),
+            Payment(3, new DateOnly(2026, 1, 3), -400m, new PlacedPart(-400m, null, 7, null, null, null)),
+        ], new PaymentFilter());
+
+        Assert.Equal([new MonthTotal(new DateOnly(2026, 1, 1), -30m, 100m)], list.Months(false));
+        Assert.Equal([new MonthTotal(new DateOnly(2026, 1, 1), -430m, 100m)], list.Months(true));
+    }
+
+    [Theory]
+    [InlineData("1234,50", 1)]
+    [InlineData("€ 1.234,50", 1)]
+    [InlineData("234,50", 0)]
+    public void A_search_finds_an_amount_as_it_starts(string search, int found)
+    {
+        var list = PaymentList.Of(
+            [Payment(1, new DateOnly(2026, 1, 1), -1234.50m)], new PaymentFilter(Search: search));
+
+        Assert.Equal(found, list.Rows.Count);
+    }
+
+    [Theory]
     [InlineData("%", 1)]
     [InlineData("_", 2)]
     [InlineData("WINKEL", 3)]
