@@ -36,6 +36,26 @@ public sealed class MovedTests
         Assert.Empty(done.Moved);
     }
 
+    [Fact]
+    public void One_payment_paid_with_two_transfers_is_answered_as_one()
+    {
+        var cost = Pay(-100m, Company);
+        var first = Pay(60m, Savings, new PlacedPart(60m, null, 3, null, null, null));
+        var second = Pay(40m, Savings, new PlacedPart(40m, null, 3, null, null, null));
+        var answered = cost with { Parts = [new PlacedPart(-100m, 7, null, null, "sam", null)] };
+        var later = Pay(-60m, Company);
+        Linked[] linked = [new(cost.Id, first.Id, 3), new(cost.Id, second.Id, 3)];
+
+        var before = Propose([cost, first, second], []);
+        var after = Propose([answered, first, second, later], linked);
+
+        var asked = Assert.Single(before.Moved);
+        Assert.Equal(cost.Id, asked.Payment.Id);
+        Assert.Equal([first.Id, second.Id], asked.Transfers.Select(transfer => transfer.Payment.Id));
+        Assert.Empty(after.Moved);
+        Assert.Empty(after.ToSettle);
+    }
+
     [Theory]
     [InlineData(-88, "Pets", "Vet", "Home", "Water", LineKind.Bill)]
     [InlineData(-88, "Fun", "Holiday", "Home", "Water", LineKind.Saving)]

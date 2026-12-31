@@ -135,6 +135,35 @@ public sealed class MovedPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_costs_paid_with_one_transfer_can_be_undone_in_the_order_they_were_answered()
+    {
+        var browser = await Start(savingsAccountKnown: false);
+        var vet = Line("Pets", "Vet", LineKind.Saving);
+        await Import(browser, Out("01-03-2026", "60,00", "Vet"), Out("01-03-2026", "40,00", "Groomer"),
+            FromSavings("01-03-2026", "100,00"));
+        Store.AddAccount(Savings, "Pets savings", AccountKind.Pot, "joint");
+        Assert.Empty(Payment(100m).Parts);
+        var account = Store.Accounts().Single(own => own.Number == Savings).Id;
+        var first = await Choose(browser, await Get(browser), $"lines:{vet}");
+        Assert.Matches("<span>Used</span><strong><a[^>]*>€ (60|40),00<", await Read(browser, $"/budget/regel/{vet}"));
+        var second = await Choose(browser, first, $"lines:{vet}");
+        Assert.Equal(account, Assert.Single(Payment(100m).Parts).OtherAccountId);
+
+        var one = await TogetherForms.Undo(browser, second, "Vet");
+
+        Assert.DoesNotContain("Not undone", one);
+        Assert.NotNull(Assert.Single(Payment(100m).Parts).OtherAccountId);
+
+        var both = await TogetherForms.Undo(browser, one, "Groomer");
+
+        Assert.DoesNotContain("Not undone", both);
+        Assert.Empty(Payment(-60m).Parts);
+        Assert.Empty(Payment(-40m).Parts);
+        Assert.Empty(Payment(100m).Parts);
+        Assert.Empty(Store.Linked());
+    }
+
+    [Fact]
     public async Task The_next_payment_to_the_same_party_gets_the_line_by_its_rule()
     {
         var browser = await Start();
@@ -343,12 +372,13 @@ public sealed class MovedPageTests : IDisposable
     private static async Task<string> Read(HttpClient browser, string page) =>
         WebUtility.HtmlDecode(await browser.GetStringAsync(page));
 
-    private async Task<HttpClient> Start()
+    private async Task<HttpClient> Start(bool savingsAccountKnown = true)
     {
         var browser = _host.CreateBrowser();
         await _host.SignIn(browser, Listed);
         Store.AddAccount(Joint, "Household", AccountKind.Joint, "joint");
-        Store.AddAccount(Savings, "Pets savings", AccountKind.Pot, "joint");
+        if (savingsAccountKnown)
+            Store.AddAccount(Savings, "Pets savings", AccountKind.Pot, "joint");
         return browser;
     }
 }

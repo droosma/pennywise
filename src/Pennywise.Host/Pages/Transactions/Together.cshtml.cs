@@ -27,6 +27,8 @@ public sealed class TogetherModel(
 
     private PlacementWords _lines = null!;
 
+    private IReadOnlyList<Payment> _payments = [];
+
     private IReadOnlySet<string> _declined = new HashSet<string>();
 
     public TogetherVisit Visit { get; private set; } = null!;
@@ -120,7 +122,7 @@ public sealed class TogetherModel(
         var question = QuestionOf(moved);
         var latest = question.Latest.Transaction;
         var earlier = Core.Questions.Examples(
-            store.Payments().Where(payment => payment.Id != moved.Payment.Id).ToList(), _lines.Naming);
+            _payments.Where(payment => payment.Id != moved.Payment.Id).ToList(), _lines.Naming);
         var choices = Fits.Choices(_lines.Lines, latest.Date);
         var best = Fits.Moved(question, Words.Accounts(moved), _lines.Lines, earlier, _lines.Naming)
             .Select(fit =>
@@ -361,6 +363,7 @@ public sealed class TogetherModel(
     {
         _unplaced = store.Unplaced().Select(payment => payment.Id).ToHashSet();
         _declined = settlements.Declined();
+        _payments = store.Payments();
         _said = store.Linked().Select(link => link.PaymentId).ToHashSet();
         _lines = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
     }
