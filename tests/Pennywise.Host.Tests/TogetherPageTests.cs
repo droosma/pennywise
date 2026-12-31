@@ -191,7 +191,7 @@ public sealed class TogetherPageTests : IDisposable
 
         var refused = WebUtility.HtmlDecode(await TogetherForms.Yes(browser, ask));
 
-        Assert.Contains("<p role=\"alert\"><strong>Nothing is settled: this advance has come back already.", refused);
+        Assert.Contains("<p class=\"warning\" role=\"alert\"><strong>Nothing is settled: this advance has come back already.", refused);
         Assert.Single(Store.Unplaced());
     }
 

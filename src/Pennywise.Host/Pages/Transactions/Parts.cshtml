@@ -13,7 +13,7 @@
 <p class="links"><a href="@(Model.Back.Length > 0 ? Model.Back : $"/transacties/anders/{Model.Payment.Id}")">Back</a></p>
 @if (Model.Message is { } message)
 {
-<section class="card" role="alert"><p><strong>@message</strong></p></section>
+<section class="card warning" role="alert"><p><strong>@message</strong></p></section>
 }
 @if (Model.Done is { } done)
 {
@@ -37,7 +37,7 @@ else
 <input type="hidden" name="New" value="@(Model.Form.New ? "true" : "false")">
 @if (Model.Refused is { } refused)
 {
-<p class="error" role="alert">@refused</p>
+<p class="error warning" role="alert">@refused</p>
 }
 <div class="calc inside">
 <div class="r cap"><strong>Parts</strong><span class="n">in the budget</span><span class="n">in this bill</span><span></span></div>

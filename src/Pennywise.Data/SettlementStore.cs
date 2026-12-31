@@ -20,7 +20,7 @@ public sealed class SettlementStore(Database database)
         {
             if (Seen(connection, transaction, transactionId).AsTransfer is not null)
                 throw new InvalidOperationException(
-                    "A deposit was placed in the meantime. Nothing is saved. Check the list and try again.");
+                    "A deposit was placed in the meantime, so nothing is saved. Check the list and try again.");
 
             TransactionStore.Place(connection, transaction, transactionId, deposit, new PlacedBy.Person(userId));
         }
