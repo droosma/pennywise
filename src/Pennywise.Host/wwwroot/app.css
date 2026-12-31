@@ -799,6 +799,8 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
 /* the start page: deposits that are late are one line, the standing orders and their reasons one message */
 .news.line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; padding-block: 4px; } .news.line > * { margin: 0; } .news.line .links { margin: 0; }
 .news.orders { padding: 12px 16px 2px; } .news.orders .ledger { margin: 0; }
+/* on a wide screen the move stands beside the standing orders, so the money for bills stays in sight */
+@media (min-width: 68.75rem) { main > .news.orders { float: left; width: 44rem; margin-right: 16px; } main > .news.orders ~ * { clear: both; } main > .news.orders + .news.move { clear: none; display: flow-root; } }
 .news .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; } .news .foot > details[open] { flex: 1 0 100%; order: 2; } .news .foot .links { margin: 0 0 0 auto; }
 .news .foot summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
 .news .foot summary::before { content: ""; width: 7px; height: 7px; margin: 0 12px 0 2px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
