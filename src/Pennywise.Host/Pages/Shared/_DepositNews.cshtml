@@ -1,0 +1,19 @@
+@using Pennywise.Host
+@model DepositNews
+<section class="news">
+<h3><a href="/budget/inleg">@Model.Line</a></h3>
+<div class="ledger who">
+<div class="r cap"><span></span><span class="n was">@Dutch.Month(Model.Before.Month)</span><span class="n">@Dutch.Month(Model.Month.Month)</span><span class="n diff">@Model.Column</span></div>
+@foreach (var row in Model.Rows)
+{
+<div class="r"><span class="name"><bdi>@row.Name</bdi></span><span class="n was">@(row.Now is { } now ? Dutch.Amount(now) : null)</span><span class="n"><strong>@Dutch.Amount(row.Next)</strong></span><span class="n diff">@(row.Difference is { } difference ? Dutch.Signed(difference) : null)</span></div>
+}
+</div>
+@if (Model.Reasons.Count > 0)
+{
+<details>
+<summary>Why: @Model.Reasons.Count @(Model.Reasons.Count == 1 ? "change" : "changes")</summary>
+<partial name="_DepositReasons" model="Model" />
+</details>
+}
+</section>

@@ -25,6 +25,17 @@ public static partial class Dutch
         return new HtmlString($"{text[..cents]}<small>{text[cents..]}</small>");
     }
 
+    public static HtmlString Signed(decimal amount)
+    {
+        var cents = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+        var sign = cents > 0 ? "+ " : cents < 0 ? "− " : "";
+        return new HtmlString($"{sign}{Amount(Math.Abs(cents)).Value}");
+    }
+
+    public static string Names(IReadOnlyList<string> names) => names.Count < 2
+        ? string.Concat(names)
+        : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+
     public static IHtmlContent SmallCents(string text) =>
         new HtmlString(Cents().Replace(HtmlEncoder.Default.Encode(text).Replace("&#x20AC;", "€"), "$1<small>$2</small>"));
 

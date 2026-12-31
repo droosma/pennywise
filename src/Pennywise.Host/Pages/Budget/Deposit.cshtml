@@ -165,12 +165,9 @@ else
 <h2>What changes in @nextName</h2>
 @if (next.Reasons.Count > 0)
 {
-<ul>
-@foreach (var reason in next.Reasons)
-{
-<li>@reason</li>
-}
-</ul>
+<div class="news">
+<partial name="_DepositReasons" model="DepositNews.Of(Model.Outlook)" />
+</div>
 }
 else if (Model.Outlook.Differs)
 {

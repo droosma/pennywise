@@ -92,7 +92,7 @@ else
 {
 if (outlook is { Differs: true })
 {
-<p class="notice">From @Dutch.Date(outlook.Next.Month) the deposit changes. @foreach (var reason in outlook.Next.Reasons) {<text>@(reason). </text>}<a href="/budget/inleg">See the deposit</a></p>
+<partial name="_DepositNews" model="DepositNews.Of(outlook)" />
 }
 var shares = view.Members.Where(member => member.Share is not null).ToList();
 if (pot is null)

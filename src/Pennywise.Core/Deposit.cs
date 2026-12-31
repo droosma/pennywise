@@ -1,12 +1,19 @@
 namespace Pennywise.Core;
 
 public sealed record DepositMonth(DateOnly Month, decimal Total, IReadOnlyList<Share> Shares, IReadOnlyList<OwnCosts> Own,
-    IReadOnlyList<string> Reasons)
+    IReadOnlyList<DepositReason> Reasons)
 {
+    public decimal ToDeposit => Total + Own.Sum(costs => costs.PerMonth);
+
     public decimal Should(string person) =>
         (Shares.FirstOrDefault(share => share.Owner == person)?.PerMonth ?? 0m)
         + (Own.FirstOrDefault(costs => costs.Owner == person)?.PerMonth ?? 0m);
 }
+
+public enum DepositChange { Amount, New, Stops, Full, WasUsed, Income }
+
+public sealed record DepositReason(IReadOnlyList<long> LineIds, string Name, IReadOnlyList<string> Persons,
+    DepositChange Change, decimal? PerMonth, bool OnlyThisMonth = false);
 
 public sealed record OwnCostLine(long LineId, string Name, decimal PerMonth, string? Part = null)
 {
@@ -65,7 +72,8 @@ public static class Deposits
         var total = Cents(BudgetView.JointPerMonthOn(lines, month, Added(lines, reserves, month)));
         var reasons = before is null
             ? []
-            : LineReasons(month, lines, reserves, before).Concat(IncomeReasons(month, incomes, before.Date)).ToList();
+            : Together(LineReasons(month, lines, reserves, before)).Concat(IncomeReasons(month, incomes, before.Date))
+                .ToList();
         return new DepositMonth(FirstOf(month), total, Shares.Divide(total, incomes, month),
             Own(month, lines, reserves), reasons);
     }
@@ -86,14 +94,13 @@ public static class Deposits
             .ToList();
     }
 
-    private static IEnumerable<string> LineReasons(DateOnly month, IReadOnlyList<BudgetLine> lines,
-        IReadOnlyDictionary<long, ReserveState> reserves, DepositBasis before)
+    private static IEnumerable<(BudgetLine Line, DepositChange Change, decimal PerMonth, bool Once)> LineReasons(
+        DateOnly month, IReadOnlyList<BudgetLine> lines, IReadOnlyDictionary<long, ReserveState> reserves,
+        DepositBasis before)
     {
         var added = Added(lines, reserves, month);
         var wasAdded = Added(lines, before.Reserves, before.Date);
-        foreach (var line in lines.Where(line => line.PaidFromJoint)
-            .OrderBy(line => line.Owner != BudgetView.Joint).ThenBy(line => line.Owner, StringComparer.Ordinal)
-            .ThenBy(line => line.Name, StringComparer.Ordinal).ThenBy(line => line.Part, StringComparer.Ordinal))
+        foreach (var line in lines.Where(line => line.PaidFromJoint))
         {
             var reserve = added.ContainsKey(line.Id);
             var then = wasAdded.TryGetValue(line.Id, out var earlier) ? earlier : line.PerMonth(before.Date);
@@ -104,29 +111,38 @@ public static class Deposits
                 continue;
             }
 
-            var full = reserve && now == 0m;
             var wasFull = wasAdded.ContainsKey(line.Id) && then == 0m;
             var target = line.PerYear(FirstOf(month));
             var oldTarget = line.PerYear(FirstOf(before.Date));
-            var name = line.Owner == BudgetView.Joint ? line.Title : $"{line.Title} of {line.Owner}";
-            var difference = $"{Money.Euro(Math.Abs(change))} {(change > 0 ? "more" : "less")}";
-            yield return (line.On(before.Date), line.On(month)) switch
+            var once = reserve && change > 0 && now > 0m && Left(target, reserves[line.Id]) <= target / 12;
+            var kind = (line.On(before.Date), line.On(month)) switch
             {
-                (null, _) => $"{name} starts: {difference}",
-                (_, null) => $"{name} stops: {difference}",
-                _ when full && !wasFull => $"{name} is full: {difference}",
+                (null, _) => DepositChange.New,
+                (_, null) => DepositChange.Stops,
+                _ when reserve && now == 0m && !wasFull => DepositChange.Full,
                 _ when reserve && change > 0 && (wasFull || target == oldTarget) && Used(line.Id, month, before) =>
-                    $"{name} was used: {difference}",
-                _ when reserve && !full && target > oldTarget => Left(target, reserves[line.Id]) <= target / 12
-                    ? $"{name} goes up: {Money.Euro(Cents(now))} once"
-                    : $"{name} fills up to its new amount: {Money.Euro(Cents(now))} a month",
-                _ when wasFull => $"{name} is not full any more: {difference}",
-                _ when reserve && change < 0 && target == oldTarget => $"{name} is almost full: {difference}",
-                _ when reserve && target == oldTarget => $"{name} has less set aside: {difference}",
-                _ => $"{name} has a new amount: {difference}",
+                    DepositChange.WasUsed,
+                _ => DepositChange.Amount,
             };
+            yield return (line, kind, change, once);
         }
     }
+
+    private static IEnumerable<DepositReason> Together(
+        IEnumerable<(BudgetLine Line, DepositChange Change, decimal PerMonth, bool Once)> changes) => changes
+        .GroupBy(change => (change.Line.Title, change.Line.Kind, change.Change, change.Once, Up: change.PerMonth > 0,
+            Joint: change.Line.Owner == BudgetView.Joint ? change.Line.Id : 0))
+        .Select(same => new DepositReason(
+            same.Select(change => change.Line.Id).Order().ToList(),
+            same.Key.Title,
+            same.Select(change => change.Line.Owner).Where(owner => owner != BudgetView.Joint).Distinct()
+                .Order(StringComparer.Ordinal).ToList(),
+            same.Key.Change,
+            same.Sum(change => change.PerMonth),
+            same.Key.Once))
+        .OrderByDescending(reason => Math.Abs(reason.PerMonth!.Value))
+        .ThenBy(reason => reason.Name, StringComparer.Ordinal)
+        .ThenBy(reason => reason.LineIds[0]);
 
     private static DateOnly FirstOf(DateOnly date) => new(date.Year, date.Month, 1);
 
@@ -136,18 +152,20 @@ public static class Deposits
         payment.Transaction.Date > ReserveDate(before.Date) && payment.Transaction.Date <= ReserveDate(month)
         && payment.Parts.Any(part => part.LineId == lineId && part.Amount < 0));
 
-    private static IEnumerable<string> IncomeReasons(DateOnly month, IReadOnlyList<Income> incomes, DateOnly before)
+    private static IEnumerable<DepositReason> IncomeReasons(DateOnly month, IReadOnlyList<Income> incomes,
+        DateOnly before)
     {
         var then = Shares.Current(incomes, before).ToDictionary(income => income.Owner, income => income.Amount);
-        var now = Shares.Current(incomes, month);
         if (Fractions(incomes, before).SequenceEqual(Fractions(incomes, month)))
         {
             return [];
         }
 
-        return now
+        var changed = Shares.Current(incomes, month)
             .Where(income => !then.TryGetValue(income.Owner, out var amount) || amount != income.Amount)
-            .Select(income => $"The income of {income.Owner} changes, so the shares change");
+            .Select(income => income.Owner)
+            .ToList();
+        return changed.Count == 0 ? [] : [new DepositReason([], "", changed, DepositChange.Income, null)];
     }
 
     private static IEnumerable<(string Owner, decimal Fraction)> Fractions(IReadOnlyList<Income> incomes, DateOnly date) =>

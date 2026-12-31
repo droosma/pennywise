@@ -660,6 +660,24 @@ button:disabled { opacity: .4; cursor: default; }
   .ledger .edit .opened { padding-left: 12px; }
 }
 
+/* news on the start page: one subject, one line, the numbers in columns */
+.news { margin: 0 0 14px; padding: 14px 16px 10px; border: 1px solid var(--rule); border-left: 4px solid var(--bill); border-radius: 10px; }
+.news h3 { margin: 0 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.news.ask { border-left-color: var(--reserve); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; } .news.ask > * { margin: 0; }
+.news.trouble { border-left-color: var(--trouble); } .news.trouble h3 { color: var(--trouble); }
+.news .r { padding-inline: 0; }
+.news .was { color: var(--muted); }
+.news > details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
+.news > details > summary::before { content: ""; width: 7px; height: 7px; margin: 0 12px 0 2px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.news > details[open] > summary::before { transform: rotate(45deg); }
+.news .who { --cols: minmax(0, 1fr) 8rem 8rem 7rem; } .news .why { --cols: minmax(0, 1fr) 8rem; }
+.news .why .name small { margin-left: 6px; color: var(--muted); }
+.news .ledger { max-width: 40rem; }
+@media (max-width: 44rem) {
+  .news .who { --cols: minmax(0, 1fr) 6.75rem 6rem; } .news .who .r { gap: 0 10px; } .news .r > .was { display: none; }
+  .news .r > .n.diff { display: block; }
+}
+
 /* two payments that belong together: one small question each, nothing is chosen beforehand */
 .pairs { margin: 26px 0 0; } .pairs h2 { margin: 0; } .pairs > p { margin: 0 0 8px; }
 .pairs ul { list-style: none; margin: 0; padding: 0; }
@@ -699,3 +717,9 @@ button:disabled { opacity: .4; cursor: default; }
   .pair:has(details[open] > .each) > .pays > :is(.r, [role=alert]) { order: -2; }
   .pair:has(details[open] > .each) > .yn { order: -1; }
 }
+main > .news { max-width: 44rem; margin-block: 0 24px; }
+.card + .news { margin-top: 16px; }
+.news .why .name small { display: inline; }
+.news .why a { text-decoration: none; }
+.news .why a:hover { text-decoration: underline; }
+.news h3 a { display: inline-block; padding-block: 4px; }

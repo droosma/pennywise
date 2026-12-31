@@ -1,0 +1,17 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@model DepositNews
+<div class="ledger why">
+@foreach (var reason in Model.Reasons)
+{
+<div class="r"><span class="name"><a href="@(reason.LineIds.Count == 0 ? "/budget/inkomen" : $"/budget/regel/{reason.LineIds[0]}")"><bdi>@DepositNews.Name(reason)</bdi></a>@if (Model.Word(reason) is { } word) {<text> </text><small>@word</small>}</span><span class="n diff">@(reason.PerMonth is { } perMonth ? Dutch.Signed(perMonth) : null)</span></div>
+}
+@if (Model.Summed)
+{
+<div class="r sum"><span class="name">Together</span><span class="n diff">@Dutch.Signed(Model.Together)</span></div>
+}
+</div>
+@if (Model.Summed)
+{
+@await Html.PartialAsync("_RowSums", new List<RowSum> { Model.Rounding })
+}
