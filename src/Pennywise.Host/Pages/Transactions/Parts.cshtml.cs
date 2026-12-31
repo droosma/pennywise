@@ -326,8 +326,10 @@ public sealed class PartsModel(
         var text = new List<string> { $"Saved: {title} is divided over {count}." };
         if (from is { } start)
         {
-            var others = store.DivideAgain(Bills.PartyKey(_payment.Transaction)!, budget.Lines(), userId)
-                + importer.PlaceUnplaced().Count;
+            var party = Bills.PartyKey(_payment.Transaction)!;
+            store.DivideAgain(party, budget.Lines(), userId);
+            importer.PlaceUnplaced();
+            var others = DividedSince(party, start);
             text.Add($"Every bill from {Dutch.Date(start)} is divided in this way." +
                 (others > 0 ? $" Also divided now: {AnswerPageModel.Count(others)}." : ""));
         }
@@ -338,6 +340,19 @@ public sealed class PartsModel(
 
         return Redirected(new Notice(text));
     }
+
+    private int DividedSince(string party, DateOnly start)
+    {
+        var before = _payments.ToDictionary(payment => payment.Id, Division);
+        return store.Payments().Count(payment => payment.Id != _payment.Id
+            && payment.Transaction.Amount < 0m
+            && payment.Transaction.Date >= start
+            && string.Equals(Bills.PartyKey(payment.Transaction), party, StringComparison.OrdinalIgnoreCase)
+            && !(before.TryGetValue(payment.Id, out var was) && was.SetEquals(Division(payment))));
+    }
+
+    private static HashSet<(long?, decimal)> Division(Payment payment) =>
+        payment.Parts.Select(part => (part.LineId, part.Amount)).ToHashSet();
 
     private IActionResult ChangeBudget(long lineId)
     {
