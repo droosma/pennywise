@@ -323,6 +323,94 @@ public sealed class SettlementStoreTests : IDisposable
         Assert.Equal(again.Id, Assert.Single(_transactions.Unplaced()).Id);
     }
 
+    [Fact]
+    public void Correcting_a_recognised_transfer_after_settling_makes_the_rest_of_its_group_questions_again()
+    {
+        var (paid, own) = SettledFromSavings(new PlacedBy.OwnAccount());
+        var seen = _transactions.Payments().Single(payment => payment.Id == own.Id);
+
+        Assert.True(_transactions.Correct(seen, new Placement.Outside("gift"), null, Sam));
+
+        Assert.Equal("gift", Assert.Single(Parts(own.Id)).Reason);
+        Assert.Equal(paid.Id, Assert.Single(_transactions.Unplaced()).Id);
+        Assert.Equal(0L, Scalar("SELECT count(*) FROM settlement"));
+    }
+
+    [Fact]
+    public void Taking_back_the_answer_that_made_a_settled_transfer_takes_the_group_apart()
+    {
+        var (paid, own) = SettledFromSavings(new PlacedBy.Person(Sam));
+
+        _transactions.Undo([_transactions.Payments().Single(payment => payment.Id == own.Id)], null);
+
+        Assert.Equal([paid.Id, own.Id], _transactions.Unplaced().Select(payment => payment.Id));
+        Assert.Equal(0L, Scalar("SELECT count(*) FROM settlement"));
+    }
+
+    [Fact]
+    public void Removing_the_rule_that_placed_a_settled_transfer_takes_the_group_apart()
+    {
+        var rule = _transactions.Answer([], new Rule(0, "", "K Voorbeeld", "", null, null,
+            new RuleTarget.Transfer(_savings)), Sam)!.Rule!.Id;
+        var (paid, own) = SettledFromSavings(new PlacedBy.Rule(rule));
+
+        Assert.True(_transactions.RemoveRule(rule, backToQuestions: true));
+
+        Assert.Equal([paid.Id, own.Id], _transactions.Unplaced().Select(payment => payment.Id));
+        Assert.Equal(0L, Scalar("SELECT count(*) FROM settlement"));
+    }
+
+    [Theory]
+    [InlineData(true, PaidWith.FromPot)]
+    [InlineData(false, PaidWith.FromPot)]
+    [InlineData(true, PaidWith.FromBills)]
+    public void A_transfer_of_one_settlement_cannot_settle_a_second_payment(bool recognisedBefore, PaidWith second)
+    {
+        var account = second == PaidWith.FromBills ? _bills : _savings;
+        var counter = second == PaidWith.FromBills ? Bills : Savings;
+        var paid = Pay(-500m);
+        var own = Pay(500m, counter);
+        if (recognisedBefore)
+            _transactions.Place(own.Id, new Placement.Transfer(account), new PlacedBy.OwnAccount());
+        var first = second == PaidWith.FromBills ? PaidWith.FromPot : second;
+        _store.Settle([new Together(paid, [own], first, account, 0m)], Sam);
+        var another = Pay(-500m);
+        var before = Dump();
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => _store.Settle([new Together(another, [own], second, account, 0m)], Sam));
+
+        Assert.Equal("Nothing is settled: one of these payments is placed already. Load the page again.", error.Message);
+        Assert.Equal(before, Dump());
+        Assert.Equal(1L, Scalar("SELECT count(*) FROM settlement"));
+    }
+
+    [Fact]
+    public void A_repayment_of_an_advance_that_was_placed_before_stores_nothing()
+    {
+        var paid = Pay(-100m);
+        _store.PaidFor(paid.Id, "Kim", Sam);
+        var back = Pay(100m);
+        _transactions.Place(back.Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+        var before = Dump();
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => _store.Settle([new Together(paid, [back], PaidWith.PaidBack, null, 0m)], Sam));
+
+        Assert.Equal("Nothing is settled: one of these payments is placed already. Load the page again.", error.Message);
+        Assert.Equal(before, Dump());
+        Assert.Equal(1L, Scalar("SELECT count(*) FROM settlement"));
+    }
+
+    private (StoredTransaction Paid, StoredTransaction Own) SettledFromSavings(PlacedBy by)
+    {
+        var paid = Pay(-500m);
+        var own = Pay(500m, Savings);
+        _transactions.Place(own.Id, new Placement.Transfer(_savings), by);
+        _store.Settle([new Together(paid, [own], PaidWith.FromPot, _savings, 0m)], Sam);
+        return (paid, own);
+    }
+
     private StoredTransaction Pay(decimal amount, string counter = Friend)
     {
         var row = new BankTransaction(Joint, $"T{++_references}", new DateOnly(2026, 12, 1), amount, counter,
