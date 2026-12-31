@@ -14,19 +14,19 @@ namespace Pennywise.Demo
 
         private static readonly int[] Widths = [1280, 390];
 
-        public static async Task<int> Run(string[] args, string? environment, TextWriter output, TextWriter error)
+        public static async Task<int> Run(string[] args, string? environment, TextWriter output, TextWriter error,
+            TimeSpan? patience = null)
         {
-            var today = DateOnly.FromDateTime(DateTime.Now);
             try
             {
                 switch (args)
                 {
                     case ["fill", var folder]:
-                        Household.Fill(folder, today, environment);
+                        Household.Fill(folder, DateOnly.FromDateTime(DateTime.Now), environment);
                         output.WriteLine($"The demo household is in {folder}");
                         return 0;
                     case ["shoot", var folder, var address, var pictures]:
-                        return await Shoot(Pages.Of(folder, today), address.TrimEnd('/'), pictures, output);
+                        return await Shoot(Pages.Of(folder), address.TrimEnd('/'), pictures, patience, output);
                     default:
                         error.WriteLine(Usage);
                         return 2;
@@ -39,11 +39,12 @@ namespace Pennywise.Demo
             }
         }
 
-        private static async Task<int> Shoot(IReadOnlyList<string> pages, string address, string pictures, TextWriter output)
+        private static async Task<int> Shoot(IReadOnlyList<string> pages, string address, string pictures,
+            TimeSpan? patience, TextWriter output)
         {
             Directory.CreateDirectory(pictures);
             var looks = Widths.SelectMany(width => new[] { (Width: width, Dark: true), (Width: width, Dark: false) });
-            var shot = await Task.WhenAll(looks.Select(look => Shoot(pages, address, pictures, look.Width, look.Dark)));
+            var shot = await Task.WhenAll(looks.Select(look => Shoot(pages, address, pictures, patience, look.Width, look.Dark)));
             var measured = shot.SelectMany(found => found).ToList();
 
             output.WriteLine($"{"page",-40}{"width",6}{"height",8}  scrolls sideways");
@@ -61,20 +62,31 @@ namespace Pennywise.Demo
         }
 
         private static async Task<List<(string Page, bool Dark, Measured Measured)>> Shoot(
-            IReadOnlyList<string> pages, string address, string pictures, int width, bool dark)
+            IReadOnlyList<string> pages, string address, string pictures, TimeSpan? patience, int width, bool dark)
         {
             await using var browser = await Browser.Start();
-            await browser.SignIn(address);
-            await browser.Look(width, dark);
+            browser.Patience = patience ?? browser.Patience;
             var found = new List<(string, bool, Measured)>();
-            foreach (var page in pages)
+            var page = "/aanmelden";
+            try
             {
-                await browser.Open(address + page);
-                var measured = await browser.Read(width);
-                await File.WriteAllBytesAsync(
-                    Path.Combine(pictures, $"{FileName(page)}-{width}-{(dark ? "dark" : "light")}.png"),
-                    await browser.Picture(measured));
-                found.Add((page, dark, measured));
+                await browser.SignIn(address);
+                await browser.Look(width, dark);
+                foreach (var next in pages)
+                {
+                    page = next;
+                    await browser.Open(address + page);
+                    var measured = await browser.Read(width);
+                    await File.WriteAllBytesAsync(
+                        Path.Combine(pictures, $"{FileName(page)}-{width}-{(dark ? "dark" : "light")}.png"),
+                        await browser.Picture(measured));
+                    found.Add((page, dark, measured));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw new InvalidOperationException(
+                    $"{page} did not load at {width} pixels within {browser.Patience.TotalSeconds} seconds.");
             }
 
             return found;

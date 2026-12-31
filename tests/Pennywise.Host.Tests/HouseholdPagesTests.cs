@@ -1,5 +1,9 @@
+using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
@@ -35,7 +39,7 @@ public sealed class MeasuredHousehold : IAsyncLifetime
         foreach (var width in new[] { 1280, 390 })
         {
             await browser.Look(width, dark: false);
-            foreach (var page in Demo.Pages.Of(Host.Folder, Today))
+            foreach (var page in Demo.Pages.Of(Host.Folder))
             {
                 await browser.Open(address + page);
                 Pages.Add((page, width), await browser.Read(width));
@@ -52,7 +56,7 @@ public sealed class MeasuredHousehold : IAsyncLifetime
 
 public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : IClassFixture<MeasuredHousehold>
 {
-    private const string Sideways = "scrolls sideways at 390";
+    private const string Sideways = "scrolls sideways";
     private const string Repeats = "repeats a text";
     private const string TooHigh = "is higher than 4000 at 1280";
     private const int MostRepeats = 20;
@@ -114,16 +118,116 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
         Assert.Equal((Repeats, "25 × Place differently"), repeat);
     }
 
-    [Fact]
-    public async Task A_page_that_is_wider_than_the_screen_fails()
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1280)]
+    public async Task A_page_that_is_wider_than_the_screen_fails(int width)
     {
         await using var browser = await Browser.Start();
-        await browser.Look(390, dark: false);
-        await browser.Open("data:text/html,<div style='width:500px'>wide</div>");
+        await browser.Look(width, dark: false);
+        await browser.Open($"data:text/html,<div style='width:{width + 110}px'>wide</div>");
 
-        var broken = Breaks(await browser.Read(390), new HashSet<string>());
+        var broken = Breaks(await browser.Read(width), new HashSet<string>());
 
-        Assert.Equal(Sideways, Assert.Single(broken).Rule);
+        var sideways = Assert.Single(broken);
+        Assert.Equal(Sideways, sideways.Rule);
+        Assert.EndsWith($" wide at {width}", sideways.Detail);
+    }
+
+    [Fact]
+    public async Task The_command_takes_a_picture_of_every_page_at_both_widths_dark_and_light()
+    {
+        var pictures = Directory.CreateTempSubdirectory("pennywise-look-");
+        try
+        {
+            var output = new StringWriter();
+            var address = household.Host.ClientOptions.BaseAddress.ToString();
+
+            var result = await Command.Run(
+                ["shoot", household.Host.Folder, address, pictures.FullName], null, output, TextWriter.Null);
+
+            Assert.True(result == 0, output.ToString());
+            var pages = Demo.Pages.Of(household.Host.Folder);
+            var files = pictures.GetFiles().Select(file => file.Name).ToHashSet();
+            Assert.Equal(pages.Count * 4, files.Count);
+            Assert.Contains("overview-1280-dark.png", files);
+            Assert.Contains("budget-390-light.png", files);
+            Assert.Contains("budget-van-joint-390-dark.png", files);
+            foreach (var dark in files.Where(file => file.EndsWith("-dark.png", StringComparison.Ordinal)))
+            {
+                var picture = File.ReadAllBytes(Path.Combine(pictures.FullName, dark));
+                var light = File.ReadAllBytes(Path.Combine(pictures.FullName, dark.Replace("-dark.png", "-light.png")));
+                Assert.False(picture.SequenceEqual(light), $"{dark} is the same as the light picture");
+                Assert.Equal(dark.EndsWith("-390-dark.png", StringComparison.Ordinal) ? 390 : 1280,
+                    BinaryPrimitives.ReadInt32BigEndian(picture.AsSpan(16)));
+            }
+        }
+        finally
+        {
+            pictures.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_command_names_a_page_that_does_not_open()
+    {
+        using var empty = new TemporaryHost();
+        empty.Settings["Auth:FakeLogin:Enabled"] = "true";
+        empty.UseKestrel(0);
+        empty.StartServer();
+        var pictures = Directory.CreateTempSubdirectory("pennywise-look-");
+        try
+        {
+            var output = new StringWriter();
+
+            var result = await Command.Run(
+                ["shoot", household.Host.Folder, empty.ClientOptions.BaseAddress.ToString(), pictures.FullName],
+                null, output, TextWriter.Null);
+
+            Assert.Equal(1, result);
+            Assert.Contains("/budget did not open: status 200, at /geen-toegang?returnUrl=%2Fbudget", output.ToString());
+        }
+        finally
+        {
+            pictures.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_command_names_a_page_that_does_not_finish_loading()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.MapGet("/aanmelden", () => Results.Content("<form action=/in><button name=nep>In</button></form>", "text/html"));
+        app.MapGet("/in", () => "signed in");
+        app.MapGet("/", (CancellationToken gone) => Task.Delay(Timeout.Infinite, gone));
+        await app.StartAsync();
+        var pictures = Directory.CreateTempSubdirectory("pennywise-look-");
+        try
+        {
+            var error = new StringWriter();
+
+            var result = await Command.Run(["shoot", household.Host.Folder, app.Urls.Single(), pictures.FullName],
+                null, TextWriter.Null, error, TimeSpan.FromSeconds(5));
+
+            Assert.Equal(1, result);
+            Assert.Matches(@"^/ did not load at (1280|390) pixels within 5 seconds\.", error.ToString());
+        }
+        finally
+        {
+            pictures.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void In_January_the_deposits_page_is_that_of_the_year_with_payments()
+    {
+        using var empty = new TemporaryHost();
+
+        Household.Fill(empty.Folder, new DateOnly(2027, 1, 10), "Development");
+
+        Assert.Contains("/budget/inleg?jaar=2026", Demo.Pages.Of(empty.Folder));
     }
 
     [Fact]
@@ -214,8 +318,8 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
 
     private static IEnumerable<(string Rule, string Detail)> Breaks(Measured page, IReadOnlySet<string> names)
     {
-        if (page.Width == 390 && page.ScrollsSideways)
-            yield return (Sideways, $"{page.ScrollWidth} wide");
+        if (page.ScrollsSideways)
+            yield return (Sideways, $"{page.ScrollWidth} wide at {page.Width}");
         if (page.Width == 1280 && page.Height > HighestPage)
             yield return (TooHigh, $"{page.Height} high");
 

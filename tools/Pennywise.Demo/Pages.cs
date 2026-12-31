@@ -4,7 +4,7 @@ namespace Pennywise.Demo;
 
 public static class Pages
 {
-    public static IReadOnlyList<string> Of(string folder, DateOnly today)
+    public static IReadOnlyList<string> Of(string folder)
     {
         var database = new Database(folder);
         var lines = new BudgetStore(database, TimeProvider.System).Lines();
@@ -15,6 +15,8 @@ public static class Pages
         var package = payments.Last(payment => payment.Parts.Count == 3).Id;
         var open = payments.Last(payment => payment.Parts.Count == 0
             && payment.Transaction.CounterName == "Voorbeeld Hardware store").Id;
+
+        var year = payments.Max(payment => payment.Transaction.Date).Year;
 
         return
         [
@@ -27,7 +29,7 @@ public static class Pages
             "/budget/inkomen",
             "/budget/bijwerken",
             "/budget/geschiedenis",
-            $"/budget/inleg?jaar={today.Year}",
+            $"/budget/inleg?jaar={year}",
             "/budget/start",
             "/transacties",
             "/transacties/inlezen",
