@@ -74,6 +74,18 @@ Example: [saved.html](saved.html). The first version of the message after saving
 5. A message that asks for something starts with what to do.
 6. No difference: only `Saved. Nothing changed.`
 
+## Rules for news and warnings
+
+Example: [notice.html](notice.html). The first version of "the deposit changes" was one paragraph of five sentences with five amounts, and what each person has to pay was not in it.
+
+1. **One subject, one line.** The line says what happens and from when, at most 80 characters and one amount.
+2. **First the answer to "what does this mean for me":** the new amount per person, not the causes.
+3. **Two or more amounts stand in columns**, never in running text. The same holds for three or more names.
+4. **The reasons are behind one click:** `Why: 3 changes`. Each reason is a row with a name, a short word such as `new`, `stops` or `only in January`, and an amount. The rows add up to the total below them.
+5. **The same change for two people is one row:** `Health insurance, Kim and Sam`.
+6. **A question to the user is a question with a button**, without the explanation of what the app does until then.
+7. At most three of these on a page. The one that needs something from the user stands first.
+
 ## Limits
 
 No script, font or picture from elsewhere. Our own small scripts, such as [edit.js](edit.js), only add comfort: focus, a live count, a live total. Every page works without them. Every page works at 390 px without scrolling sideways.

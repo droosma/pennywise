@@ -232,3 +232,21 @@ input.n { font-weight: 650; }
 @media (max-width: 44rem) {
   .together td.n { text-align: left; }
 }
+
+/* news on the start page: one subject, one line, the numbers in columns */
+.news { margin: 0 0 14px; padding: 14px 16px 10px; border: 1px solid var(--rule); border-left: 4px solid var(--bill); border-radius: 10px; }
+.news h3 { margin: 0 0 6px; font-size: 1.0625rem; font-weight: 650; }
+.news.ask { border-left-color: var(--reserve); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; } .news.ask > * { margin: 0; }
+.news.trouble { border-left-color: var(--trouble); } .news.trouble h3 { color: var(--trouble); }
+.news .r { padding-inline: 0; }
+.news .was { color: var(--muted); }
+.news > details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
+.news > details > summary::before { content: ""; width: 7px; height: 7px; margin: 0 12px 0 2px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.news > details[open] > summary::before { transform: rotate(45deg); }
+.news .who { --cols: minmax(0, 1fr) 8rem 8rem 7rem; } .news .why { --cols: minmax(0, 1fr) 8rem; }
+.news .why .name small { margin-left: 6px; color: var(--muted); }
+.news .ledger { max-width: 40rem; }
+@media (max-width: 44rem) {
+  .news .who { --cols: minmax(0, 1fr) 6.75rem 6rem; } .news .who .r { gap: 0 10px; } .news .r > .was { display: none; }
+  .news .r > .n.diff { display: block; }
+}
