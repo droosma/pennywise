@@ -202,6 +202,7 @@ public sealed class TransactionStore(Database database)
 
         foreach (var payment in asSaved)
         {
+            SettlementStore.TakeApartAll(connection, transaction, "$id", ("$id", payment.Id));
             using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id",
                 ("$id", payment.Id));
             unplace.ExecuteNonQuery();
@@ -235,9 +236,7 @@ public sealed class TransactionStore(Database database)
             "SELECT count(DISTINCT transaction_id) FROM allocation WHERE placed_by_rule = $rule", ("$rule", made.Id));
         var others = Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture);
 
-        using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
-            ("$rule", made.Id));
-        unplace.ExecuteNonQuery();
+        UnplaceRule(connection, transaction, made.Id);
 
         var current = RuleStore.All(connection, transaction);
         foreach (var old in made.Replaced.Where(old => !current.Any(rule => Rules.SameConditions(rule, old.Rule))))
@@ -246,14 +245,19 @@ public sealed class TransactionStore(Database database)
         return others;
     }
 
+    private static void UnplaceRule(SqliteConnection connection, SqliteTransaction transaction, long ruleId)
+    {
+        SettlementStore.TakeApartAll(connection, transaction,
+            "SELECT transaction_id FROM allocation WHERE placed_by_rule = $rule", ("$rule", ruleId));
+        using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
+            ("$rule", ruleId));
+        unplace.ExecuteNonQuery();
+    }
+
     internal static void Place(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
         Placement placement, PlacedBy by, long? settlement = null)
     {
-        foreach (var earlier in Parts(connection, transaction, transactionId)[transactionId]
-            .Select(part => part.SettlementId).OfType<long>().Distinct().ToList())
-        {
-            SettlementStore.TakeApart(connection, transaction, earlier);
-        }
+        SettlementStore.TakeApartAll(connection, transaction, "$id", ("$id", transactionId));
 
         var (account, amount) = Payment(connection, transaction, transactionId);
         IReadOnlyList<(long? LineId, long? OtherAccountId, string? Reason, decimal Amount)> parts = placement switch
@@ -334,11 +338,7 @@ public sealed class TransactionStore(Database database)
             return false;
 
         if (backToQuestions)
-        {
-            using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
-                ("$rule", ruleId));
-            unplace.ExecuteNonQuery();
-        }
+            UnplaceRule(connection, transaction, ruleId);
 
         return true;
     });
