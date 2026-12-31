@@ -1,8 +1,8 @@
 @model Pennywise.Host.Pages.Transactions.NextSteps
-@if (Model.OwnAccounts + (Model.Proposals ?? 0) + Model.Rest > 0)
+@if (Model.OwnAccounts + Model.Together + (Model.Proposals ?? 0) + Model.Rest > 0)
 {
 <section class="card">
-<h2>First your own accounts, @(Model.Proposals is null ? "" : "then the proposals, ")then the rest</h2>
+<h2>First your own accounts, @(Model.Together == 0 ? "" : "then what belongs together, ")@(Model.Proposals is null ? "" : "then the proposals, ")then the rest</h2>
 <ol>
 <li>
 @if (Model.OwnAccounts > 0)
@@ -15,6 +15,12 @@ else
 <p>No own accounts to confirm.</p>
 }
 </li>
+@if (Model.Together > 0)
+{
+<li>
+<p class="links"><a href="/transacties/samen">Belongs together: @Model.Together</a></p>
+</li>
+}
 @if (Model.Proposals is { } proposals)
 {
 <li>

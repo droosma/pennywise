@@ -16,6 +16,7 @@
         .ToList();
     var covered = wholes.SelectMany(ids => ids).ToHashSet();
     var onTop = fits.Select(fit => string.Join(',', fit.LineIds)).ToHashSet();
+    var offer = splitting ? null : host.OfferFor(question);
 }
 <form id="@(card.Unsaved ? "pending" : "answer")" class="answer" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
 @if (host.Seen is { } seen)
@@ -89,7 +90,39 @@ else
     Chip(reason, reason);
 }
 @{ Chip(Answer.Else, "Something else"); }
+@if (offer is not null && latest.Amount < 0)
+{
+    Chip(Answer.PaidFor, "Paid for somebody");
+}
 </div>
+@if (offer is not null && latest.Amount < 0)
+{
+<div class="for-paid" role="radiogroup" aria-label="Who was it for">
+@if (card.Wrong(Field.Person) is { } noPerson)
+{
+<p class="error" role="alert">@noPerson</p>
+}
+@foreach (var person in offer.Persons)
+{
+<label class="next"><input type="radio" name="Person" value="@person" checked="@(person == answer.Person)">@person</label>
+}
+<label>@(offer.Persons.Count == 0 ? "Who was it for" : "Or somebody else") <input type="text" name="PersonName" value="@answer.PersonName" placeholder=" "></label>
+</div>
+}
+@if (offer is { Back.Count: > 0 } && latest.Amount > 0)
+{
+<div class="for-back" role="radiogroup" aria-label="What is paid back">
+@if (card.Wrong(Field.Back) is { } noBack)
+{
+<p class="error" role="alert">@noBack</p>
+}
+@foreach (var offered in offer.Back)
+{
+<label class="next"><input type="radio" name="Back" value="@offered.Value" checked="@(offered.Value == answer.Back)">@offered.Text</label>
+}
+<label class="next"><input type="radio" name="Back" value="" checked="@string.IsNullOrEmpty(answer.Back)">None of these: only mark it as paid back</label>
+</div>
+}
 <div class="for-own">
 @if (card.Wrong(Field.Account) is { } noAccount)
 {

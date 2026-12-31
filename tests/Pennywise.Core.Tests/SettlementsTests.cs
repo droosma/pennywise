@@ -25,6 +25,29 @@ public sealed class SettlementsTests
     private long _next;
 
     [Fact]
+    public void What_has_nothing_left_to_place_or_was_refused_is_not_proposed()
+    {
+        var transfer = new[] { new PlacedPart(0m, null, 3, null, null, null) };
+        var sent = Row(-500m, Savings, "Household");
+        var returned = Row(500m, Savings, "Household");
+        var paid = Row(-120m, Company, "Voorbeeld Winkel");
+        var back = Row(120m, Friend, "Noor Voorbeeld");
+        Payment[] payments =
+        [
+            new(sent.Id, 1, sent.Transaction, transfer), new(returned.Id, 1, returned.Transaction, transfer),
+            new(paid.Id, 1, paid.Transaction, []), new(back.Id, 1, back.Transaction, []),
+        ];
+
+        var found = Assert.Single(
+            Settlements.Propose(payments, new HashSet<long>(), [], Own, 2, new HashSet<string>()).ToSettle);
+        var refused = Settlements.Propose(
+            payments, new HashSet<long>(), [], Own, 2, new HashSet<string> { Settlements.Key(found) });
+
+        Assert.Equal(paid.Id, found.Payment.Id);
+        Assert.Empty(refused.ToSettle);
+    }
+
+    [Fact]
     public void A_payment_and_a_slightly_lower_repayment_on_one_day_are_paid_back()
     {
         var paid = Row(-120m, Company, "Voorbeeld Winkel");

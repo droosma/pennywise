@@ -30,6 +30,12 @@
 </section>
 }
 <partial name="_OwnAccountsFirst" model="Model.Guessed" />
+@if (Model.Together > 0)
+{
+<section class="card">
+<p><a href="/transacties/samen">@(Model.Together == 1 ? "1 group of payments belongs" : $"{Model.Together} groups of payments belong") together</a></p>
+</section>
+}
 <partial name="_ModelState" />
 @if (Model.Ready > 0)
 {

@@ -5,13 +5,13 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Transactions;
 
-public sealed record NextSteps(int OwnAccounts, int? Proposals, int Rest);
+public sealed record NextSteps(int OwnAccounts, int Together, int? Proposals, int Rest);
 
 [ExpiredForm]
 [RequestFormLimits(MultipartBodyLengthLimit = BodyLimit, MemoryBufferThreshold = BodyLimit)]
 public sealed class ImportModel(
     TransactionStore store, BalanceStore balances, BudgetStore budget, Users users, Importer importer,
-    OwnAccountGuesses guesses, OpenQuestions open, OpenProposals proposed) : PageModel
+    OwnAccountGuesses guesses, OpenQuestions open, OpenProposals proposed, TogetherProposals together) : PageModel
 {
     private const int FileLimit = 10 * 1024 * 1024;
     private const int BodyLimit = FileLimit + 1024 * 1024;
@@ -28,7 +28,7 @@ public sealed class ImportModel(
 
     public int Guessed { get; private set; }
 
-    public NextSteps Next { get; private set; } = new(0, 0, 0);
+    public NextSteps Next { get; private set; } = new(0, 0, 0, 0);
 
     public int Rows { get; private set; }
 
@@ -83,9 +83,13 @@ public sealed class ImportModel(
         var userId = CurrentUser.From(User)!.Id;
         Result = importer.Import(rows, Path.GetFileName(file.FileName), userId);
         Guessed = guesses.Read().Guesses.Count;
-        var questions = Questions.Group(open.Payments());
-        var ready = proposed.For(questions).Values.Count(proposed.Ready);
-        Next = new NextSteps(Guessed, proposed.ModelName is null ? null : ready, questions.Count - ready);
+        var waiting = open.Payments();
+        var groups = together.Read().ToSettle;
+        var grouped = groups.SelectMany(group => group.Others.Prepend(group.Payment)).Select(payment => payment.Id).ToHashSet();
+        var ready = proposed.For(Questions.Group(waiting)).Values.Count(proposed.Ready);
+        var rest = Questions.Group(waiting.Where(payment => !grouped.Contains(payment.Id)));
+        Next = new NextSteps(Guessed, groups.Count, proposed.ModelName is null ? null : ready,
+            rest.Count - proposed.For(rest).Values.Count(proposed.Ready));
         Rows = rows.Count;
         Period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
         MayBeCutOff = read.MayBeCutOff;

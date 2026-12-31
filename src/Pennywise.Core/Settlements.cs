@@ -13,6 +13,8 @@ public sealed record Advance(long Id, long PaymentId, string For, decimal Amount
     public decimal Difference => Settlements.Closes(Amount, Back) ? Amount - Back : 0;
 }
 
+public sealed record TogetherList(IReadOnlyList<Together> ToSettle, IReadOnlyList<Together> Bills);
+
 public static partial class Settlements
 {
     private const decimal Smallest = 10m;
@@ -144,6 +146,59 @@ public static partial class Settlements
         }
 
         return found;
+    }
+
+    public static TogetherList Propose(
+        IReadOnlyList<Payment> payments, IReadOnlySet<long> settled, IReadOnlyList<Advance> advances,
+        IReadOnlyList<Account> own, long? billsAccount, IReadOnlySet<string> declined)
+    {
+        var unplaced = payments.Where(payment => payment.Parts.Count == 0).Select(Stored).ToList();
+        var waiting = unplaced.Select(payment => payment.Id).ToHashSet();
+        var recognised = payments
+            .Where(payment => payment.Parts is [{ OtherAccountId: not null, UserId: null, RuleId: null, SettlementId: null }]
+                && !settled.Contains(payment.Id))
+            .Select(Stored);
+        var repaid = Repayments(advances, payments.Select(Stored).ToList(), unplaced, own);
+        var used = repaid.SelectMany(together => together.Others).Select(other => other.Id).ToHashSet();
+        var free = unplaced.Concat(recognised).Where(payment => !used.Contains(payment.Id)).ToList();
+        var suggested = Suggest(free, own, billsAccount);
+
+        return new TogetherList(
+            repaid.Concat(suggested.Where(Places)).Where(together => !declined.Contains(Key(together))).ToList(),
+            suggested
+                .Where(together => together.With == PaidWith.FromBills && !Places(together)
+                    && Members(together.Payment, together.Others).Any(waiting.Contains))
+                .ToList());
+
+        bool Places(Together together)
+        {
+            var members = together.Others.Prepend(together.Payment);
+            if (together.With == PaidWith.FromBills)
+            {
+                var number = Account.Normalize(own.Single(account => account.Id == together.AccountId).Number);
+                members = members.Where(member => Account.Normalize(member.Transaction.CounterAccount) == number);
+            }
+
+            return members.Any(member => waiting.Contains(member.Id));
+        }
+
+        static StoredTransaction Stored(Payment payment) => new(payment.Id, payment.AccountId, payment.Transaction);
+    }
+
+    public static string Key(Together together) =>
+        $"{together.With}:{together.Payment.Id}:{string.Join(',', together.Others.Select(other => other.Id))}";
+
+    public static IReadOnlyList<StoredTransaction> PaidNear(
+        IReadOnlyList<StoredTransaction> incoming, IReadOnlyList<StoredTransaction> open)
+    {
+        var total = incoming.Sum(payment => payment.Transaction.Amount);
+        return open
+            .Where(payment => payment.Transaction.Amount < 0
+                && Near(total, -payment.Transaction.Amount)
+                && incoming.All(back => Days(payment, back) <= MostDays))
+            .OrderBy(payment => incoming.Min(back => Days(payment, back)))
+            .ThenBy(payment => payment.Id)
+            .ToList();
     }
 
     public static bool Closes(decimal amount, decimal back) => back > 0 && (back >= amount || Near(amount, back));
