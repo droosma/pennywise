@@ -30,7 +30,9 @@ public static partial class KnabCsv
             positions.TryAdd(header.Fields[i], i);
         var missing = Columns.Where(column => !positions.ContainsKey(column)).ToList();
         if (missing.Count > 0)
-            return Refused(header.Line, $"This is not a full export of Knab. Missing columns: {string.Join(", ", missing.Select(column => $"“{column}”"))}.");
+            return Refused(header.Line,
+                $"This is not a full export of Knab. {missing.Count} {(missing.Count == 1 ? "column is" : "columns are")} missing.",
+                missing);
 
         var named = header.Fields.Count;
         while (header.Fields[named - 1].Length == 0)
@@ -56,7 +58,7 @@ public static partial class KnabCsv
         return new KnabResult(transactions, errors, records.Count - 1 >= ExportLimit);
     }
 
-    private static KnabResult Refused(int row, string message) => new([], [new RowError(row, message)], false);
+    private static KnabResult Refused(int row, string message, IReadOnlyList<string>? named = null) => new([], [new RowError(row, message, named)], false);
 
     private static string? Shape(IReadOnlyList<string> fields, int expected) =>
         fields.Count < expected || fields.Skip(expected).Any(field => field.Length > 0)

@@ -12,7 +12,7 @@ public sealed class PlaceModel(
     : AnswerPageModel(store, budget, rules, users, importer, names)
 {
     private const string Changed =
-        "This payment was placed differently in the meantime. Nothing is saved. Below is how it is placed now.";
+        "This payment was placed differently in the meantime, so nothing is saved. Below is how it is placed now.";
 
     private readonly RuleStore _rules = rules;
 
@@ -64,7 +64,7 @@ public sealed class PlaceModel(
         Notice = notices.Find(melding);
 
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         var answer = Current();
         if (split && answer.Lines.Count > 1)
         {
@@ -144,6 +144,12 @@ public sealed class PlaceModel(
         {
             then.Add("The rule that placed this payment before still exists.");
             link = new NoticeLink("See the rules", $"/transacties/regels#regel-{old.Id}");
+        }
+
+        if (then.Count > 2)
+        {
+            text[1] = $"{text[1]} {then[0]}";
+            then.RemoveAt(0);
         }
 
         if (then.Count > 0)

@@ -151,14 +151,18 @@ public sealed class EditModel(ScenarioStore store, BudgetStore budget, SavedNoti
 
     private static Notice Saved(Scenario scenario)
     {
-        var lines = new List<string> { $"Saved. The scenario starts in {Dutch.MonthYear(scenario.Start)}." };
-        lines.AddRange(scenario.Incomes.Select(income =>
-            $"{income.Owner}, {income.Name}: {Dutch.Euro(income.PerMonth)} per month from {Dutch.MonthYear(income.From)}" +
-            (income.UpTo is { } upTo ? $" up to and including {Dutch.MonthYear(upTo)}." : " on.")));
-        lines.AddRange(scenario.OneOffs.Select(one =>
-            $"{one.Name}: {Dutch.Euro(one.Amount)} in {Dutch.MonthYear(one.Month)}."));
-        lines.Add($"Savings that count: {Dutch.Euro(scenario.Savings.Amount)}, " +
-            $"of which {Dutch.Euro(scenario.Savings.KeepAtLeast)} stays untouched.");
-        return new Notice(lines);
+        var rows = scenario.Incomes.Select(income => new NoticeRow(
+                $"{income.Owner}, {income.Name}", [Dutch.Euro(income.PerMonth)],
+                $"per month from {Dutch.MonthYear(income.From)}" +
+                (income.UpTo is { } upTo ? $" up to and including {Dutch.MonthYear(upTo)}" : "")))
+            .Concat(scenario.OneOffs.Select(one => new NoticeRow(
+                one.Name, [Dutch.Euro(one.Amount)], $"in {Dutch.MonthYear(one.Month)}")))
+            .Append(new NoticeRow("Savings that count", [Dutch.Euro(scenario.Savings.Amount)]))
+            .Append(new NoticeRow("Stays untouched", [Dutch.Euro(scenario.Savings.KeepAtLeast)]))
+            .ToList();
+        return new Notice([$"Saved. The scenario starts in {Dutch.MonthYear(scenario.Start)}."])
+        {
+            Rows = new NoticeRows(rows, "What is saved"),
+        };
     }
 }

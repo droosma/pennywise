@@ -5,9 +5,33 @@ namespace Pennywise.Host;
 
 public sealed record NoticeLink(string Text, string Url);
 
+public sealed record NoticeRow(string Name, IReadOnlyList<string> Values, string? Word = null, string? Url = null);
+
+public sealed record NoticeRows(
+    IReadOnlyList<NoticeRow> Rows, string? Summary = null, IReadOnlyList<string>? Head = null, string? Note = null)
+{
+    public int Columns => Math.Max(Head?.Count ?? 0, Rows.Select(row => row.Values.Count).DefaultIfEmpty().Max());
+}
+
+public sealed record PageMessage(
+    string Title, IReadOnlyList<string>? Lines = null, NoticeRows? Rows = null, NoticeLink? Link = null,
+    string Tone = "", bool Button = false);
+
+public sealed record Shown(string Partial, object Model)
+{
+    public static Shown Of(PageMessage message) => new("/Pages/Shared/_Message.cshtml", message);
+}
+
+public sealed record Messages(IReadOnlyList<Shown> Items, int Limit = Messages.Most)
+{
+    public const int Most = 3;
+}
+
 public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null)
 {
-    public static Notice Expired { get; } = new(["The page had expired. Nothing is saved. Try again."]);
+    public static Notice Expired { get; } = new(["The page had expired, so nothing is saved. Try again."]);
+
+    public NoticeRows? Rows { get; init; }
 
     public SplitShown? Split { get; init; }
 }
@@ -27,6 +51,8 @@ public sealed record ChangeNotice(
     string What, AmountText? Before, AmountText? After, string When, TotalText? Total, NoticeLink? Link, NoticeLink? OtherReading,
     UndoAction? Undo = null)
 {
+    public IReadOnlyList<NoticeRows> Rows { get; init; } = [];
+
     public static ChangeNotice Unchanged(string note = "") => new("Saved. Nothing changed.", null, null, note, null, null, null);
 
     public static TotalText TotalOf(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after,

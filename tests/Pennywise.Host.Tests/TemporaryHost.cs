@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,11 +33,8 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
 
     public ConcurrentQueue<(LogLevel Level, string Message)> Log { get; } = new();
 
-    public HttpClient CreateBrowser() => CreateClient(new WebApplicationFactoryClientOptions
-    {
-        AllowAutoRedirect = false,
-        BaseAddress = new Uri("https://localhost"),
-    });
+    public HttpClient CreateBrowser() => CreateDefaultClient(
+        new Uri("https://localhost"), new ShortMessagesHandler(), new CookieContainerHandler());
 
     public static async Task<HttpResponseMessage> Submit(
         HttpClient browser, string page, string action, params (string Name, string Value)[] fields)

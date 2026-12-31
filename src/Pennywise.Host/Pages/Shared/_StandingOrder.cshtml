@@ -1,4 +1,0 @@
-@using Pennywise.Core
-@using Pennywise.Host
-@model StandingOrder
-From @Dutch.Month(Model.From.Month) <bdi>@Model.Person</bdi> deposits @(Model.Amount == 0 ? "nothing" : Dutch.Euro(Model.Amount)) in place of @Dutch.Euro(Model.Instead): @(Model.Amount == 0 ? "stop" : "change") the standing order.

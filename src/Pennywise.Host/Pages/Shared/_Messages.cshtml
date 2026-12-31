@@ -1,0 +1,16 @@
+@using Pennywise.Host
+@model Messages
+@foreach (var item in Model.Items.Take(Model.Limit))
+{
+@await Html.PartialAsync(item.Partial, item.Model)
+}
+@if (Model.Items.Count - Model.Limit is var more and > 0)
+{
+<details class="more-messages">
+<summary>@more more @(more == 1 ? "message" : "messages")</summary>
+@foreach (var item in Model.Items.Skip(Model.Limit))
+{
+@await Html.PartialAsync(item.Partial, item.Model)
+}
+</details>
+}

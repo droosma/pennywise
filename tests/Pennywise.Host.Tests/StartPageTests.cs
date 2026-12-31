@@ -190,7 +190,7 @@ public sealed class StartPageTests : IDisposable
 
         var response = await Save(browser, "veranderd");
 
-        Assert.Contains("The check has expired.", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+        Assert.Contains("The check has expired, so nothing is saved.", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
         Assert.Empty(Store.Lines());
     }
 

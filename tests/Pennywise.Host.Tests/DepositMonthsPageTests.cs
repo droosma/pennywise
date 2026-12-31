@@ -305,23 +305,27 @@ public sealed class DepositMonthsPageTests : IDisposable
         var browser = await SignedIn();
         Import(Year("Kim Voorbeeld", Kim, 600));
         await TogetherForms.YesToAll(browser);
-        Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
+        Assert.DoesNotContain("Change the standing order", await Get(browser, "/"));
 
         Budget.ChangeAmount(Budget.Lines().Single().Id, new AmountVersion(1100, Rhythm.Monthly, new(2027, 1, 1)), null, User);
-        const string sentence = "From January <bdi>Kim</bdi> deposits € 660,00 in place of € 600,00: change the standing order.";
+        const string title = "<h3>Change the standing order of Kim from January</h3>";
+        const string amounts = "<bdi>Kim</bdi></span><span class=\"n\">€ 600,00</span><span class=\"n\">€ 660,00</span>";
 
-        Assert.Contains(sentence, await Get(browser, "/"));
-        Assert.Contains(sentence, await Get(browser, "/budget/inleg"));
+        foreach (var page in new[] { await Get(browser, "/"), await Get(browser, "/budget/inleg") })
+        {
+            Assert.Contains(title, page);
+            Assert.Contains(amounts, page);
+        }
 
         Import([Row(new(2026, 12, 28), 660, "Kim Voorbeeld", Kim)]);
 
-        Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
-        Assert.DoesNotContain("change the standing order", await Get(browser, "/budget/inleg"));
+        Assert.DoesNotContain("Change the standing order", await Get(browser, "/"));
+        Assert.DoesNotContain("Change the standing order", await Get(browser, "/budget/inleg"));
 
         await TogetherForms.YesToAll(browser);
 
-        Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
-        Assert.DoesNotContain("change the standing order", await Get(browser, "/budget/inleg"));
+        Assert.DoesNotContain("Change the standing order", await Get(browser, "/"));
+        Assert.DoesNotContain("Change the standing order", await Get(browser, "/budget/inleg"));
     }
 
     [Fact]
@@ -332,10 +336,11 @@ public sealed class DepositMonthsPageTests : IDisposable
         await TogetherForms.YesToAll(browser);
 
         Budget.AddIncome(new Income("Kim", 0, new(2027, 1, 1)), User);
-        const string sentence = "From January <bdi>Kim</bdi> deposits nothing in place of € 600,00: stop the standing order.";
-
-        Assert.Contains(sentence, await Get(browser, "/"));
-        Assert.Contains(sentence, await Get(browser, "/budget/inleg"));
+        foreach (var page in new[] { await Get(browser, "/"), await Get(browser, "/budget/inleg") })
+        {
+            Assert.Contains("<h3>Stop the standing order of Kim from January</h3>", page);
+            Assert.Contains("<bdi>Kim</bdi></span><span class=\"n\">€ 600,00</span><span class=\"n\">nothing</span>", page);
+        }
     }
 
     [Fact]
@@ -375,7 +380,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         var browser = await SignedIn();
         Import(Year("Kim Voorbeeld", Kim, 600).Where(row => row.Date.Month is 9 or 10));
         await TogetherForms.YesToAll(browser);
-        const string late = "The deposit of <bdi>Kim</bdi> for December is not received yet.";
+        const string late = "<h3>The deposit of Kim for December is not received yet</h3>";
 
         Assert.Contains(late, await Get(browser, "/"));
 
@@ -513,7 +518,7 @@ public sealed class DepositMonthsPageTests : IDisposable
 
         var cell = Between(Between(page, ">December 2026</a></h3>", "<h3>"), "<bdi>Kim</bdi>", "</summary>");
         Assert.Equal(2, Regex.Matches(cell, "€ 630<small>,00</small>").Count);
-        Assert.DoesNotContain("change the standing order", page);
+        Assert.DoesNotContain("Change the standing order", page);
     }
 
     private IEnumerable<BankTransaction> Year(string holder, string number, decimal amount) =>

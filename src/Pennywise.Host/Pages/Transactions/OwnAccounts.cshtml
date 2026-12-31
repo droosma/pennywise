@@ -9,7 +9,7 @@
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Message is { } message)
 {
-<section class="card" role="alert">
+<section class="card warning" role="alert">
 <p><strong>@message</strong></p>
 </section>
 }

@@ -33,7 +33,7 @@ public sealed class AccessTests : IDisposable
         var waiting = await owner.GetStringAsync(Page);
         var question = await owner.GetStringAsync($"{Page}?toevoegen={StrangerId}");
 
-        Assert.Contains("Somebody is waiting for access.", start);
+        Assert.Contains("Somebody is waiting for access", start);
         Assert.Contains($"href=\"{Page}\">Access</a>", start);
         Assert.Single(Regex.Matches(waiting, "name=\"toevoegen\""));
         Assert.Contains("can then see everything, also the personal budgets.", question);
@@ -61,7 +61,7 @@ public sealed class AccessTests : IDisposable
         Assert.Equal("/geen-toegang", fromStranger.Headers.Location!.AbsolutePath);
         Assert.Equal($"{Page}?fout=verlopen", withoutToken.Headers.Location!.OriginalString);
         Assert.Contains(
-            "The page had expired. Nothing changed.",
+            "The page had expired, so nothing changed.",
             await Text(await owner.GetAsync(withoutToken.Headers.Location)));
         Assert.Null(Users.Find(StrangerId));
     }
@@ -224,7 +224,7 @@ public sealed class AccessTests : IDisposable
         var response = await Choose(other, StrangerId, "Sam");
 
         Assert.DoesNotContain("value=\"Sam\"", start);
-        Assert.Contains("Robin Voorbeeld already chose Sam.", await Text(response));
+        Assert.Contains("Robin Voorbeeld already chose Sam, and a person belongs to one account.", await Text(response));
         Assert.Null(Users.Find(StrangerId)!.Person);
     }
 

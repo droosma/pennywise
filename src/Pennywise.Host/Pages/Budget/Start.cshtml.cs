@@ -59,7 +59,7 @@ public sealed class StartModel(BudgetStore store, SavedNotices notices, TimeProv
 
         if (Unpack(rijen) is not { } checkedSheet || CurrentUser.From(User) is not { } user)
         {
-            Problem = "The check has expired. Choose the file again. Nothing is saved.";
+            Problem = "The check has expired, so nothing is saved. Choose the file again.";
             return Page();
         }
 

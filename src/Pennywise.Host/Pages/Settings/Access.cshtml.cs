@@ -22,7 +22,7 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     {
         Load();
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing changed. Try again.";
+            Message = "The page had expired, so nothing changed. Try again.";
 
         Removing = Listed.SingleOrDefault(user => user.Id == verwijderen && user.Id != Me);
         if (toevoegen is null)
@@ -72,7 +72,7 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
         catch (PersonTakenException taken)
         {
             return Show(
-                $"{Name(taken.Holder.Name)} already chose {person}. A person belongs to one account. " +
+                $"{Name(taken.Holder.Name)} already chose {person}, and a person belongs to one account. " +
                 "Nothing changed.");
         }
 

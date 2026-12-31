@@ -1,0 +1,33 @@
+@using Pennywise.Host
+@model NoticeRows
+@if (Model.Summary is { } summary)
+{
+<details>
+<summary>@summary</summary>
+@{ Ledger(); }
+</details>
+}
+else
+{
+Ledger();
+}
+
+@{
+    void Ledger()
+    {
+<div class="ledger rows rows-@Model.Columns">
+@if (Model.Head is { } head)
+{
+<div class="r cap"><span class="name"></span>@foreach (var title in head) {<span class="n">@title</span>}</div>
+}
+@foreach (var row in Model.Rows)
+{
+<div class="r"><span class="name">@if (row.Url is { } url) {<a href="@url"><bdi>@row.Name</bdi></a>} else {<bdi>@row.Name</bdi>}@if (row.Word is { } word) {<text> </text><small>@word</small>}</span>@foreach (var value in row.Values) {<span class="n">@value</span>}</div>
+}
+</div>
+@if (Model.Note is { } note)
+{
+<p class="muted">@note</p>
+}
+    }
+}

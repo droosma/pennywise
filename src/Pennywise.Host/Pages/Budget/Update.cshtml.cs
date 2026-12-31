@@ -80,8 +80,7 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
         var readings = changes
             .Select(change => (change, Typed: Request.Form[$"a{change.LineId}"].ToString()))
             .Where(pair => Dutch.OtherReading(pair.Typed) is { } other && other != pair.change.Version.Amount)
-            .Select(pair => $"You typed {pair.Typed.Trim()} for {Named(Line(pair.change.LineId))}: " +
-                $"saved as {Dutch.Euro(pair.change.Version.Amount)}.");
+            .Select(pair => (Line: Named(Line(pair.change.LineId)), Typed: pair.Typed.Trim(), Saved: pair.change.Version.Amount));
         return Back(Tab, Message("Saved", changes.Select(change => change.LineId).ToList(), from, _lines, made, readings));
     }
 
@@ -278,7 +277,7 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
     public static long Cents(decimal amount) => (long)(amount * 100);
 
     private ChangeNotice Message(string verb, IReadOnlyList<long> ids, DateOnly from, IReadOnlyList<BudgetLine> before,
-        IReadOnlyList<long> changes, IEnumerable<string> more)
+        IReadOnlyList<long> changes, IEnumerable<(string Line, string Typed, decimal Saved)> more)
     {
         var after = store.Lines();
         var owners = ids.Select(id => Line(id).Owner).Distinct().ToList();
@@ -291,9 +290,13 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
                 total - BudgetView.Of(before, _incomes, owner, from, Book.Added(before, from)).All.Total.PerMonth);
         }
 
-        var said = owners.Where(owner => owner != main).Select(Total)
-            .Select(other => $"{other.Budget}: {Dutch.Euro(other.PerMonth)} per month, {Dutch.MoreOrLess(other.Difference)}.")
+        var said = new List<string>();
+        var rows = new List<NoticeRows>();
+        var others = owners.Where(owner => owner != main).Select(Total)
+            .Select(other => new NoticeRow(other.Budget, [Dutch.Euro(other.PerMonth), Dutch.MoreOrLess(other.Difference)]))
             .ToList();
+        if (others.Count > 0)
+            rows.Add(new NoticeRows(others, Head: ["Per month", "Change"]));
         var planned = after.Where(line => ids.Contains(line.Id))
             .Select(line => (Line: line, Date: line.NextChangeAfter(from)))
             .Where(pair => pair.Date is not null)
@@ -304,12 +307,23 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
             var names = planned.Where(pair => pair.Date == first).Select(pair => Named(pair.Line)).ToList();
             said.Add($"A planned change takes over on {Dutch.Date(first)} for " +
                 (names.Count == 1 ? names[0] : $"{names.Count} lines") + ".");
+            if (names.Count > 1)
+                rows.Add(new NoticeRows(names.Select(name => new NoticeRow(name, [])).ToList(), $"Which {names.Count} lines"));
         }
 
-        said.AddRange(more);
+        var readings = more.ToList();
+        if (readings.Count == 1)
+            said.Add($"You typed {readings[0].Typed} for {readings[0].Line}: saved as {Dutch.Euro(readings[0].Saved)}.");
+        else if (readings.Count > 1)
+            rows.Add(new NoticeRows(
+                readings.Select(reading => new NoticeRow(reading.Line, [reading.Typed, Dutch.Euro(reading.Saved)])).ToList(),
+                $"Check {readings.Count} amounts that you typed", ["Typed", "Saved as"]));
         return new ChangeNotice($"{verb}: {BudgetForms.Count(ids.Count, "amount")} from {Dutch.Date(from)}", null, null,
             string.Join(" ", said), Total(main), ChangeNotice.See(main, from), null,
-            new UndoAction($"{Address}?handler=Undo&van={Uri.EscapeDataString(main)}", changes, []));
+            new UndoAction($"{Address}?handler=Undo&van={Uri.EscapeDataString(main)}", changes, []))
+        {
+            Rows = rows,
+        };
     }
 
     private RedirectResult Back(string owner, ChangeNotice notice) => Back(owner, notices.Add(notice));

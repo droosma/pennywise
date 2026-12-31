@@ -543,7 +543,6 @@ form.lines summary { justify-content: flex-start; gap: 8px; }
 .coming-year { margin-bottom: 28px; }
 .coming-year h2 { margin-bottom: 8px; }
 .coming-year details > p { margin-top: 8px; }
-.coming-year .warning { padding: 10px 14px; border-radius: 8px; color: var(--trouble); background: var(--trouble-bg); font-weight: 600; }
 .coming-year summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
 .year { display: block; width: 100%; height: 6rem; margin-top: 12px; overflow: visible; }
 .year polyline { fill: none; stroke: var(--bill); stroke-width: 2px; }
@@ -754,6 +753,31 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
   .calc.inside { --cols: minmax(0, 1fr) 7.5rem 2.5rem; } .calc.inside .r > :nth-child(2) { display: none; } .calc.inside .r > .n, .calc.inside .r > .field { grid-column: 2; grid-row: 1; } .calc.inside .r > .drop { grid-column: 3; grid-row: 1; }
   .calc.inside .r > .differs:not([hidden]) { display: flex; grid-column: 1 / -1; }
   .calc.inside .r.add > .name, .calc.inside .r.diff > .name { grid-column: 1 / -1; grid-row: auto; }
+/* Messages: rows behind a title, and at most three messages before the rest */
+.ledger.rows { --cols: minmax(0, 1fr); max-width: 40rem; }
+.ledger.rows-1 { --cols: minmax(0, 1fr) 9rem; }
+.ledger.rows-2 { --cols: minmax(0, 1fr) 8rem 8rem; }
+.ledger.rows .r { padding-inline: 0; gap: 0 12px; }
+.ledger.rows .r > * { display: block; }
+.ledger.rows .cap { position: static; background: none; }
+.ledger.rows .name small { margin-left: 6px; color: var(--muted); }
+.news.ask { border-left-color: var(--reserve); }
+.news.trouble { border-left-color: var(--trouble); }
+.news.trouble h3 { color: var(--trouble); }
+.news p { margin: 4px 0; }
+.news .links a:not(.button), .news.ask p.links { margin: 0; }
+.saved details > summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
+main > .more-messages { max-width: 44rem; margin-bottom: 24px; }
+.more-messages > summary { min-height: 44px; padding-top: 10px; cursor: pointer; color: var(--muted); }
+.outlook .why { --cols: minmax(0, 1fr) 8rem; max-width: 40rem; }
+.outlook .why .r { padding-inline: 0; }
+.outlook .why .r > .n.diff { display: block; }
+.outlook .why .name small { margin-left: 6px; color: var(--muted); }
+.outlook .why a { text-decoration: none; }
+.outlook .why a:hover, .outlook .why a.person { text-decoration: underline; }
+@media (max-width: 44rem) {
+  .ledger.rows-1 { --cols: minmax(0, 1fr) 7rem; }
+  .ledger.rows-2 { --cols: minmax(0, 1fr) 6.5rem 7.5rem; }
 }
 
 /* a proposal of the model: what is proposed below the payment, and a third answer beside Yes and No */

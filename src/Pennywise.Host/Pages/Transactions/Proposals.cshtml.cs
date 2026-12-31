@@ -54,7 +54,7 @@ public sealed class ProposalsModel(
     public void OnGet(string? bezoek, string? melding, string? fout, long? verdeeld)
     {
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         Look();
         if (visits.Find(bezoek) is { } visit)
         {

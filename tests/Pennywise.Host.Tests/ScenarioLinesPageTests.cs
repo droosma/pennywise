@@ -64,7 +64,9 @@ public sealed partial class ScenarioLinesPageTests : IDisposable
         Assert.Equal(["€ 30,00", "€ 30,00", "€ 0,00"], Group(page, "joint/Hobby"));
         Assert.Equal(["€ 1.030,00", "€ 990,00", "-€ 40,00"], Total(page));
         AssertTotal(page, id);
-        Assert.Contains("Saved. In January 2027: € 990,00 per month in the scenario, € 1.030,00 now.", page);
+        Assert.Contains("<p>Saved. Per month in January 2027:</p>", page);
+        Assert.Contains("<bdi>In the scenario</bdi></span><span class=\"n\">€ 990,00</span>", page);
+        Assert.Contains("<bdi>Now</bdi></span><span class=\"n\">€ 1.030,00</span>", page);
         Assert.Equal(new Cut(power, CutKind.Cheaper, 60m, January), Scenario(id).Cuts.Single(cut => cut.LineId == power));
         Assert.Equal(before, BudgetRows());
     }
@@ -284,7 +286,7 @@ public sealed partial class ScenarioLinesPageTests : IDisposable
             new FormUrlEncodedContent(new Dictionary<string, string>()));
         var page = await Read(await browser.GetAsync(response.Headers.Location));
 
-        Assert.Contains("The page had expired.", page);
+        Assert.Contains("The page had expired, so", page);
         Assert.Empty(Scenario(id).Cuts);
     }
 

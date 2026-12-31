@@ -144,7 +144,12 @@ public sealed partial class PotPageTests : IDisposable
 
         var page = await Get(browser);
 
-        Assert.Contains("<strong>€ 350,00 is missing</strong> in February, after Local taxes and Insurance. The balance is then -€ 100,00 and € 250,00 must stay.", page);
+        Assert.Contains("<h3>€ 350,00 is missing in February</h3>", page);
+        Assert.Contains("<summary>Why: 2 bills in February</summary>", page);
+        foreach (var (name, amount) in new[] { ("Local taxes", "€ 720,00"), ("Insurance", "€ 600,00") })
+            Assert.Matches($"<bdi>{name}</bdi></a></span><span class=\"n\">{amount}</span>", page);
+        Assert.Contains("<bdi>Balance then</bdi></span><span class=\"n\">-€ 100,00</span>", page);
+        Assert.Contains("<bdi>Must stay</bdi></span><span class=\"n\">€ 250,00</span>", page);
     }
 
     [Fact]
@@ -158,7 +163,8 @@ public sealed partial class PotPageTests : IDisposable
 
         var page = await Get(browser);
 
-        Assert.Contains($"must stay. That includes <a href=\"/transacties?regel={licence}\">Licence € 130,00</a> and <a href=\"/transacties?regel={permit}\">Permit € 50,00</a>, with no known month.</p>", page);
+        Assert.Contains($"<a href=\"/transacties?regel={licence}\"><bdi>Licence</bdi></a> <small>month not known</small></span><span class=\"n\">€ 130,00</span>", page);
+        Assert.Contains($"<a href=\"/transacties?regel={permit}\"><bdi>Permit</bdi></a> <small>month not known</small></span><span class=\"n\">€ 50,00</span>", page);
     }
 
     [Fact]
@@ -238,7 +244,7 @@ public sealed partial class PotPageTests : IDisposable
             new FormUrlEncodedContent(new Dictionary<string, string> { ["balance"] = "10" }));
 
         Assert.Equal("/?fout=verlopen", response.Headers.Location!.OriginalString);
-        Assert.Contains("The page had expired. Nothing is saved.", await Get(browser, "/?fout=verlopen"));
+        Assert.Contains("The page had expired, so nothing is saved.", await Get(browser, "/?fout=verlopen"));
         Assert.Null(Balances.Last(_account));
     }
 
@@ -274,7 +280,9 @@ public sealed partial class PotPageTests : IDisposable
         Assert.Contains($"<a href=\"/transacties?rekening={_account}&van=2026-12-29\">1 payment is dated after the balance</a> of 28 December 2026, so the balance does not count it.", page);
         Assert.Contains($"<a href=\"/transacties?regel={insurance}\">Insurance</a> is late: it was expected around 1 November 2026. It counts in full.", page);
         Assert.Contains($"No payment or month is known for <a href=\"/transacties?regel={tax}\">Tax</a>. It counts in full. <a href=\"/instellingen\">Give the month</a>", page);
-        Assert.Contains("Nobody said what is already set aside for Pest control, so it counts as full before the first payment. <a href=\"/instellingen\">Say what is set aside</a>", page);
+        Assert.Contains("<h3>What is already set aside for Pest control?</h3>", page);
+        Assert.Contains("It counts as full before the first payment.", page);
+        Assert.Contains("<a class=\"button plain\" href=\"/instellingen\">Fill in</a>", page);
     }
 
     [Fact]

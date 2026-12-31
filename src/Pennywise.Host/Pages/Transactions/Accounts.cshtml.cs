@@ -52,7 +52,7 @@ public sealed partial class AccountsModel(
         UndoKey = undos.Find(undo) is null ? null : undo;
         LookAt(look);
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         Removing = remove;
         Read();
     }
@@ -81,7 +81,7 @@ public sealed partial class AccountsModel(
         var transfers = importer.PlaceUnplaced().Values
             .Count(placement => placement is Placement.Transfer transfer && transfer.OtherAccountId == id);
         return Saved(before,
-            $"Saved: {form.Name.Trim()}. {OwnAccountsModel.Count(transfers, "payment")} placed as transfer.");
+            [$"Saved: {form.Name.Trim()}. {OwnAccountsModel.Count(transfers, "payment")} placed as transfer."]);
     }
 
     public IActionResult OnPostChange(long id, AccountForm form)
@@ -99,7 +99,7 @@ public sealed partial class AccountsModel(
 
         var before = AccountForm.Bills(store, balances);
         store.ChangeAccount(id, form.Name.Trim(), Enum.Parse<AccountKind>(form.Kind), form.Owner);
-        return Saved(before, $"Saved: {form.Name.Trim()}.");
+        return Saved(before, [$"Saved: {form.Name.Trim()}."]);
     }
 
     public IActionResult OnPostRemove(long id)
@@ -113,11 +113,12 @@ public sealed partial class AccountsModel(
 
         var placed = importer.PlaceUnplaced().Keys.Count(transfers.Contains);
         var questions = OwnAccountsModel.Count(transfers.Count - placed, "payment");
-        var text = $"Removed: {account.Name}. {questions} {(transfers.Count - placed == 1 ? "is a question" : "are questions")} again.";
+        List<string> text =
+            [$"Removed: {account.Name}. {questions} {(transfers.Count - placed == 1 ? "is a question" : "are questions")} again."];
         if (placed > 0)
-            text += $" {OwnAccountsModel.Count(placed, "payment")} placed by your rules.";
+            text.Add($"{OwnAccountsModel.Count(placed, "payment")} placed by your rules.");
         if (removedRules > 0)
-            text += $" {OwnAccountsModel.Count(removedRules, "rule")} to it removed too.";
+            text.Add($"{OwnAccountsModel.Count(removedRules, "rule")} to it removed too.");
         return Saved(before, text);
     }
 
@@ -135,7 +136,7 @@ public sealed partial class AccountsModel(
         }
 
         store.ChooseBillsAccount(account.Id);
-        return Saved(before, $"Saved: the money for bills waits on {account.Name}.", tellChange: false);
+        return Saved(before, [$"Saved: the money for bills waits on {account.Name}."], tellChange: false);
     }
 
     private PageResult Refuse(string message, string? form)
@@ -147,9 +148,8 @@ public sealed partial class AccountsModel(
         return Page();
     }
 
-    private RedirectToPageResult Saved(Account? before, string text, bool tellChange = true)
+    private RedirectToPageResult Saved(Account? before, List<string> lines, bool tellChange = true)
     {
-        List<string> lines = [text];
         if (tellChange && AccountForm.BillsChange(before, AccountForm.Bills(store, balances)) is { } change)
             lines.Add(change);
         return RedirectToPage(new { melding = notices.Add(new Notice(lines)) });

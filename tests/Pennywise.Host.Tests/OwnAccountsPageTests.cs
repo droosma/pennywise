@@ -94,7 +94,8 @@ public sealed class OwnAccountsPageTests : IDisposable
             Account(Iban, "Sparen"));
         var again = await Import(browser, Row("T6", "1000001", Household, "Sparen"), Row("T7", "1000002", Household, "Eten"));
 
-        Assert.Contains("Not ticked: Dieren (1 payment, € 10,00).", saved);
+        Assert.Contains("<summary>Not ticked: 1 account</summary>", saved);
+        Assert.Contains("<bdi>Dieren</bdi> <small>1 payment</small></span><span class=\"n\">€ 10,00</span>", saved);
         Assert.Contains("href=\"/transacties/rekeningen\">Find them under Own accounts</a>", saved);
         Assert.Equal(["T3", "T5", "T7"], Store.Unplaced().Select(row => row.Transaction.Reference).Order());
         Assert.DoesNotContain("like your own", again);
@@ -174,7 +175,7 @@ public sealed class OwnAccountsPageTests : IDisposable
 
         var page = await Save(browser, Page, Account(Water, "Water"));
 
-        Assert.Contains("This list changed in the meantime. Nothing is saved.", page);
+        Assert.Contains("This list changed in the meantime, so nothing is saved.", page);
         Assert.Single(Store.Accounts());
     }
 

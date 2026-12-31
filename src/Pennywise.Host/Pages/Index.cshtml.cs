@@ -31,7 +31,7 @@ public sealed class IndexModel(
     public void OnGet(string? melding, string? fout)
     {
         Notice = fout == "verlopen"
-            ? new Notice(["The page had expired. Nothing is saved. Try again."])
+            ? new Notice(["The page had expired, so nothing is saved. Try again."])
             : notices.Find(melding);
         Load();
     }

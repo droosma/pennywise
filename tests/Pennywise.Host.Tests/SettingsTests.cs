@@ -183,7 +183,7 @@ public sealed class SettingsTests : IDisposable
 
         Assert.Equal(3, Balances.DueMonths()[bill]);
         Assert.Empty(Balances.ReserveStarts());
-        Assert.Contains("Nobody said what is already set aside for Ongedierte", await Read(await browser.GetAsync("/")));
+        Assert.Contains("What is already set aside for Ongedierte?", await Read(await browser.GetAsync("/")));
     }
 
     [Fact]

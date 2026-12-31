@@ -12,10 +12,36 @@
 }
 <div class="sheet">
 <p class="links"><a href="/budget">Back to the budget</a></p>
-@foreach (var order in Model.Orders)
-{
-<p class="notice"><partial name="_StandingOrder" model="order" /></p>
+@{
+    var messages = new List<Shown>();
+    if (!Model.Empty && Model.Unsaid.Count > 0)
+    {
+        messages.Add(Shown.Of(PageMessages.SetAside(Model.Unsaid.ToList())));
+    }
+    if (!Model.Empty && now.Shares.Count == 0 && next.Shares.Count == 0)
+    {
+        messages.Add(Shown.Of(new PageMessage("There is no income yet, so the total is not divided",
+            Link: new NoticeLink("Enter the incomes", "/budget/inkomen"), Tone: "ask", Button: true)));
+    }
+    if (!Model.Empty && Model.Missing.Count > 0)
+    {
+        var missing = Model.Missing.ToList();
+        var rows = missing.SelectMany(one => one.Lines
+                .Select(line => new NoticeRow(line.Title, [], Url: $"/budget/regel/{line.LineId}"))
+                .Prepend(new NoticeRow($"{one.Person}, {Dutch.MonthYear(one.Month)}", [Dutch.Euro(one.Amount)])))
+            .ToList();
+        messages.Add(Shown.Of(new PageMessage(
+            missing.Count == 1
+                ? $"{Dutch.Euro(missing[0].Amount)} is missing for {missing[0].Person} in {Dutch.MonthYear(missing[0].Month)}"
+                : $"{missing.Count} times a deposit is too low",
+            Rows: new NoticeRows(rows, "For which lines"), Tone: "trouble")));
+    }
+    if (Model.Orders.Count > 0)
+    {
+        messages.Add(Shown.Of(PageMessages.Orders(Model.Orders)));
+    }
 }
+<partial name="_Messages" model="new Messages(messages)" />
 @if (Model.Empty)
 {
 <section class="card">
@@ -99,20 +125,6 @@ else
 </div>
 }
 </div>
-@foreach (var missing in Model.Missing)
-{
-<p class="notice"><bdi>@missing.Person</bdi>, @Dutch.Month(missing.Month.Month) @missing.Month.Year: @Dutch.Euro(missing.Amount) is missing for @{
-    var lines = missing.Lines;
-}
-@for (var index = 0; index < lines.Count; index++)
-{
-<a href="/budget/regel/@lines[index].LineId">@lines[index].Title</a>@(index < lines.Count - 1 ? ", " : ".")
-}</p>
-}
-@if (now.Shares.Count == 0 && next.Shares.Count == 0)
-{
-<p class="notice">There is no income yet, so the total is not divided. <a href="/budget/inkomen">Enter the incomes</a></p>
-}
 <section>
 <h2>Deposits of @Model.Year</h2>
 @if (Model.Years.Count > 1)
@@ -165,7 +177,7 @@ else
 <h2>What changes in @nextName</h2>
 @if (next.Reasons.Count > 0)
 {
-<div class="news">
+<div class="outlook">
 <partial name="_DepositReasons" model="DepositNews.Of(Model.Outlook)" />
 </div>
 }
@@ -188,10 +200,6 @@ else
 <li><a href="/transacties?regel=@reserve.LineId">@reserve.Name</a>: @Dutch.Euro(reserve.PerMonth) per month</li>
 }
 </ul>
-@if (Model.Unsaid.Count > 0)
-{
-<p class="muted">Nobody said what is already set aside for @string.Join(", ", Model.Unsaid), so it counts as full before the first payment. <a href="/instellingen">Say what is set aside</a></p>
-}
 </section>
 }
 }

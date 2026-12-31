@@ -115,7 +115,7 @@ else
 <p class="hint">This also changes the past: use it to correct a mistake.</p>
 @if (Model.AskOwner is { } asked)
 {
-<p class="notice" role="alert">Press “Move to @IndexModel.Label(asked)” to go on. @(Model.Payments == 1 ? "1 payment is on this line. It stays" : $"{Model.Payments} payments are on this line. They stay") with the line and @(Model.Payments == 1 ? "moves" : "move") with it. Nothing is saved yet.</p>
+<p class="notice" role="alert">@(Model.Payments == 1 ? "1 payment stays on this line and moves" : $"{Model.Payments} payments stay on this line and move") with it. Nothing is saved until you press “Move to @IndexModel.Label(asked)”.</p>
 }
 @{ await KindAndOwner(); }
 <label>Note (can be empty)

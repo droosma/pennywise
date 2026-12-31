@@ -31,10 +31,15 @@ else
 }
 @if (change.When.Length > 0)
 {
-<p class="muted">@change.When@if (change.OtherReading is { } other)
+<p class="muted">@change.When</p>
+}
+@if (change.OtherReading is { } other)
 {
-@($". You typed {Dutch.Grouped(change.After!.Amount)}. ")<a href="@other.Url">@other.Text</a>
-}</p>
+<p class="muted">You typed @Dutch.Grouped(change.After!.Amount). <a href="@other.Url">@other.Text</a></p>
+}
+@foreach (var rows in change.Rows)
+{
+<partial name="/Pages/Shared/_Rows.cshtml" model="rows" />
 }
 </div>
 }
@@ -67,10 +72,15 @@ else
 }
 else if (Model is Pennywise.Host.Notice notice)
 {
-<section class="card" role="status">
+<section class="saved" role="status">
+<div>
 @foreach (var line in notice.Lines)
 {
 <p>@line</p>
+}
+@if (notice.Rows is { } rows)
+{
+<partial name="/Pages/Shared/_Rows.cshtml" model="rows" />
 }
 @if (notice.Split is { } split)
 {
@@ -81,5 +91,6 @@ else if (Model is Pennywise.Host.Notice notice)
 {
 <p class="links"><a href="@link.Url">@link.Text</a></p>
 }
+</div>
 </section>
 }

@@ -33,7 +33,7 @@
 </div>
 @if (Model.Closed)
 {
-<p class="notice">These details cannot be opened. They were made by another version of Pennywise. The amount of the line stays as it is.</p>
+<p class="notice">These details cannot be opened, because another version of Pennywise made them. The amount of the line stays as it is.</p>
 }
 @if (Model.Unfollowed is { } unfollowed && !Model.Closed)
 {
@@ -45,7 +45,7 @@
 }
 @if (Model.Errors.Count > 0)
 {
-<div class="told" role="alert">
+<div class="told warning" role="alert">
 <p>Nothing is saved.</p>
 @foreach (var error in Model.Errors)
 {

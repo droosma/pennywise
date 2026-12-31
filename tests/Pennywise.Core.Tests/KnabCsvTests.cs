@@ -111,9 +111,9 @@ public class KnabCsvTests
         var result = Read(Header.Replace(";Referentie", ""), Row());
 
         Assert.Empty(result.Transactions);
-        Assert.Equal(
-            new RowError(1, "This is not a full export of Knab. Missing columns: “Referentie”."),
-            Assert.Single(result.Errors));
+        var error = Assert.Single(result.Errors);
+        Assert.Equal((1, "This is not a full export of Knab. 1 column is missing."), (error.Row, error.Message));
+        Assert.Equal(["Referentie"], error.Named);
     }
 
     [Fact]
@@ -122,7 +122,9 @@ public class KnabCsvTests
         var result = Read("\"Datum\",\"Naam / Omschrijving\",\"Rekening\"", "\"20261203\",\"Test\",\"NL00TEST0123456789\"");
 
         Assert.Empty(result.Transactions);
-        Assert.StartsWith("This is not a full export of Knab. Missing columns: “Rekeningnummer”, ", Assert.Single(result.Errors).Message);
+        var error = Assert.Single(result.Errors);
+        Assert.StartsWith("This is not a full export of Knab. ", error.Message);
+        Assert.Equal("Rekeningnummer", error.Named![0]);
     }
 
     [Theory]

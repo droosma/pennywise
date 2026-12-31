@@ -271,8 +271,11 @@ public sealed class CalculationModel(
         if (calculation.Rows.Count == 0)
             Errors.Add("Add a row first.");
         else if (Errors.Count == 0 && Sum!.PerYear is null)
-            Errors.Add("Nothing is filled in yet. Type a price at each row that you have, and how much where " +
-                "the row asks for it. The other rows can stay empty.");
+        {
+            Errors.Add("Nothing is filled in yet.");
+            Errors.Add("Type a price at each row that you have, and how much where the row asks for it. The other rows can stay empty.");
+        }
+
         Focus = Errors.Count > 0 ? FirstMissing() : null;
 
         var from = Date(form.From, "From", new Dictionary<string, string>());
