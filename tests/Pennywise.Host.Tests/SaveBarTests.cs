@@ -103,7 +103,7 @@ public sealed partial class SaveBarTests : IDisposable
     }
 
     [Fact]
-    public async Task A_question_has_its_save_button_in_the_bar_before_anything_is_chosen()
+    public async Task A_question_keeps_its_save_button_in_a_hidden_bar_until_more_lines()
     {
         var browser = await SignedIn();
         await ImportedWithTwoLines(browser);
@@ -113,6 +113,7 @@ public sealed partial class SaveBarTests : IDisposable
             var page = await Read(await browser.GetAsync(url));
 
             Assert.DoesNotContain("Not saved", page);
+            Assert.Contains("<div class=\"savebar\" hidden", page);
             Assert.Equal("answer", Assert.Single(SaveBarButton().Matches(page)).Groups["form"].Value);
             Assert.Single(Regex.Matches(page, "<form id=\"answer\""));
         }
@@ -121,6 +122,7 @@ public sealed partial class SaveBarTests : IDisposable
     private static void AssertNotSaved(string page, string form)
     {
         Assert.Contains("<span class=\"state\">Not saved</span>", page);
+        Assert.DoesNotContain("<div class=\"savebar\" hidden", page);
         Assert.Equal(form, Assert.Single(SaveBarButton().Matches(page)).Groups["form"].Value);
         Assert.Single(Regex.Matches(page, $"<form id=\"{form}\""));
     }
@@ -154,6 +156,6 @@ public sealed partial class SaveBarTests : IDisposable
         return browser;
     }
 
-    [GeneratedRegex("<div class=\"savebar\">.*?<button form=\"(?<form>[^\"]*)\">", RegexOptions.Singleline)]
+    [GeneratedRegex("<div class=\"savebar\"[^>]*>.*?<button form=\"(?<form>[^\"]*)\">", RegexOptions.Singleline)]
     private static partial Regex SaveBarButton();
 }

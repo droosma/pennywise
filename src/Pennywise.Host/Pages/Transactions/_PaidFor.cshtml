@@ -1,51 +1,50 @@
 @using Pennywise.Core
 @using Pennywise.Host
-@model (Naming Naming, Question Question)
+@model (Naming Naming, Question Question, string? CallBack, string? Bill)
 @{
-    var (naming, question) = Model;
+    var (naming, question, callBack, bill) = Model;
     var latest = question.Latest.Transaction;
     var read = naming.Of(latest);
+    var count = question.Payments.Count;
     var amounts = question.Payments.Select(payment => payment.Transaction.Amount).Distinct().ToList();
     var moved = latest.Amount > 0 ? "received" : "paid";
 }
 <div class="paidfor">
 <strong>@read.Title</strong><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span>
-@if (question.Payments.Count == 1)
+@if (count == 1)
 {
 <span class="muted">@read.Line</span><span class="n muted">@moved on @Dutch.Date(latest.Date)</span>
 }
 else
 {
-<span class="muted">@(amounts.Count == 1 ? $"{question.Payments.Count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{question.Payments.Count} payments")</span><span class="n muted">last @moved on @Dutch.Date(latest.Date)</span>
-<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var payment in question.Payments.Take(3))
-{
-    await Row(payment.Transaction);
+<span class="muted">@(amounts.Count == 1 ? $"{count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{count} payments")</span><span class="n muted">last @moved on @Dutch.Date(latest.Date)</span>
 }
-</tbody></table>
-}
-</div>
-@if (question.Payments.Count == 1)
+<div class="inside">
+@if (count == 1)
 {
 <partial name="_BankSays" model="latest" />
 }
-@if (question.Payments.Count > 3)
+else
 {
-<details class="more">
-<summary>Earlier payments: @(question.Payments.Count - 3)</summary>
+<details class="behind">
+<summary>Show the @count payments</summary>
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var payment in question.Payments.Skip(3))
+@foreach (var payment in question.Payments)
 {
-    await Row(payment.Transaction);
+    var row = payment.Transaction;
+    var words = BankWords.ShortWords(row);
+<tr><td class="what">@Dutch.Date(row.Date)@if (words.Length > 0) {<small>@words</small>}<partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(Math.Abs(row.Amount))</td></tr>
 }
 </tbody></table>
 </details>
 }
-
-@{
-    async Task Row(BankTransaction row)
-    {
-        var words = BankWords.ShortWords(row);
-    <tr><td class="what">@Dutch.Date(row.Date)@if (words.Length > 0) {<small>@words</small>}<partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(Math.Abs(row.Amount))</td></tr>
-    }
+@if (callBack is not null)
+{
+    await Html.RenderPartialAsync("_CallThis", (naming, question.Latest.Id, latest, callBack));
 }
+@if (bill is not null)
+{
+<p class="links"><a href="@bill">There is more in this bill</a></p>
+}
+</div>
+</div>

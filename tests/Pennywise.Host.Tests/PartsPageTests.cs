@@ -424,7 +424,7 @@ public sealed class PartsPageTests : IDisposable
         var opened = await Read(await browser.GetAsync(Page(payment)));
 
         Assert.DoesNotContain("checked=\"checked\" form=\"parts\"", opened);
-        Assert.Contains("Add a budget line…", opened);
+        Assert.Contains("<h2>Add a part</h2>", opened);
 
         var saved = await Read(await Press(browser, payment, "save",
             ("Lines", $"{kim}"), ($"Amounts[{kim}]", "200,00"),

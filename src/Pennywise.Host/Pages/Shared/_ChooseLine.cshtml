@@ -1,0 +1,120 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@model LineChooserModel
+@{
+    var answering = Model.Answer is not null;
+    var keys = Model.Tabs.Select((tab, index) => (tab, key: $"{index}")).ToList();
+    var open = Model.Open == LineChooserModel.NotInBudget && answering
+        ? LineChooserModel.NotInBudget
+        : keys.FirstOrDefault(tab => tab.tab.Owner == Model.Open).key ?? "0";
+    var none = Model.Tabs.All(tab => tab.Count == 0);
+}
+<div class="chooser@(Model.Multi ? " multi" : "")">
+@if (!none)
+{
+<label class="finding" hidden><input class="find" type="text" placeholder="Type to find: insurance, dog, fuel" aria-label="Find a budget line" autocomplete="off" data-focus="@(Model.Focus ? "true" : null)"></label>
+}
+<nav class="seg3" aria-label="Whose budget line">
+@foreach (var (tab, key) in keys)
+{
+<a href="#@Model.Id-@key" class="@(key == open ? "on" : null)">@Model.OwnerLabel(tab.Owner) <small>@tab.Count</small></a>
+}
+@if (answering)
+{
+<a href="#tab-out" class="@(open == LineChooserModel.NotInBudget ? "on" : null)">Not in the budget</a>
+}
+</nav>
+@foreach (var (tab, key) in keys)
+{
+<div class="panel@(key == open ? " on" : "")" id="@Model.Id-@key">
+<h3 class="whose">@Model.OwnerLabel(tab.Owner)</h3>
+@foreach (var group in tab.Groups)
+{
+<div class="pg"><h3>@group.Name</h3><div class="picks">
+@foreach (var line in group.Lines)
+{
+    Line(tab.Owner, group.Name, line, false);
+}
+</div></div>
+}
+@if (tab.Owner == BudgetView.Joint && Model.ThroughJoint.Count > 0 && !Model.Multi)
+{
+<div class="pg extra"><h3>Personal, paid through joint</h3><div class="picks">
+@foreach (var (owner, group, line) in Model.ThroughJoint)
+{
+    Line(owner, group, line, true);
+}
+</div></div>
+}
+@if (none && tab.Owner == BudgetView.Joint)
+{
+@if (Model.AllUsed)
+{
+<p>Each budget line is a part of this bill already.</p>
+}
+else
+{
+<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
+}
+}
+</div>
+}
+@if (Model.Answer is { } asked)
+{
+<div class="panel outside@(open == LineChooserModel.NotInBudget ? " on" : "")" id="tab-out">
+<h3 class="whose">Not in the budget</h3>
+@{ await Html.RenderPartialAsync("/Pages/Transactions/_NotInBudget.cshtml", asked); }
+</div>
+}
+<p class="none muted" hidden>No line has that name.</p>
+@if (answering && !none && !Model.Multi)
+{
+<p class="morelines"><button class="plain" name="More" value="true" formnovalidate aria-pressed="false">More lines</button></p>
+}
+</div>
+
+@{
+    void Line(string owner, string group, ChooserLine line, bool again)
+    {
+        if (line.Parts.Count == 0)
+        {
+            Button(owner, group, line, again);
+            return;
+        }
+
+<span class="withparts">
+@{ Button(owner, group, line, again); }
+<details open="@(line.Parts.Any(part => Model.Chosen.Contains(part.Ids[0])) && !line.Ids.All(Model.Chosen.Contains))">
+<summary aria-label="Parts of @line.Name"><span aria-hidden="true">▾</span></summary>
+<span class="partlist">
+@foreach (var part in line.Parts)
+{
+    Button(owner, group, part, again);
+}
+</span>
+</details>
+</span>
+    }
+
+    void Button(string owner, string group, ChooserLine line, bool again)
+    {
+        var whole = line.Ids.Count > 1;
+        var chosen = whole ? line.Ids.All(Model.Chosen.Contains) : Model.Chosen.Contains(line.Ids[0]) && !WholeChosen(line.Ids[0]);
+        var value = string.Join(',', line.Ids);
+        var badge = owner == BudgetView.Joint ? null : Model.OwnerLabel(owner);
+        var name = line.Of is null ? line.Name : $"{line.Of}, {line.Name}";
+        var said = badge is null ? name : $"{badge} · {name}";
+        var under = line.Of is null ? group : $"{group} · {line.Of}";
+        if (Model.Multi)
+        {
+<label class="pick1" data-name="@said" data-find="@line.Name @line.Of @group @badge" data-again="@(again ? "true" : null)"><input type="checkbox" name="@(whole ? "Whole" : "Lines")" value="@value" checked="@chosen">@if (badge is not null) {<b class="person@(again ? "" : " found-only")">@badge</b>}<span>@line.Name</span><small class="found-only">@under</small></label>
+        }
+        else
+        {
+<button class="pick1@(chosen ? " on" : "")" name="@Model.Field" value="@value" data-name="@said" data-find="@line.Name @line.Of @group @badge" data-again="@(again ? "true" : null)" aria-pressed="@(chosen ? "true" : null)">@if (badge is not null) {<b class="person@(again ? "" : " found-only")">@badge</b>}<span>@line.Name</span><small class="found-only">@under</small></button>
+        }
+    }
+
+    bool WholeChosen(long id) => Model.Tabs.SelectMany(tab => tab.Groups).SelectMany(group => group.Lines)
+        .Any(line => line.Ids.Count > 1 && line.Ids.Contains(id) && line.Ids.All(Model.Chosen.Contains));
+}

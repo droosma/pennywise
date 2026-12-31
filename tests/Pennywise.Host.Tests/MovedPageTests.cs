@@ -368,6 +368,31 @@ public sealed class MovedPageTests : IDisposable
 
     private Payment Payment(decimal amount) => Store.Payments().Single(payment => payment.Transaction.Amount == amount);
 
+    [Fact]
+    public async Task Another_line_is_chosen_by_person_first_and_one_press_saves()
+    {
+        var browser = await Start();
+        var insurance = Budget.AddLine(new NewLine("Sam", "Motorcycle", "Insurance", null, LineKind.Bill,
+            new AmountVersion(900m, Rhythm.Yearly, null)), User);
+        await Import(browser, Out("01-03-2026", "88,00", "Vet"), FromSavings("01-03-2026", "88,00"));
+
+        var listed = await Get(browser);
+
+        Assert.Matches("<a href=\"#q0-tab-1\">Sam <small>1</small></a>", listed);
+        Assert.Matches(
+            $"<button class=\"pick1\" name=\"line\" value=\"{insurance}\"[^>]*><b class=\"person found-only\">Sam</b><span>Insurance</span>",
+            listed);
+        Assert.DoesNotContain("Motorcycle · Sam", WebUtility.HtmlDecode(listed));
+
+        var form = Regex.Match(listed, "<form class=\"for\"[^>]*>.*?</form>", RegexOptions.Singleline).Value;
+        await TemporaryHost.Submit(browser, Page, $"{Page}?handler=For",
+            ("visit", Regex.Match(form, "name=\"visit\" value=\"([^\"]*)\"").Groups[1].Value),
+            ("item", Regex.Match(form, "name=\"item\" value=\"([^\"]*)\"").Groups[1].Value),
+            ("line", $"{insurance}"));
+
+        Assert.Equal(insurance, Assert.Single(Payment(-88m).Parts).LineId);
+    }
+
     private long Line(string group, string name, LineKind kind = LineKind.Bill) => Budget.AddLine(
         new NewLine("joint", group, name, null, kind, new AmountVersion(900m, Rhythm.Yearly, null)), User);
 

@@ -22,6 +22,15 @@ public sealed class DepositReader(
         return row => DepositFind.Payers(row, known, persons, surnames);
     }
 
+    public IReadOnlyList<string> WhoPaid(long accountId, BankTransaction row)
+    {
+        var accounts = transactions.Accounts();
+        var other = Account.Normalize(row.CounterAccount);
+        var own = accounts.FirstOrDefault(account => account.Id == accountId && account.Owner != BudgetView.Joint)
+            ?? accounts.FirstOrDefault(account => account.Owner != BudgetView.Joint && Account.Normalize(account.Number) == other);
+        return own is null ? Payers()(row) : [own.Owner];
+    }
+
     private IEnumerable<string> SignIns() => users.All().Where(user => user.Person is not null).Select(user => user.Name);
 
     public Func<DateOnly, IReadOnlyList<Share>> Should()

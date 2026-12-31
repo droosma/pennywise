@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Pennywise.Core;
+using Pennywise.Data;
 
 namespace Pennywise.Host;
 
@@ -44,7 +45,11 @@ public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null
     public NoticeRows? Rows { get; init; }
 
     public SplitShown? Split { get; init; }
+
+    public string? UndoUrl { get; init; }
 }
+
+public sealed record PlacedAnswer(Payment Before, Payment AsSaved, Correction Correction);
 
 public sealed record SplitShown(IReadOnlyList<(string Line, decimal Amount)> Parts, string ChangeUrl);
 

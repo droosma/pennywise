@@ -41,7 +41,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         Assert.Contains("<span class=\"n\">€ 240<small>,00</small></span>", asked);
         Assert.Contains("12 payments of € 20,00", asked);
-        Assert.Contains("Earlier payments: 9", asked);
+        Assert.Contains("<summary>Show the 12 payments</summary>", asked);
         Assert.Contains("Questions (1)</a>", asked);
         Assert.Contains($"From now on: money you pay to account {Water}", asked);
 
@@ -543,7 +543,7 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_line_that_fits_is_on_top_with_its_reason_and_one_tick_and_one_press_save_it()
+    public async Task A_line_that_fits_is_on_top_with_its_reason_and_one_press_saves_it()
     {
         var browser = await SignedIn();
         var line = AddLine("<b>Water</b>", 20m);
@@ -555,11 +555,11 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.DoesNotContain("<b>Water</b>", response);
         Assert.Contains("<h2>Fits best</h2>", asked);
         Assert.Contains("<small class=\"where muted\">Wonen · same amount</small>", asked);
-        Assert.Contains($"<input type=\"checkbox\" name=\"Lines\" value=\"{line}\"", asked);
-        Assert.Contains("<small>,00</small> per year</span></label>", asked);
+        Assert.Contains($"name=\"Pick\" value=\"{line}\"", asked);
+        Assert.Contains("<span><b>Water</b></span><small class=\"where muted\">Wonen · same amount</small>", asked);
         Assert.Contains("Save and next</button>", asked);
 
-        await Answer(browser, Ids(), ("Lines", $"{line}"));
+        await Answer(browser, Ids(), ("Pick", $"{line}"));
 
         Assert.Equal(line, Assert.Single(Assert.Single(Store.Payments()).Parts).LineId);
     }

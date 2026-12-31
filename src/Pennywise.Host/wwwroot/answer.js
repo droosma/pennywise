@@ -1,36 +1,136 @@
-// A help on top of a form that works without it: find a budget line while typing, and see what is chosen. No data leaves the page.
+// A help on top of a form that works without it: tabs, find a budget line while typing, more lines at once, and see what is chosen. No data leaves the page.
+{
+  const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  for (const chooser of document.querySelectorAll('.chooser')) {
+    const tabs = [...chooser.querySelectorAll('.seg3 a')], panels = [...chooser.querySelectorAll('.panel')];
+    const find = chooser.querySelector('.find'), none = chooser.querySelector('.none');
+    const picks = [...chooser.querySelectorAll('.pick1')];
+    for (const tab of tabs) {
+      tab.addEventListener('click', e => {
+        e.preventDefault();
+        if (find) { find.value = ''; find.dispatchEvent(new Event('input')); }
+        for (const t of tabs) t.classList.toggle('on', t === tab);
+        for (const p of panels) p.classList.toggle('on', p.id === tab.hash.slice(1));
+      });
+    }
+    if (!find) continue;
+    find.closest('label').hidden = false;
+    find.addEventListener('input', () => {
+      const words = plain(find.value).split(/\s+/).filter(Boolean);
+      chooser.classList.toggle('searching', words.length > 0);
+      let seen = 0;
+      for (const pick of picks) {
+        const hit = !words.length || (!pick.dataset.again && words.every(w => plain(pick.dataset.find).includes(w)));
+        pick.hidden = !hit;
+        if (hit) seen++;
+      }
+      for (const whole of chooser.querySelectorAll('.withparts')) {
+        const [first, ...parts] = whole.querySelectorAll('.pick1');
+        const part = parts.some(p => !p.hidden);
+        whole.hidden = first.hidden && !part;
+        const details = whole.querySelector('details');
+        if (words.length) {
+          details.dataset.was ??= details.open;
+          details.open = part && first.hidden;
+        } else if (details.dataset.was) {
+          details.open = details.dataset.was === 'true' || !!details.querySelector('.pick1.on, input:checked');
+          delete details.dataset.was;
+        }
+      }
+      for (const group of chooser.querySelectorAll('.pg')) group.hidden = ![...group.querySelectorAll('.pick1')].some(p => !p.hidden);
+      none.hidden = !words.length || seen > 0;
+    });
+    find.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = picks.find(p => !p.hidden);
+      if (!first || !find.value.trim()) return;
+      const input = first.querySelector('input');
+      const chosen = input ? input.checked : chooser.classList.contains('multi') && first.classList.contains('on');
+      if (!chosen) (input ?? first).click();
+      find.value = '';
+      find.dispatchEvent(new Event('input'));
+    });
+    if (find.dataset.focus) find.focus();
+  }
+}
 {
   const form = document.querySelector('form.answer');
-  const find = form?.querySelector('.find');
   const chosen = document.querySelector('.savebar .chosen');
   if (form && chosen) {
-    const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const rows = [...form.querySelectorAll('.option')], more = [...form.querySelectorAll('.lines .option')];
+    const rows = [...form.querySelectorAll('.chooser label.pick1')];
     const chips = [...form.querySelectorAll('.chip input')];
-    const groups = [...form.querySelectorAll('.lines details')], none = form.querySelector('.none');
+    const toggles = [...form.querySelectorAll('button.pick1[name=Pick]')].filter(b => !b.value.startsWith('other:'));
+    const more = form.querySelector('.morelines button'), chooser = form.querySelector('.chooser');
     const box = r => r.querySelector('input');
+    const bar = chosen.closest('.savebar'), stays = !bar.hidden;
+    const several = () => more?.getAttribute('aria-pressed') === 'true';
     const show = () => {
-      const on = [...new Set(rows.filter(r => box(r).checked).map(r => r.dataset.name))]
+      const on = [...new Map([...rows.filter(r => box(r).checked), ...toggles.filter(t => t.classList.contains('on'))]
+        .map(r => [box(r)?.value ?? r.value, r.dataset.name])).values()]
         .concat(chips.filter(c => c.checked).map(c => c.parentElement.textContent.trim()));
       chosen.textContent = on.length ? on.join(', ') : 'Nothing chosen yet';
       chosen.parentElement.hidden = false;
     };
+    const keep = () => {
+      for (const input of form.querySelectorAll('input.picked, input.current')) input.remove();
+      const ids = toggles.filter(t => t.classList.contains('on')).flatMap(t => t.value.split(','));
+      for (const id of new Set(ids)) {
+        const input = Object.assign(document.createElement('input'), { type: 'hidden', name: 'Lines', value: id, className: 'picked' });
+        form.append(input);
+      }
+    };
+    const press = (value, on) => {
+      for (const t of toggles.filter(t => t.value === value)) {
+        t.classList.toggle('on', on);
+        t.setAttribute('aria-pressed', on);
+      }
+    };
+    const onlyLines = () => {
+      for (const c of chips) c.checked = false;
+      const account = form.querySelector('select[name=Account]'), reason = form.querySelector('input[name=Reason]');
+      if (account) account.value = '';
+      if (reason) reason.value = '';
+    };
+    more?.addEventListener('click', e => {
+      e.preventDefault();
+      const on = !several();
+      more.setAttribute('aria-pressed', on);
+      more.textContent = on ? 'One line' : 'More lines';
+      chooser.classList.toggle('multi', on);
+      bar.hidden = !on && !stays;
+      if (!on) for (const t of toggles) press(t.value, false);
+      if (on) keep(); else for (const input of form.querySelectorAll('input.picked')) input.remove();
+      show();
+    });
+    for (const t of toggles) {
+      t.addEventListener('click', e => {
+        const row = rows.find(r => box(r).value === t.value);
+        if (row) {
+          e.preventDefault();
+          box(row).click();
+        } else if (several()) {
+          e.preventDefault();
+          onlyLines();
+          press(t.value, !t.classList.contains('on'));
+          keep();
+          show();
+        }
+      });
+    }
     form.addEventListener('change', e => {
       const target = e.target;
-      const row = target.closest('.option');
+      const row = target.closest('label.pick1');
       if (row) {
         for (const r of rows) if (box(r).name === target.name && box(r).value === target.value) box(r).checked = target.checked;
-      }
-      if (row && target.checked) {
-        const deposit = r => r.classList.contains('deposit');
-        for (const r of rows) if (deposit(r) !== deposit(row)) box(r).checked = false;
-        for (const c of chips) c.checked = false;
-        form.querySelector('select[name=Account]').value = '';
-        form.querySelector('input[name=Reason]').value = '';
+        if (target.checked) onlyLines();
       }
       if (chips.includes(target) && target.checked) {
+        if (!target.closest('.panel')) form.querySelector('.seg3 a[href="#tab-out"]').click();
         for (const c of chips) c.checked = c === target;
         for (const r of rows) box(r).checked = false;
+        for (const t of toggles) press(t.value, false);
+        for (const input of form.querySelectorAll('input.picked, input.current')) input.remove();
       }
       if (chips.includes(target)) {
         const ticked = value => chips.some(c => c.value === value && c.checked);
@@ -39,33 +139,12 @@
       }
       show();
     });
-    if (find) {
-      find.closest('label').hidden = false;
-      find.addEventListener('input', () => {
-        const words = plain(find.value).split(/\s+/).filter(Boolean);
-        let seen = 0;
-        for (const r of more) { const hit = words.every(w => plain(r.dataset.find).includes(w)); r.hidden = !hit; if (hit) seen++; }
-        for (const g of groups) { g.hidden = ![...g.querySelectorAll('.option')].some(r => !r.hidden); g.open = words.length > 0 && !g.hidden; }
-        none.hidden = seen > 0;
-      });
-      find.addEventListener('keydown', e => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        const first = more.find(r => !r.hidden);
-        if (!first || !find.value.trim()) return;
-        box(first).checked = true;
-        box(first).dispatchEvent(new Event('change', { bubbles: true }));
-        find.value = '';
-        find.dispatchEvent(new Event('input'));
-      });
-    }
     show();
   }
 }
 {
   const form = document.querySelector('form.parts-form');
   if (form) {
-    const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const typed = /^(-)?\s*(?:([1-9]\d{0,2}(?:\.\d{3}){1,2}|\d{1,9})(?:,(\d{1,2}))?|(\d{1,9})\.(\d{1,2}))$/;
     const cents = text => {
       const m = typed.exec(text.replace('€', '').trim());
@@ -103,42 +182,5 @@
     };
     form.addEventListener('input', show);
     form.querySelector('.calculate').hidden = true;
-
-    const select = form.querySelector('select[name=Add]');
-    const find = document.createElement('input'), found = document.createElement('div');
-    find.type = 'text';
-    find.id = 'find-part';
-    find.setAttribute('aria-label', 'Add a part');
-    select.closest('label').htmlFor = find.id;
-    find.className = 'find';
-    find.placeholder = 'Type to find it, for example insurance';
-    find.autocomplete = 'off';
-    found.className = 'found';
-    select.hidden = true;
-    select.after(find, found);
-    const add = option => {
-      select.value = option.value;
-      form.requestSubmit(form.querySelector('.calculate button'));
-    };
-    const matches = () => {
-      const words = plain(find.value).split(/\s+/).filter(Boolean);
-      return words.length ? [...select.options].filter(o => o.value && words.every(w => plain(o.text).includes(w))) : [];
-    };
-    find.addEventListener('input', () => {
-      found.replaceChildren(...matches().map(option => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = option.text;
-        button.addEventListener('click', () => add(option));
-        return button;
-      }));
-    });
-    find.addEventListener('keydown', e => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const first = matches()[0];
-      if (first) add(first);
-    });
-    if (select.autofocus) find.focus();
   }
 }

@@ -14,7 +14,7 @@ public sealed class PartsForm
 
     public Dictionary<long, string?> Amounts { get; set; } = [];
 
-    public long? Add { get; set; }
+    public string? Add { get; set; }
 
     public bool Every { get; set; }
 
@@ -24,7 +24,7 @@ public sealed class PartsForm
 [ExpiredForm]
 public sealed class PartsModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    ProposalStore proposals, BankNames names) : PageModel
+    ProposalStore proposals, BankNames names, DepositReader deposits) : PageModel
 {
     private const decimal Rounding = 0.02m;
 
@@ -211,14 +211,39 @@ public sealed class PartsModel(
 
     private void Add()
     {
-        if (Form.Add is not { } id || Form.Lines.Contains(id) || Choices.FirstOrDefault(line => line.Id == id) is not { } line)
-            return;
+        var added = LineChooserField.Ids(Form.Add)
+            .Distinct()
+            .Where(id => !Form.Lines.Contains(id) && Choices.Any(line => line.Id == id))
+            .ToList();
+        foreach (var id in added)
+        {
+            var line = Choices.First(known => known.Id == id);
+            var left = Paid - Form.Lines.Sum(known => Typed(known) ?? 0m);
+            Form.Amounts[id] = BudgetForms.Input(
+                Form.New && added.Count == 1 && left != 0m ? left : Bills.Budgeted(line, _payment.Transaction.Date).Amount);
+            Form.Lines.Add(id);
+        }
 
-        var left = Paid - Form.Lines.Sum(known => Typed(known) ?? 0m);
-        Form.Amounts[id] = BudgetForms.Input(
-            Form.New && left != 0m ? left : Bills.Budgeted(line, _payment.Transaction.Date).Amount);
-        Form.Lines.Add(id);
-        Form.New = false;
+        if (added.Count > 0)
+            Form.New = false;
+    }
+
+    public LineChooserModel Chooser()
+    {
+        var date = _payment.Transaction.Date;
+        var left = Words.Lines.Where(line => !Form.Lines.Contains(line.Id)).ToList();
+        var tabs = LineChooser.Tabs(left, date);
+        var chosen = Words.Lines.Where(line => Form.Lines.Contains(line.Id)).ToList();
+        var earlier = chosen.All(line => line.Owner != BudgetView.Joint) ? Form.Lines : [];
+        var open = LineChooser.FirstTab(
+            deposits.WhoPaid(_payment.AccountId, _payment.Transaction), earlier, tabs, Words.Lines);
+
+        return new LineChooserModel(tabs, owner => AccountForm.Label(AccountForm.Owners(users), owner), open, "Add",
+            new HashSet<long>())
+        {
+            Focus = Form.New,
+            AllUsed = LineChooser.Tabs(Words.Lines, date).Any(tab => tab.Count > 0),
+        };
     }
 
     private void Drop(long line)

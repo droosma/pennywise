@@ -6,8 +6,10 @@
 @{
     ViewData["Title"] = Model.Payment.Parts.Count == 0 ? "What was this for?" : "Change the budget line";
     var row = Model.Payment.Transaction;
+    ViewData["OwnHead"] = true;
 }
-<p class="links"><a href="@Model.Back">Back to the list</a></p>
+<div class="sheet choose">
+<div class="head"><h1>Place differently</h1><p class="links"><a href="@Model.Back">Back to the list</a></p></div>
 @if (Model.Notice is { } notice)
 {
 <div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
@@ -22,18 +24,15 @@
 <p><strong>@message</strong></p>
 </section>
 }
-<div class="sheet narrow">
 <section class="question">
-<partial name="_PaidFor" model="(Model.Words.Naming, Model.Question)" />
 @{
-    await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, Model.Payment.Id, row,
-        $"/transacties/anders/{Model.Payment.Id}?{(Model.Active is { Split.Count: > 0 } ? "split=true&" : "")}terug={Uri.EscapeDataString(Model.Back)}"));
+    var callBack = $"/transacties/anders/{Model.Payment.Id}?{(Model.Active is { Split.Count: > 0 } ? "split=true&" : "")}terug={Uri.EscapeDataString(Model.Back)}";
+    var bill = row.Amount < 0 && !Model.OwnAccount
+        ? $"/transacties/rekening/{Model.Payment.Id}?terug={Uri.EscapeDataString($"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}")}"
+        : null;
+    await Html.RenderPartialAsync("_PaidFor", (Model.Words.Naming, Model.Question, (string?)callBack, bill));
 }
-@if (row.Amount < 0 && !Model.OwnAccount)
-{
-<p class="links"><a href="/transacties/rekening/@(Model.Payment.Id)?terug=@Uri.EscapeDataString($"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}")">There is more in this bill</a></p>
-}
-<table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
+<table class="pick paid now"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {
 <tr><td class="what">@Model.Words.Belongs(part)</td><td class="n amount">@Dutch.Amount(part.Amount)</td></tr>

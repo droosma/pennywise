@@ -211,7 +211,7 @@ public sealed partial class AccountPurposePageTests : IDisposable
         var questions = await Read(browser, "/transacties/vragen");
 
         Assert.Contains("300 payments of Food account are not placed yet. Put them all on Food?", asked);
-        Assert.Contains("300 payments of Food account wait for one answer", questions);
+        Assert.Contains("Food account <b>300</b></a>", questions);
         Assert.Empty(_host.Services.GetRequiredService<OpenQuestions>().Questions());
         Assert.Equal(300, Store.Unplaced().Count);
 

@@ -7,7 +7,24 @@
     ViewData["Title"] = "Questions";
     ViewData["OwnHead"] = true;
 }
-<div class="sheet narrow">
+<div class="sheet choose">
+@if (Model.Together > 0 || Model.Held.Count > 0 || Model.Ready > 0)
+{
+<nav class="waiting" aria-label="Also waiting">
+@if (Model.Together > 0)
+{
+<a class="chip" href="/transacties/samen">Belong together <b>@Model.Together</b></a>
+}
+@foreach (var held in Model.Held)
+{
+<a class="chip" href="/transacties/rekeningen#held-@held.Account.Id">@held.Account.Name <b>@held.Payments.Count</b></a>
+}
+@if (Model.Ready > 0)
+{
+<a class="chip" href="/transacties/voorstellen">Proposals <b>@Model.Ready</b></a>
+}
+</nav>
+}
 <div class="head"><div><h1>@(Model.Active is null ? "Questions" : "What was this for?")</h1>
 @if (Model.Questions.Count + Model.Differences.Count is var open && open > 0)
 {
@@ -38,26 +55,6 @@
 </section>
 }
 <partial name="_OwnAccountsFirst" model="Model.Guessed" />
-@if (Model.Together > 0)
-{
-<section class="card">
-<p><a href="/transacties/samen">@(Model.Together == 1 ? "1 group of payments belongs" : $"{Model.Together} groups of payments belong") together</a></p>
-</section>
-}
-@foreach (var held in Model.Held)
-{
-var count = held.Payments.Count;
-<section class="card">
-<p><a href="/transacties/rekeningen#held-@held.Account.Id">@OwnAccountsModel.Count(count, "payment") of @held.Account.Name @(count == 1 ? "waits" : "wait") for one answer</a></p>
-</section>
-}
-<partial name="_ModelState" />
-@if (Model.Ready > 0)
-{
-<section class="card">
-<p><a href="/transacties/voorstellen">@(Model.Ready == 1 ? "1 proposal" : $"{Model.Ready} proposals") to answer</a></p>
-</section>
-}
 @if (Model.Saved is { } saved)
 {
     await Html.RenderPartialAsync("_Saved", (Model.Words, saved, Model.SavedKey!, Model.Later));
@@ -128,17 +125,15 @@ var words = Model.PairWords;
 <p class="notice">This money moved between your accounts. <a href="/transacties/samen">Say what it was for beside that transfer</a></p>
 }
 <section class="question" id="@(active.Change is null ? null : "split")">
-<partial name="_PaidFor" model="(Model.Words.Naming, active.Question)" />
-@if (active.Change is null && active.Question.Latest.Transaction.Amount < 0 && Model.OwnAccountNumber(active.Question) is null)
-{
-var from = Model.ReturnTo is { } list ? $"/transacties/vragen?vraag={active.Question.Latest.Id}&terug={Uri.EscapeDataString(list)}" : "/transacties/vragen";
-<p class="links"><a href="/transacties/rekening/@active.Question.Latest.Id?terug=@Uri.EscapeDataString(from)">There is more in this bill</a></p>
-}
 @{
     var latest = active.Question.Latest;
     var here = active.Change is null ? $"vraag={latest.Id}" : $"split={active.Change}";
-    await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, latest.Id, latest.Transaction,
-        $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}{(Model.ReturnTo is null ? "" : $"&terug={Uri.EscapeDataString(Model.ReturnTo)}")}"));
+    var from = Model.ReturnTo is { } list ? $"/transacties/vragen?vraag={latest.Id}&terug={Uri.EscapeDataString(list)}" : "/transacties/vragen";
+    var bill = active.Change is null && latest.Transaction.Amount < 0 && Model.OwnAccountNumber(active.Question) is null
+        ? $"/transacties/rekening/{latest.Id}?terug={Uri.EscapeDataString(from)}"
+        : null;
+    var callBack = $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}{(Model.ReturnTo is null ? "" : $"&terug={Uri.EscapeDataString(Model.ReturnTo)}")}";
+    await Html.RenderPartialAsync("_PaidFor", (Model.Words.Naming, active.Question, (string?)callBack, bill));
 }
 @if (!active.Unsaved && active.Change is null && Model.Thought(active.Question) is { } thought)
 {

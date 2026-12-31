@@ -23,6 +23,7 @@ builder.Services.AddHostedService(services => services.GetRequiredService<ExcelF
 builder.Services.AddSingleton<SavedNotices>();
 builder.Services.AddSingleton<SavedAnswers>();
 builder.Services.AddSingleton<SavedBatches>();
+builder.Services.AddSingleton<PlacedAnswers>();
 builder.Services.AddSingleton<AnswerUndo>();
 builder.Services.AddSingleton<ProposalVisits>();
 builder.AddSignIn(folder);

@@ -280,7 +280,7 @@ public sealed class ThroughJointPageTests : IDisposable
 
         var page = await Get(browser, "/transacties/vragen");
 
-        Assert.Contains("<summary><span>Personal, paid through joint</span>", page);
+        Assert.Contains("<h3>Personal, paid through joint</h3>", page);
     }
 
     [Fact]
@@ -292,7 +292,7 @@ public sealed class ThroughJointPageTests : IDisposable
 
         var page = await Get(browser, "/transacties/vragen");
 
-        Assert.Contains("<summary><span>Personal, paid through joint</span>", page);
+        Assert.Contains("<h3>Personal, paid through joint</h3>", page);
     }
 
     [Fact]

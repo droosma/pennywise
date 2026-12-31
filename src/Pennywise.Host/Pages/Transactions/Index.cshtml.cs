@@ -65,12 +65,16 @@ public sealed class IndexModel(
             Warnings.Add("“From” is after “Up to and including”, so nothing falls in this period.");
 
         long? line = null;
+        IReadOnlyList<long>? whole = null;
         if (!string.IsNullOrEmpty(regel))
         {
-            if (long.TryParse(regel, out var id) && Words.Lines.Any(known => known.Id == id))
-                line = id;
-            else
+            var ids = LineChooserField.Ids(regel);
+            if (ids.Count == 0 || ids.Any(id => Words.Lines.All(known => known.Id != id)))
                 Warnings.Add("This budget line does not exist. You see the payments of all budget lines.");
+            else if (ids.Count == 1)
+                line = ids[0];
+            else
+                whole = ids;
         }
 
         long? rule = long.TryParse(door, out var number) ? number : null;
@@ -85,9 +89,9 @@ public sealed class IndexModel(
             Warnings.Add("This choice does not exist. You see all payments.");
 
         Filter = new PaymentFilter(
-            line, rule, from, until, string.IsNullOrWhiteSpace(zoek) ? null : zoek.Trim(), account?.Id, kind, owner);
+            line, rule, from, until, string.IsNullOrWhiteSpace(zoek) ? null : zoek.Trim(), account?.Id, kind, owner, whole);
 
-        var payments = line is null ? store.Payments() : counted.Read();
+        var payments = line is null && whole is null ? store.Payments() : counted.Read();
         Empty = payments.Count == 0;
         List = PaymentList.Of(payments, Filter, Words.Naming, lines);
         if (Words.Lines.FirstOrDefault(known => known.Id == line) is { } chosen)
@@ -111,6 +115,21 @@ public sealed class IndexModel(
         };
     }
 
+    public string ChosenLines => Filter.LineIds is { } ids ? string.Join(',', ids) : $"{Filter.LineId}";
+
+    public string? ChosenName => Filter.LineIds is { } ids ? Words.WholeLine(ids)
+        : Filter.LineId is { } id ? Words.PersonFirst(id) : null;
+
+    public LineChooserModel Chooser()
+    {
+        var tabs = LineChooser.Tabs(Words.Lines, DateOnly.MinValue);
+        var chosen = Filter.LineIds ?? (Filter.LineId is { } id ? [id] : []);
+        var open = Words.Lines.FirstOrDefault(line => chosen.Contains(line.Id))?.Owner ?? BudgetView.Joint;
+
+        return new LineChooserModel(tabs, owner => AccountForm.Label(AccountForm.Owners(users), owner), open, "regel",
+            chosen.ToHashSet());
+    }
+
     public string ListUrl(int page) => Address(Filter, page);
 
     private IReadOnlyList<Chip> ChipsFor(int questions)
@@ -132,7 +151,9 @@ public sealed class IndexModel(
     private static string Address(PaymentFilter filter, int page)
     {
         var query = new List<string>();
-        if (filter.LineId is { } line)
+        if (filter.LineIds is { } ids)
+            query.Add($"regel={string.Join(',', ids)}");
+        else if (filter.LineId is { } line)
             query.Add($"regel={line}");
         if (filter.RuleId is { } rule)
             query.Add($"door={rule}");
