@@ -105,6 +105,30 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_payment_that_is_placed_already_keeps_its_parts_after_a_later_import()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        var budget = _host.Services.GetRequiredService<BudgetStore>();
+        long Add(string name, DateOnly? from) => budget.AddLine(
+            new NewLine("joint", "Wonen", name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.Yearly, from)), User);
+        var water = Add("Water", null);
+        var tax = Add("Tax", new DateOnly(2027, 1, 1));
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, "NL00TEST0000000003", null, null, null, false, new RuleTarget.Lines([water, tax])), User);
+        await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "10,00")));
+        var before = Assert.Single(Store.Payments()).Parts.Select(part => (part.LineId, part.Amount)).ToList();
+
+        budget.ChangeAmount(water, new AmountVersion(900m, Rhythm.Yearly, new DateOnly(2026, 1, 1)), null, User);
+        await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "10,00"), Row("T2", "02-12-2026", "10,00")));
+
+        var payments = Store.Payments().OrderBy(payment => payment.Transaction.Date).ToList();
+        Assert.Equal([(water, -5m), (tax, -5m)], before.Select(part => (part.LineId!.Value, part.Amount)));
+        Assert.Equal(before, payments[0].Parts.Select(part => (part.LineId, part.Amount)));
+        Assert.Equal([(water, -9m), (tax, -1m)], payments[1].Parts.Select(part => (part.LineId!.Value, part.Amount)));
+    }
+
+    [Fact]
     public async Task The_same_file_again_adds_nothing_and_says_so()
     {
         var browser = await SignedIn();

@@ -134,6 +134,8 @@ One payment can cover more than one budget line, for example one bill for two ta
 
 The split follows the budget: each line gets a share by its amount per year on the date of the payment, to the cent. When these amounts are all zero, the parts are equal.
 
+A payment from before the start of a line uses the first amount of that line. So a line that you add later gets its share of older payments. A payment from after the stop of a line that you chose uses its last amount. This applies only to the split: the budget of a past date stays the same, and a payment that is placed already keeps its parts.
+
 You can change the parts. They must add up to the latest payment, or Pennywise refuses them and shows the difference. Then:
 
 - if you did not change the parts, each other payment of the question follows the budget on its own date;

@@ -10,13 +10,24 @@ public static class Split
         }
 
         var ordered = lines.OrderBy(line => line.Id).ToList();
-        var weights = ordered.Select(line => Math.Abs(line.PerYear(date))).ToList();
+        var weights = ordered.Select(line => Weight(line, date)).ToList();
         if (weights.Sum() == 0m)
         {
             weights = ordered.Select(_ => 1m).ToList();
         }
 
         return Over(amount, ordered.Select(line => line.Id).ToList(), weights);
+    }
+
+    private static decimal Weight(BudgetLine line, DateOnly date)
+    {
+        var day = date >= line.StoppedFrom ? line.StoppedFrom.Value.AddDays(-1) : date;
+        if (day < line.Start)
+        {
+            day = line.Start.Value;
+        }
+
+        return Math.Abs(BudgetLine.PerYear(line.Kind, line.IgnoringStop(day)!));
     }
 
     public static decimal? AboveLines(decimal amount, IReadOnlyList<BudgetLine> lines, DateOnly date)
