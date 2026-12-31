@@ -1,0 +1,2 @@
+# Builds leave no worker processes behind: on a machine with many worktrees they pile up.
+-nodeReuse:false
