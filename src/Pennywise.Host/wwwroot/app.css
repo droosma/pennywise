@@ -572,3 +572,4 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
   .ledger.months-table .r.cap > .name { display: none; }
   .ledger.months-table .cap > .n { white-space: normal; }
 }
+.card + .pot { margin-top: 32px; }

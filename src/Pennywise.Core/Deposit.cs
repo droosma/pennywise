@@ -55,7 +55,7 @@ public static class Deposits
             var wasFull = wasAdded.ContainsKey(line.Id) && then == 0m;
             var target = line.PerYear(FirstOf(month));
             var oldTarget = line.PerYear(FirstOf(before.Date));
-            var name = line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
+            var name = line.Title;
             var difference = $"{Money.Euro(Math.Abs(change))} {(change > 0 ? "more" : "less")}";
             yield return (line.On(before.Date), line.On(month)) switch
             {

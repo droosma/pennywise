@@ -8,8 +8,7 @@ public static class Float
 {
     public static FloatLine For(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today)
     {
-        var name = line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
-        var nothing = new FloatLine(line.Id, name, 0m, 0m, lastPaid, null, FloatBasis.NothingKnown);
+        var nothing = new FloatLine(line.Id, line.Title, 0m, 0m, lastPaid, null, FloatBasis.NothingKnown);
         var current = line.On(today) ?? line.Versions.MinBy(version => version.From ?? DateOnly.MinValue);
         if (line.Kind != LineKind.Bill || today >= line.StoppedFrom || current is null)
         {
@@ -38,7 +37,7 @@ public static class Float
             : months == 0 || basis is FloatBasis.NothingKnown or FloatBasis.Overdue ? amount
             : amount * Math.Min(StartedMonths(lastPaid ?? next!.Value.AddMonths(-months), today), months) / months;
 
-        return new FloatLine(line.Id, name, amount, mustStay, lastPaid, next, basis);
+        return new FloatLine(line.Id, line.Title, amount, mustStay, lastPaid, next, basis);
     }
 
     internal static decimal DueThisMonth(BudgetLine line, DateOnly due, decimal amount, Rhythm rhythm, DateOnly today)

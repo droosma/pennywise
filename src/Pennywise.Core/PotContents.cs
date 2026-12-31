@@ -57,12 +57,7 @@ public static class Pots
         var lines = input.Lines
             .Where(line => line.Owner == BudgetView.Joint && !(today >= line.StoppedFrom))
             .ToList();
-        var paid = input.Payments
-            .Where(payment => payment.Transaction.Date <= today)
-            .SelectMany(payment => payment.Parts
-                .Where(part => part.LineId is not null)
-                .Select(part => (LineId: part.LineId!.Value, payment.Transaction.Date, Amount: -part.Amount)))
-            .ToLookup(part => part.LineId);
+        var paid = input.Payments.SpentPerLine(today);
 
         var bills = lines
             .Where(line => line.Kind == LineKind.Bill)
@@ -78,7 +73,7 @@ public static class Pots
         foreach (var line in lines.Where(line => line.Kind == LineKind.Reserve))
         {
             var known = input.ReserveStarts.GetValueOrDefault(line.Id);
-            var reserve = Reserve(line, known, paid[line.Id].Select(part => (part.Date, part.Amount)).ToList(), today);
+            var reserve = Reserve(line, known, paid[line.Id].ToList(), today);
             reserves.Add(reserve);
             if (known is null)
             {
@@ -115,9 +110,8 @@ public static class Pots
             .OrderBy(day => day.Key)
             .Select(day => new ReserveUse(day.Key, day.Sum(payment => payment.Amount)))
             .LastOrDefault();
-        var name = line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
 
-        return new ReserveLine(line.Id, name, Cents(state.Balance), Cents(state.Target), state.FullOn is not null,
+        return new ReserveLine(line.Id, line.Title, Cents(state.Balance), Cents(state.Target), state.FullOn is not null,
             Cents(state.Shortage), use);
     }
 
