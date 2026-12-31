@@ -156,6 +156,40 @@ public sealed partial class BankWordsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_name_given_on_a_refund_is_used_on_a_direct_debit_from_a_later_file()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Refund("R2"));
+        await Call(browser, "/transacties/vragen", RefundId(), "Insurer", "/transacties");
+
+        await Import(browser, Row("R1", "Premium"));
+
+        Assert.Equal(2, Regex.Count(await Get(browser, "/transacties"), "<strong>Insurer</strong>"));
+        var debit = Store.Payments().Single(payment => payment.Transaction.CreditorId == Creditor).Id;
+        await Call(browser, "/transacties/vragen", debit, "Cover", "/transacties");
+        Assert.Equal(2, Regex.Count(await Get(browser, "/transacties"), "<strong>Cover</strong>"));
+        await Call(browser, "/transacties/vragen", debit, "", "/transacties");
+        Assert.Empty(Store.PartyNames());
+    }
+
+    [Fact]
+    public async Task Two_mandates_of_a_company_with_its_name_from_the_bank_stay_apart()
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            $"{Bills};01-11-2026;EUR;Afschrijvingen;20,00;{Company};Voorbeeld Verzekeringen;Incasso;Zorgpremie;MND-TEST-001;{Creditor};R1",
+            $"{Bills};01-12-2026;EUR;Afschrijvingen;30,00;{Company};Voorbeeld Verzekeringen;Incasso;Autoverzekering;MND-TEST-002;{Creditor};R2");
+        var rules = _host.Services.GetRequiredService<RuleStore>();
+        foreach (var mandate in new[] { "MND-TEST-001", "MND-TEST-002" })
+            rules.Add(new Rule(0, null, Creditor, mandate, null, false, new RuleTarget.Outside("gift")), "aad:test:sam");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/regels"));
+
+        Assert.Contains("Money you pay to Voorbeeld Verzekeringen, under the same mandate as ‘Zorgpremie’", page);
+        Assert.Contains("Money you pay to Voorbeeld Verzekeringen, under the same mandate as ‘Autoverzekering’", page);
+    }
+
+    [Fact]
     public async Task A_name_on_a_refund_of_an_account_with_several_companies_does_not_claim_every_payment()
     {
         var browser = await SignedIn();

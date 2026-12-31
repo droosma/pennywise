@@ -86,9 +86,16 @@ public static partial class BankWords
         IReadOnlyDictionary<string, string> given, IReadOnlyList<BankTransaction> payments)
     {
         var names = new Dictionary<string, string>(given);
-        foreach (var account in CompaniesByAccount(payments))
+        var accounts = CompaniesByAccount(payments).ToList();
+        foreach (var account in accounts)
         {
-            if (SharedName(given, account) is { } name)
+            if (given.TryGetValue(account.Key, out var name) && OnlyCompany(account) is { } company)
+                names.TryAdd(company, name);
+        }
+
+        foreach (var account in accounts)
+        {
+            if (SharedName(names, account) is { } name)
                 names.TryAdd(account.Key, name);
         }
 
@@ -102,9 +109,14 @@ public static partial class BankWords
         if (PartyKey(payment) is not { } key)
             return [];
 
-        var account = CompaniesByAccount(payments).FirstOrDefault(account => account.Key == key);
+        var accounts = CompaniesByAccount(payments).ToList();
+        var account = accounts.FirstOrDefault(account => account.Key == key);
         if (account is null)
-            return [key];
+        {
+            return [key, .. accounts
+                .Where(other => given.ContainsKey(other.Key) && OnlyCompany(other) == key)
+                .Select(other => other.Key)];
+        }
 
         var companies = account.Distinct().ToList();
         var blank = string.IsNullOrWhiteSpace(name);
@@ -129,6 +141,9 @@ public static partial class BankWords
             .Where(payment => !string.IsNullOrWhiteSpace(payment.CreditorId)
                 && Account.Normalize(payment.CounterAccount).Length > 0)
             .GroupBy(payment => AccountKey(payment.CounterAccount), payment => PartyKey(payment)!);
+
+    private static string? OnlyCompany(IEnumerable<string> companies) =>
+        companies.Distinct().ToList() is [var company] ? company : null;
 
     private static string? SharedName(IReadOnlyDictionary<string, string> given, IEnumerable<string> companies) =>
         companies.Select(given.GetValueOrDefault).Distinct().ToList() is [var name] ? name : null;
