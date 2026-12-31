@@ -70,6 +70,11 @@ public sealed class PaymentListTests
     [InlineData("− € 1.234,50", 1)]
     [InlineData("+ € 1.234,50", 1)]
     [InlineData("234,50", 0)]
+    [InlineData("1234", 1)]
+    [InlineData("€ 1.234", 1)]
+    [InlineData("1234.50", 1)]
+    [InlineData("123", 0)]
+    [InlineData("€", 0)]
     public void A_search_finds_an_amount_as_it_starts(string search, int found)
     {
         var list = PaymentList.Of(

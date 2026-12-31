@@ -656,6 +656,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Contains("<h2>March 2026<span class=\"n\">− € 30<small>,00</small></span><span class=\"n in\">+ € 100<small>,00</small>", all);
         Assert.Contains("The totals of a month leave out moves between own accounts.", all);
         Assert.Contains("class=\"tx move\"", all);
+        Assert.Contains("<span>Sparen</span>", all);
         Assert.Contains("<h2>March 2026<span class=\"n\">− € 400<small>,00</small>", own);
     }
 
@@ -685,6 +686,60 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Contains($"id=\"r{payment}\"", onLine);
         Assert.StartsWith($"/budget/regel/{sewer}?melding=", back.Headers.Location!.OriginalString);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(back.Headers.Location!.OriginalString)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Split_is_offered_for_money_paid_and_leads_back_to_where_it_was_opened()
+    {
+        const string savings = "NL00TEST0000000002";
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        Store.AddAccount(Bills, "Lasten", AccountKind.Bills, "joint");
+        Store.AddAccount(savings, "Sparen", AccountKind.Pot, "joint");
+        var split = Add("2026-03-04", -30m, "Gemeente Voorbeeld");
+        var paid = Add("2026-03-03", -20m, "Waterbedrijf Voorbeeld");
+        var received = Add("2026-03-02", 100m, "Werkgever");
+        var move = Store.Import(
+            [new BankTransaction(Bills, "S1", new DateOnly(2026, 3, 1), -40m, savings, "Sparen", "Overschrijving",
+                "Inleg", null, null)], "knab.csv", User).Added.Single().Id;
+        Store.Place(split, new Placement.OnLines([(water, -10m), (sewer, -20m)]), new PlacedBy.Person(User));
+        Store.Place(paid, new Placement.OnLines([(water, -20m)]), new PlacedBy.Person(User));
+        Store.Place(received, new Placement.OnLines([(water, 100m)]), new PlacedBy.Person(User));
+
+        var list = await Get(browser, Page);
+        var line = await Get(browser, $"/budget/regel/{water}");
+
+        foreach (var (page, back) in new[] { (list, "%2Ftransacties"), (line, $"%2Fbudget%2Fregel%2F{water}") })
+        {
+            Assert.Contains($"href=\"/transacties/anders/{split}?split=true&terug={back}\">Split</a>", page);
+            Assert.Contains($"href=\"/transacties/rekening/{paid}?terug={back}\">Split</a>", page);
+            Assert.DoesNotContain($"/transacties/rekening/{split}?", page);
+            Assert.DoesNotContain($"/transacties/rekening/{received}?", page);
+            Assert.DoesNotContain($"/transacties/anders/{received}?split=true", page);
+        }
+
+        Assert.Contains($"id=\"r{move}\"", list);
+        Assert.DoesNotContain($"/transacties/rekening/{move}?", list);
+        Assert.DoesNotContain($"/transacties/anders/{move}?split=true", list);
+        Assert.Equal(2, Regex.Count(list, ">Split</a>"));
+    }
+
+    [Fact]
+    public async Task A_saved_payment_that_stays_on_its_line_says_so_once_at_its_row()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        var payment = AddOnLine(water, "2026-03-01");
+        var link = Link().Match(await Get(browser, $"/budget/regel/{water}")).Groups[1].Value;
+
+        var saved = await Place(browser, link, ("Lines", $"{water}"), ("Lines", $"{sewer}"));
+        var after = await Get(browser, saved.Headers.Location!.OriginalString);
+
+        Assert.Equal(1, Regex.Count(after, "is now on 2 lines\\."));
+        Assert.Matches($"<div id=\"saved\">[\\s\\S]*is now on 2 lines\\.[\\s\\S]*id=\"r{payment}\" open", after);
+        Assert.True(after.IndexOf("id=\"payments\"", StringComparison.Ordinal) < after.IndexOf("id=\"saved\"", StringComparison.Ordinal));
     }
 
     [Fact]

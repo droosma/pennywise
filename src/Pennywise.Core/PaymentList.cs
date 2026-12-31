@@ -106,10 +106,20 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
 
     private static bool IsAmount(Payment payment, string search)
     {
-        var typed = Digits(search);
-        return typed.Contains(',') && typed.All(character => char.IsAsciiDigit(character) || character == ',')
+        var typed = Digits(WithDecimalComma(search.Trim()));
+        return typed.Length > 0 && typed.All(character => char.IsAsciiDigit(character) || character == ',')
             && payment.Parts.Select(part => part.Amount).Append(payment.Transaction.Amount)
-                .Any(amount => Digits(Money.Euro(Math.Abs(amount))).StartsWith(typed, StringComparison.Ordinal));
+                .Select(amount => Digits(Money.Euro(Math.Abs(amount))))
+                .Any(amount => typed.Contains(',')
+                    ? amount.StartsWith(typed, StringComparison.Ordinal)
+                    : amount.Split(',')[0] == typed);
+    }
+
+    private static string WithDecimalComma(string search)
+    {
+        var dot = search.LastIndexOf('.');
+        var cents = search.Length - dot - 1;
+        return dot >= 0 && cents is 1 or 2 ? $"{search[..dot]},{search[(dot + 1)..]}" : search;
     }
 
     private static string Digits(string amount) =>
