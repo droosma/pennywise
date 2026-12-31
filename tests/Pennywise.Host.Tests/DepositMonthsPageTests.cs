@@ -94,6 +94,22 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_deposit_has_the_words_of_the_bank_next_to_it()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+
+        var listed = await Get(browser, Together);
+        await PressAll(browser);
+        var page = await Get(browser, "/budget/inleg");
+
+        Assert.Contains("<summary>What the bank says</summary>", listed);
+        Assert.Contains($"<dd>{Kim}</dd>", listed);
+        Assert.Contains("<summary>What the bank says</summary>", page);
+        Assert.Contains($"<dd>{Kim}</dd>", page);
+    }
+
+    [Fact]
     public async Task The_deposit_page_shows_one_year_at_a_time()
     {
         var browser = await SignedIn();
