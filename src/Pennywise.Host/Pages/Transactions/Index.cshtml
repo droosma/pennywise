@@ -115,7 +115,7 @@ else
 </div>
 <p class="links"><a href="/transacties">Show all</a></p>
 }
-@if (!Model.Rows!.WithTransfers && Model.List.Rows.Any(row => row.Parts.Any(part => part.OtherAccountId is not null)))
+@if (!Model.Rows!.WithTransfers && Model.List.Rows.Any(row => row.Parts.Any(part => part is { OtherAccountId: not null, LineId: null })))
 {
 <p class="hint">The totals of a month leave out moves between own accounts.</p>
 }

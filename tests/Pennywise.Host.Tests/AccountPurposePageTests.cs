@@ -59,6 +59,26 @@ public sealed partial class AccountPurposePageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_counted_transfer_is_listed_on_its_line_and_its_month_counts_it()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        Store.SetPurpose(_food, new AccountPurpose(_food, [line]), User);
+
+        var page = await Read(browser, $"/budget/regel/{line}");
+        var march = await Read(browser, $"/transacties?regel={line}&van=2026-03-01&tot=2026-03-31");
+
+        foreach (var list in new[] { page, march })
+        {
+            Assert.Contains("March 2026<span class=\"n\">− € 500<small>,00", list);
+            Assert.DoesNotContain("<span>Own account</span>", list);
+            Assert.DoesNotContain("moved between own accounts", list);
+            Assert.DoesNotContain("leave out moves", list);
+        }
+    }
+
+    [Fact]
     public async Task Money_that_comes_back_lowers_the_line_and_taking_the_answer_away_restores_all()
     {
         var browser = await Start();
