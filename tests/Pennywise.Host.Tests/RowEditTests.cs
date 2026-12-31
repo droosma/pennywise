@@ -6,7 +6,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Tests;
 
-public sealed class RowEditTests : IDisposable
+public sealed partial class RowEditTests : IDisposable
 {
     private const string Listed = "22222222-2222-2222-2222-222222222222";
     private const string User = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
@@ -55,7 +55,7 @@ public sealed class RowEditTests : IDisposable
 
         Assert.Contains($"name=\"Also\" value=\"{sam}\" checked=\"checked\"> Same for Sam, now also € 1.986,00", row);
         Assert.Contains("name=\"From\" value=\"2027-01-01\"", row);
-        Assert.Contains($"href=\"/budget/regel/{kim}\">Name, group, stop, history</a>", row);
+        Assert.Contains($"href=\"/budget/regel/{kim}\">Stop, note, history</a>", row);
         Assert.Equal((2000m, 1986m), (Amount(kim), Amount(sam)));
         Assert.DoesNotContain("name=\"Also\"", await Row(browser, sam));
         await Save(browser, sam, ("Amount", "2000"));
@@ -437,25 +437,31 @@ public sealed class RowEditTests : IDisposable
 
     private decimal Amount(long id) => Store.Lines().Single(line => line.Id == id).On(new DateOnly(2027, 2, 1))!.Amount;
 
-    private static string Block(string page, long id)
+    private static string Block(string page, long id, string end = "</form>")
     {
         var start = page.IndexOf($"id=\"regel-{id}\"", StringComparison.Ordinal);
-        return Regex.Replace(page[start..page.IndexOf("</form>", start, StringComparison.Ordinal)], ">\\s+", "> ");
+        return Regex.Replace(page[start..page.IndexOf(end, start, StringComparison.Ordinal)], ">\\s+", "> ");
     }
 
     private static async Task<string> Row(HttpClient browser, long id) => Block(await Page(browser, "/budget"), id);
 
-    private static async Task<List<(string Name, string Value)>> Fields(HttpClient browser, long id)
+    private static async Task<List<(string Name, string Value)>> Fields(HttpClient browser, long id) =>
+        FieldsOf(await Row(browser, id));
+
+    private static List<(string Name, string Value)> FieldsOf(string row)
     {
-        var row = await Row(browser, id);
         var fields = Regex.Matches(row, "<input[^>]*>")
             .Select(match => match.Value)
             .Where(input => !input.Contains("__Request") && (!input.Contains("checkbox") || input.Contains("checked=")))
             .Select(input => (Attribute(input, "name"), Attribute(input, "value")))
             .ToList();
-        fields.Add(("Unit", Regex.Match(row, "<option value=\"(\\w+)\" selected").Groups[1].Value));
+        fields.AddRange(new[] { "Group", "Unit" }.Select(name => (name, Selected(row, name))));
         return fields;
     }
+
+    private static string Selected(string row, string name) => Regex.Match(
+        Regex.Match(row, $"<select name=\"{name}\">.*?</select>", RegexOptions.Singleline).Value,
+        "value=\"([^\"]*)\" selected").Groups[1].Value;
 
     private static string Attribute(string tag, string name) => Regex.Match(tag, $" {name}=\"([^\"]*)\"").Groups[1].Value;
 

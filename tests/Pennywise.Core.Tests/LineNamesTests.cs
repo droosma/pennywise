@@ -37,6 +37,44 @@ public sealed class LineNamesTests
         Assert.Equal(taken, LineNames.Taken([line], "joint", "People", "Medicines", "Kim", March) is not null);
     }
 
+    [Fact]
+    public void The_whole_line_is_every_part_with_the_opened_one_first()
+    {
+        var (car, home) = (Line("car"), Line("home") with { Id = 2 });
+        var other = Line("home") with { Id = 3, Group = "Home" };
+
+        Assert.Equal([home, car], LineNames.Whole([car, home, other], home));
+    }
+
+    [Fact]
+    public void The_groups_are_those_of_the_budget_that_still_have_a_line()
+    {
+        var people = Line(null);
+        var car = people with { Id = 2, Group = "Car" };
+        var stopped = people with { Id = 3, Group = "Boat", StoppedFrom = March };
+        var theirs = people with { Id = 4, Group = "Hobby", Owner = "Kim" };
+
+        Assert.Equal(["Car", "People"], LineNames.Groups([people, car, stopped, theirs], "joint", March));
+    }
+
+    [Theory]
+    [InlineData("people", "MEDICINES", null, true)]
+    [InlineData("Car", "Medicines", null, false)]
+    [InlineData("People", "Medicines", "2027-03-01", false)]
+    public void A_name_is_held_in_a_group_by_a_line_that_still_counts(string group, string name, string? stop, bool held)
+    {
+        var line = Line("Kim") with { StoppedFrom = stop is null ? null : DateOnly.Parse(stop) };
+
+        Assert.Equal(held, LineNames.Holds([line], "joint", group, name, March));
+    }
+
+    [Fact]
+    public void A_group_is_spelled_as_it_is_in_the_budget()
+    {
+        Assert.Equal("People", LineNames.SpelledGroup([Line(null)], "joint", "people"));
+        Assert.Equal("people", LineNames.SpelledGroup([Line(null)], "Kim", "people"));
+    }
+
     private static BudgetLine Line(string? part, DateOnly? from = null) => new(
         1, "joint", "People", "Medicines", part, LineKind.Bill, [new AmountVersion(10, Rhythm.Monthly, from)], null);
 }

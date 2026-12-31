@@ -12,6 +12,8 @@ public sealed record NewLine(string Owner, string Group, string Name, string? Pa
 
 public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded, LineCorrected, LineKept }
 
+public sealed record NewName(long LineId, string Group, string Name);
+
 public sealed record ChangeValue(
     string? Owner = null, string? Group = null, string? Name = null, string? Part = null,
     decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null, bool? ThroughJoint = null);
@@ -213,18 +215,24 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         }
     }
 
-    public IReadOnlyList<long> ChangeAmounts(IReadOnlyList<long> lineIds, IReadOnlyList<long> leftOut, AmountVersion version,
-        string userId, long seen)
+    public IReadOnlyList<long> ChangeAmounts(IReadOnlyList<long> lineIds, IReadOnlyList<long> leftOut, AmountVersion? version,
+        string userId, long seen, IReadOnlyList<NewName>? names = null)
     {
         var changes = new List<long>();
         Write((connection, transaction) =>
         {
-            foreach (var lineId in lineIds)
+            names ??= [];
+            foreach (var lineId in names.Select(name => name.LineId).Union(lineIds))
             {
                 if (LastChange(connection, transaction, lineId) > seen)
                     throw new ChangedMeanwhileException(lineId);
-                changes.Add(ChangeAmount(connection, transaction, lineId, version, null, userId));
             }
+
+            foreach (var (lineId, group, name) in names)
+                changes.Add(Rename(connection, transaction, lineId, group, name, Line(connection, transaction, lineId).Part,
+                    userId, null));
+            foreach (var lineId in lineIds)
+                changes.Add(ChangeAmount(connection, transaction, lineId, version!, null, userId));
 
             foreach (var lineId in lineIds)
             {
@@ -237,7 +245,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 }
             }
 
-            return lineIds[0];
+            return changes.Count;
         });
         return changes;
     }
@@ -265,22 +273,29 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         var changes = new List<long>();
         Write((connection, transaction) =>
         {
-            var lineId = 0L;
-            foreach (var id in changeIds)
+            var undone = changeIds.Select(id =>
+                all.TryGetValue(id, out var change)
+                    && change is { Kind: ChangeKind.AmountChanged or ChangeKind.LineRenamed, LineId: not null, Old: not null, New: not null }
+                        ? change
+                        : throw new ArgumentException($"Change {id} cannot be undone.", nameof(changeIds))).ToList();
+            foreach (var saved in undone.GroupBy(change => change.LineId!.Value))
             {
-                if (!all.TryGetValue(id, out var change)
-                    || change is not { Kind: ChangeKind.AmountChanged, LineId: { } line, Old: { } old, New: { } now })
-                    throw new ArgumentException($"Change {id} cannot be undone.", nameof(changeIds));
-                if (LastChange(connection, transaction, line) != id)
-                    throw new ChangedMeanwhileException(line);
-                lineId = line;
-                changes.Add(AddedVersion(connection, transaction, id) is { } version
-                    ? Withdraw(connection, transaction, id, version, line, now, old with { From = now.From }, userId)
-                    : Restore(connection, transaction, id, line,
-                        new AmountVersion(old.Amount!.Value, old.Rhythm!.Value, now.From), userId));
+                if (LastChange(connection, transaction, saved.Key) != saved.Max(change => change.Id))
+                    throw new ChangedMeanwhileException(saved.Key);
             }
 
-            return lineId;
+            foreach (var change in undone)
+            {
+                var (id, line, old, now) = (change.Id, change.LineId!.Value, change.Old!, change.New!);
+                changes.Add(change.Kind == ChangeKind.LineRenamed
+                    ? Rename(connection, transaction, line, old.Group!, old.Name!, old.Part, userId, null)
+                    : AddedVersion(connection, transaction, id) is { } version
+                        ? Withdraw(connection, transaction, id, version, line, now, old with { From = now.From }, userId)
+                        : Restore(connection, transaction, id, line,
+                            new AmountVersion(old.Amount!.Value, old.Rhythm!.Value, now.From), userId));
+            }
+
+            return changes.Count;
         });
         return changes;
     }
@@ -455,13 +470,13 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return change;
     }
 
-    private void Rename(SqliteConnection connection, SqliteTransaction transaction, long lineId, string group, string name,
+    private long Rename(SqliteConnection connection, SqliteTransaction transaction, long lineId, string group, string name,
         string? part, string userId, string? note)
     {
         var line = Line(connection, transaction, lineId);
         Insert(connection, transaction, "UPDATE budget_line SET group_name = $group, name = $name, part = $part WHERE id = $id",
             ("$group", group), ("$name", name), ("$part", part), ("$id", lineId));
-        Record(connection, transaction, userId, ChangeKind.LineRenamed, lineId,
+        return Record(connection, transaction, userId, ChangeKind.LineRenamed, lineId,
             new ChangeValue(Group: line.Group, Name: line.Name, Part: line.Part),
             new ChangeValue(Group: group, Name: name, Part: part), note);
     }

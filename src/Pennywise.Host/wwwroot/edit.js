@@ -7,7 +7,10 @@
   const abs = n => n < 0n ? -n : n;
   const euro = c => (c < 0n ? '-' : '') + '€ ' + String(abs(c) / 100n).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(abs(c) % 100n).padStart(2, '0');
   const ready = line => {
-    const field = line.querySelector('[autofocus]') || line.querySelector('input[name=Amount]');
+    const wanted = line.dataset.focus;
+    delete line.dataset.focus;
+    const field = (wanted && line.querySelector(`input[name=${wanted}]`))
+      || line.querySelector('[autofocus]') || line.querySelector('input[name=Amount]');
     field?.focus(); field?.select?.();
   };
   document.addEventListener('toggle', e => {
@@ -27,6 +30,7 @@
   });
   const opened = document.querySelector('.edit[open]');
   if (opened) ready(opened);
+  dragLines();
 
   for (const month of document.querySelectorAll('select[data-month]')) {
     const set = month.closest('.ask1').querySelector('[data-set]');
@@ -167,5 +171,122 @@
       if (add.querySelector('[data-month]').hidden) add.elements.Month.value = '';
     });
     show();
+  }
+
+  function dragLines() {
+    const ledger = document.querySelector('.ledger.when');
+    if (!ledger) return;
+    const kept = 'pennywise-budget-scroll', wide = matchMedia('(min-width: 701px)');
+    const place = sessionStorage.getItem(kept);
+    if (place !== null) {
+      sessionStorage.removeItem(kept);
+      addEventListener('load', () => requestAnimationFrame(() => {
+        scrollTo(0, Number(place));
+        const line = location.hash && document.getElementById(location.hash.slice(1));
+        if (!line) return;
+        line.style.scrollMarginBlock = '14rem 2rem';
+        line.scrollIntoView({ block: 'nearest' });
+      }));
+    }
+    const make = (tag, name, text) => {
+      const element = document.createElement(tag);
+      element.className = name;
+      element.textContent = text;
+      return element;
+    };
+    const draggable = [...ledger.querySelectorAll('.edit > summary.leaf, details[data-group] > div.r.line')];
+    const lineOf = row => row.matches('summary') ? row.parentElement : row.nextElementSibling;
+    for (const row of draggable) row.dataset.drag = '';
+    let press = null, drag = null;
+    const over = target => {
+      if (drag.target === target) return;
+      drag.target?.classList.remove('over');
+      drag.target?.querySelector('em')?.remove();
+      drag.target = target;
+      target?.classList.add('over');
+      if (target?.matches('summary')) target.querySelector('.name').append(make('em', '', 'Move here'));
+    };
+    const end = () => {
+      if (drag) {
+        over(null);
+        drag.ghost.remove();
+        drag.zone.remove();
+        for (const row of drag.rows) row.classList.remove('gone');
+        ledger.classList.remove('dragging');
+        const swallow = e => { e.preventDefault(); e.stopPropagation(); };
+        addEventListener('click', swallow, true);
+        const release = () => setTimeout(() => removeEventListener('click', swallow, true));
+        if (drag.held) addEventListener('pointerup', release, { once: true });
+        else release();
+      }
+      press = drag = null;
+    };
+    const start = () => {
+      const row = press.row;
+      const ghost = make('div', 'drag', `⠿ ${row.querySelector('.name').textContent}`);
+      ghost.append(make('span', 'muted', `${row.querySelector('.n:last-child').textContent} a year`));
+      const zone = make('div', 'r newg', '+ Drop here for a new group');
+      [...ledger.querySelectorAll(':scope > details[data-group]')].at(-1).after(zone);
+      const rows = [row];
+      if (row.matches('.line')) {
+        for (let next = row.nextElementSibling; next?.matches('.edit') && next.querySelector('summary.part'); next = next.nextElementSibling)
+          rows.push(next);
+      }
+      for (const moved of rows) moved.classList.add('gone');
+      ledger.classList.add('dragging');
+      document.body.append(ghost);
+      drag = { row, rows, ghost, zone, target: null, held: true };
+    };
+    const drop = target => {
+      const line = lineOf(drag.row);
+      const form = line.querySelector('form'), group = form.elements.Group;
+      form.reset();
+      if (target === drag.zone) {
+        group.value = ':new';
+        line.dataset.focus = 'NewGroup';
+        if (line.open) ready(line);
+        else line.open = true;
+        line.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      group.value = target.parentElement.dataset.group;
+      sessionStorage.setItem(kept, String(scrollY));
+      form.requestSubmit();
+    };
+    ledger.addEventListener('pointerdown', e => {
+      const row = e.target.closest('[data-drag]');
+      if (e.button !== 0 || e.pointerType !== 'mouse' || !wide.matches || !row
+        || e.target.closest('a, button, input, select, label')) return;
+      press = { row, x: e.clientX, y: e.clientY };
+    });
+    addEventListener('pointermove', e => {
+      if (!press) return;
+      if (!(e.buttons & 1)) { if (drag) drag.held = false; end(); return; }
+      if (!drag) {
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
+        start();
+      }
+      drag.ghost.style.left = `${e.pageX + 12}px`;
+      drag.ghost.style.top = `${e.pageY + 8}px`;
+      if (e.clientY < 70) scrollBy(0, -16);
+      else if (e.clientY > innerHeight - 50) scrollBy(0, 16);
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const target = under?.closest('.newg, details[data-group] > summary');
+      const own = drag.row.closest('details[data-group]');
+      over(target && ledger.contains(target) && target.parentElement !== own ? target : null);
+    });
+    addEventListener('pointerup', () => {
+      if (!drag) { press = null; return; }
+      drag.held = false;
+      if (drag.target) drop(drag.target);
+      end();
+    });
+    addEventListener('pointercancel', end);
+    addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !drag) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      end();
+    }, true);
   }
 }
