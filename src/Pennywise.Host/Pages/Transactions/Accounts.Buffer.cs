@@ -37,7 +37,7 @@ public sealed partial class AccountsModel
             return Refuse("Nothing is saved. Look at the field with a message.", Stays);
 
         if (amount == balances.Buffer)
-            return Saved(null, "Saved. Nothing changed.", tellChange: false);
+            return Saved(null, ["Saved. Nothing changed."], tellChange: false);
 
         try
         {
@@ -48,7 +48,7 @@ public sealed partial class AccountsModel
             return BufferChanged();
         }
 
-        return Saved(null, $"Saved: {Dutch.Euro(amount)} always stays on {AccountForm.Bills(store, balances)?.Name}.",
+        return Saved(null, [$"Saved: {Dutch.Euro(amount)} always stays on {AccountForm.Bills(store, balances)?.Name}."],
             tellChange: false);
     }
 
@@ -57,6 +57,6 @@ public sealed partial class AccountsModel
         ModelState.Clear();
         TypedBuffer = null;
         StaysOpen = true;
-        return Refuse("The amount was changed while you were busy. Nothing is saved. You now see what is saved.", null);
+        return Refuse("The amount was changed while you were busy, so nothing is saved. You now see what is saved.", null);
     }
 }

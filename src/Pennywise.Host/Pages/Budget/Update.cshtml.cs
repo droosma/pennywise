@@ -126,13 +126,14 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
         var owner = van is not null && _owners.Contains(van) ? van : BudgetView.Joint;
         var potChange = potUndos.Find(pot);
         if (pot is not null && (potChange is null || !balances.Stands(potChange)))
-            return Back(owner, Notice.Refused(["This was changed after that save, or the page is too old. Nothing is undone."]));
+            return NothingUndone(owner);
 
         var ids = Request.Form["change"].Select(text => long.TryParse(text, out var id) ? id : 0).ToList();
         var made = store.Changes().Where(change => ids.Contains(change.Id)).ToList();
         if (potChange is not null && ids.Count == 0)
         {
-            balances.Revert(potChange);
+            if (!PotFields.TryRevert(balances, potChange))
+                return NothingUndone(owner);
             potUndos.Remove(pot!);
             return Back(owner, new ChangeNotice(
                 $"Undone: {BudgetForms.Count(potChange.DueMonths.Count, "month")}", null, null, "", null, null, null));
@@ -156,16 +157,22 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
                 [$"{last.Who} changed {Named(Line(changed))} after this save. Nothing is undone.", $"{last.What}."]));
         }
 
+        var also = "";
         if (potChange is not null)
         {
-            balances.Revert(potChange);
-            potUndos.Remove(pot!);
+            if (PotFields.TryRevert(balances, potChange))
+                potUndos.Remove(pot!);
+            else
+                also = "The amounts are undone. The months are not: a month or a set aside amount was changed meanwhile.";
         }
 
         var lines = made.Select(change => change.LineId!.Value).ToList();
         Tab = owner;
-        return Back(owner, Message("Undone", lines, made[0].New!.From!.Value, _lines, undone, []));
+        return Back(owner, Message("Undone", lines, made[0].New!.From!.Value, _lines, undone, [], also: also));
     }
+
+    private RedirectResult NothingUndone(string owner) =>
+        Back(owner, Host.Notice.Refused(["This was changed after that save, or the page is too old. Nothing is undone."]));
 
     private (IReadOnlyList<NewAmount> Changes, DateOnly From, bool Blocked) Review()
     {

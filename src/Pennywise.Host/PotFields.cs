@@ -82,6 +82,19 @@ public static class PotFields
         return string.Join(". ", said.Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
     }
 
+    public static bool TryRevert(BalanceStore balances, PotChange change)
+    {
+        try
+        {
+            balances.Revert(change);
+            return true;
+        }
+        catch (ChangedMeanwhileException)
+        {
+            return false;
+        }
+    }
+
     private static Rhythm Current(BudgetLine line) => line.Versions.MaxBy(version => version.From ?? DateOnly.MinValue)!.Rhythm;
 }
 

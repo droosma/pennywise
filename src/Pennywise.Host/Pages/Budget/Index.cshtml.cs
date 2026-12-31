@@ -140,7 +140,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
         catch (ChangedMeanwhileException)
         {
-            missed = ". The month and the set aside amount were changed meanwhile and are not saved";
+            missed = "The month and the set aside amount were changed meanwhile and are not saved.";
         }
 
         var after = store.Lines();
@@ -153,7 +153,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             ChangeNotice.See(line.Owner, from), other,
             UndoOf(line, _date, form.Open, changes, saved is null ? null : potUndos.Add(saved)))
         {
-            Also = saved is null ? missed : PotFields.Said(saved, Line),
+            Also = saved is null ? missed : PotFields.Said(saved, id => after.Single(other => other.Id == id)),
             Rows = ChangedRows(ids, after, from),
         };
         return Back(line, form.Open, notices.Add(notice));
@@ -167,6 +167,9 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             return Missing();
 
         OpenGroups.UnionWith(form.Open);
+        if (form.PotSeen != _potSeen)
+            return PotConflict(line);
+
         var errors = new Dictionary<string, string>();
         var pot = ReadPot(line, form, Float.NeedsDueMonth(line, Today), errors, line);
         if (errors.Count > 0)
@@ -181,7 +184,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         if (pot is null)
             return Back(line, form.Open, notices.Add(ChangeNotice.Unchanged()));
 
-        return form.PotSeen != _potSeen ? PotConflict(line) : SavePot(line, form, pot);
+        return SavePot(line, form, pot);
     }
 
     public IActionResult OnPostUndo(string? datum, string? van, long[] change, string[] open, string? pot, string? without)
@@ -198,13 +201,13 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
                 .FirstOrDefault();
             if (potChange is null || potLine is null || !balances.Stands(potChange))
             {
-                Notice = Notice.Refused(["This was changed after that save, or the page is too old. Nothing is undone."]);
-                return Page();
+                return NothingUndone();
             }
 
             if (change.Length == 0)
             {
-                balances.Revert(potChange);
+                if (!PotFields.TryRevert(balances, potChange))
+                    return NothingUndone();
                 potUndos.Remove(pot);
                 return Back(potLine, open, notices.Add(new ChangeNotice(
                     $"Undone: {Named(potLine)}", null, null, "", null, null, null)));
@@ -237,10 +240,13 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             return Page();
         }
 
+        var kept = "";
         if (potChange is not null)
         {
-            balances.Revert(potChange);
-            potUndos.Remove(pot!);
+            if (PotFields.TryRevert(balances, potChange))
+                potUndos.Remove(pot!);
+            else
+                kept = "The month and the set aside amount were changed meanwhile and are not undone.";
         }
 
         var (old, now) = (made[0].Old!, made[0].New!);
@@ -252,9 +258,16 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             When(ids, after, from), Total(line.Owner, _lines, after, from), ChangeNotice.See(line.Owner, from), null,
             UndoOf(line, _date, open, changes))
         {
+            Also = kept,
             Rows = ChangedRows(ids, after, from),
         };
         return Back(line, open, notices.Add(notice));
+    }
+
+    private PageResult NothingUndone()
+    {
+        Notice = Host.Notice.Refused(["This was changed after that save, or the page is too old. Nothing is undone."]);
+        return Page();
     }
 
     public Row Row(long id)
