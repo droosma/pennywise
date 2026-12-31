@@ -15,6 +15,8 @@ public sealed record TimelineText(string Class, string Title, decimal Amount, st
 {
     public long PaymentId { get; init; }
 
+    public IReadOnlyList<long> PaymentIds { get; init; } = [];
+
     public string? Ask { get; init; }
 
     public string? Tag { get; init; }
@@ -43,6 +45,8 @@ public sealed class TimelineDrawing
     public const int DateColumn = 70;
     public const int Narrow = 56;
     public const int PhoneLane = 18;
+    private const int PhoneBreakpoint = 800;
+    private const int PageMargins = 40;
     public const int RowHeight = 46;
     private const int DateLine = 22;
     private const int Top = 13;
@@ -70,6 +74,8 @@ public sealed class TimelineDrawing
     public int WideWidth { get; }
 
     public int Width { get; }
+
+    public int PhoneUpTo => Math.Max(PhoneBreakpoint, Width + PageMargins - 1);
 
     public int PhoneWidth => Lanes.Count * PhoneLane;
 
@@ -102,7 +108,7 @@ public sealed class TimelineDrawing
         var offset = dated ? DateLine : 0;
         foreach (var (item, index) in row.Items.OrderBy(item => item.Lane).Select((item, index) => (item, index)))
         {
-            var text = _payment(item.PaymentId, item);
+            var text = _payment(item.PaymentId, item) with { PaymentIds = item.PaymentIds };
             if (item.Date != row.Date)
                 text = text with { Tag = $"{(text.Tag is null ? "" : $"{text.Tag} · ")}paid {Dutch.Date(item.Date)}" };
             cells[item.Lane].Add(text);
@@ -135,7 +141,8 @@ public sealed class TimelineDrawing
             var said = legs == 1 ? $"{source.Account.Name} to {targets}" : $"{source.Account.Name} to {legs} accounts";
             cells[at].Add(new TimelineText("mv", title, row.Total, said)
             {
-                PaymentId = row.Legs[0].PaymentIds[0],
+                PaymentId = legs == 1 ? row.Legs[0].PaymentIds[0] : 0,
+                PaymentIds = legs == 1 ? row.Legs[0].PaymentIds : [],
                 Leg = legs == 1 ? 0 : -1,
                 Tip = Tip(source, targets, row.Date, row.Total),
                 Shown = Dutch.Euro(row.Total),
@@ -158,6 +165,7 @@ public sealed class TimelineDrawing
                     "end", "", leg.Amount, $"{source.Account.Name} to {target.Account.Name}")
                 {
                     PaymentId = leg.PaymentIds[0],
+                    PaymentIds = leg.PaymentIds,
                     Leg = index,
                     Tip = tip,
                     Shown = target.Wide ? $"+ {Dutch.Euro(leg.Amount)}" : $"€ {Dutch.Grouped(leg.Amount)}",

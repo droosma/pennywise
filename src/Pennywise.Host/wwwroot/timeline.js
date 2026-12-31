@@ -9,22 +9,25 @@
     addEventListener('load', () => requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(0, Number(before)))));
   }
 
-  let panel = null, opener = null;
-  const close = () => {
+  let panel = null, opener = null, asked = 0;
+  const close = (back = true) => {
+    asked++;
     if (!panel) return;
     panel.remove();
     panel = null;
     opener.setAttribute('aria-expanded', 'false');
-    opener.focus({ preventScroll: true });
+    if (back) opener.focus({ preventScroll: true });
   };
 
   const open = async link => {
     close();
+    const mine = asked;
     let form = null;
     try {
       const answer = await fetch(link.href);
       if (answer.ok) form = new DOMParser().parseFromString(await answer.text(), 'text/html').querySelector('form.answer');
     } catch { /* the page of the question says what is wrong */ }
+    if (mine !== asked) return;
     if (!form) { location.assign(link.href); return; }
 
     opener = link;
@@ -33,8 +36,10 @@
     panel.setAttribute('aria-label', 'What was this for?');
     const more = Object.assign(document.createElement('button'), { type: 'button', className: 'plain more-lines', textContent: 'More' });
     const save = Object.assign(document.createElement('button'), { className: 'save', textContent: 'Save' });
+    const shut = Object.assign(document.createElement('button'), { type: 'button', className: 'plain shut', textContent: 'Close' });
+    shut.addEventListener('click', () => close());
     form.append(more, save);
-    panel.append(document.adoptNode(form));
+    panel.append(shut, document.adoptNode(form));
     body.append(panel);
     link.setAttribute('aria-expanded', 'true');
 
@@ -52,6 +57,7 @@
 
   document.addEventListener('click', e => {
     const link = e.target.closest('a[data-ask]');
+    if (!panel || !e.composedPath().includes(panel)) close(false);
     if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     open(link);
@@ -62,7 +68,11 @@
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && panel) { e.preventDefault(); close(); return; }
+    if (e.key === 'Escape') {
+      if (panel) e.preventDefault();
+      close();
+      return;
+    }
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     const unknown = step && e.target.closest?.('a.ask');
     if (!unknown) return;

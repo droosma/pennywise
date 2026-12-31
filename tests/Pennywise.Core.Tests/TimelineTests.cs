@@ -131,6 +131,18 @@ public sealed class TimelineTests
     }
 
     [Fact]
+    public void A_move_from_a_left_out_account_has_the_row_of_the_account_that_is_shown()
+    {
+        var timeline = Timeline.Of([new Lane(2, true)], [Sent(1, 1, 2, 5, 50m), Received(2, 2, 1, 5, 50m)]);
+
+        var row = Assert.IsType<PaymentsRow>(Assert.Single(timeline.Rows));
+        var item = Assert.Single(row.Items);
+        Assert.Equal((2L, 50m, (long?)1), (item.PaymentId, item.Amount, item.OtherAccountId));
+        Assert.Equal([1L, 2L], row.PaymentIds);
+        Assert.Equal(2, row.LastDrawn);
+    }
+
+    [Fact]
     public void A_budget_with_one_account_has_only_payments()
     {
         var timeline = Timeline.Of([new Lane(1, true)], [Paid(1, 1, 5, -10m)]);

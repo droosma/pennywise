@@ -231,6 +231,68 @@ public sealed partial class TimelinePageTests : IDisposable
         Assert.Contains("href=\"/transacties/tijdlijn?zoek=September\">Timeline</a>", list);
     }
 
+    [Fact]
+    public async Task A_move_from_a_left_out_account_opens_the_received_payment()
+    {
+        var browser = await SignedIn();
+        var sent = Add(Joint, "2026-12-01", -250m, "Sent to holiday", Holiday);
+        var received = Add(Holiday, "2026-12-01", 250m, "Got from joint", Joint);
+        Move(sent, _holiday);
+        Move(received, _joint);
+        await TemporaryHost.Submit(browser, Page, $"{Page}?handler=Accounts", ("shown", $"{_holiday}"), ("terug", Page));
+
+        var page = await Get(browser, Page);
+        var opened = await Get(browser, $"{Page}?open={received}");
+
+        Assert.Matches($"id=\"r{received}\"[^>]*>.*?Got from joint", page);
+        Assert.DoesNotContain("Sent to holiday", page);
+        Assert.Single(Regex.Matches(opened, "<div class=\"txmore\">"));
+        Assert.Contains($"/transacties/anders/{received}?", opened);
+    }
+
+    [Fact]
+    public async Task Each_anchor_is_there_once_and_Show_earlier_and_the_way_back_find_a_move()
+    {
+        var browser = await SignedIn();
+        const string Buffer = "1000010";
+        var buffer = Store.AddAccount(Buffer, "Buffer", AccountKind.Pot, "joint");
+        Move(Add(Joint, "2026-12-02", -20m, "Buffer", Buffer), buffer);
+        Move(Add(Joint, "2026-12-02", -30m, "Holiday", Holiday), _holiday);
+        var sent = Add(Joint, "2026-11-02", -250m, "Holiday", Holiday);
+        var received = Add(Holiday, "2026-11-02", 250m, "Joint", Joint);
+        Move(sent, _holiday);
+        Move(received, _joint);
+        Add(Joint, "2026-09-01", -1m, "Voorbeeld September");
+
+        var page = await Get(browser, $"{Page}?rij={received}");
+
+        var anchors = Regex.Matches(page, "id=\"(r\\d+)\"").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(anchors.Distinct(), anchors);
+        Assert.DoesNotContain(" style=\"", page);
+        Assert.Contains("<div class=\"ev mv\" tabindex=\"0\">", page);
+        Assert.Matches($"id=\"r{sent}\"[^>]* autofocus", page);
+        var earlier = Regex.Match(page, "href=\"[^\"]*#(r\\d+)\">Show earlier</a>").Groups[1].Value;
+        Assert.Contains(earlier, anchors);
+    }
+
+    [Fact]
+    public async Task With_a_budget_line_chosen_the_timeline_shows_its_payments_and_the_same_balances()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        foreach (var day in new[] { 1, 2 })
+            Store.Place(Add(Joint, $"2026-12-0{day}", -30m, "Voorbeeld Water"),
+                new Placement.OnLines([(water, -30m)]), new PlacedBy.Person(User));
+        Add(Joint, "2026-12-03", -12m, "Voorbeeld Shop");
+        _host.Services.GetRequiredService<BalanceStore>().Add(new Balance(_joint, new DateOnly(2026, 12, 15), 1000m, User));
+
+        var page = await Get(browser, $"{Page}?regel={water}");
+
+        Assert.Equal(2, Regex.Matches(page, "<a class=\"ev\" ").Count);
+        Assert.DoesNotContain("Voorbeeld Shop", page);
+        Assert.Contains("€ 1.000", Regex.Match(page, "<div class=\"tlmon\">.*?</div>").Value);
+    }
+
     private long AddLine(string name) => Budget.AddLine(
         new NewLine("joint", "Home", name, null, LineKind.Bill, new AmountVersion(30m, Rhythm.Monthly, null)), User);
 

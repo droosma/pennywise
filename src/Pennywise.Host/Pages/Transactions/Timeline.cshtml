@@ -99,7 +99,8 @@ if (once)
 {
 <p class="tlonce"><b>?</b> What was this for? Choose a payment with this mark to answer.</p>
 }
-<div class="tl w@(drawing.WideWidth) n@(Math.Min(drawing.Lanes.Count, 12))">
+<link rel="stylesheet" href="/timeline-phone.css" media="(max-width: @(drawing.PhoneUpTo)px)">
+<div class="tl w@(drawing.WideWidth) n@(drawing.Lanes.Count)">
 <div class="tlheads" aria-hidden="true"><span class="dt"></span>@foreach (var lane in drawing.Lanes)
 {
 <span class="cell @(lane.Wide ? "wide" : "narrow")"><bdi>@lane.Account.Name</bdi></span>
@@ -127,8 +128,12 @@ if (once)
 }</span>
 }</div>
     }
-    var legs = row.Row is MovesRow moves ? Math.Min(moves.Legs.Count, 12) : 0;
-<div class="tlrow@(legs > 0 ? $" mvrow legs{legs}" : "")@(row.NewDay ? " day" : "")">
+    var moved = row.Row is MovesRow;
+<div class="tlrow@(moved ? " mvrow" : "")@(row.NewDay ? " day" : "")">
+@if (moved)
+{
+<svg class="high d" width="0" height="@row.Desk.Height" aria-hidden="true"></svg>
+}
 <span class="dt">@if (row.NewDay)
 {
 <time datetime="@row.Row.Date.ToString("yyyy-MM-dd")">@row.Row.Date.Day @Dutch.Month(row.Row.Date.Month)[..3]</time>
@@ -139,15 +144,19 @@ if (once)
 {
 <div class="cell @(drawing.Lanes[index].Wide ? "wide" : "narrow")@(row.Cells[index].Count == 0 ? " none" : "")">@foreach (var text in row.Cells[index])
 {
-    var focus = text.PaymentId == Model.Focus;
+    var focus = Model.Focus is { } wanted && text.PaymentIds.Contains(wanted);
     var anchor = text.PaymentId;
     if (text.Class == "end")
     {
 <a class="end l@(text.Leg)" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><span class="said">@text.Said </span><span class="n">@text.Shown</span><span class="tip" aria-hidden="true">@text.Tip</span></a>
     }
+    else if (text.Class == "mv" && text.Leg < 0)
+    {
+<div class="ev mv" tabindex="0"><b><span class="ttl">@text.Title</span><span class="said">@text.Said</span></b><span class="n">@Dutch.Amount(text.Amount)</span><span class="tip" aria-hidden="true">@text.Tip</span></div>
+    }
     else if (text.Class == "mv")
     {
-<a class="ev mv@(text.Leg >= 0 ? $" l{text.Leg}" : "")" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><b><span class="ttl">@text.Title</span><span class="said">@text.Said</span></b><span class="n">@Dutch.Amount(text.Amount)</span><span class="tip" aria-hidden="true">@text.Tip</span></a>
+<a class="ev mv l@(text.Leg)" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><b><span class="ttl">@text.Title</span><span class="said">@text.Said</span></b><span class="n">@Dutch.Amount(text.Amount)</span><span class="tip" aria-hidden="true">@text.Tip</span></a>
     }
     else if (text.Ask is { } ask)
     {
@@ -181,7 +190,7 @@ if (once)
 }
 @if (Model.Earlier > 0)
 {
-var last = Model.Drawn.SelectMany(row => row.Row.PaymentIds).LastOrDefault();
+var last = Model.Drawn.Count > 0 ? Model.Drawn[^1].Row.LastDrawn : 0;
 <p class="tlmore"><a class="button plain" href="@Model.Address(filter, $"maanden={Model.Shown + 2}")#r@(last)">Show earlier</a> <span class="muted">@AnswerPageModel.Count(Model.Earlier) before this</span></p>
 }
 @if (Model.Notice is { } notice)

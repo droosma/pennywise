@@ -68,6 +68,7 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
 
     [Theory]
     [InlineData(1280)]
+    [InlineData(1024)]
     [InlineData(390)]
     public async Task No_text_overlaps_another_and_no_line_goes_through_a_text_for_the_whole_household(int width)
     {
@@ -107,6 +108,36 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
         Assert.Equal(before, await Count("Math.round(scrollY)"));
         Assert.Equal(1, await Count("document.querySelectorAll('.tlsaved button.undo').length"));
         Assert.True((await _browser.Evaluate("location.pathname")).GetValue<string>() == Page);
+    }
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(390)]
+    public async Task The_panel_closes_with_its_button_and_with_a_click_outside(int width)
+    {
+        await _browser.Look(width, dark: false);
+        await _browser.Open(_address + Page);
+
+        await OpenPanel(0);
+        await _browser.Evaluate("document.querySelector('.ans .shut').click()");
+        Assert.Equal(0, await Count("document.querySelectorAll('.ans').length"));
+
+        await OpenPanel(0);
+        await _browser.Evaluate("document.querySelector('h1').click()");
+        Assert.Equal(0, await Count("document.querySelectorAll('.ans').length"));
+    }
+
+    [Fact]
+    public async Task Two_clicks_before_the_question_has_loaded_give_one_panel()
+    {
+        await _browser.Look(1280, dark: false);
+        await _browser.Open(_address + Page);
+
+        await _browser.Evaluate("(() => { const a = document.querySelectorAll('a.ask'); a[0].click(); a[1].click(); a[1].click(); })()");
+        await Task.Delay(1500);
+
+        Assert.Equal(1, await Count("document.querySelectorAll('.ans').length"));
+        Assert.Equal(1, await Count("[...document.querySelectorAll('a.ask')].findIndex(a => a.getAttribute('aria-expanded') === 'true')"));
     }
 
     [Fact]
