@@ -1,9 +1,9 @@
 @model Pennywise.Host.FileDrop
 <label class="drop">
 <span class="drop-text">
-<strong>Drop your file here, or click to choose</strong>
+<strong>Drop your @(Model.Multiple ? "files" : "file") here, or click to choose</strong>
 <span class="hint">@Model.Help</span>
-<span class="drop-chosen">File chosen</span>
+<span class="drop-chosen">@(Model.Multiple ? "Files" : "File") chosen</span>
 </span>
-<input type="file" name="@Model.Name" accept="@Model.Accept" required>
+<input type="file" name="@Model.Name" accept="@Model.Accept" multiple="@Model.Multiple" required>
 </label>

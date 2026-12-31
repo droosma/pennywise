@@ -49,16 +49,21 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
         return await browser.PostAsync(action, new FormUrlEncodedContent(form));
     }
 
-    public static async Task<HttpResponseMessage> Upload(
-        HttpClient browser, string page, string? file, params (string Name, string Value)[] fields)
+    public static Task<HttpResponseMessage> Upload(
+        HttpClient browser, string page, string? file, params (string Name, string Value)[] fields) =>
+        UploadFiles(browser, page, file is null ? [] : [("knab.csv", file)], fields);
+
+    public static async Task<HttpResponseMessage> UploadFiles(
+        HttpClient browser, string page, IReadOnlyList<(string Name, string Content)> files,
+        params (string Name, string Value)[] fields)
     {
         var html = await browser.GetStringAsync(page);
         var token = HiddenToken().Match(html);
         var form = new MultipartFormDataContent { { new StringContent(token.Groups["value"].Value), token.Groups["name"].Value } };
         foreach (var (name, value) in fields)
             form.Add(new StringContent(value), name);
-        if (file is not null)
-            form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(file)), "file", "knab.csv");
+        foreach (var (name, content) in files)
+            form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(content)), "file", name);
 
         return await browser.PostAsync(page, form);
     }

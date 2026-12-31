@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace Pennywise.Host.Tests;
 
@@ -13,10 +14,10 @@ public sealed class FileDropTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Theory]
-    [InlineData("/transacties/inlezen", "file", ".csv,text/csv", "CSV from Knab, at most 10 MB")]
-    [InlineData("/budget/start", "bestand", ".xlsx", "Excel file (.xlsx), at most 5 MB")]
+    [InlineData("/transacties/inlezen", "file", ".csv,text/csv", "CSV from Knab, at most 20 files of 10 MB each", " multiple=\"multiple\"", "files", "Files")]
+    [InlineData("/budget/start", "bestand", ".xlsx", "Excel file (.xlsx), at most 5 MB", "", "file", "File")]
     public async Task An_upload_page_has_one_large_area_that_is_the_file_input_itself(
-        string address, string field, string accept, string help)
+        string address, string field, string accept, string help, string multiple, string noun, string chosen)
     {
         var browser = _host.CreateBrowser();
         await _host.SignIn(browser, Listed);
@@ -25,11 +26,11 @@ public sealed class FileDropTests : IDisposable
         var styles = await browser.GetStringAsync("/app.css");
 
         var area = Assert.Single(page.Split("<label class=\"drop\">")[1..]).Split("</label>")[0];
-        Assert.Contains("Drop your file here, or click to choose", area);
+        Assert.Contains($"Drop your {noun} here, or click to choose", area);
         Assert.Contains(help, area);
-        Assert.Contains("File chosen", area);
-        Assert.Contains($"<input type=\"file\" name=\"{field}\" accept=\"{accept}\" required>", area);
-        Assert.DoesNotContain("<script", page);
+        Assert.Contains($"{chosen} chosen", area);
+        Assert.Contains($"<input type=\"file\" name=\"{field}\" accept=\"{accept}\"{multiple} required>", area);
+        Assert.Equal("<script src=\"/drop.js\"", Assert.Single(Regex.Matches(page, "<script[^>]*?(?= defer>)|<script")).Value);
         Assert.Contains(".drop:has(input:valid) .drop-chosen { visibility: visible; }", styles);
     }
 }

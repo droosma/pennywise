@@ -12,19 +12,36 @@ In Mijn Knab, open the payment account and the tab `Zoeken en downloaden`. Selec
 
 One export of Knab holds at most 2,000 payments. When a file has 2,000 rows or more, Pennywise imports it and warns that payments can be missing (`Payments may be missing`). Then also download a shorter period and import that file.
 
-## Import a file
+## Import files
 
-Select `Import a file` on the page `Transactions` (`/transacties/inlezen`), select the file and select `Import`. The file is at most 10 MB. Pennywise stores the payments and the name of the file, not the file itself. [`samples/knab.csv`](../samples/knab.csv) is a made-up example.
+Select `Import a file` on the page `Transactions` (`/transacties/inlezen`). Drop the files anywhere on that page, or click the box and choose them. The import starts by itself and shows one line for each file while it runs. A file that does not end in `.csv` is named and left out. Without script, choose the files and select `Import`.
 
-Pennywise stores all of a file or nothing. It stores nothing when:
+You can import at most 20 files at once, each at most 10 MB. Pennywise stores the payments and the name of each file that added payments, not the file itself. [`samples/knab.csv`](../samples/knab.csv) is a made-up example.
 
+Pennywise reads the files in the order of their first date. It saves or refuses each file on its own, so one wrong file does not stop the others. Each payment is stored once, also when you choose the same file twice or when two files overlap.
+
+The result has one row for each file, with the name of the account and the last four digits of its number, the period, the number of new payments and one of these:
+
+| Status | Meaning |
+|---|---|
+| `Done` | Payments are added |
+| `Nothing new` | Pennywise knows all payments already |
+| `Not saved` | Nothing of the file is stored. The row gives the reason and the name of the file |
+
+`Details` in a row shows [what happens to each row](#what-happens-to-each-row). Below the files is one button for the next step, for all files together.
+
+Pennywise stores all of a file or nothing of it. It stores nothing of a file when:
+
+- the file is larger than 10 MB;
 - a column of the Knab export is missing;
 - a row cannot be read, for example because of a wrong date or amount, or a currency other than EUR. The page names each such row;
 - the file has no payments.
 
+A drop of a file on another page of Pennywise does nothing.
+
 ### A new account
 
-When the file is of an account that Pennywise does not know, it stores nothing yet and asks for a name (`Name`), a kind (`Kind`) and whose it is (`Whose`). Fill these in and select the same file again.
+When a file is of an account that Pennywise does not know, it stores nothing of that file yet and asks for a name (`Name`), a kind (`Kind`) and whose it is (`Whose`). The other files are saved. Fill these in and choose that file again.
 
 | Kind | Meaning |
 |---|---|
@@ -64,7 +81,7 @@ A question about one account also has a link to this page, with `Also an own acc
 
 ## What happens to each row
 
-The result of an import (`Imported`) counts the rows of the file. `New`, `Already known` and `Errors` add up to the rows in the file.
+`Details` in the result of an import counts the rows of a file. `New`, `Already known` and `Errors` add up to the rows in the file.
 
 | Count | What it holds |
 |---|---|

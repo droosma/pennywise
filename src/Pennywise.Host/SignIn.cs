@@ -300,6 +300,7 @@ public static partial class SignIn
         <title>{title} - Pennywise</title>
         <link rel="icon" href="/icon.svg" type="image/svg+xml">
         <link rel="stylesheet" href="/app.css">
+        <script src="/drop.js" defer></script>
         </head>
         <body>
         <header class="top"><div class="wrap"><a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Pennywise</a>{Who(context, antiforgery)}</div></header>

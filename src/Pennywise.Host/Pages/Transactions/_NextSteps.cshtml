@@ -1,4 +1,8 @@
 @model Pennywise.Host.Pages.Transactions.NextSteps
+@{
+    var next = Model.OwnAccounts > 0 ? "own" : Model.Together > 0 ? "together" : Model.Proposals > 0 ? "proposals" : "rest";
+    string? Button(string step) => step == next ? "button" : null;
+}
 @if (Model.OwnAccounts + Model.Together + (Model.Proposals ?? 0) + Model.Rest > 0)
 {
 <section class="card">
@@ -8,7 +12,7 @@
 @if (Model.OwnAccounts > 0)
 {
 <p>@(Model.OwnAccounts == 1 ? "1 account looks" : $"{Model.OwnAccounts} accounts look") like your own. Confirm them at once, and the transfers to them need no answer.</p>
-<p class="links"><a href="/transacties/eigen-rekeningen">Confirm own accounts</a></p>
+<p class="links"><a class="@Button("own")" href="/transacties/eigen-rekeningen">Confirm own accounts</a></p>
 }
 else
 {
@@ -18,7 +22,7 @@ else
 @if (Model.Together > 0)
 {
 <li>
-<p class="links"><a href="/transacties/samen">Belongs together: @Model.Together</a></p>
+<p class="links"><a class="@Button("together")" href="/transacties/samen">Belongs together: @Model.Together</a></p>
 </li>
 }
 @if (Model.Proposals is { } proposals)
@@ -26,7 +30,7 @@ else
 <li>
 @if (proposals > 0)
 {
-<p class="links"><a href="/transacties/voorstellen">Proposals to approve: @proposals</a></p>
+<p class="links"><a class="@Button("proposals")" href="/transacties/voorstellen">Proposals to approve: @proposals</a></p>
 }
 else
 {
@@ -37,7 +41,7 @@ else
 <li>
 @if (Model.Rest > 0)
 {
-<p class="links"><a href="/transacties/vragen">Other questions: @Model.Rest</a></p>
+<p class="links"><a class="@Button("rest")" href="/transacties/vragen">Other questions: @Model.Rest</a></p>
 }
 else
 {
@@ -47,4 +51,8 @@ else
 </ol>
 <partial name="_ModelState" />
 </section>
+}
+else
+{
+<p><a class="button" href="/">Go to the overview</a></p>
 }

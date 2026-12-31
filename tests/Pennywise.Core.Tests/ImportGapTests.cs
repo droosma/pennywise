@@ -17,5 +17,14 @@ public class ImportGapTests
             after is { } from ? Days(from, before!.Value) : null,
             ImportGap.Between(Stored, Days(first, last)));
 
+    [Fact]
+    public void Files_of_one_go_are_checked_together_with_what_is_stored()
+    {
+        Assert.Empty(ImportGap.Among(Days(20, 21), [Days(8, 15), Days(1, 2)]));
+        Assert.Equal([Days(2, 12), Days(14, 25)], ImportGap.Among(null, [Days(25, 26), Days(1, 2), Days(12, 14)]));
+        Assert.Empty(ImportGap.Among(Days(1, 30), [Days(2, 3), Days(28, 30)]));
+        Assert.Empty(ImportGap.Among(null, [Days(1, 2)]));
+    }
+
     private static Period Days(int first, int last) => new(new DateOnly(2026, 12, first), new DateOnly(2026, 12, last));
 }
