@@ -64,7 +64,7 @@ The same view is used later for the other pots.
 
     float = amount × months started since the last payment ÷ months between payments, at most the amount
 
-A bill with a rhythm in weeks always counts with one full amount, because monthly deposits do not keep step with it. For the others a started month counts as a whole month. Deposits come once a month, so counting only full months ends one deposit short. A bill without a known payment counts in full until a payment or a due month is known. A bill that should have come but did not also counts in full, and is shown as expected.
+A bill with a rhythm in weeks counts with one full amount, because monthly deposits do not keep step with it. When more than one payment is still due this month, each of them counts (2026-12-31): what must stay is always enough for this month, and never says something else than the forecast. For the others a started month counts as a whole month. Deposits come once a month, so counting only full months ends one deposit short. A bill without a known payment counts in full until a payment or a due month is known. A bill that should have come but did not also counts in full, and is shown as expected.
 
 Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 12 months, €500 must be there.
 
