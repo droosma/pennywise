@@ -1,85 +1,164 @@
 @page "/transacties/voorstellen"
+@using Microsoft.AspNetCore.Html
 @using Pennywise.Core
 @using Pennywise.Host
 @model Pennywise.Host.Pages.Transactions.ProposalsModel
 @{
     ViewData["Title"] = "Proposals from your own model";
+    ViewData["OwnHead"] = true;
+    var items = Model.Visit.Items;
+    var open = items.Count(item => Model.Current(item) is not null);
 }
-@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+<div class="sheet">
+<div class="head"><div><h1>Proposals from your own model</h1>
+@if (open > 0)
+{
+<p class="muted">@(open == 1 ? "1 proposal" : $"{open} proposals"). Every answer is saved at once.</p>
+}
+</div></div>
 @if (Model.Message is { } message)
 {
 <section class="card" role="alert">
 <p><strong>@message</strong></p>
 </section>
 }
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 <partial name="_ModelState" />
-@if (Model.Approvals.Count == 0)
+@if (items.Count > 0)
+{
+<section class="pairs proposals">
+<p class="muted">Yes: the payments are placed as shown, and most answers become a rule for the next file. No: they stay a question.</p>
+<ul>
+@foreach (var item in items)
+{
+    await Item(item);
+}
+</ul>
+</section>
+}
+@if (open == 0)
 {
 <section class="card">
-<p>There are no proposals to approve. <a href="/transacties/vragen">Go to the questions</a></p>
+<p>@(items.Count == 0 ? "There are no proposals to answer." : "Nothing is left to answer here.") <a href="/transacties/vragen">Go to the questions</a></p>
 </section>
+}
+</div>
+
+@{
+    async Task Item(ProposalItem item)
+    {
+        var shown = item.Shown;
+        var latest = shown.Question.Latest.Transaction;
+        var who = Model.Words.Read(latest).Title;
+        if (Model.Current(item) is { } approval)
+        {
+            await Open(item, approval);
+            return;
+        }
+
+        var saved = Model.Saved(item);
+        var meaning = item.Outcome switch
+        {
+            ProposalOutcome.Yes => Target(shown),
+            ProposalOutcome.No => "back to the questions",
+            _ when saved is not null => saved.Latest.Parts.Count == 1
+                ? Model.Words.Belongs(saved.Latest.Parts[0])
+                : saved.Latest.Parts.Count > 1 ? $"split over {saved.Latest.Parts.Count} lines" : string.Join(' ', saved.Done),
+            _ => null,
+        };
+<li class="pair done" id="q@(item.Key)" tabindex="-1">
+@{ Problem(item); }
+@if (meaning is null)
+{
+<p role="status"><bdi>@who</bdi>: @(Model.Placed(item) ? "answered already. Nothing is changed." : "not proposed any more. Nothing is changed.")</p>
 }
 else
 {
-<p class="muted">Remove the tick where it is wrong. Those come back as a question.</p>
-<form id="approve" method="post">
-<table class="pick"><thead><tr><th><span aria-hidden="true">Right</span></th><th>Payment</th><th>Belongs to</th><th class="n">Sure</th><th class="n">Total</th></tr></thead><tbody>
-@foreach (var approval in Model.Approvals)
+<p><span aria-hidden="true">✓</span> <bdi>@who</bdi>: @meaning</p>
+<form method="post" asp-page-handler="Undo">
+<input type="hidden" name="visit" value="@Model.VisitKey">
+<input type="hidden" name="answer" value="@item.Outcome!.Id">
+<button class="undo" aria-label="Undo @who: @meaning">Undo</button>
+</form>
+}
+</li>
+    }
+
+    async Task Open(ProposalItem item, Approval approval)
+    {
+        var question = approval.Question;
+        var latest = question.Latest.Transaction;
+        var read = Model.Words.Read(latest);
+        var several = question.Payments.Count > 1;
+        var amounts = question.Payments.Select(payment => payment.Transaction.Amount).OrderBy(Math.Abs).ToList();
+<li class="pair" id="q@(item.Key)" tabindex="-1">
+<div class="pays">
+@{ Problem(item); }
+<div class="r"><span class="name"><bdi>@read.Title</bdi></span><span class="when">@(several ? $"{question.Payments.Count} payments" : Dutch.Date(latest.Date))</span><span class="n">@if (amounts[0] != amounts[^1]) {<text>@Signed(amounts[0]) to @Signed(amounts[^1])</text>} else {@Signed(amounts[0])@(several ? " each" : "")}</span></div>
+@if (approval.Proposal.Kind == ProposalKind.Lines && approval.Split.Count > 1)
 {
-    var question = approval.Question;
-    var latest = question.Latest.Transaction;
-    var read = Model.Words.Read(latest);
-    var who = read.Title;
-    var value = Pennywise.Host.Pages.Transactions.ProposalsModel.Value(approval);
-<tr>
-<td><input type="hidden" name="shown" value="@value"><input type="checkbox" name="ticked" value="@value" checked="@(!Model.Unticked(approval))" aria-label="@who is right"></td>
-<td>@who
+<p class="goes">Split over @approval.Split.Count lines</p>
+    foreach (var (lineId, amount) in approval.Split)
+    {
+<p class="part">@Model.Words.Line(lineId): <span class="n">@Dutch.Euro(amount)</span></p>
+    }
+}
+else
+{
+<p class="goes">@Target(approval)</p>
+}
 @if (read.Line.Length > 0)
 {
 <small>@read.Line</small>
 }
 <partial name="_BankSays" model="latest" />
+@if (several)
+{
 <details class="behind">
-<summary>@Pennywise.Host.Pages.Transactions.ProposalsModel.Payments(question)</summary>
+<summary>Show the @question.Payments.Count payments</summary>
 <ul>
 @foreach (var payment in question.Payments)
 {
     <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
-</details></td>
-<td>
-@if (approval.Proposal.Kind == ProposalKind.Outside)
-{
-    @("Outside the budget")
+</details>
 }
-else if (approval.Split is [var only])
-{
-    @Model.Words.Line(only.LineId)
-}
-else
-{
-    <span>Split over @approval.Split.Count lines</span>
-    foreach (var (lineId, amount) in approval.Split)
+<details class="behind why">
+<summary>Why</summary>
+<p>@(approval.Proposal.Chance)% sure. @(approval.Proposal.Reason.Length > 0 ? approval.Proposal.Reason : $"{Model.ModelName} gives no reason.")</p>
+</details>
+</div>
+<div class="yn">
+<form class="yn" method="post" asp-page-handler="Answer" aria-label="@read.Title: @Target(approval)">
+<input type="hidden" name="visit" value="@Model.VisitKey">
+<input type="hidden" name="item" value="@item.Key">
+<input type="hidden" name="stamp" value="@approval.Stamp">
+<button class="plain" name="answer" value="yes">Yes</button>
+<button class="plain" name="answer" value="no">No</button>
+</form>
+<a class="button plain" href="@Model.Question(approval)">Something else</a>
+</div>
+</li>
+    }
+
+    void Problem(ProposalItem item)
     {
-    <div>@Model.Words.Line(lineId): <span class="n">@Dutch.Euro(amount)</span></div>
+        if (Model.Refused is { } refused && refused.Key == item.Key)
+        {
+<p role="alert"><strong>@refused.Message</strong></p>
+        }
     }
 }
-<small>@approval.Proposal.Reason</small>
-</td>
-<td class="n">@(approval.Proposal.Chance)%</td>
-<td class="n">@Dutch.Amount(question.Total)</td>
-</tr>
-}
-</tbody></table>
-</form>
-}
 
-@section Savebar {
-@if (Model.Approvals.Count > 0)
-{
-var groups = Model.Approvals.Count;
-var payments = Model.Approvals.Sum(approval => approval.Question.Payments.Count);
-<div class="savebar"><div class="wrap"><p><strong>@(groups == 1 ? "1 proposal" : $"{groups} proposals"), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments).</strong> <span class="muted">Most answers become a rule for the next file.</span></p><button form="approve">Everything ticked is right</button></div></div>
-}
+@functions {
+    string Target(Approval approval) =>
+        approval.Proposal.Kind == ProposalKind.Outside ? "Not in the budget"
+        : approval.Split is [var only] ? Model.Words.Line(only.LineId)
+        : $"split over {approval.Split.Count} lines";
+
+    static IHtmlContent Signed(decimal amount) =>
+        new Microsoft.AspNetCore.Html.HtmlContentBuilder()
+            .Append(amount < 0 ? "− " : "+ ")
+            .AppendHtml(Dutch.Amount(Math.Abs(amount)));
 }

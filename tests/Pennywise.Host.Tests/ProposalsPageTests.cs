@@ -47,43 +47,142 @@ public sealed partial class ProposalsPageTests : IDisposable
     private IReadOnlyList<Rule> Rules => _host.Services.GetRequiredService<RuleStore>().All();
 
     [Fact]
-    public async Task One_button_places_the_ticked_proposals_as_the_user_and_makes_their_rules()
+    public async Task Nothing_is_chosen_when_the_page_opens_and_nothing_changes_when_the_user_leaves()
     {
         var browser = await SignedIn();
-        var lines = new[] { "Water", "Internet", "Power", "Dog", "Paper" }.Select(name => AddLine(name, 240m)).ToList();
-        await Import(browser, [.. Enumerable.Range(1, 5).Select(party => Row($"R{party}", "01-11-2026", "20,00", party))]);
-        for (var party = 1; party <= 5; party++)
-            Propose(party, 90 + party, lines[party - 1]);
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
+        Propose(1, 95, line);
+        Propose(2, 95, line);
 
         var listed = await Read(await browser.GetAsync(Page));
+        await Read(await browser.GetAsync(QuestionsPage));
 
-        Assert.Equal(5, Shown(listed).Count);
-        Assert.Contains("5 proposals, 5 payments.", listed);
-        Assert.Contains("Everything ticked is right", listed);
-        Assert.Equal(5, Store.Unplaced().Count);
+        Assert.Contains("2 proposals. Every answer is saved at once.", listed);
+        Assert.Equal(2, Asks(listed).Count);
+        Assert.DoesNotContain("checkbox", listed);
+        Assert.DoesNotContain("checked", listed);
+        Assert.DoesNotContain("savebar", listed);
+        Assert.Equal(2, Store.Unplaced().Count);
         Assert.Empty(Rules);
+        Assert.Equal(2, Asks(await Read(await browser.GetAsync(Page))).Count);
+    }
 
-        var saved = await Approve(browser, Shown(listed), Without(listed, "Made Up 3"));
+    [Fact]
+    public async Task Yes_places_only_the_payments_of_that_proposal_as_the_user_and_makes_its_rule()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        var power = AddLine("Power", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
+        Propose(1, 95, water);
+        Propose(2, 95, power);
+        var listed = await Read(await browser.GetAsync(Page));
 
-        Assert.Contains("Saved: 4 payments placed. 4 rules made.", saved);
-        Assert.Contains("1 proposal without a tick: it is a question.", saved);
-        Assert.Contains("There are no proposals to approve.", saved);
-        Assert.Equal("R3", Assert.Single(Store.Unplaced()).Transaction.Reference);
-        Assert.All(Store.Payments().SelectMany(payment => payment.Parts), part => Assert.NotNull(part.UserId));
-        Assert.Equal(4, Rules.Count);
-        Assert.Contains("Questions (1)</a>", saved);
-        Assert.DoesNotContain("Qwen thinks", await Read(await browser.GetAsync(QuestionsPage)));
+        var saved = await Answer(browser, Ask(listed, "Made Up 1"), "yes");
+
+        Assert.Contains("Made Up 1</bdi>: Wonen · Water</p>", saved);
+        Assert.Equal("Made Up 2: Wonen · Power", Assert.Single(Asks(saved)).Label);
+        Assert.Equal("X1", Assert.Single(Store.Unplaced()).Transaction.Reference);
+        var part = Assert.Single(Store.Payments().SelectMany(payment => payment.Parts));
+        Assert.Equal(water, part.LineId);
+        Assert.NotNull(part.UserId);
+        Assert.Single(Rules);
 
         await Import(browser, Row("N1", "01-12-2026", "20,00", 1));
 
-        Assert.Equal("R3", Assert.Single(Store.Unplaced()).Transaction.Reference);
         var placed = Store.Payments().Single(payment => payment.Transaction.Reference == "N1").Parts;
-        Assert.Equal(lines[0], Assert.Single(placed).LineId);
         Assert.NotNull(Assert.Single(placed).RuleId);
     }
 
     [Fact]
-    public async Task One_payment_outside_the_budget_makes_no_rule_and_more_of_them_do()
+    public async Task Undo_after_yes_takes_back_the_payments_and_the_rule_and_brings_the_proposal_back()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 95, line);
+        var saved = await Answer(browser, Ask(await Read(await browser.GetAsync(Page)), "Made Up 1"), "yes");
+
+        var undone = await Undo(browser, saved, "Made Up 1");
+
+        Assert.Single(Asks(undone));
+        Assert.Single(Store.Unplaced());
+        Assert.Empty(Rules);
+        Assert.Single(Asks(await Read(await browser.GetAsync(Page))));
+    }
+
+    [Fact]
+    public async Task No_keeps_the_question_and_the_proposal_does_not_come_back_until_undo()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 95, line);
+
+        var said = await Answer(browser, Ask(await Read(await browser.GetAsync(Page)), "Made Up 1"), "no");
+
+        Assert.Contains("Made Up 1</bdi>: back to the questions", said);
+        Assert.Contains("Nothing is left to answer here.", said);
+        Assert.Single(Store.Unplaced());
+        Assert.Empty(Rules);
+        Assert.Contains("There are no proposals to answer.", await Read(await browser.GetAsync(Page)));
+        Assert.DoesNotContain("Qwen thinks", await Read(await browser.GetAsync(QuestionsPage)));
+
+        var undone = await Undo(browser, said, "Made Up 1");
+
+        Assert.Single(Asks(undone));
+        Assert.Single(Asks(await Read(await browser.GetAsync(Page))));
+    }
+
+    [Fact]
+    public async Task Something_else_opens_that_question_and_comes_back_to_the_list_where_undo_brings_it_back()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        var power = AddLine("Power", 360m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
+        Propose(1, 95, water);
+        Propose(2, 95, water);
+        var listed = await Read(await browser.GetAsync(Page));
+        var id = IdOf("X1");
+        var link = Else().Matches(listed).Select(match => match.Groups["href"].Value)
+            .Single(href => href.Contains($"vraag={id}&", StringComparison.Ordinal));
+
+        var question = await Read(await browser.GetAsync(link));
+        var back = Back().Match(question).Groups["value"].Value;
+        var response = await TemporaryHost.Submit(browser, link, QuestionsPage,
+            ("ids", $"{id}"), ("Lines", $"{power}"), ("terug", back));
+        var returned = await Read(await Follow(browser, response));
+
+        Assert.Contains("Back to the proposals", question);
+        Assert.Contains("Made Up 2", question);
+        Assert.StartsWith($"{Page}?bezoek=", response.Headers.Location!.OriginalString);
+        Assert.Contains("Made Up 2</bdi>: Wonen · Power</p>", returned);
+        Assert.Single(Asks(returned));
+        Assert.Equal("W1", Assert.Single(Store.Unplaced()).Transaction.Reference);
+
+        var undone = await Undo(browser, returned, "Made Up 2");
+
+        Assert.Equal(2, Asks(undone).Count);
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task A_question_that_was_answered_meanwhile_goes_back_to_the_list_and_other_addresses_do_not()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+
+        var gone = await browser.GetAsync($"{QuestionsPage}?vraag=999&terug=%2Ftransacties%2Fvoorstellen%3Fbezoek%3Da");
+        var outside = await Read(await browser.GetAsync($"{QuestionsPage}?vraag=999&terug=https%3A%2F%2Fexample.org"));
+
+        Assert.Equal($"{Page}?bezoek=a", gone.Headers.Location!.OriginalString);
+        Assert.DoesNotContain("example.org", outside);
+    }
+
+    [Fact]
+    public async Task Outside_the_budget_says_so_and_one_payment_makes_no_rule_but_more_of_them_do()
     {
         var browser = await SignedIn();
         await Import(browser, Row("A1", "01-11-2026", "245,00", 1), Row("B1", "01-10-2026", "10,00", 2),
@@ -93,15 +192,19 @@ public sealed partial class ProposalsPageTests : IDisposable
 
         var listed = await Read(await browser.GetAsync(Page));
 
-        Assert.Contains("Outside the budget", listed);
-        Assert.Contains("1 payment, 1 November 2026", listed);
-        Assert.Contains("2 payments from -€ 10,00 to -€ 12,00", listed);
+        Assert.Contains("Not in the budget", listed);
+        Assert.Contains("1 November 2026", listed);
+        Assert.Contains("<span class=\"when\">2 payments</span>", listed);
+        Assert.Matches("<summary>Why</summary>\\s*<p>90% sure. A made-up trip</p>", listed);
+        Assert.Contains("Qwen gives no reason.", listed);
         Assert.Contains("<li>1 October 2026 · <span class=\"n\">-€ 10,00</span> Term<details class=\"behind bank\">", listed);
 
-        var saved = await Approve(browser, Shown(listed), Shown(listed));
+        var one = await Answer(browser, Ask(listed, "Made Up 1"), "yes");
+        Assert.Empty(Rules);
 
-        Assert.Contains("Saved: 3 payments placed. 1 rule made.", saved);
+        await Answer(browser, Ask(one, "Made Up 2"), "yes");
         Assert.Equal(new RuleTarget.Outside("Proposed by Qwen"), Assert.Single(Rules).Target);
+        Assert.Empty(Store.Unplaced());
     }
 
     [Fact]
@@ -142,105 +245,44 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_proposal_for_a_line_that_was_stopped_is_not_in_the_list()
+    public async Task A_proposal_for_a_line_that_was_stopped_is_not_saved()
     {
         var browser = await SignedIn();
         var line = AddLine("Water", 240m);
         await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
         Propose(1, 95, line);
-        var before = await Read(await browser.GetAsync(Page));
+        var listed = await Read(await browser.GetAsync(Page));
 
         Budget.StopLine(line, new DateOnly(2026, 12, 1), User);
-        var after = await Approve(browser, Shown(before), Shown(before));
+        var after = await Answer(browser, Ask(listed, "Made Up 1"), "yes");
 
-        Assert.Contains("This list is not the same any more. Nothing is saved.", after);
-        Assert.Contains("There are no proposals to approve.", after);
+        Assert.Contains("Made Up 1</bdi>: not proposed any more. Nothing is changed.", after);
         Assert.Single(Store.Unplaced());
+        Assert.Empty(Rules);
     }
 
     [Fact]
-    public async Task The_second_person_to_press_sees_that_it_was_done_and_nothing_is_placed_twice()
+    public async Task The_second_person_to_answer_sees_that_it_was_done_and_nothing_is_placed_twice()
     {
         var first = await SignedIn();
         var second = await SignedIn();
         var line = AddLine("Water", 240m);
         await Import(first, Row("W1", "01-11-2026", "20,00", 1));
         Propose(1, 95, line);
-        var listed = await Read(await first.GetAsync(Page));
+        var mine = Ask(await Read(await first.GetAsync(Page)), "Made Up 1");
+        var theirs = Ask(await Read(await second.GetAsync(Page)), "Made Up 1");
 
-        await Approve(first, Shown(listed), Shown(listed));
-        var page = await Approve(second, Shown(listed), Shown(listed));
+        await Answer(first, mine, "yes");
+        var page = await Answer(second, theirs, "yes");
+        await Answer(first, mine, "yes");
 
-        Assert.Contains("This was already done. Nothing is placed twice.", page);
+        Assert.Contains("answered already. Nothing is changed.", page);
         Assert.Single(Assert.Single(Store.Payments()).Parts);
         Assert.Single(Rules);
     }
 
     [Fact]
-    public async Task A_group_that_is_not_in_the_list_is_refused_and_so_is_a_list_that_changed()
-    {
-        var browser = await SignedIn();
-        var line = AddLine("Water", 240m);
-        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
-        Propose(1, 95, line);
-        Propose(2, 50, line);
-        var listed = await Read(await browser.GetAsync(Page));
-        var other = Store.Unplaced().Single(row => row.Transaction.Reference == "X1").Id;
-
-        var invented = await Approve(browser, Shown(listed), [.. Shown(listed), $"{other}|made-up"]);
-
-        Assert.Contains("This list is not the same any more. Nothing is saved.", invented);
-        Assert.Equal(2, Store.Unplaced().Count);
-
-        await Import(browser, Row("W2", "01-12-2026", "20,00", 1));
-        var changed = await Approve(browser, Shown(listed), Shown(listed));
-
-        Assert.Contains("This list is not the same any more. Nothing is saved.", changed);
-        Assert.Equal(3, Store.Unplaced().Count);
-        Assert.Empty(Rules);
-    }
-
-    [Fact]
-    public async Task A_refusal_keeps_the_ticks_that_were_removed()
-    {
-        var browser = await SignedIn();
-        var line = AddLine("Water", 240m);
-        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2),
-            Row("Y1", "01-11-2026", "40,00", 3));
-        for (var party = 1; party <= 3; party++)
-            Propose(party, 95, line);
-        var listed = await Read(await browser.GetAsync(Page));
-        Assert.Equal(3, StillTicked(listed).Count);
-
-        await Import(browser, Row("W2", "01-12-2026", "20,00", 1), Row("X2", "01-12-2026", "30,00", 2));
-        var refused = await Approve(browser, Shown(listed), Without(listed, "Made Up 2"));
-
-        Assert.Contains("This list is not the same any more. Nothing is saved.", refused);
-        Assert.Equal(["Made Up 1", "Made Up 3"], StillTicked(refused).Order());
-        Assert.Equal(3, Shown(refused).Count);
-    }
-
-    [Fact]
-    public async Task A_tick_removed_from_a_group_that_changed_still_makes_it_a_question()
-    {
-        var browser = await SignedIn();
-        var line = AddLine("Water", 240m);
-        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
-        Propose(1, 95, line);
-        Propose(2, 95, line);
-        var listed = await Read(await browser.GetAsync(Page));
-
-        await Import(browser, Row("X2", "01-12-2026", "30,00", 2));
-        var saved = await Approve(browser, Shown(listed), Without(listed, "Made Up 2"));
-
-        Assert.Contains("Saved: 1 payment placed. 1 rule made.", saved);
-        Assert.Contains("1 proposal without a tick: it is a question.", saved);
-        Assert.Contains("There are no proposals to approve.", saved);
-        Assert.Equal(2, Store.Unplaced().Count);
-    }
-
-    [Fact]
-    public async Task A_reason_that_changed_after_the_page_was_opened_is_refused()
+    public async Task A_proposal_that_changed_after_the_page_was_opened_is_refused_and_shown_as_it_is_now()
     {
         var browser = await SignedIn();
         await Import(browser, Row("A1", "01-11-2026", "245,00", 1));
@@ -248,11 +290,39 @@ public sealed partial class ProposalsPageTests : IDisposable
         var listed = await Read(await browser.GetAsync(Page));
 
         Propose(1, 90, reason: "A made-up gift");
-        var refused = await Approve(browser, Shown(listed), Shown(listed));
+        var refused = await Answer(browser, Ask(listed, "Made Up 1"), "yes");
 
-        Assert.Contains("This list is not the same any more. Nothing is saved.", refused);
+        Assert.Contains("Nothing is saved: this proposal changed. Look at it again.", refused);
         Assert.Contains("A made-up gift", refused);
         Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task Undo_is_refused_when_somebody_changed_the_payment_after_the_answer()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 95, line);
+        var saved = await Answer(browser, Ask(await Read(await browser.GetAsync(Page)), "Made Up 1"), "yes");
+
+        var payment = Assert.Single(Store.Payments());
+        Store.Correct(payment, new Placement.Outside("gift"), null, User);
+        var refused = await Undo(browser, saved, "Made Up 1");
+
+        Assert.Contains("Not undone: somebody changed a payment of this answer after it. Nothing is changed.", refused);
+        Assert.Equal("gift", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
+    }
+
+    [Fact]
+    public async Task An_answer_from_a_page_that_is_gone_says_so()
+    {
+        var browser = await SignedIn();
+
+        var response = await TemporaryHost.Submit(browser, QuestionsPage, $"{Page}?handler=Answer",
+            ("visit", "gone"), ("item", "a"), ("answer", "yes"));
+
+        Assert.Contains("This page is old. Nothing is changed.", await Read(await Follow(browser, response)));
     }
 
     [Fact]
@@ -287,7 +357,7 @@ public sealed partial class ProposalsPageTests : IDisposable
         var outside = await Read(await browser.GetAsync($"{QuestionsPage}?vraag={IdOf("X1")}"));
 
         Assert.DoesNotContain("(80%)", ready);
-        Assert.Contains("1 proposal to approve at once", ready);
+        Assert.Contains("1 proposal to answer", ready);
         Assert.Contains("Qwen thinks: Wonen · Water (72%)", onLine);
         Assert.Contains("the guess of Qwen", onLine);
         Assert.DoesNotContain($"value=\"{line}\" checked=\"checked\"", onLine);
@@ -407,25 +477,33 @@ public sealed partial class ProposalsPageTests : IDisposable
         await Read(await TemporaryHost.Upload(browser, ImportPage, string.Join('\n', [Header, .. rows])));
     }
 
-    private static List<string> Shown(string page) =>
-        Ticked().Matches(page).Select(match => match.Groups["value"].Value).ToList();
+    private sealed record Proposed(string Label, string Visit, string Item, string Stamp);
 
-    private static List<string> StillTicked(string page) => Ticked().Matches(page)
-        .Where(match => match.Groups["tick"].Success)
-        .Select(match => match.Groups["who"].Value)
+    private static List<Proposed> Asks(string page) => Forms().Matches(page)
+        .Select(form => new Proposed(form.Groups["label"].Value, Field(form.Groups["body"].Value, "visit"),
+            Field(form.Groups["body"].Value, "item"), Field(form.Groups["body"].Value, "stamp")))
         .ToList();
 
-    private static List<string> Without(string page, string who) => Ticked().Matches(page)
-        .Where(match => match.Groups["who"].Value != who)
-        .Select(match => match.Groups["value"].Value)
-        .ToList();
+    private static Proposed Ask(string page, string who) =>
+        Assert.Single(Asks(page), ask => ask.Label.StartsWith(who, StringComparison.Ordinal));
 
-    private static async Task<string> Approve(HttpClient browser, List<string> shown, List<string> ticked) =>
-        await Read(await Follow(browser, await TemporaryHost.Submit(browser, QuestionsPage, Page,
-        [
-            .. shown.Select(value => ("shown", value)),
-            .. ticked.Select(value => ("ticked", value)),
-        ])));
+    private static string Field(string form, string name) =>
+        Regex.Match(form, $"name=\"{name}\" value=\"(?<value>[^\"]*)\"").Groups["value"].Value;
+
+    private static Task<string> Answer(HttpClient browser, Proposed ask, string answer) => Post(browser, "Answer",
+        ("visit", ask.Visit), ("item", ask.Item), ("stamp", ask.Stamp), ("answer", answer));
+
+    private static Task<string> Undo(HttpClient browser, string page, string who)
+    {
+        var form = Assert.Single(UndoForms().Matches(page).Select(match => match.Value),
+            body => body.Contains($"aria-label=\"Undo {who}:", StringComparison.Ordinal));
+
+        return Post(browser, "Undo", ("visit", Field(form, "visit")), ("answer", Field(form, "answer")));
+    }
+
+    private static async Task<string> Post(HttpClient browser, string handler, params (string, string)[] fields) =>
+        await Read(await Follow(browser,
+            await TemporaryHost.Submit(browser, QuestionsPage, $"{Page}?handler={handler}", fields)));
 
     private static async Task<HttpResponseMessage> Follow(HttpClient browser, HttpResponseMessage response) =>
         response.StatusCode == HttpStatusCode.Redirect ? await browser.GetAsync(response.Headers.Location) : response;
@@ -443,6 +521,15 @@ public sealed partial class ProposalsPageTests : IDisposable
         return browser;
     }
 
-    [GeneratedRegex("name=\"ticked\" value=\"(?<value>[^\"]+)\"(?<tick> checked=\"checked\")? aria-label=\"(?<who>[^\"]+) is right\"")]
-    private static partial Regex Ticked();
+    [GeneratedRegex("<form class=\"yn\"[^>]*aria-label=\"(?<label>[^\"]*)\"[^>]*>(?<body>.*?)</form>", RegexOptions.Singleline)]
+    private static partial Regex Forms();
+
+    [GeneratedRegex("<form method=\"post\"[^>]*>.*?</form>", RegexOptions.Singleline)]
+    private static partial Regex UndoForms();
+
+    [GeneratedRegex("<a class=\"button plain\" href=\"(?<href>[^\"]*)\">Something else</a>")]
+    private static partial Regex Else();
+
+    [GeneratedRegex("name=\"terug\" value=\"(?<value>[^\"]*)\"")]
+    private static partial Regex Back();
 }

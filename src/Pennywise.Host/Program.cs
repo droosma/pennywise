@@ -22,6 +22,8 @@ builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<Exce
 builder.Services.AddHostedService(services => services.GetRequiredService<ExcelFollower>());
 builder.Services.AddSingleton<SavedNotices>();
 builder.Services.AddSingleton<SavedAnswers>();
+builder.Services.AddSingleton<AnswerUndo>();
+builder.Services.AddSingleton<ProposalVisits>();
 builder.AddSignIn(folder);
 builder.Services.AddSingleton<TransactionStore>();
 builder.Services.AddSingleton<SettlementStore>();
