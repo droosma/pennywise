@@ -608,6 +608,8 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 .ledger.came .r > :nth-child(n) { display: block; }
 .ledger.came .r { border-bottom: 1px solid var(--rule); }
 .ledger.came summary { min-height: 34px; font-weight: 400; }
+.ledger.came .bank > summary { display: list-item; list-style: disclosure-closed inside; background: none; }
+.ledger.came .bank[open] > summary { list-style-type: disclosure-open; background: none; }
 .ledger.came .r > .n { white-space: normal; }
 .ledger.came .late { color: var(--trouble); }
 .ledger.came .sum { font-size: 1rem; }
