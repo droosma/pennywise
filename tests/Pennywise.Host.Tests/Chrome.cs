@@ -18,7 +18,7 @@ public sealed class Chrome : IAsyncDisposable
 
     private Chrome(Process process, string profile) => (_process, _profile) = (process, profile);
 
-    public static async Task<Chrome> Start()
+    public static async Task<Chrome> Start(params string[] more)
     {
         var profile = Directory.CreateTempSubdirectory("pennywise-chrome-").FullName;
         var start = new ProcessStartInfo(Find()) { RedirectStandardError = true };
@@ -27,6 +27,11 @@ public sealed class Chrome : IAsyncDisposable
             "--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run",
             "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "about:blank",
         })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach (var argument in more)
         {
             start.ArgumentList.Add(argument);
         }
