@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Pennywise.Core;
 
@@ -185,6 +186,53 @@ public sealed class BudgetStoreTests : IDisposable
         var line = Assert.Single(_store.Lines());
         Assert.Equal(("Home", "Home insurance", "Contents", July1), (line.Group, line.Name, line.Part, line.StoppedFrom));
         Assert.Null(line.On(July1));
+    }
+
+    [Fact]
+    public void Taking_back_a_stop_keeps_both_changes_and_undo_stops_on_the_same_date()
+    {
+        var id = AddInsurance();
+        _store.StopLine(id, July1, Sam);
+        var added = _store.LastLineAddedOrStopped();
+
+        var kept = _store.KeepLine(id, March1, Kim, added);
+
+        Assert.Null(Assert.Single(_store.Lines()).StoppedFrom);
+        Assert.Equal(kept, _store.LastLineAddedOrStopped());
+        var change = _store.Changes()[^1];
+        Assert.Equal((ChangeKind.LineKept, Kim, July1, _clock.Now), (change.Kind, change.UserId, change.Old!.From, change.At));
+
+        _store.StopAgain(kept, Sam);
+
+        Assert.Equal(July1, Assert.Single(_store.Lines()).StoppedFrom);
+        Assert.Equal(
+            [ChangeKind.LineAdded, ChangeKind.LineStopped, ChangeKind.LineKept, ChangeKind.LineStopped],
+            _store.Changes().Select(entry => entry.Kind));
+        Assert.Throws<ChangedMeanwhileException>(() => _store.StopAgain(kept, Sam));
+    }
+
+    [Theory]
+    [InlineData("insurance", null, null, true)]
+    [InlineData("Insurance", "Other", null, true)]
+    [InlineData("Insurance", "Contents", null, false)]
+    [InlineData("Insurance", null, "2027-03-01", false)]
+    [InlineData("Insurance", null, "2027-03-02", true)]
+    public void A_stop_is_not_taken_back_when_another_line_took_its_place(
+        string name, string? part, string? otherStop, bool refused)
+    {
+        var id = AddInsurance();
+        _store.StopLine(id, July1, Sam);
+        var other = _store.AddLine(new NewLine("joint", "House", name, part, LineKind.Bill, Yearly(700m, null)), Sam);
+        if (otherStop is not null)
+            _store.StopLine(other, DateOnly.Parse(otherStop, CultureInfo.InvariantCulture), Sam);
+        var seen = _store.Changes().Last(change => change.LineId == id).Id;
+        var changes = _store.Changes().Count;
+
+        var thrown = Record.Exception(() => _store.KeepLine(id, March1, Sam, seen));
+
+        Assert.Equal(refused, thrown is LineTakenException { Line.Id: var taken } && taken == other);
+        Assert.Equal(refused ? changes : changes + 1, _store.Changes().Count);
+        Assert.Equal(refused ? July1 : null, _store.Lines().Single(line => line.Id == id).StoppedFrom);
     }
 
     [Fact]

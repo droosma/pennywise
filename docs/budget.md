@@ -139,6 +139,7 @@ A new amount does not replace the old one. It has a date from which it counts (`
 | Change an amount or a rhythm | [In the row of the line](#change-an-amount-in-its-row). The old values count until the new date |
 | Correct a wrong amount | Save the right amount with the same date |
 | Stop a line | Select the line, then `Name, group, stop, history`, and use `Stop from`. The line counts until that date. A line that stops on its start date never counts |
+| Take back a stop | Open the page of the stopped line and select `Keep this line after all`. The line has no stop date any more, also for the past since that date. The history keeps the stop and this change. `Undo` in the message stops the line again on the same date. Pennywise refuses it when another line with the same owner, group, name and part counts now or starts later |
 | Change the group, name or part | Select the line, then `Name, group, stop, history`, and type the new name. The new name also shows on earlier dates |
 | Change the income | `Incomes`. Type the income per month of one person and the date |
 

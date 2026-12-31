@@ -104,6 +104,8 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
                 };
             case ChangeKind.LineStopped:
                 return row with { What = $"stop date moved, was {Dutch.Date(old.From!.Value)}" };
+            case ChangeKind.LineKept:
+                return row with { What = $"stop taken back, was {Dutch.Date(old!.From!.Value)}" };
             case ChangeKind.LineRenamed:
                 return row with { What = $"name changed from {Title(old!)} to {Title(now)}" };
             case ChangeKind.LineCorrected:

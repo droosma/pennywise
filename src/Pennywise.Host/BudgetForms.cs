@@ -147,6 +147,7 @@ public static class BudgetForms
                 $"Line added: {Money(now)}{Since(now)}{(now.ThroughJoint == true ? ", paid through the joint account" : "")}",
             ChangeKind.AmountChanged => $"{(change.Calculated ? "Calculated" : "Amount")}: {(old is null ? "nothing" : Money(old))} → {Money(now)}{Since(now)}",
             ChangeKind.LineStopped => $"Stops from {Dutch.Date(now.From!.Value)}",
+            ChangeKind.LineKept => $"Stop from {Dutch.Date(old!.From!.Value)} taken back",
             ChangeKind.LineRenamed => $"Name: {Title(old!)} → {Title(now)}",
             ChangeKind.IncomeAdded =>
                 $"Income of {now.Owner}: {(old is null ? "nothing" : Dutch.Euro(old.Amount!.Value))} → {Dutch.Euro(now.Amount!.Value)} per month{Since(now)}",
