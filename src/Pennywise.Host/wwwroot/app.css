@@ -916,6 +916,7 @@ form > .first { position: absolute; left: -9999px; }
 .withparts summary::-webkit-details-marker { display: none; }
 .withparts details[open] { flex-basis: 100%; } .withparts details[open] > summary { width: 40px; background: var(--band); }
 .partlist { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 2px; }
+.pick1 .stopped { margin-left: 8px; font-size: .8125rem; font-weight: 400; color: var(--muted); }
 .found-only, .chooser h3.whose { display: none; }
 .searching .found-only { display: inline-block; }
 .searching small.found-only { margin-left: 8px; font-size: .8125rem; font-weight: 400; color: var(--muted); }

@@ -88,12 +88,8 @@ public sealed class PlaceModel(
         if ((seen ?? "") != Seen)
             return Stale();
 
-        answer.Press();
-        if (answer.More)
-        {
-            Active = new Card(Question, answer, null, [], null) { Multi = true };
+        if (AsksForMoreLines(Question, answer))
             return Page();
-        }
 
         if (Read(Question, answer) is not var (target, placements))
             return Page();

@@ -188,12 +188,8 @@ public sealed class QuestionsModel(
             return ShowNext();
         }
 
-        answer.Press();
-        if (answer.More)
-        {
-            Active = new Card(question, answer, null, [], null) { Multi = true };
+        if (AsksForMoreLines(question, answer))
             return Page();
-        }
 
         var said = answer.Other.Any(IsDeposit)
             ? Deposit(question, answer)

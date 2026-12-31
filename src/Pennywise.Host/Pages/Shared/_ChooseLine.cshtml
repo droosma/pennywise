@@ -107,11 +107,11 @@ else
         var under = line.Of is null ? group : $"{group} · {line.Of}";
         if (Model.Multi)
         {
-<label class="pick1" data-name="@said" data-find="@line.Name @line.Of @group @badge" data-again="@(again ? "true" : null)"><input type="checkbox" name="@(whole ? "Whole" : "Lines")" value="@value" checked="@chosen">@if (badge is not null) {<b class="person@(again ? "" : " found-only")">@badge</b>}<span>@line.Name</span><small class="found-only">@under</small></label>
+<label class="pick1" data-name="@said" data-find="@line.Name @line.Of @group @badge" data-again="@(again ? "true" : null)"><input type="checkbox" name="@(whole ? "Whole" : "Lines")" value="@value" checked="@chosen">@if (badge is not null) {<b class="person@(again ? "" : " found-only")">@badge</b>}<span>@line.Name</span>@if (line.Stopped is { } stopped) {<small class="stopped">stopped @Dutch.Date(stopped)</small>}<small class="found-only">@under</small></label>
         }
         else
         {
-<button class="pick1@(chosen ? " on" : "")" name="@Model.Field" value="@value" data-name="@said" data-find="@line.Name @line.Of @group @badge" data-again="@(again ? "true" : null)" aria-pressed="@(chosen ? "true" : null)">@if (badge is not null) {<b class="person@(again ? "" : " found-only")">@badge</b>}<span>@line.Name</span><small class="found-only">@under</small></button>
+<button class="pick1@(chosen ? " on" : "")" name="@Model.Field" value="@value" data-name="@said" data-find="@line.Name @line.Of @group @badge" data-again="@(again ? "true" : null)" aria-pressed="@(chosen ? "true" : null)">@if (badge is not null) {<b class="person@(again ? "" : " found-only")">@badge</b>}<span>@line.Name</span>@if (line.Stopped is { } stopped) {<small class="stopped">stopped @Dutch.Date(stopped)</small>}<small class="found-only">@under</small></button>
         }
     }
 

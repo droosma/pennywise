@@ -151,6 +151,16 @@ public abstract class AnswerPageModel(
         };
     }
 
+    protected bool AsksForMoreLines(Question question, Answer answer)
+    {
+        answer.Press();
+        if (!answer.More)
+            return false;
+
+        Active = new Card(question, answer, null, [], null) { Multi = true };
+        return true;
+    }
+
     public bool SeveralLines(Card card)
     {
         var lines = card.Answer.Lines;

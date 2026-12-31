@@ -451,6 +451,65 @@ public sealed partial class ChooseLinePageTests : IDisposable
         Assert.Single(Regex.Matches(page, $"<input type=\"checkbox\" name=\"Lines\" value=\"{phone}\""));
     }
 
+    [Fact]
+    public async Task The_filter_counts_the_stopped_parts_of_a_whole_line_and_says_which_stopped()
+    {
+        var browser = await SignedIn();
+        var interest = AddLine("joint", "Home", "Mortgage", "Interest");
+        var repayment = AddLine("joint", "Home", "Mortgage", "Repayment");
+        var insurance = AddLine("joint", "Home", "Mortgage", "Insurance");
+        var payment = Add(-30m);
+        Store.Place(payment, new Placement.OnLines([(interest, -10m), (insurance, -20m)]), new PlacedBy.Person(User));
+        _host.Services.GetRequiredService<BudgetStore>().StopLine(insurance, new DateOnly(2026, 12, 15), User);
+        var whole = $"{insurance},{interest},{repayment}";
+
+        var filtered = await Get(browser, $"/transacties?regel={whole}");
+
+        Assert.Matches($"<button class=\"pick1 on\" name=\"regel\" value=\"{whole}\"[^>]*><span>Mortgage, all 3 parts</span><small class=\"found-only\">", filtered);
+        Assert.Matches($"name=\"regel\" value=\"{insurance}\"[^>]*><span>Insurance</span><small class=\"stopped\">stopped 15 December 2026</small>", filtered);
+        Assert.Contains("Total € 30,00", filtered.Replace("-€", "€"));
+    }
+
+    [Fact]
+    public async Task More_lines_on_the_question_page_turns_the_buttons_into_choices_and_saves_nothing()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("joint", "Home", "Water");
+        var payment = Add(-30m);
+
+        var response = await TemporaryHost.Submit(browser, Questions, Questions, ("ids", $"{payment}"), ("More", "true"));
+        var page = await Read(response);
+
+        Assert.Contains($"<input type=\"checkbox\" name=\"Lines\" value=\"{water}\"", page);
+        Assert.Empty(Store.Payments().Single().Parts);
+    }
+
+    [Fact]
+    public async Task A_household_with_only_personal_lines_opens_the_tab_of_a_person()
+    {
+        var browser = await SignedIn();
+        AddLine("Sam", "Motorcycle", "Insurance");
+        Add(-30m);
+
+        var asked = await Get(browser, Questions);
+        var list = await Get(browser, "/transacties");
+
+        Assert.Contains("<a href=\"#tab-1\" class=\"on\">Sam <small>1</small></a>", asked);
+        Assert.Contains("<a href=\"#tab-1\" class=\"on\">Sam <small>1</small></a>", list);
+    }
+
+    [Fact]
+    public async Task Without_a_line_that_fits_the_heading_asks_for_a_budget_line()
+    {
+        var browser = await SignedIn();
+        Add(-30m);
+
+        var asked = await Get(browser, Questions);
+
+        Assert.Contains("<h2>Choose a budget line</h2>", asked);
+        Assert.DoesNotContain("Or choose", asked);
+    }
+
     private long AddLine(string owner, string group, string name, string? part = null) =>
         _host.Services.GetRequiredService<BudgetStore>().AddLine(
             new NewLine(owner, group, name, part, LineKind.Bill, new AmountVersion(10m, Rhythm.Monthly, null)), User);
