@@ -148,6 +148,20 @@ public sealed partial class PotPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_shortage_names_each_bill_without_a_known_month()
+    {
+        var browser = await SignedIn();
+        Account();
+        var licence = Line("Licence", LineKind.Bill, 130);
+        var permit = Line("Permit", LineKind.Bill, 50);
+        Balance(300);
+
+        var page = await Get(browser);
+
+        Assert.Contains($"must stay. That includes <a href=\"/transacties?regel={licence}\">Licence € 130,00</a> and <a href=\"/transacties?regel={permit}\">Permit € 50,00</a>, with no known month.</p>", page);
+    }
+
+    [Fact]
     public async Task Without_a_balance_there_is_no_coming_year()
     {
         var browser = await SignedIn();

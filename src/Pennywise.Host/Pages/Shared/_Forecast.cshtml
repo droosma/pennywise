@@ -11,7 +11,7 @@
 <h2>The next 12 months</h2>
 @if (lowest.Missing > 0)
 {
-<p class="warning"><strong>@Dutch.Euro(lowest.Missing) is missing</strong> in @Dutch.Month(lowest.Month.Month)@After(lowest). The balance is then @Dutch.Euro(lowest.Balance) and @Dutch.Euro(lowest.MustStay) must stay.</p>
+<p class="warning"><strong>@Dutch.Euro(lowest.Missing) is missing</strong> in @Dutch.Month(lowest.Month.Month)@After(lowest). The balance is then @Dutch.Euro(lowest.Balance) and @Dutch.Euro(lowest.MustStay) must stay.@if (lowest.Unscheduled.Count > 0) {<text> That includes @for (var index = 0; index < lowest.Unscheduled.Count; index++) {var bill = lowest.Unscheduled[index];<a href="/transacties?regel=@bill.LineId">@bill.Name @Dutch.Euro(bill.Amount)</a>@(index < lowest.Unscheduled.Count - 2 ? ", " : index == lowest.Unscheduled.Count - 2 ? " and " : "")}, with no known month.</text>}</p>
 }
 else
 {

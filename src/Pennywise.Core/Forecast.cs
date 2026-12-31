@@ -5,7 +5,7 @@ public sealed record DepositInput(IReadOnlyDictionary<long, ReserveState> Reserv
 public sealed record ForecastBill(long LineId, string Name, decimal Amount);
 
 public sealed record ForecastMonth(DateOnly Month, decimal In, decimal Out, decimal Balance, decimal MustStay,
-    IReadOnlyList<ForecastBill> Bills)
+    IReadOnlyList<ForecastBill> Bills, IReadOnlyList<ForecastBill> Unscheduled)
 {
     public decimal Missing => Math.Max(0m, Math.Round(MustStay - Balance, 2, MidpointRounding.AwayFromZero));
 }
@@ -14,8 +14,13 @@ public static class Forecasts
 {
     private const int Months = 12;
 
-    public static ForecastMonth? Lowest(IReadOnlyList<ForecastMonth> months) =>
-        months.MinBy(month => Math.Round(month.Balance - month.MustStay, 2, MidpointRounding.AwayFromZero));
+    public static ForecastMonth? Lowest(IReadOnlyList<ForecastMonth> months)
+    {
+        var tightest = months.MinBy(month => Math.Round(month.Balance - month.MustStay, 2, MidpointRounding.AwayFromZero));
+        return tightest is { Missing: > 0 }
+            ? tightest
+            : months.MinBy(month => Math.Round(month.Balance, 2, MidpointRounding.AwayFromZero));
+    }
 
     public static IReadOnlyList<ForecastMonth> Next12(PotContents pot, IReadOnlyList<BudgetLine> lines, DepositInput deposit,
         DateOnly today)
@@ -28,12 +33,16 @@ public static class Forecasts
         var first = new DateOnly(today.Year, today.Month, 1);
         var paidIn = new decimal[Months];
         var bills = Enumerable.Range(0, Months).Select(_ => new List<ForecastBill>()).ToArray();
-        var unscheduled = 0m;
+        var unscheduled = new List<ForecastBill>();
         foreach (var bill in pot.BillLines)
         {
             if (bill.Next is not { } next)
             {
-                unscheduled += bill.MustStay;
+                if (bill.MustStay > 0)
+                {
+                    unscheduled.Add(new ForecastBill(bill.LineId, bill.Name, bill.MustStay));
+                }
+
                 continue;
             }
 
@@ -68,8 +77,9 @@ public static class Forecasts
             var spent = bills[index].Sum(bill => bill.Amount);
             balance += paidIn[index] - spent;
             forecast.Add(new ForecastMonth(month, paidIn[index], spent, balance,
-                pot.Buffer + held.Values.Sum() + unscheduled,
-                bills[index].OrderByDescending(bill => bill.Amount).ThenBy(bill => bill.Name, StringComparer.Ordinal).ToList()));
+                pot.Buffer + held.Values.Sum() + unscheduled.Sum(bill => bill.Amount),
+                bills[index].OrderByDescending(bill => bill.Amount).ThenBy(bill => bill.Name, StringComparer.Ordinal).ToList(),
+                unscheduled));
         }
 
         return forecast;
@@ -86,9 +96,15 @@ public static class Forecasts
 
         if (rhythm.Weeks > 0)
         {
-            if (late)
+            var thisMonth = 0m;
+            for (var day = due; day < first.AddMonths(1); day = rhythm.Next(day))
             {
-                bills[0].Add(new ForecastBill(line.Id, bill.Name, amount));
+                thisMonth += day == due ? amount : line.On(day)?.Amount ?? 0m;
+            }
+
+            if (thisMonth > 0)
+            {
+                bills[0].Add(new ForecastBill(line.Id, bill.Name, thisMonth));
             }
 
             for (var index = 1; index < Months; index++)
