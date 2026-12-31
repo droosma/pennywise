@@ -37,16 +37,7 @@ public static class Bills
             .ThenByDescending(parts => parts.Id)
             .FirstOrDefault();
 
-    public static string? PartyKey(BankTransaction transaction)
-    {
-        if (!string.IsNullOrWhiteSpace(transaction.CreditorId))
-        {
-            return transaction.CreditorId.Trim();
-        }
-
-        var account = Account.Normalize(transaction.CounterAccount);
-        return account.Length > 0 ? account : null;
-    }
+    public static string? PartyKey(BankTransaction transaction) => PartyNames.Key(transaction);
 
     public static int OpenQuestions(IEnumerable<Payment> payments) =>
         payments
