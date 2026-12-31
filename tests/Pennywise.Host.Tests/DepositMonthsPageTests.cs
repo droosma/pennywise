@@ -127,7 +127,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         var late = await Follow(browser, response);
 
         Assert.Equal(11, Store.Unplaced().Count);
-        Assert.Contains("<p role=\"alert\"><strong>Nothing is saved: a month was answered already.</strong></p>", late);
+        Assert.Contains("<p class=\"warning\" role=\"alert\"><strong>Nothing is saved: a month was answered already.</strong></p>", late);
         Assert.Contains("March: answered already", late);
         Assert.Contains(">Yes, all 11</button>", late);
     }
@@ -180,7 +180,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         var late = await Follow(browser, response);
 
         Assert.Equal(12, Store.Unplaced().Count);
-        Assert.Contains("<p role=\"alert\"><strong>Nothing is saved: March was answered already.</strong></p>", late);
+        Assert.Contains("<p class=\"warning\" role=\"alert\"><strong>Nothing is saved: March was answered already.</strong></p>", late);
     }
 
     [Fact]

@@ -28,7 +28,7 @@ public sealed class PartsModel(
 {
     private const decimal Rounding = 0.02m;
 
-    private const string Changed = "This payment was changed in the meantime. Nothing is saved. Below is how it is now.";
+    private const string Changed = "This payment was changed in the meantime, so nothing is saved. Below is how it is now.";
 
     private IReadOnlyList<Payment> _payments = [];
 
@@ -84,7 +84,7 @@ public sealed class PartsModel(
             return Missing();
 
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         if (Impossible is null)
             Start(isNew);
 
@@ -280,7 +280,7 @@ public sealed class PartsModel(
 
         if (Form.Lines.Any(line => Typed(line) is null))
         {
-            Refused = "Enter an amount for each part, such as 1.234,56. To leave a line out, take it out. Nothing is saved.";
+            Refused = "Enter an amount for each part, such as 1.234,56, or take the line out. Nothing is saved.";
             Show();
             return Page();
         }

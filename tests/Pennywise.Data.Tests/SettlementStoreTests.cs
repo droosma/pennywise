@@ -188,7 +188,7 @@ public sealed class SettlementStoreTests : IDisposable
         var error = Assert.Throws<InvalidOperationException>(() => _store.Settle(
             [group], Sam, [(deposit.Id, new Placement.Deposit("Kim", new DateOnly(2026, 3, 1)))]));
 
-        Assert.StartsWith("A deposit was placed in the meantime.", error.Message);
+        Assert.StartsWith("A deposit was placed in the meantime, so nothing is saved.", error.Message);
         Assert.Equal(before, Dump());
     }
 

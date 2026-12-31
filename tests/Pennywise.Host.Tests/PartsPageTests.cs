@@ -523,7 +523,7 @@ public sealed class PartsPageTests : IDisposable
         var page = await Read(await TemporaryHost.Submit(browser, Page(payment), Page(payment),
             ("seen", "something else"), ("do", "save"), ("Lines", $"{line}"), ($"Amounts[{line}]", "41,20")));
 
-        Assert.Contains("This payment was changed in the meantime. Nothing is saved.", page);
+        Assert.Contains("This payment was changed in the meantime, so nothing is saved.", page);
         Assert.Single(Store.Unplaced());
     }
 
