@@ -4,6 +4,8 @@ public sealed record Meter(long Id, string Name, string Unit);
 
 public sealed record Reading(long MeterId, DateOnly Date, decimal Value, bool NewMeter = false);
 
+public sealed record EnteredReading(long Id, Reading Reading);
+
 public sealed record MeterLink(long LineId, string Block, string Row, long MeterId, long? MinusMeterId = null);
 
 public sealed record MeterUsage(DateOnly From, DateOnly Until, decimal Used, bool FullYear, decimal? PerYear);

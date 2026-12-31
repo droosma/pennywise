@@ -11,6 +11,14 @@
 <div class="sheet">
 <p class="links"><a href="/budget">Back to the budget</a></p>
 @await Html.PartialAsync("_Notice", Model.Notice)
+@if (Model.UndoKey is { } undoKey)
+{
+<form class="tools" method="post" action="/budget/meters?handler=Undo">
+@Html.AntiForgeryToken()
+<input type="hidden" name="key" value="@undoKey">
+<button class="plain">Undo</button>
+</form>
+}
 <div class="head">
 <div>
 <h1>Meters</h1>
@@ -67,11 +75,11 @@ var meter = Model.Shown.Single(shown => shown.Meter.Id == lower.MeterId).Meter;
 {
 <details>
 <summary>Readings, last @shown.Last</summary>
-<p class="muted">Wrong? Type it again with the same date.</p>
+<p class="muted">Wrong number? Type it again with the same date. Wrong date or meter? Remove it.</p>
 <table>
 @foreach (var entry in shown.Readings)
 {
-<tr class="@(entry.Replaced ? "muted" : null)"><td>@Dutch.Date(entry.Reading.Date)</td><td class="n">@Dutch.Number(entry.Reading.Value)</td><td class="muted">@(entry.Replaced ? "replaced" : entry.Reading.NewMeter ? "new meter" : "")</td></tr>
+<tr class="@(entry.Replaced ? "muted" : null)"><td>@Dutch.Date(entry.Reading.Date)</td><td class="n">@Dutch.Number(entry.Reading.Value)</td><td class="muted">@(entry.Replaced ? "replaced" : entry.Reading.NewMeter ? "new meter" : "")</td><td><form method="post" action="/budget/meters?handler=Remove">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@entry.Id"><button class="plain" aria-label="Remove the reading of @Dutch.Date(entry.Reading.Date)">Remove</button></form></td></tr>
 }
 </table>
 </details>

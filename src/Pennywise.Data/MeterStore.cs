@@ -29,20 +29,12 @@ public sealed class MeterStore(Database database)
         return meters;
     }
 
-    public ILookup<long, Reading> Readings()
-    {
-        using var connection = database.Open();
-        using var command = Command(connection, null, "SELECT meter_id, date, value, new_meter FROM reading ORDER BY id");
-        using var reader = command.ExecuteReader();
-        var readings = new List<Reading>();
-        while (reader.Read())
-        {
-            readings.Add(new Reading(reader.GetInt64(0), Date(reader, 1)!.Value,
-                decimal.Parse(reader.GetString(2), CultureInfo.InvariantCulture), reader.GetInt64(3) != 0));
-        }
+    public ILookup<long, Reading> Readings() =>
+        Entered().Select(entered => entered.Reading).ToLookup(reading => reading.MeterId);
 
-        return readings.ToLookup(reading => reading.MeterId);
-    }
+    public IReadOnlyList<EnteredReading> Entered() => Kept("NOT IN");
+
+    public IReadOnlyList<EnteredReading> Removed() => Kept("IN");
 
     public void AddReadings(IEnumerable<Reading> readings, string userId)
     {
@@ -58,6 +50,25 @@ public sealed class MeterStore(Database database)
                 ("$user", userId));
         }
 
+        transaction.Commit();
+    }
+
+    public void Remove(long id, string userId)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        Execute(connection, transaction,
+            "INSERT OR IGNORE INTO reading_removed(reading_id, user_id, removed_at) " +
+            "SELECT id, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM reading WHERE id = $id",
+            ("$id", id), ("$user", userId));
+        transaction.Commit();
+    }
+
+    public void PutBack(long id)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        Execute(connection, transaction, "DELETE FROM reading_removed WHERE reading_id = $id", ("$id", id));
         transaction.Commit();
     }
 
@@ -88,6 +99,23 @@ public sealed class MeterStore(Database database)
                   "ON CONFLICT(line_id, block, row_name) DO UPDATE SET meter_id = $meter, minus_id = $minus",
             ("$line", lineId), ("$block", block), ("$row", row), ("$meter", meterId), ("$minus", minusId));
         transaction.Commit();
+    }
+
+    private List<EnteredReading> Kept(string removed)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT id, meter_id, date, value, new_meter FROM reading " +
+            $"WHERE id {removed} (SELECT reading_id FROM reading_removed) ORDER BY id");
+        using var reader = command.ExecuteReader();
+        var readings = new List<EnteredReading>();
+        while (reader.Read())
+        {
+            readings.Add(new EnteredReading(reader.GetInt64(0), new Reading(reader.GetInt64(1), Date(reader, 2)!.Value,
+                decimal.Parse(reader.GetString(3), CultureInfo.InvariantCulture), reader.GetInt64(4) != 0)));
+        }
+
+        return readings;
     }
 
     private static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql,
