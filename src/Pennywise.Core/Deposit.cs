@@ -123,7 +123,7 @@ public static class Deposits
                     DepositChange.WasUsed,
                 _ => DepositChange.Amount,
             };
-            var once = kind == DepositChange.Amount && reserve && target > oldTarget && now > 0m
+            var once = kind == DepositChange.Amount && reserve && target > oldTarget && then == 0m && now > 0m
                 && Left(target, reserves[line.Id]) <= target / 12;
             yield return (line, kind, change, once);
         }
