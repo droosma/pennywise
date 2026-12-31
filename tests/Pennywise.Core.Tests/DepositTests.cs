@@ -282,6 +282,75 @@ public class DepositTests
         Assert.Equal([4L], january.Reasons[1].LineIds);
     }
 
+    [Fact]
+    public void Two_parts_with_the_same_raise_are_one_reason_with_the_sum()
+    {
+        var january = Unsaid(1, Part(2, "Sam", 130, 148), Part(3, "Kim", 130, 148));
+
+        var reason = Assert.Single(january.Reasons);
+        Assert.Equal(("Health insurance", 36m), (reason.Name, reason.PerMonth));
+        Assert.Equal(["Kim", "Sam"], reason.Parts!.Names);
+        Assert.Equal([new DepositBudget("joint", 3)], reason.Parts.Budgets);
+        Assert.Equal([3L, 2L], reason.LineIds);
+        Assert.Empty(reason.Persons);
+    }
+
+    [Fact]
+    public void Two_parts_with_a_different_raise_are_two_reasons()
+    {
+        var january = Unsaid(1, Part(2, "Kim", 130, 148), Part(3, "Sam", 130, 150));
+
+        Assert.Equal(["Health insurance (Sam)|Amount|20.00", "Health insurance (Kim)|Amount|18.00"], Told(january));
+    }
+
+    [Fact]
+    public void A_part_that_goes_up_and_a_part_that_starts_are_two_reasons()
+    {
+        var january = Unsaid(1, Part(2, "Kim", 130, 148), Part(3, "Sam", null, 18));
+
+        Assert.Equal(["Health insurance (Kim)|Amount|18.00", "Health insurance (Sam)|New|18.00"], Told(january));
+    }
+
+    [Fact]
+    public void Seven_parts_with_the_same_change_are_one_reason_and_add_up_to_the_difference()
+    {
+        BudgetLine[] lines = [.. Enumerable.Range(1, 7).Select(part => Part(part, $"Part {part}", 10, 12))];
+        var december = Deposits.For(new(2026, 12, 1), lines,
+            Reserves.States(lines, [], Starts(), true, new(2026, 11, 30)), Incomes);
+
+        var january = Unsaid(1, lines);
+
+        var reason = Assert.Single(january.Reasons);
+        Assert.Equal(7, reason.Parts!.Names.Count);
+        Assert.Equal(january.ToDeposit - december.ToDeposit, reason.PerMonth);
+    }
+
+    [Fact]
+    public void Lines_of_one_name_in_two_groups_stay_apart()
+    {
+        var january = Unsaid(1, Part(2, "Kim", 130, 148), Part(3, "Sam", 130, 148) with { Group = "Home" });
+
+        Assert.Equal(2, january.Reasons.Count);
+    }
+
+    [Fact]
+    public void Two_persons_with_two_parts_each_are_one_reason_with_a_budget_for_each_person()
+    {
+        var first = new DateOnly(2027, 1, 1);
+        BudgetLine Phone(long id, string owner, string part) => Own(id, owner, "Phone", 20, 30, first) with { Part = part };
+
+        var january = Unsaid(1, Phone(2, "Sam", "Home"), Phone(3, "Kim", "Work"), Phone(4, "Kim", "Home"),
+            Phone(5, "Sam", "Work"));
+
+        var reason = Assert.Single(january.Reasons);
+        Assert.Equal(["Kim", "Sam"], reason.Persons);
+        Assert.Equal([new DepositBudget("Kim", 4), new DepositBudget("Sam", 2)], reason.Parts!.Budgets);
+        Assert.Equal(40m, reason.PerMonth);
+    }
+
+    private static BudgetLine Part(long id, string part, decimal? from, decimal to) =>
+        Own(id, "joint", "Health insurance", from, to, new DateOnly(2027, 1, 1)) with { Part = part };
+
     private static BudgetLine Own(long id, string owner, string name, decimal? from, decimal to, DateOnly on) =>
         new(id, owner, "Care", name, null, LineKind.Bill,
             from is { } before

@@ -217,6 +217,37 @@ public sealed class DepositPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_same_change_in_the_parts_of_a_line_is_one_row_that_opens_the_budget_at_the_line()
+    {
+        var browser = await SignedIn();
+        var first = new DateOnly(2027, 1, 1);
+        var kim = Part("Health insurance", "Kim", new AmountVersion(130, Rhythm.Monthly, null));
+        var sam = Part("Health insurance", "Sam", new AmountVersion(130, Rhythm.Monthly, null));
+        Budget.ChangeAmount(kim, new AmountVersion(148, Rhythm.Monthly, first), null, User);
+        Budget.ChangeAmount(sam, new AmountVersion(148, Rhythm.Monthly, first), null, User);
+        var taxes = Enumerable.Range(1, 5)
+            .Select(part => Part("Local taxes", $"Tax {part}", new AmountVersion(2, Rhythm.Monthly, first)))
+            .ToList();
+
+        var start = await Get(browser, "/");
+        var page = await Get(browser, "/budget/inleg");
+
+        foreach (var shown in new[] { start, page })
+        {
+            Assert.Contains($"<a href=\"/budget?van=joint&open=Care#regel-{kim}\"><bdi>Health insurance</bdi></a>, <bdi>Kim</bdi> and <bdi>Sam</bdi></span><span class=\"n diff\">+ € 36<small>,00</small></span>", shown);
+            Assert.Contains($"<a href=\"/budget?van=joint&open=Care&datum=2027-01-01#regel-{taxes[0]}\"><bdi>Local taxes</bdi></a>, <bdi>5 parts</bdi> <small>new</small></span><span class=\"n diff\">+ € 10<small>,00</small></span>", shown);
+            Assert.Contains("<span class=\"name\">Together</span><span class=\"n diff\">+ € 46<small>,00</small></span>", shown);
+        }
+
+        Assert.Contains("<summary>Why: 2 changes</summary>", start);
+        var budget = await Get(browser, "/budget?van=joint&open=Care&datum=2027-01-01");
+        Assert.All(taxes.Append(kim).Append(sam), id => Assert.Contains($"id=\"regel-{id}\"", budget));
+    }
+
+    private long Part(string name, string part, AmountVersion amount) =>
+        Budget.AddLine(new NewLine("joint", "Care", name, part, LineKind.Bill, amount), User);
+
+    [Fact]
     public async Task Up_for_one_person_and_down_for_the_other_is_called_a_change()
     {
         var browser = await SignedIn();

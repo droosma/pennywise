@@ -13,7 +13,11 @@ public sealed record DepositMonth(DateOnly Month, decimal Total, IReadOnlyList<S
 public enum DepositChange { Amount, New, Stops, Full, WasUsed, Income }
 
 public sealed record DepositReason(IReadOnlyList<long> LineIds, string Name, IReadOnlyList<string> Persons,
-    DepositChange Change, decimal? PerMonth, bool OnlyThisMonth = false);
+    DepositChange Change, decimal? PerMonth, bool OnlyThisMonth = false, DepositParts? Parts = null);
+
+public sealed record DepositParts(string Group, IReadOnlyList<string> Names, IReadOnlyList<DepositBudget> Budgets);
+
+public sealed record DepositBudget(string Owner, long LineId);
 
 public sealed record OwnCostLine(long LineId, string Name, decimal PerMonth, string? Part = null)
 {
@@ -131,20 +135,34 @@ public static class Deposits
 
     private static IEnumerable<DepositReason> Together(
         IEnumerable<(BudgetLine Line, DepositChange Change, decimal PerMonth, bool Once)> changes) => changes
-        .GroupBy(change => (change.Line.Owner, change.Line.Title, change.Line.Kind, change.Change, change.Once,
-            Up: change.PerMonth > 0))
+        .GroupBy(change => (change.Line.Owner, change.Line.Group, change.Line.Title, change.Line.Kind, change.Change,
+            change.Once, change.PerMonth))
         .SelectMany(alike => alike.OrderBy(change => change.Line.Id).Select((change, nth) => (change.Line, change.Change,
             change.PerMonth, change.Once, Nth: nth)))
-        .GroupBy(change => (change.Line.Title, change.Line.Kind, change.Change, change.Once, Up: change.PerMonth > 0,
-            change.Nth, Joint: change.Line.Owner == BudgetView.Joint ? change.Line.Id : 0))
-        .Select(same => new DepositReason(
-            same.OrderBy(change => change.Line.Owner, StringComparer.Ordinal).Select(change => change.Line.Id).ToList(),
-            same.Key.Title,
-            same.Select(change => change.Line.Owner).Where(owner => owner != BudgetView.Joint)
-                .Order(StringComparer.Ordinal).ToList(),
-            same.Key.Change,
-            same.Sum(change => change.PerMonth),
-            same.Key.Once))
+        .GroupBy(change => (change.Line.Group, change.Line.Name, change.Line.Kind, change.Change, change.Once,
+            change.PerMonth, change.Nth, Joint: change.Line.Owner == BudgetView.Joint))
+        .Select(same =>
+        {
+            var lines = same.Select(change => change.Line)
+                .OrderBy(line => line.Owner, StringComparer.Ordinal)
+                .ThenBy(line => line.Part, StringComparer.Ordinal)
+                .ThenBy(line => line.Id)
+                .ToList();
+            var budgets = lines.GroupBy(line => line.Owner)
+                .Select(budget => new DepositBudget(budget.Key, budget.First().Id))
+                .ToList();
+            return new DepositReason(
+                lines.Select(line => line.Id).ToList(),
+                lines.All(line => line.Part == lines[0].Part) ? lines[0].Title : same.Key.Name,
+                budgets.Select(budget => budget.Owner).Where(owner => owner != BudgetView.Joint).ToList(),
+                same.Key.Change,
+                same.Sum(change => change.PerMonth),
+                same.Key.Once,
+                budgets.Count == lines.Count
+                    ? null
+                    : new DepositParts(same.Key.Group, lines.Select(line => line.Part ?? LineNames.NoPart).ToList(),
+                        budgets));
+        })
         .OrderByDescending(reason => Math.Abs(reason.PerMonth!.Value))
         .ThenBy(reason => reason.Name, StringComparer.Ordinal)
         .ThenBy(reason => reason.LineIds[0]);

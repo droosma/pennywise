@@ -1,4 +1,5 @@
 using Pennywise.Core;
+using Pennywise.Host.Pages.Budget;
 
 namespace Pennywise.Host;
 
@@ -28,7 +29,18 @@ public sealed record DepositNews(
     public static string Subject(DepositReason reason) =>
         reason.Change == DepositChange.Income ? "Income" : reason.Name;
 
-    public static bool LinksPersons(DepositReason reason) => reason.LineIds.Count > 1;
+    public static bool LinksPersons(DepositReason reason) => reason.Parts is null && reason.LineIds.Count > 1;
+
+    public static IReadOnlyList<string> PartNames(DepositParts parts) =>
+        parts.Budgets.Count > 1 ? [] : parts.Names.Count > 2 ? [$"{parts.Names.Count} parts"] : parts.Names;
+
+    public string BudgetOf(DepositReason reason, DepositBudget budget)
+    {
+        var address = LineModel.BudgetAddress(budget.Owner, reason.Parts!.Group, $"regel-{budget.LineId}");
+        return reason.Change == DepositChange.New
+            ? address.Replace("#", $"&datum={BudgetForms.Input(Month)}#")
+            : address;
+    }
 
     public static string Name(DepositReason reason) => string.Join(", ",
         new[] { Subject(reason), Dutch.Names(reason.Persons) }.Where(part => part.Length > 0));
