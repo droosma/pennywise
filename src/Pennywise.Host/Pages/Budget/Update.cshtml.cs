@@ -1,0 +1,313 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Pennywise.Core;
+using Pennywise.Data;
+using static Pennywise.Host.BudgetForms;
+
+namespace Pennywise.Host.Pages.Budget;
+
+public sealed record UpdateRow(long Id, string Name, AmountVersion? Now, string Value, AmountVersion Was, int Times, int Over,
+    string How, string? Error, IReadOnlyList<long> Twins, string? Part);
+
+public sealed record UpdateGroup(string Name, IReadOnlyList<UpdateRow> Rows);
+
+public sealed record UpdateBudget(string Owner, IReadOnlyList<UpdateGroup> Groups, decimal PerMonth, decimal Difference, bool Changed);
+
+[ExpiredForm]
+[RequestFormLimits(ValueCountLimit = 20_000)]
+public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices notices, TimeProvider time) : PageModel
+{
+    private const string Address = "/budget/bijwerken";
+
+    private IReadOnlyList<BudgetLine> _lines = [];
+    private IReadOnlyList<Income> _incomes = [];
+    private IReadOnlyList<string> _owners = [];
+
+    public IReadOnlyList<UpdateBudget> Budgets { get; private set; } = [];
+    public string Tab { get; private set; } = BudgetView.Joint;
+    public DateOnly Shown { get; private set; }
+    public string From { get; private set; } = "";
+    public string? FromError { get; private set; }
+    public long Seen { get; private set; }
+    public List<string> Messages { get; } = [];
+    public int ChangedCount { get; private set; }
+    public int Unreadable { get; private set; }
+    public long? Focus { get; private set; }
+    public object? Notice { get; private set; }
+
+    public void OnGet(string? van, string? fout)
+    {
+        Load();
+        Shown = ChangeFrom(time);
+        From = Input(Shown);
+        Tab = van is not null && _owners.Contains(van) ? van : BudgetView.Joint;
+        Notice = fout == "verlopen" ? Host.Notice.Expired : null;
+        Build(Shown, [], []);
+    }
+
+    public IActionResult OnPost()
+    {
+        Review();
+        return Page();
+    }
+
+    public IActionResult OnPostSave()
+    {
+        var (changes, from, blocked) = Review();
+        if (blocked)
+            return Page();
+        if (changes.Count == 0)
+            return Back(Tab, ChangeNotice.Unchanged());
+
+        IReadOnlyList<long> made;
+        try
+        {
+            made = store.ChangeEach(changes, UserId, long.Parse(Request.Form["Seen"].ToString(), CultureInfo.InvariantCulture));
+        }
+        catch (ChangedMeanwhileException)
+        {
+            Messages.Clear();
+            Review();
+            return Page();
+        }
+
+        var readings = changes
+            .Select(change => (change, Typed: Request.Form[$"a{change.LineId}"].ToString()))
+            .Where(pair => Dutch.OtherReading(pair.Typed) is { } other && other != pair.change.Version.Amount)
+            .Select(pair => $"You typed {pair.Typed.Trim()} for {Named(Line(pair.change.LineId))}: " +
+                $"saved as {Dutch.Euro(pair.change.Version.Amount)}.");
+        return Back(Tab, Message("Saved", changes.Select(change => change.LineId).ToList(), from, _lines, made, readings));
+    }
+
+    public IActionResult OnPostUndo(string? van)
+    {
+        Load();
+        var ids = Request.Form["change"].Select(text => long.TryParse(text, out var id) ? id : 0).ToList();
+        var made = store.Changes().Where(change => ids.Contains(change.Id)).ToList();
+        if (made.Count == 0 || made.Count != ids.Count
+            || made.Any(change => change is not { Kind: ChangeKind.AmountChanged, LineId: not null, Old: not null }))
+            return BadRequest();
+
+        var owner = van is not null && _owners.Contains(van) ? van : BudgetView.Joint;
+        IReadOnlyList<long> undone;
+        try
+        {
+            undone = store.Undo(ids, UserId);
+        }
+        catch (ChangedMeanwhileException exception)
+        {
+            Load();
+            var changed = exception.LineId!.Value;
+            var last = History(changed)[0];
+            return Back(owner, new Notice(
+                [$"{last.Who} changed {Named(Line(changed))} after this save. Nothing is undone.", $"{last.What}."]));
+        }
+
+        var lines = made.Select(change => change.LineId!.Value).ToList();
+        return Back(owner, Message("Undone", lines, made[0].New!.From!.Value, _lines, undone, []));
+    }
+
+    private (IReadOnlyList<NewAmount> Changes, DateOnly From, bool Blocked) Review()
+    {
+        Load();
+        var form = Request.Form;
+        var tab = form["Tab"].ToString();
+        Tab = _owners.Contains(tab) ? tab : BudgetView.Joint;
+        Shown = DateOnly.TryParseExact(form["Shown"], DateFormat, out var shown) ? shown : ChangeFrom(time);
+        From = form["From"].ToString();
+        var errors = new Dictionary<string, string>();
+        var from = BudgetForms.Date(From, "From", errors);
+        FromError = errors.GetValueOrDefault("From");
+        if (FromError is not null)
+            from = Shown;
+        var seen = long.TryParse(form["Seen"], out var last) ? last : 0;
+        var changedSince = store.Changes().Where(change => change.Id > seen).Select(change => change.LineId).ToHashSet();
+
+        var kept = new Dictionary<long, (string Text, AmountVersion Was, string? Error)>();
+        var changes = new List<NewAmount>();
+        foreach (var key in form.Keys.Where(key => key.Length > 1 && key[0] == 'a'))
+        {
+            if (!long.TryParse(key[1..], out var id) || _lines.SingleOrDefault(line => line.Id == id) is not { } line
+                || Was(form[$"w{id}"]) is not { } was)
+                continue;
+
+            var text = form[key].ToString();
+            var readable = Dutch.TryAmount(text, out var amount) && amount >= 0;
+            if (readable && amount == was.Amount)
+                continue;
+
+            if (changedSince.Contains(id))
+            {
+                var history = History(id)[0];
+                Messages.Add($"{history.Who} changed {Named(line)} while you were busy. Nothing is saved.");
+                Messages.Add($"{history.What}. You entered “{text.Trim()}”.");
+                continue;
+            }
+
+            var current = line.On(from);
+            if (current is null)
+            {
+                kept[id] = (text, was, $"{Named(line)} does not count on {Dutch.Date(from)}. Choose another date, " +
+                    $"or set the amount back to {Input(was.Amount)}.");
+                continue;
+            }
+
+            var moved = (current.Amount, current.Rhythm) != (was.Amount, was.Rhythm);
+            if (readable && moved && amount == current.Amount)
+                continue;
+
+            string? error = null;
+            if (!readable)
+            {
+                var wrong = new Dictionary<string, string>();
+                Amount(text, wrong);
+                error = wrong["Amount"];
+                Unreadable++;
+            }
+            else
+            {
+                changes.Add(new NewAmount(id, new AmountVersion(amount, current.Rhythm, from)));
+                if (moved)
+                    error = $"On {Dutch.Date(from)} this is {Dutch.Euro(current.Amount)} {Dutch.Rhythm(current.Rhythm)}, " +
+                        $"not {Dutch.Euro(was.Amount)} {Dutch.Rhythm(was.Rhythm)}. Check what you typed.";
+            }
+
+            kept[id] = (text, current, error);
+        }
+
+        var blocked = FromError is not null || Messages.Count > 0 || kept.Values.Any(value => value.Error is not null);
+        Build(from, kept, changes);
+        if (FromError is null)
+        {
+            Shown = from;
+            From = Input(from);
+        }
+
+        return (changes, from, blocked);
+    }
+
+    private void Build(DateOnly date, Dictionary<long, (string Text, AmountVersion Was, string? Error)> kept,
+        IReadOnlyList<NewAmount> changes)
+    {
+        var today = Today(time);
+        var persons = users.Persons();
+        var together = store.ChangedTogether();
+        var after = AmountUpdate.Apply(_lines, changes);
+
+        UpdateRow Row(BudgetLine line)
+        {
+            var current = line.On(date);
+            var entry = kept.TryGetValue(line.Id, out var found) ? found : default;
+            var was = current ?? entry.Was;
+            var (times, over) = current is null ? (0, 1) : AmountUpdate.PerYearFraction(line.Kind, current.Rhythm);
+            var twins = LineOffers.For(_lines, line.Id, date, persons, together)
+                .Where(offer => offer.OtherPart && offer.Ticked)
+                .Select(offer => offer.Line.Id)
+                .ToList();
+            var how = Dutch.Rhythm(was.Rhythm) + (line.Kind == LineKind.Refund ? " · refund" : "");
+            return new UpdateRow(line.Id, Named(line), line.On(today), entry.Text ?? Input(was.Amount), was, times, over, how,
+                entry.Error, twins, line.Part);
+        }
+
+        UpdateBudget Budget(string owner)
+        {
+            var view = BudgetView.Of(_lines, _incomes, owner, date).All;
+            var ordered = view.Rows.OrderByDescending(group => group.Total.PerYear)
+                .SelectMany(group => group.Rows.SelectMany(row => row.LineId is null ? row.Rows : [row]))
+                .Select(row => Line(row.LineId!.Value))
+                .ToList();
+            var missing = _lines.Where(line => line.Owner == owner && line.On(date) is null && kept.ContainsKey(line.Id));
+            var groups = ordered.Concat(missing)
+                .GroupBy(line => line.Group)
+                .Select(group => new UpdateGroup(group.Key, group.Select(Row).ToList()))
+                .ToList();
+            var total = BudgetView.Of(after, _incomes, owner, date).All.Total.PerMonth;
+            var changed = groups.SelectMany(group => group.Rows).Any(row => kept.ContainsKey(row.Id));
+            return new UpdateBudget(owner, groups, total, total - view.Total.PerMonth, changed);
+        }
+
+        Budgets = _owners.Select(Budget).ToList();
+        ChangedCount = kept.Count;
+        Seen = store.Changes().Select(change => change.Id).DefaultIfEmpty().Max();
+
+        var wrong = Budgets
+            .SelectMany(budget => budget.Groups.SelectMany(group => group.Rows).Select(row => (budget.Owner, Row: row)))
+            .FirstOrDefault(pair => pair.Row.Error is not null);
+        if (wrong.Row is not null && FromError is null)
+            (Tab, Focus) = (wrong.Owner, wrong.Row.Id);
+    }
+
+    private static AmountVersion? Was(string? text)
+    {
+        var parts = text?.Split(';') ?? [];
+        if (parts.Length != 3 || !long.TryParse(parts[0], out var cents) || !int.TryParse(parts[1], out var months)
+            || !int.TryParse(parts[2], out var weeks) || (months <= 0 && weeks <= 0))
+            return null;
+
+        return new AmountVersion(cents / 100m, months > 0 ? Rhythm.EveryMonths(months) : Rhythm.EveryWeeks(weeks), null);
+    }
+
+    public static string Was(AmountVersion version) => string.Create(CultureInfo.InvariantCulture,
+        $"{Cents(version.Amount)};{version.Rhythm.Months};{version.Rhythm.Weeks}");
+
+    public static long Cents(decimal amount) => (long)(amount * 100);
+
+    private ChangeNotice Message(string verb, IReadOnlyList<long> ids, DateOnly from, IReadOnlyList<BudgetLine> before,
+        IReadOnlyList<long> changes, IEnumerable<string> more)
+    {
+        var after = store.Lines();
+        var owners = ids.Select(id => Line(id).Owner).Distinct().ToList();
+        var main = owners.Contains(Tab) ? Tab : owners[0];
+
+        TotalText Total(string owner)
+        {
+            var total = BudgetView.Of(after, _incomes, owner, from).All.Total.PerMonth;
+            return new TotalText(IndexModel.Label(owner), total,
+                total - BudgetView.Of(before, _incomes, owner, from).All.Total.PerMonth);
+        }
+
+        var said = owners.Where(owner => owner != main).Select(Total)
+            .Select(other => $"{other.Budget}: {Dutch.Euro(other.PerMonth)} per month, {Dutch.MoreOrLess(other.Difference)}.")
+            .ToList();
+        var planned = after.Where(line => ids.Contains(line.Id))
+            .Select(line => (Line: line, Date: line.NextChangeAfter(from)))
+            .Where(pair => pair.Date is not null)
+            .ToList();
+        if (planned.Count > 0)
+        {
+            var first = planned.Min(pair => pair.Date)!.Value;
+            var names = planned.Where(pair => pair.Date == first).Select(pair => Named(pair.Line)).ToList();
+            said.Add($"A planned change takes over on {Dutch.Date(first)} for " +
+                (names.Count == 1 ? names[0] : $"{names.Count} lines") + ".");
+        }
+
+        said.AddRange(more);
+        return new ChangeNotice($"{verb}: {BudgetForms.Count(ids.Count, "amount")} from {Dutch.Date(from)}", null, null,
+            string.Join(" ", said), Total(main), ChangeNotice.See(main, from), null,
+            new UndoAction($"{Address}?handler=Undo&van={Uri.EscapeDataString(main)}", changes, []));
+    }
+
+    private RedirectResult Back(string owner, ChangeNotice notice) => Back(owner, notices.Add(notice));
+
+    private RedirectResult Back(string owner, Notice notice) => Back(owner, notices.Add(notice));
+
+    private RedirectResult Back(string owner, string key) =>
+        Redirect($"/budget?van={Uri.EscapeDataString(owner)}&melding={key}");
+
+    private void Load()
+    {
+        _lines = store.Lines();
+        _incomes = store.Incomes();
+        _owners = BudgetView.Owners(_lines, _incomes);
+    }
+
+    private BudgetLine Line(long id) => _lines.Single(line => line.Id == id);
+
+    private static string Named(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
+
+    private IReadOnlyList<HistoryEntry> History(long id) =>
+        BudgetForms.History(store.Changes().Where(change => change.LineId == id), users, time);
+
+    private string UserId => CurrentUser.From(User)!.Id;
+}

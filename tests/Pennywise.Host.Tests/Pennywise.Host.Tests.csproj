@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="update-page.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Pennywise.Host\wwwroot\edit.js" Link="edit.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

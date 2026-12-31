@@ -351,6 +351,27 @@ public sealed class BudgetStoreTests : IDisposable
     }
 
     [Fact]
+    public void Each_line_gets_its_own_amount_in_one_transaction_or_none_does()
+    {
+        var first = AddInsurance();
+        var second = AddInsurance();
+        var seen = _store.Changes()[^1].Id;
+        var writes = 0;
+        _store.Written += () => writes++;
+
+        _store.ChangeEach([new NewAmount(first, Yearly(660m, March1)), new NewAmount(second, Yearly(720m, March1))], Sam, seen);
+        var changes = _store.Changes();
+        var stale = Assert.Throws<ChangedMeanwhileException>(() => _store.ChangeEach(
+            [new NewAmount(first, Yearly(670m, July1)), new NewAmount(second, Yearly(730m, July1))], Sam, changes[^2].Id));
+
+        Assert.Equal(1, writes);
+        Assert.Equal(second, stale.LineId);
+        Assert.Equal(changes, _store.Changes());
+        Assert.Equal([660m, 720m], _store.Lines().Select(line => line.On(July1)!.Amount));
+        Assert.Empty(_store.ChangedTogether());
+    }
+
+    [Fact]
     public void Undo_gives_the_old_amounts_back_and_keeps_the_history()
     {
         var first = AddInsurance();

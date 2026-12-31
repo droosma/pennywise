@@ -101,6 +101,23 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return changes;
     }
 
+    public IReadOnlyList<long> ChangeEach(IReadOnlyList<NewAmount> amounts, string userId, long seen)
+    {
+        var changes = new List<long>();
+        Write((connection, transaction) =>
+        {
+            foreach (var (lineId, version) in amounts)
+            {
+                if (LastChange(connection, transaction, lineId) > seen)
+                    throw new ChangedMeanwhileException(lineId);
+                changes.Add(ChangeAmount(connection, transaction, lineId, version, null, userId));
+            }
+
+            return changes.Count;
+        });
+        return changes;
+    }
+
     public IReadOnlyList<long> Undo(IReadOnlyList<long> changeIds, string userId)
     {
         var all = Changes().ToDictionary(change => change.Id);
