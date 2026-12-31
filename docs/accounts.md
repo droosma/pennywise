@@ -27,7 +27,7 @@ A balance counts as the balance at the end of that day. Pennywise adds the payme
 - Without one, these are the transfers that the other statements show. Interest and other payments are not in it, and the page says so.
 - Where the statement does not cover the period, or has a gap, Pennywise uses the transfers in the other statements there, and names the gap.
 - Of two balances of one date, the one that was saved last counts.
-- An import of an ING file adds the balance of its newest day by itself, shown as `from the statement`. It counts like a typed balance, and you can remove it. See [import.md](import.md#get-the-file-at-ing).
+- An import of an ING file adds the balance of its newest day by itself, shown as `from the statement`. A later file that holds more payments of such a day saves the new balance of that day. It counts like a typed balance, and you can remove it. See [import.md](import.md#get-the-file-at-ing).
 
 An open row says from which typed balance the newest amount is counted, and from which the 1 January amount is counted. When that is a balance of an earlier year, the statement must also cover the time since then, or the row names what is missing. When the statement covers 1 January until a later balance, Pennywise counts from that later balance. Pennywise keeps the first and last date of each imported file for this. A time without payments inside one file is not a gap.
 

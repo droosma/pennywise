@@ -117,6 +117,33 @@ public sealed class FitsTests
             found.Select(fit => (fit.Name, fit.Why)));
     }
 
+    [Theory]
+    [InlineData(AccountKind.Personal, "Sam", "Phone of Sam,Phone")]
+    [InlineData(AccountKind.Joint, "joint", "Phone,Phone of Sam")]
+    public void The_lines_of_the_person_who_owns_the_account_come_first(AccountKind kind, string owner, string expected)
+    {
+        List<BudgetLine> lines = [Line(1, "Phone", 20m), Line(2, "Phone of Sam", 20m) with { Owner = "Sam" }];
+
+        var found = Fits.For(Question(Payment(20m, "x")), lines, [], null, Naming.None,
+            [new Account(1, "NL00TEST0123456789", "Account", kind, owner)]);
+
+        Assert.Equal(expected.Split(','), found.Select(fit => fit.Name));
+    }
+
+    [Fact]
+    public void A_line_of_the_person_comes_before_a_joint_line_that_was_chosen_last_time()
+    {
+        List<BudgetLine> lines = [Line(1, "Phone", 90m), Line(2, "Phone of Sam", 20m) with { Owner = "Sam" }];
+        var earlier = new PlacedExample(Question(Payment(20m, "before")).ForModel(Naming.None), ProposalKind.Lines, [1]);
+
+        var found = Fits.For(Question(Payment(20m, "x")), lines, [earlier], null, Naming.None,
+            [new Account(1, "NL00TEST0123456789", "Account", AccountKind.Personal, "Sam")]);
+
+        Assert.Equal(
+            [("Phone of Sam", "same amount"), ("Phone", "chosen last time")],
+            found.Select(fit => (fit.Name, fit.Why)));
+    }
+
     private static IReadOnlyList<Fit> For(BankTransaction payment, IReadOnlyList<BudgetLine> lines) =>
         Fits.For(Question(payment), lines, [], null, Naming.None);
 

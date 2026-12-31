@@ -20,9 +20,9 @@ In Mijn ING, open the payment account, select the period, and download the payme
 
 - **Description.** Pennywise takes the text after `Description:` (`Omschrijving:`) in `Notifications`. A mandate ID and a creditor ID are read from the same text.
 - **The same payment.** ING gives no reference for a payment. Pennywise knows a payment by its account, date, amount, text and resulting balance. Two payments that look the same are both stored. A file that you import twice, or two files that overlap, stores each payment once.
-- **Balance.** The resulting balance of the newest day becomes a balance of the account, shown as `from the statement`, so you do not type it. Pennywise checks that each row follows from the row before it. When one does not, it names the line and saves nothing of the file. Download the file without a search or a filter.
+- **Balance.** The resulting balance of the newest day becomes a balance of the account, shown as `from the statement`, so you do not type it. A file that you download during a day holds only a part of that day. A later file with the whole day saves the new balance of that day. Pennywise checks that each row follows from the row before it. When one does not, it names the line and saves nothing of the file. Download the file without a search or a filter.
 - **Savings at ING.** A move to or from a savings account has its number only in the text, such as `To Oranje spaarrekening A00000000`. That number is the other account, so you can mark the savings account as your own.
-- **Card payments.** The title is the name of the shop, without the place.
+- **Card payments.** The title is the name of the shop, without the place. When the file does not show where the place starts, a part of a long place name can stay.
 
 ## Import files
 

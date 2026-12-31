@@ -60,6 +60,17 @@ public class BalanceCountTests
     }
 
     [Fact]
+    public void A_deposit_lowers_the_typed_balance_of_a_personal_account_without_a_statement()
+    {
+        var personal = new Account(4, "NL00TEST0000000011", "Sam", AccountKind.Personal, "Sam");
+        var deposit = Transfer(1, Joint, personal, new(2026, 2, 1), 600) with { Parts = [] };
+
+        var year = Overview.Of([Joint, personal], [deposit], Stated(1), [Typed(4, NewYear, 1000)], null, Today);
+
+        Assert.Equal(400m, year.Accounts[1].End!.Amount);
+    }
+
+    [Fact]
     public void A_transfer_that_is_in_two_statements_counts_once_for_each_account()
     {
         var year = Year([Typed(1, Today, 900), Typed(2, Today, 600)],
