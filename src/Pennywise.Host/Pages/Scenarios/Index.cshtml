@@ -19,6 +19,7 @@
 <section class="card question" id="scenario-@scenario.Id">
 <h2><a href="/scenarios/@scenario.Id"><bdi>@scenario.Name</bdi></a></h2>
 <p class="muted">Starts in @Dutch.MonthYear(scenario.Start)</p>
+<p class="links"><a href="/scenarios/@scenario.Id/uitkomst">Result</a></p>
 @if (Model.Removing == scenario.Id)
 {
 <form method="post" action="/scenarios?handler=Remove">

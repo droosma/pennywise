@@ -1,0 +1,48 @@
+@page "/scenarios/{id:long}/uitkomst"
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Scenarios
+@model ResultModel
+@{
+    ViewData["Title"] = $"Result: {Model.Results[0].Scenario.Name}";
+}
+<div class="@(Model.Results.Count == 1 ? "sheet" : null)">
+<p class="links"><a href="/scenarios">Back to the scenarios</a></p>
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Others.Count > 0)
+{
+<form class="filter" method="get" action="/scenarios/@Model.Id/uitkomst">
+<label>Compare with
+<select name="met">
+<option value="">No other scenario</option>
+@foreach (var other in Model.Others)
+{
+<option value="@other.Id" selected="@(other.Id == Model.With)">@other.Name</option>
+}
+</select>
+</label>
+<button class="secondary">Compare</button>
+</form>
+}
+@if (Model.NoLines)
+{
+<p class="notice">There are no budget lines yet, so no costs are counted. <a href="/budget">Go to the budget</a></p>
+}
+@if (Model.SetAside)
+{
+<p class="notice">“Now” is what the budget page shows: a reserve that is already set aside takes a smaller deposit, or none. The scenario counts the average cost of every reserve.</p>
+}
+<div class="compare">
+@foreach (var result in Model.Results)
+{
+@await Html.PartialAsync("_Result", result)
+}
+</div>
+<section>
+<h2>What is not counted</h2>
+<ul>
+<li>Interest on the savings.</li>
+<li>Tax. Type net amounts, also for a benefit or severance pay.</li>
+<li>Bills in their real month. Every cost counts as its average per month, so a large yearly bill can leave less in one month than shown here.</li>
+</ul>
+</section>
+</div>

@@ -34,7 +34,7 @@ For your payments, you can:
 
 [docs/import.md](docs/import.md) explains these. [docs/model.md](docs/model.md) explains the model: how to connect it, what it gets and how to measure it.
 
-For a “what if”, such as a lost job, you can keep scenarios with other incomes, one-off amounts and savings. A scenario never changes the budget. Pennywise does not show a result for it yet. [docs/scenarios.md](docs/scenarios.md) explains these.
+For a “what if”, such as a lost job, you can keep scenarios with other incomes, one-off amounts and savings. A scenario never changes the budget. Its result says until when the savings last and which cuts help most. [docs/scenarios.md](docs/scenarios.md) explains these.
 
 ## Start
 

@@ -9,7 +9,7 @@
     var action = $"/scenarios/{Model.Id}/kosten";
 }
 <div class="sheet">
-<p class="links"><a href="/scenarios/@Model.Id">Back to the scenario</a></p>
+<p class="links"><a href="/scenarios/@Model.Id">Back to the scenario</a> <a href="/scenarios/@Model.Id/uitkomst">Result</a></p>
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Unsaved)
 {

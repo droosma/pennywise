@@ -154,6 +154,40 @@ public class RunwayTests
         Assert.Equal([5, 2], effects.Select(effect => effect.MonthsAdded));
     }
 
+    [Fact]
+    public void A_saving_line_that_goes_by_default_is_a_cut_with_its_own_effect()
+    {
+        BudgetLine[] lines = [Line(1, 3000), Line(2, 200) with { Kind = LineKind.Saving }];
+
+        var effect = Assert.Single(Effects(10000, 2000, lines, []));
+
+        Assert.Equal((2L, 200m), (effect.Cut.LineId, effect.SavesPerMonth));
+        Assert.Equal((Month(9), Month(11)), (effect.RunsOutWithout, effect.RunsOutWith));
+    }
+
+    [Fact]
+    public void The_phases_together_cover_each_month_once_and_change_with_income_or_costs()
+    {
+        IncomePeriod[] incomes =
+        [
+            new("Sam", "Salary", 3000, January, new DateOnly(2026, 3, 31)),
+            new("Sam", "Benefit", 2000, Month(4), new DateOnly(2026, 12, 31)),
+            new("Robin", "Salary", 2500, January, null),
+        ];
+        BudgetLine[] lines = [Line(1, 100)];
+        Cut[] cuts = [new(1, CutKind.Stops, null, Month(6))];
+        var runway = Runways.Make(January, incomes, [], new Savings(0, 0), lines, cuts);
+
+        var phases = Runways.Phases(runway, ["Robin", "Sam"], incomes, lines, cuts);
+
+        Assert.Equal([Month(1), Month(4), Month(6), Month(13)], phases.Select(phase => phase.From));
+        var covered = phases.SelectMany(phase => Enumerable.Range(0, 60)
+            .Select(index => phase.From.AddMonths(index))
+            .TakeWhile(month => month <= phase.UpTo));
+        Assert.Equal(runway.Months.Select(month => month.Month), covered);
+        Assert.Equal([3000m, 2000m, 2000m, 0m], phases.Select(phase => phase.Incomes[1].PerMonth));
+    }
+
     private static IReadOnlyList<CutEffect> Effects(int savings, int salary, BudgetLine[] lines, Cut[] cuts) =>
         Runways.Effects(January, [Salary(salary)], [], new Savings(savings, 0), lines, cuts);
 
