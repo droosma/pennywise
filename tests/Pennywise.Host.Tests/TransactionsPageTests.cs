@@ -424,7 +424,9 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Empty(Rules.All());
         Assert.Empty(Store.Unplaced());
         Assert.Contains("By a rule that no longer exists", await Get(browser, Page));
-        Assert.Contains("This rule is already removed.", await Get(browser, $"{RulesPage}?weg={rule}"));
+        var gone = await Get(browser, $"{RulesPage}?weg={rule}");
+        Assert.Contains("<section class=\"notice\" role=\"status\">", gone);
+        Assert.Contains("This rule is already removed.", gone);
     }
 
     [Fact]

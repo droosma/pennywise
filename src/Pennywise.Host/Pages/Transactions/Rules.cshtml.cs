@@ -24,14 +24,15 @@ public sealed class RulesModel(
         Removing = weg;
         Notice = fout == "verlopen" ? Notice.Expired : notices.Find(melding);
         if (weg is not null && Rules.All(used => used.Rule.Id != weg))
-            Notice = new Notice(["This rule is already removed."]);
+            Notice = Notice.Refused(["This rule is already removed."]);
     }
 
     public IActionResult OnPost(long id, bool? back)
     {
         var payments = store.Payments().Where(payment => payment.Parts.Any(part => part.RuleId == id)).ToList();
         if (back is not { } backToQuestions || !store.RemoveRule(id, backToQuestions))
-            return Redirected(["Nothing changed. This rule is already removed, or the choice was missing."]);
+            return Redirect($"/transacties/regels?melding={notices.Add(Notice.Refused(
+                ["Nothing changed. This rule is already removed, or the choice was missing."]))}");
 
         var text = new List<string> { "The rule is removed." };
         if (payments.Count > 0)

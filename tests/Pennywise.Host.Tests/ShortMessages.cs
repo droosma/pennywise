@@ -12,6 +12,7 @@ public static partial class ShortMessages
     private const int MostMessages = 3;
 
     private static readonly string[] Marks = ["notice", "warning", "saved", "news"];
+    private static readonly string[] Roles = ["alert", "status"];
     private static readonly string[] Void = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
     private static readonly string[] Inline = ["a", "abbr", "b", "bdi", "code", "em", "i", "small", "span", "strong", "s", "u"];
 
@@ -46,7 +47,7 @@ public static partial class ShortMessages
 
     private static void Find(Element element, List<Element> messages, List<Element> later)
     {
-        if (element.Classes.Intersect(Marks).Any())
+        if (element.Classes.Intersect(Marks).Any() || Roles.Contains(element.Role))
         {
             messages.Add(element);
             return;
@@ -106,7 +107,7 @@ public static partial class ShortMessages
 
     private static Element Parse(string html)
     {
-        var root = new Element("", [], false);
+        var root = new Element("", [], "", false);
         var open = new Stack<Element>([root]);
         foreach (Match token in Token().Matches(Skipped().Replace(html, "")))
         {
@@ -131,6 +132,7 @@ public static partial class ShortMessages
             var element = new Element(
                 name,
                 ClassList().Match(attributes).Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                RoleName().Match(attributes).Groups[1].Value,
                 OpenAttribute().IsMatch(attributes));
             open.Peek().Children.Add(element);
             if (!Void.Contains(name) && !attributes.EndsWith('/'))
@@ -140,7 +142,7 @@ public static partial class ShortMessages
         return root;
     }
 
-    private sealed record Element(string Name, string[] Classes, bool Open)
+    private sealed record Element(string Name, string[] Classes, string Role, bool Open)
     {
         public List<object> Children { get; } = [];
     }
@@ -153,6 +155,9 @@ public static partial class ShortMessages
 
     [GeneratedRegex("\\bclass=\"([^\"]*)\"")]
     private static partial Regex ClassList();
+
+    [GeneratedRegex("\\brole=\"([^\"]*)\"")]
+    private static partial Regex RoleName();
 
     [GeneratedRegex("(^|\\s)open(\\s|=|$)")]
     private static partial Regex OpenAttribute();

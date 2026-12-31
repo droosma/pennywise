@@ -134,6 +134,45 @@ public sealed partial class PotPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Three_bills_in_the_lowest_month_are_rows_behind_one_click()
+    {
+        var browser = await SignedIn();
+        Account();
+        var bills = new[] { ("Local taxes", 720m), ("Insurance", 600m), ("Water board", 480m) }
+            .Select(bill => (Name: bill.Item1, Amount: bill.Item2, Line: Line(bill.Item1, LineKind.Bill, bill.Item2)))
+            .ToList();
+        foreach (var bill in bills)
+            Pay(bill.Line, new(2026, 2, 20), bill.Amount);
+        Balance(5000);
+
+        var page = await Get(browser);
+
+        Assert.Matches("<p>Lowest: <strong>€ [0-9.,]+</strong> in February</p>", page);
+        Assert.Contains("<summary>After 3 bills</summary>", page);
+        foreach (var (name, amount, line) in bills)
+            Assert.Matches(
+                $"<a href=\"/transacties\\?regel={line}\"><bdi>{name}</bdi></a></span><span class=\"n\">€ {amount:0},00</span>", page);
+    }
+
+    [Fact]
+    public async Task Three_bills_without_a_known_month_are_counted_with_the_names_behind_one_click()
+    {
+        var browser = await SignedIn();
+        Account();
+        var bills = new[] { "Licence", "Permit", "Tax" }
+            .Select(name => (Name: name, Line: Line(name, LineKind.Bill, 100)))
+            .ToList();
+        Balance(5000);
+
+        var page = await Get(browser);
+
+        Assert.Contains("No payment or month is known for 3 bills. They count in full. <a href=\"/instellingen\">Give the month</a>", page);
+        Assert.Contains("<summary>3 bills</summary>", page);
+        foreach (var (name, line) in bills)
+            Assert.Contains($"<a href=\"/transacties?regel={line}\"><bdi>{name}</bdi></a>", page);
+    }
+
+    [Fact]
     public async Task A_year_that_does_not_fit_warns_with_the_month_the_bills_and_what_is_missing()
     {
         var browser = await SignedIn();

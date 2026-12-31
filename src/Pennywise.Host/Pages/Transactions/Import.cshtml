@@ -87,7 +87,7 @@ else
     var messages = new List<Shown>();
     if (Model.BillsChange is { } change)
     {
-        messages.Add(Shown.Of(new PageMessage(change)));
+        messages.Add(Shown.Of(new PageMessage(change, Status: true)));
     }
     if (Model.BillsChange is { } change)
     {

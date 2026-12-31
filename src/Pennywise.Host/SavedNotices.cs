@@ -15,7 +15,7 @@ public sealed record NoticeRows(
 
 public sealed record PageMessage(
     string Title, IReadOnlyList<string>? Lines = null, NoticeRows? Rows = null, NoticeLink? Link = null,
-    string Tone = "", bool Button = false);
+    string Tone = "", bool Button = false, bool Status = false);
 
 public sealed record Shown(string Partial, object Model)
 {
@@ -29,7 +29,11 @@ public sealed record Messages(IReadOnlyList<Shown> Items, int Limit = Messages.M
 
 public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null)
 {
-    public static Notice Expired { get; } = new(["The page had expired, so nothing is saved. Try again."]);
+    public static Notice Expired { get; } = Refused(["The page had expired, so nothing is saved. Try again."]);
+
+    public string Tone { get; init; } = "saved";
+
+    public static Notice Refused(IReadOnlyList<string> lines, NoticeLink? link = null) => new(lines, link) { Tone = "notice" };
 
     public NoticeRows? Rows { get; init; }
 

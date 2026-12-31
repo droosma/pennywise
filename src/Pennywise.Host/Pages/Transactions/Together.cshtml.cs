@@ -393,6 +393,6 @@ public sealed class TogetherModel(
 
     private RedirectToPageResult Old() => RedirectToPage(new
     {
-        melding = notices.Add(new Notice(["This page is old, so nothing is changed. Try again."])),
+        melding = notices.Add(Notice.Refused(["This page is old, so nothing is changed. Try again."])),
     });
 }

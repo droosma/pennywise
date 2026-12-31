@@ -107,7 +107,7 @@ public sealed class EditModel(ScenarioStore store, BudgetStore budget, SavedNoti
 
     private Scenario? Find(long id) => store.All().FirstOrDefault(scenario => scenario.Id == id);
 
-    private RedirectResult Gone() => Redirect($"/scenarios?melding={notices.Add(new Notice([IndexModel.Gone]))}");
+    private RedirectResult Gone() => Redirect($"/scenarios?melding={notices.Add(Notice.Refused([IndexModel.Gone]))}");
 
     private IReadOnlyList<string> Owners(Scenario scenario) => BudgetView.Owners(budget.Lines(), budget.Incomes())
         .Where(owner => owner != BudgetView.Joint)

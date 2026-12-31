@@ -229,10 +229,10 @@ public sealed class QuestionsModel(
     {
         ReadLater(later);
         if (answers.Find(key) is not { } saved)
-            return ToNotice("This answer can no longer be undone here. Nothing is changed.");
+            return ToNotice(Notice.Refused(["This answer can no longer be undone here. Nothing is changed."]));
 
         var (done, text) = undo.Undo(key!, saved);
-        return ToNotice(text, done ? saved.Question : null);
+        return done ? ToNotice(new Notice([text]), saved.Question) : ToNotice(Notice.Refused([text]));
     }
 
     private const string ChangedMeanwhile =
@@ -525,8 +525,8 @@ public sealed class QuestionsModel(
         ? $"/transacties/vragen?melding={key}{Keep}#saved"
         : $"{_back}&melding={key}#q{answers.Find(key)!.Question}");
 
-    private RedirectResult ToNotice(string text, string? question = null) => Redirect(
-        $"/transacties/vragen?melding={notices.Add(new Notice([text]))}&bij={Uri.EscapeDataString(question ?? "")}{Keep}#saved");
+    private RedirectResult ToNotice(Notice notice, string? question = null) => Redirect(
+        $"/transacties/vragen?melding={notices.Add(notice)}&bij={Uri.EscapeDataString(question ?? "")}{Keep}#saved");
 
     private void Show()
     {

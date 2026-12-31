@@ -89,7 +89,7 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
     private PageResult Conflict(long seen)
     {
         var last = History[0];
-        Notice = new Notice(
+        Notice = Host.Notice.Refused(
         [
             $"{last.Who} changed an income while you were busy. Nothing is saved.",
             $"{last.What}.",

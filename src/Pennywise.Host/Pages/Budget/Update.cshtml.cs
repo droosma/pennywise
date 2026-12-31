@@ -104,7 +104,7 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
             Load();
             var changed = exception.LineId!.Value;
             var last = History(changed)[0];
-            return Back(owner, new Notice(
+            return Back(owner, Host.Notice.Refused(
                 [$"{last.Who} changed {Named(Line(changed))} after this save. Nothing is undone.", $"{last.What}."]));
         }
 

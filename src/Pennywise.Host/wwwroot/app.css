@@ -874,3 +874,5 @@ main > .more-messages { max-width: 44rem; margin-bottom: 24px; }
 @media (max-width: 44rem) { .best { flex: 2 1 auto; } .best button { flex: 1 1 auto; padding-inline: 10px; font-size: .9375rem; } }
 .put select { flex: 1 1 16rem; min-width: 0; }
 .hits p { margin: 0; padding: 10px 12px; } .hits p a { display: inline-flex; align-items: center; min-height: 44px; }
+
+section.notice { margin-bottom: 28px; }

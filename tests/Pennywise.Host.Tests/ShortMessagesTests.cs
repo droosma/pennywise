@@ -70,6 +70,10 @@ public sealed class ShortMessagesTests : IDisposable
             Assert.Contains(name, start);
         Assert.Contains("The deposit goes up from 1 January", start);
         Assert.Contains("Why: 3 bills in", start);
+        Assert.Contains("href=\"/budget/inleg\">See the deposits</a>", start);
+        var deposit = await Get(browser, "/budget/inleg");
+        Assert.Contains("standing order", deposit);
+        Assert.DoesNotContain("See the deposits", deposit);
     }
 
     [Fact]
@@ -125,6 +129,12 @@ public sealed class ShortMessagesTests : IDisposable
     [InlineData("<div class=\"saved stays\"><details open><summary>Why</summary><p>€ 1,00 and € 2,00</p></details></div>", "More than one amount")]
     public void A_long_message_is_found(string html, string problem) =>
         Assert.StartsWith(problem, Assert.Single(ShortMessages.Problems(html)));
+
+    [Theory]
+    [InlineData("<div role=\"status\"><p>One. Two. Three.</p></div>")]
+    [InlineData("<p role=\"alert\">One. Two. Three.</p>")]
+    public void A_long_message_with_only_a_role_is_found(string html) =>
+        Assert.StartsWith("3 sentences", Assert.Single(ShortMessages.Problems(html)));
 
     [Fact]
     public void A_sentence_over_120_characters_is_found() => Assert.StartsWith(

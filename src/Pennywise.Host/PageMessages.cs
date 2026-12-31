@@ -6,7 +6,7 @@ public static class PageMessages
 {
     private const string Deposits = "/budget/inleg";
 
-    public static PageMessage Orders(IReadOnlyList<StandingOrder> orders)
+    public static PageMessage Orders(IReadOnlyList<StandingOrder> orders, bool link = true)
     {
         var sameMonth = orders.Select(order => order.From.Month).Distinct().Count() == 1;
         var month = Dutch.Month(orders[0].From.Month);
@@ -19,7 +19,7 @@ public static class PageMessages
             sameMonth ? null : $"from {Dutch.Month(order.From.Month)}")).ToList();
 
         return new PageMessage(title, Rows: new NoticeRows(rows, Head: ["Now", "New"]),
-            Link: new NoticeLink("See the deposits", Deposits));
+            Link: link ? new NoticeLink("See the deposits", Deposits) : null);
     }
 
     public static PageMessage Late(IReadOnlyList<DepositCell> late) => new(
