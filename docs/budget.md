@@ -118,7 +118,7 @@ Each row says how often the amount comes, and when: `every month`, `every year i
 
 A bill that comes less than once a month and has no known month asks `in which month?` in its row. Choose a month and Pennywise saves it at once. With the keyboard, press Enter after you chose, or select `Set`. `Undo` in the message takes it away. The chip `Without a month` shows only these lines. It is gone when there are none.
 
-To change a month, select the line and choose at `In`. `Update all amounts` has the month too, and `Add a line` asks it for a new bill. When the payments came in another month two years in a row, the row says so and offers `Use` with that month.
+To change a month, select the line and choose at `In`. `Update all amounts` has the month too, and `Add a line` asks it for a new bill. When the payments of a yearly bill came in another month two years in a row, the row says so and offers `Use` with that month.
 
 For a reserve that the joint account pays, the row that opens also has [`Set aside now`](pot.md). One `Save` saves it with the amount. `This is right` confirms the amount that Pennywise shows when nobody typed it.
 
