@@ -53,7 +53,7 @@ public sealed class IndexModel(
             return Page();
 
         if (settings.Buffer == balances.Buffer && settings.ReserveStarts.Count == 0 && settings.DueMonths.Count == 0)
-            return Saved("Nothing changed.");
+            return Redirected(Host.Notice.Refused(["Nothing changed."]));
 
         try
         {
@@ -68,7 +68,9 @@ public sealed class IndexModel(
     }
 
     private RedirectResult Saved(string message) =>
-        Redirect($"/instellingen?melding={notices.Add(new Notice([message]))}");
+        Redirected(new Notice([message]));
+
+    private RedirectResult Redirected(Notice notice) => Redirect($"/instellingen?melding={notices.Add(notice)}");
 
     private PotSettings Read(SettingsForm form)
     {
@@ -166,7 +168,7 @@ public sealed class IndexModel(
         var seen = balances.Revision;
         Load();
         Form = Stored(seen);
-        Notice = new Notice(
+        Notice = Host.Notice.Refused(
         [
             "The settings were changed while you were busy. Nothing is saved.",
             "You now see what is saved. Enter your change again.",

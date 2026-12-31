@@ -24,7 +24,7 @@ public sealed class IndexModel(ScenarioStore store, SavedNotices notices, TimePr
         Removing = weg;
         Notice = fout == "verlopen" ? Notice.Expired : notices.Find(melding);
         if (weg is not null && Scenarios.All(scenario => scenario.Id != weg))
-            Notice = new Notice([Gone]);
+            Notice = Notice.Refused([Gone]);
     }
 
     public IActionResult OnPost(string? name, string? start)
@@ -56,7 +56,7 @@ public sealed class IndexModel(ScenarioStore store, SavedNotices notices, TimePr
     {
         var all = store.All();
         if (all.FirstOrDefault(scenario => scenario.Id == id) is not { } original)
-            return Redirected(Gone);
+            return Redirect($"/scenarios?melding={notices.Add(Notice.Refused([Gone]))}");
 
         var name = CopyName(original.Name, all);
         store.Copy(id, name, CurrentUser.From(User)!.Id);
@@ -66,7 +66,7 @@ public sealed class IndexModel(ScenarioStore store, SavedNotices notices, TimePr
     public IActionResult OnPostRemove(long id)
     {
         if (store.All().FirstOrDefault(scenario => scenario.Id == id) is not { } scenario)
-            return Redirected(Gone);
+            return Redirect($"/scenarios?melding={notices.Add(Notice.Refused([Gone]))}");
 
         store.Remove(id);
         return Redirected($"Removed “{scenario.Name}”.");

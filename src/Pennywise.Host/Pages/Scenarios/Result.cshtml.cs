@@ -63,14 +63,14 @@ public sealed class ResultModel(ScenarioStore store, BudgetStore budget, Reserve
     {
         var all = store.All();
         if (all.FirstOrDefault(scenario => scenario.Id == id) is not { } scenario)
-            return Redirect($"/scenarios?melding={notices.Add(new Notice([IndexModel.Gone]))}");
+            return Redirect($"/scenarios?melding={notices.Add(Notice.Refused([IndexModel.Gone]))}");
 
         Id = id;
         Others = all.Where(other => other.Id != id).ToList();
         var other = Others.FirstOrDefault(other => other.Id == met);
         With = other?.Id;
         if (met is not null && met != id && other is null)
-            Notice = new Notice([IndexModel.Gone]);
+            Notice = Notice.Refused([IndexModel.Gone]);
 
         var today = BudgetForms.Today(time);
         var lines = budget.Lines();

@@ -206,6 +206,6 @@ public sealed class ProposalsModel(
 
     private RedirectToPageResult Old() => RedirectToPage(new
     {
-        melding = notices.Add(new Notice(["This page is old, so nothing is changed. Try again."])),
+        melding = notices.Add(Notice.Refused(["This page is old, so nothing is changed. Try again."])),
     });
 }

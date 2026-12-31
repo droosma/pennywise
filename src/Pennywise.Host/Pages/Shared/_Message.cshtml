@@ -1,6 +1,6 @@
 @using Pennywise.Host
 @model PageMessage
-<section class="news @Model.Tone" role="@(Model.Tone == "trouble" ? "alert" : null)">
+<section class="news @Model.Tone" role="@(Model.Tone == "trouble" ? "alert" : Model.Status ? "status" : null)">
 <h3>@Model.Title</h3>
 @foreach (var line in Model.Lines ?? [])
 {

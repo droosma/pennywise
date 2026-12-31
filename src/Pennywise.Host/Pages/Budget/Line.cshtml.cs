@@ -180,7 +180,7 @@ public sealed class LineModel(
         {
             var taken = exception.Line;
             Form = Stored();
-            Notice = new Notice(
+            Notice = Host.Notice.Refused(
                 [$"{Named(taken.Name, taken.Part)} in the group {taken.Group} ({IndexModel.Label(taken.Owner)}) " +
                     "has taken the place of this line.", "This line stays stopped. Nothing is saved."],
                 new NoticeLink("See that line", $"/budget/regel/{taken.Id}"));
@@ -206,7 +206,7 @@ public sealed class LineModel(
         {
             Load(line.Id);
             Form = Stored();
-            Notice = new Notice([
+            Notice = Host.Notice.Refused([
                 $"{History[0].Who} changed this line after this save. Nothing is undone.",
                 $"{History[0].What}.",
             ]);
@@ -241,7 +241,7 @@ public sealed class LineModel(
             var nothing = new List<string> { "Nothing changed, so nothing is saved." };
             if (Clean(form.CorrectNote) is not null)
                 nothing.Add("The note is not kept.");
-            Notice = new Notice(nothing);
+            Notice = Host.Notice.Refused(nothing);
             return Page();
         }
 
@@ -515,7 +515,7 @@ public sealed class LineModel(
         Form = Stored();
         if (typed.Unit is not null)
             lines.AddRange(OtherTypedValues(typed, Form));
-        Notice = new Notice(lines);
+        Notice = Host.Notice.Refused(lines);
         Form.StopFrom = typed.StopFrom ?? Form.StopFrom;
         Form.Note = typed.Note;
         Form.StopNote = typed.StopNote;

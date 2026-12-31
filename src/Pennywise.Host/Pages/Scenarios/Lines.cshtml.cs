@@ -242,5 +242,5 @@ public sealed class LinesModel(ScenarioStore store, BudgetStore budget, SavedNot
 
     private Scenario? Find(long id) => store.All().FirstOrDefault(scenario => scenario.Id == id);
 
-    private RedirectResult Gone() => Redirect($"/scenarios?melding={notices.Add(new Notice([IndexModel.Gone]))}");
+    private RedirectResult Gone() => Redirect($"/scenarios?melding={notices.Add(Notice.Refused([IndexModel.Gone]))}");
 }

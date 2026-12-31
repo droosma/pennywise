@@ -125,19 +125,19 @@ public sealed class PartsModel(
 
         var difference = Bills.Differences(_payments).FirstOrDefault(open => open.Payment.Id == id);
         if (difference is null || (seen ?? "") != Seen)
-            return Redirected("Nothing is saved: this question changed in the meantime.");
+            return Redirected(Notice.Refused(["Nothing is saved: this question changed in the meantime."]));
 
         if (part == "new")
             return Redirect($"/transacties/rekening/{id}?new=true&terug=%2Ftransacties%2Fvragen");
 
         if (!long.TryParse(part, out var line) || difference.Parts.All(known => known.LineId != line))
-            return Redirected("Nothing is saved. Choose which part it is.");
+            return Redirected(Notice.Refused(["Nothing is saved. Choose which part it is."]));
 
         var parts = difference.Parts
             .Select(known => known.LineId == line ? known with { Amount = known.Amount + difference.Amount } : known)
             .ToList();
         if (parts.Any(known => known.Amount == 0m || (known.LineId == line && known.Amount < 0m)))
-            return Redirected($"Nothing is saved: the difference is more than {Words.Line(line)}. Change the parts by hand.");
+            return Redirected(Notice.Refused([$"Nothing is saved: the difference is more than {Words.Line(line)}. Change the parts by hand."]));
 
         var every = Standing() is not null;
         return Keep(parts, every ? Start(Bills.Since(_payment, _payments)) : null);
@@ -311,7 +311,7 @@ public sealed class PartsModel(
         if (unknown != 0m)
             text.Add($"{Dutch.Euro(Math.Abs(unknown))} stays unknown.");
 
-        return Redirected([.. text]);
+        return Redirected(new Notice(text));
     }
 
     private IActionResult ChangeBudget(long lineId)
@@ -341,10 +341,10 @@ public sealed class PartsModel(
         return Page();
     }
 
-    private RedirectResult Redirected(params string[] text)
+    private RedirectResult Redirected(Notice notice)
     {
         var target = Back.Length > 0 ? Back : $"/transacties/anders/{_payment.Id}";
-        return Redirect(PaymentReturn.To(target, notices.Add(new Notice(text)), _payment.Id, "#saved"));
+        return Redirect(PaymentReturn.To(target, notices.Add(notice), _payment.Id, "#saved"));
     }
 
     private PageResult Stale()

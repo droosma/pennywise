@@ -170,7 +170,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var refused = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "330,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "109,99")]);
 
-        Assert.Contains("add up to € 659,99, but the payment is € 660,00. The difference is € 0,01 too little.", refused);
+        Assert.Contains("<p>The parts add up to € 659,99.</p>\n<p>That is € 0,01 too little, so nothing is saved.</p>", refused);
         Assert.Contains($"name=\"Parts[{waste}]\" value=\"109,99\"", refused);
         Assert.Contains("Make the parts add up to save this", refused);
         Assert.Contains("Save this split</button>", refused);
@@ -214,7 +214,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var refused = await Post(browser, $"{Page}?handler=Split&key={key}", ("Lines", $"{property}"),
             ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "99,99"));
 
-        Assert.Contains("The difference is € 0,01 too little.", refused);
+        Assert.Contains("That is € 0,01 too little, so nothing is saved.", refused);
 
         var changed = await Post(browser, $"{Page}?handler=Split&key={key}", ("Lines", $"{property}"),
             ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
@@ -445,6 +445,10 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         Assert.Contains("Saved: Voorbeeld, 1 payment on Wonen · Water", saved);
         Assert.Contains("Also placed at once from other open questions: 1 payment.", saved);
+        Assert.Matches(
+            "<p class=\"muted\">A rule is made for payments like this\\.</p>\\s*<details>\\s*<summary>The rule</summary>\\s*" +
+            $"<p class=\"muted\">From now on: money you pay to account {Water}[^<]*goes to Wonen · Water\\.</p>\\s*</details>\\s*" +
+            "<p class=\"muted\">Also placed at once from other open questions: 1 payment\\.</p>", saved);
         Assert.Contains("There are no open questions.", saved);
         Assert.Contains("Questions (0)</a>", saved);
         Assert.Empty(Store.Unplaced());

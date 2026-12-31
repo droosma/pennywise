@@ -63,6 +63,20 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_without_some_columns_names_them_behind_one_click()
+    {
+        var browser = await SignedIn();
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page,
+            Header.Replace(";Omschrijving", "").Replace(";Referentie", "")));
+
+        Assert.Contains("2 columns are missing.", page);
+        Assert.Contains("<summary>Which columns</summary>", page);
+        Assert.Contains("<bdi>“Omschrijving”</bdi>", page);
+        Assert.Contains("<bdi>“Referentie”</bdi>", page);
+    }
+
+    [Fact]
     public async Task New_known_and_asked_rows_add_up_and_a_changed_row_is_an_error()
     {
         var browser = await SignedIn();
@@ -236,7 +250,7 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "10,00")),
             Account("Lasten", "Bills")));
 
-        Assert.Contains("Lasten is now used for this, not Oud.", page);
+        Assert.Matches("<section class=\"news \" role=\"status\">\\s*<h3>Lasten is now used for this, not Oud\\.</h3>", page);
         var stored = Store.Accounts().Single(account => account.Number == Bills).Id;
         Assert.Equal(stored, _host.Services.GetRequiredService<BalanceStore>().BillsAccount);
     }

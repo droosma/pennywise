@@ -240,9 +240,8 @@ public abstract class AnswerPageModel(
         var due = Math.Abs(latest.Amount);
         if (total != due)
             return Refuse(
-                $"The parts add up to {Dutch.Euro(total)}, but the payment is {Dutch.Euro(due)}. " +
-                $"The difference is {Dutch.Euro(Math.Abs(due - total))} {(total < due ? "too little" : "too much")}. " +
-                "Nothing is saved.",
+                $"The parts add up to {Dutch.Euro(total)}.\n" +
+                $"That is {Dutch.Euro(Math.Abs(due - total))} {(total < due ? "too little" : "too much")}, so nothing is saved.",
                 "Make the parts add up to save this");
 
         var budgeted = Split.ByBudget(latest.Amount, chosen, latest.Date)

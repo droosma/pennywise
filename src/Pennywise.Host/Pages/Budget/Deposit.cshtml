@@ -38,7 +38,7 @@
     }
     if (Model.Orders.Count > 0)
     {
-        messages.Add(Shown.Of(PageMessages.Orders(Model.Orders)));
+        messages.Add(Shown.Of(PageMessages.Orders(Model.Orders, link: false)));
     }
 }
 <partial name="_Messages" model="new Messages(messages)" />
