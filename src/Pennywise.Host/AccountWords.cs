@@ -12,15 +12,20 @@ public static class AccountWords
 
     public static string Transfers(int count) => count == 1 ? "1 transfer" : $"{count} transfers";
 
-    public static string Counts(IReadOnlyList<Payment> counting, string lines, bool saved)
+    public static string Counts(IReadOnlyList<Payment> counted, long accountId, string lines, bool saved)
     {
-        var into = counting.Where(payment => payment.Transaction.Amount < 0).ToList();
-        var back = counting.Where(payment => payment.Transaction.Amount > 0).ToList();
+        var onLines = counted
+            .Select(payment => payment.Parts
+                .Where(part => part.OtherAccountId == accountId && part.LineId is not null)
+                .Sum(part => part.Amount))
+            .ToList();
+        var into = counted.Where(payment => payment.Transaction.Amount < 0).ToList();
+        var back = onLines.Where(amount => amount > 0).ToList();
         var verb = saved ? (into.Count == 1 ? "counts" : "count") : "will count";
-        var text = $"{Transfers(into.Count)}, together {Dutch.Euro(-into.Sum(payment => payment.Transaction.Amount))}, " +
+        var text = $"{Transfers(into.Count)}, together {Dutch.Euro(-onLines.Where(amount => amount < 0).Sum())}, " +
             $"{verb} on {lines}.";
         if (back.Count > 0)
-            text += $" {Transfers(back.Count)} back, {Dutch.Euro(back.Sum(payment => payment.Transaction.Amount))}, " +
+            text += $" {Transfers(back.Count)} back, {Dutch.Euro(back.Sum())}, " +
                 (saved ? (back.Count == 1 ? "lowers it." : "lower it.") : "will lower it.");
 
         return text;

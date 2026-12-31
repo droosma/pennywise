@@ -11,6 +11,12 @@ public static class AccountPurposes
     public static bool CanHaveOne(Account account, long? billsAccount) =>
         account.Kind is not (AccountKind.Joint or AccountKind.Bills) && account.Id != billsAccount;
 
+    public static IReadOnlyList<AccountPurpose> Active(
+        IReadOnlyList<AccountPurpose> purposes, IReadOnlyList<Account> accounts, long? billsAccount) =>
+        purposes
+            .Where(purpose => accounts.Any(account => account.Id == purpose.AccountId && CanHaveOne(account, billsAccount)))
+            .ToList();
+
     public static IReadOnlyList<Account> ToAsk(
         IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, IReadOnlyList<AccountPurpose> purposes, long? billsAccount) =>
         accounts
@@ -46,8 +52,10 @@ public static class AccountPurposes
     public static IReadOnlyList<Payment> Open(IReadOnlyList<Payment> payments, long accountId) =>
         payments.Where(payment => payment.AccountId == accountId && payment.Parts.Count == 0).ToList();
 
-    public static IReadOnlySet<long> Held(IReadOnlyList<Payment> payments, IReadOnlyList<AccountPurpose> purposes) =>
-        purposes
+    public static IReadOnlySet<long> Held(
+        IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, IReadOnlyList<AccountPurpose> purposes,
+        long? billsAccount) =>
+        Active(purposes, accounts, billsAccount)
             .Where(purpose => purpose.LineIds.Count > 0 && purpose.Shops == ShopsAnswer.Unanswered)
             .SelectMany(purpose => Open(payments, purpose.AccountId))
             .Select(payment => payment.Id)

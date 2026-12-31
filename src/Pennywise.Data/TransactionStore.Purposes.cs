@@ -51,7 +51,7 @@ public sealed partial class TransactionStore
         PurposeChanged?.Invoke();
     }
 
-    public IReadOnlyDictionary<long, Placement> PlaceForAccounts(IReadOnlyList<BudgetLine> lines)
+    public IReadOnlyDictionary<long, Placement> PlaceForAccounts(IReadOnlyList<BudgetLine> lines, long? billsAccount)
     {
         if (Purposes().All(purpose => purpose.Shops != ShopsAnswer.All))
             return new Dictionary<long, Placement>();
@@ -61,7 +61,7 @@ public sealed partial class TransactionStore
             var placed = new Dictionary<long, Placement>();
             var rules = RuleStore.All(connection, transaction);
             var own = ReadAccounts(connection, transaction);
-            foreach (var purpose in ReadPurposes(connection, transaction))
+            foreach (var purpose in AccountPurposes.Active(ReadPurposes(connection, transaction), own, billsAccount))
             {
                 if (purpose is not { Shops: ShopsAnswer.All, LineIds: [var line] })
                     continue;

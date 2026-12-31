@@ -16,7 +16,8 @@ public sealed class OpenQuestions(
     public IReadOnlyList<OpenPayment> Payments()
     {
         var elsewhere = together.Read().Payments.ToHashSet();
-        elsewhere.UnionWith(AccountPurposes.Held(transactions.Payments(), transactions.Purposes()));
+        elsewhere.UnionWith(AccountPurposes.Held(
+            transactions.Payments(), transactions.Accounts(), transactions.Purposes(), balances.BillsAccount));
         return Unplaced().Where(payment => !elsewhere.Contains(payment.Id)).ToList();
     }
 
@@ -24,7 +25,7 @@ public sealed class OpenQuestions(
     {
         var accounts = transactions.Accounts();
         var payments = transactions.Payments();
-        return transactions.Purposes()
+        return AccountPurposes.Active(transactions.Purposes(), accounts, balances.BillsAccount)
             .Where(purpose => purpose is { LineIds.Count: > 0, Shops: ShopsAnswer.Unanswered })
             .Select(purpose => new HeldPayments(
                 accounts.Single(account => account.Id == purpose.AccountId), purpose.LineIds,
@@ -57,8 +58,11 @@ public sealed class OpenQuestions(
     private HashSet<long> WithoutModel()
     {
         var purposes = transactions.Purposes();
-        return purposes.Where(purpose => purpose.LineIds.Count > 0).Select(purpose => purpose.AccountId)
-            .Concat(AccountPurposes.ToAsk(transactions.Payments(), transactions.Accounts(), purposes, balances.BillsAccount)
+        var accounts = transactions.Accounts();
+        return AccountPurposes.Active(purposes, accounts, balances.BillsAccount)
+            .Where(purpose => purpose.LineIds.Count > 0)
+            .Select(purpose => purpose.AccountId)
+            .Concat(AccountPurposes.ToAsk(transactions.Payments(), accounts, purposes, balances.BillsAccount)
                 .Select(account => account.Id))
             .ToHashSet();
     }
