@@ -369,6 +369,27 @@ public sealed class TogetherPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bill_that_still_needs_its_transfer_placed_is_asked_under_its_own_heading()
+    {
+        var browser = await SignedIn();
+        Budget.AddLine(new NewLine("joint", "Home", "Insurance", null, LineKind.Bill,
+            new AmountVersion(800m, Rhythm.Yearly, null)), User);
+        await Import(browser, Out("01-03-2026", "800,00", 1, "Insurer"),
+            Row("01-03-2026", "Bijschrijvingen", "800,00", Bills, "Household"));
+        Store.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
+
+        var listed = await Get(browser);
+
+        Assert.Contains("<h2>Paid from the bills account</h2>", listed);
+        Assert.Contains("Yes: the transfer is placed, and the bill still gets its budget line.", listed);
+
+        var saved = await TogetherForms.Yes(browser, Assert.Single(TogetherForms.Asks(listed)));
+
+        Assert.Contains(": paid from Bills</p>", saved);
+        Assert.Equal("Insurer", Assert.Single(Store.Unplaced()).Transaction.CounterName);
+    }
+
+    [Fact]
     public async Task Money_from_savings_is_proposed_from_that_account()
     {
         var browser = await SignedIn();

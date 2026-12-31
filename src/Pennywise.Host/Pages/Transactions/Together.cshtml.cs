@@ -67,7 +67,13 @@ public sealed class TogetherModel(
                 ? guess.Payments.Select(payment => payment.Id).Where(id => id == one).ToList()
                 : found.Unanswered(guess).Where(id => guess.Group is not null || Open(guess, id)).ToList();
             var asShown = guess.Group is not null || month is not null || payments.Count == months;
-            if (asShown && payments.Count > 0 && payments.All(id => Open(guess, id)))
+            if (!asShown)
+            {
+                found.Refused = (guess.Key, "Nothing is saved: a month was answered already.");
+                return Back(visit!, Anchor(found, guess, month));
+            }
+
+            if (payments.Count > 0 && payments.All(id => Open(guess, id)))
             {
                 try
                 {
@@ -85,7 +91,7 @@ public sealed class TogetherModel(
         }
     }
 
-    public IActionResult OnPostUndo(string? visit, string? answer)
+    public IActionResult OnPostUndo(string? visit, string? answer, long? month)
     {
         if (visits.Find(visit) is not { } found)
             return Old();
@@ -96,21 +102,44 @@ public sealed class TogetherModel(
                 return Old();
 
             var guess = found.Guesses.Single(guess => guess.Key == given.Guess);
-            long? month = guess.Group is null && given.Payments.Count < guess.Payments.Count() ? given.Payments[0] : null;
-            if (given.Saved.Count > 0 && store.Undo(given.Saved, null) is null)
+            var undone = guess.Group is null && month is { } one && given.Payments.Contains(one)
+                ? Only(given, one)
+                : given;
+            var at = guess.Group is null && undone.Payments.Count < guess.Payments.Count()
+                ? undone.Payments[0]
+                : (long?)null;
+            if (undone.Saved.Count > 0 && store.Undo(undone.Saved, null) is null)
             {
                 found.Refused = (guess.Key, "Not undone: somebody changed a deposit after it. Nothing is changed.");
                 return Back(visit!, Anchor(found, guess, null));
             }
 
-            foreach (var group in given.Groups)
+            foreach (var group in undone.Groups)
                 settlements.Undo(group);
-            settlements.Allow(given.Declined);
-            found.Answers.Remove(given);
+            settlements.Allow(undone.Declined);
 
-            return Back(visit!, Anchor(found, guess, month));
+            var index = found.Answers.IndexOf(given);
+            found.Answers.RemoveAt(index);
+            if (undone.Payments.Count < given.Payments.Count)
+                found.Answers.Insert(index, Without(given, undone.Payments[0]));
+
+            return Back(visit!, Anchor(found, guess, at));
         }
     }
+
+    private static GroupAnswer Only(GroupAnswer answer, long month) => answer with
+    {
+        Payments = [month],
+        Declined = answer.Declined.Where(key => key == PersonDeposits.Declined(month)).ToList(),
+        Saved = answer.Saved.Where(payment => payment.Id == month).ToList(),
+    };
+
+    private static GroupAnswer Without(GroupAnswer answer, long month) => answer with
+    {
+        Payments = answer.Payments.Where(id => id != month).ToList(),
+        Declined = answer.Declined.Where(key => key != PersonDeposits.Declined(month)).ToList(),
+        Saved = answer.Saved.Where(payment => payment.Id != month).ToList(),
+    };
 
     private GroupAnswer Save(Guess guess, bool yes, IReadOnlyList<long> payments)
     {

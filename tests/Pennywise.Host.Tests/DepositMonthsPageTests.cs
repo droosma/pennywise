@@ -75,7 +75,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         Assert.Contains(">Yes, all 11</button>", one);
         Assert.Equal(12, Store.Unplaced().Count);
 
-        var rest = await TogetherForms.Yes(browser, TogetherForms.Ask(one, "Kim: 12 deposits"));
+        var rest = await TogetherForms.Yes(browser, TogetherForms.Ask(one, "Kim: 11 deposits, January to December"));
 
         Assert.Equal(new DateOnly(2026, 3, 1).AddDays(-4), Store.Unplaced().Single().Transaction.Date);
         Assert.Contains("Nothing is left to answer here.", rest);
@@ -83,6 +83,33 @@ public sealed class DepositMonthsPageTests : IDisposable
         var undone = await TogetherForms.Undo(browser, rest, "Kim, March");
 
         Assert.Equal("Kim, March", Assert.Single(TogetherForms.Asks(undone), ask => ask.Month is not null).Label);
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("no")]
+    public async Task Undo_at_one_month_of_the_answer_for_all_months_takes_back_only_that_month(string answer)
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        var march = TogetherForms.Ask(await Get(browser, Together), "Kim, March");
+        var one = await TogetherForms.No(browser, march);
+        var all = TogetherForms.Ask(one, "Kim: 11 deposits");
+        var rest = await (answer == "yes" ? TogetherForms.Yes(browser, all) : TogetherForms.No(browser, all));
+        var (unplaced, declined) = (Store.Unplaced().Count, Declined());
+
+        var undone = await TogetherForms.Undo(browser, rest, "Kim, April");
+
+        Assert.Equal(answer == "yes" ? unplaced + 1 : unplaced, Store.Unplaced().Count);
+        Assert.Equal(answer == "yes" ? declined : declined - 1, Declined());
+        Assert.Equal("Kim, April", Assert.Single(TogetherForms.Asks(undone), ask => ask.Month is not null).Label);
+        Assert.Contains("aria-label=\"Undo Kim, May\"", undone);
+
+        var again = await TogetherForms.Undo(browser, undone, "Kim, May");
+
+        Assert.Equal(
+            ["Kim, April", "Kim, May"],
+            TogetherForms.Asks(again).Where(ask => ask.Month is not null).Select(ask => ask.Label));
     }
 
     [Fact]
@@ -93,9 +120,14 @@ public sealed class DepositMonthsPageTests : IDisposable
         var all = TogetherForms.Ask(await Get(browser, Together), "Kim: 12");
         await TogetherForms.Yes(browser, TogetherForms.Ask(await Get(browser, Together), "Kim, March"));
 
-        var late = await TogetherForms.Yes(browser, all);
+        var response = await TemporaryHost.Submit(browser, Together, $"{Together}?handler=Answer",
+            ("visit", all.Visit), ("item", all.Item), ("answer", "yes"), ("months", all.Months!));
+
+        Assert.Equal($"{Together}?bezoek={all.Visit}#q0", response.Headers.Location!.ToString());
+        var late = await Follow(browser, response);
 
         Assert.Equal(11, Store.Unplaced().Count);
+        Assert.Contains("<p role=\"alert\"><strong>Nothing is saved: a month was answered already.</strong></p>", late);
         Assert.Contains("March: answered already", late);
         Assert.Contains(">Yes, all 11</button>", late);
     }
@@ -357,6 +389,8 @@ public sealed class DepositMonthsPageTests : IDisposable
         Assert.Single(Store.Unplaced());
         Assert.Empty(Store.PersonAccounts());
     }
+
+    private int Declined() => _host.Services.GetRequiredService<SettlementStore>().Declined().Count;
 
     private void Execute(string sql)
     {

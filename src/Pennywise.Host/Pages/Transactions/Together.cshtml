@@ -171,7 +171,7 @@ else
 @if (visit.AnswerFor(guess, id) is { } answer)
 {
 <span class="done"><span aria-hidden="true">✓</span> @month: @Meaning(answer)</span><span class="n done">@Dutch.Amount(deposit.Payment.Transaction.Amount)</span>
-await Undo(answer, $"{person.Person}, {month}");
+await Undo(answer, $"{person.Person}, {month}", id);
 }
 else if (Model.Open(guess, id))
 {
@@ -197,7 +197,7 @@ else
 </div>
 @if (open.Count > 0)
 {
-<form class="yn" method="post" asp-page-handler="Answer" aria-label="@Sentence(person)">
+<form class="yn" method="post" asp-page-handler="Answer" aria-label="@Sentence(person.Person, open)">
 <input type="hidden" name="visit" value="@Model.VisitKey">
 <input type="hidden" name="item" value="@guess.Key">
 <input type="hidden" name="months" value="@open.Count">
@@ -243,11 +243,15 @@ else
 </details>
     }
 
-    async Task Undo(GroupAnswer answer, string label)
+    async Task Undo(GroupAnswer answer, string label, long? month = null)
     {
 <form method="post" asp-page-handler="Undo">
 <input type="hidden" name="visit" value="@Model.VisitKey">
 <input type="hidden" name="answer" value="@answer.Id">
+@if (month is not null)
+{
+<input type="hidden" name="month" value="@month">
+}
 <button class="undo" aria-label="Undo @label">Undo</button>
 </form>
     }
@@ -272,13 +276,13 @@ else
             : $"{month}, paid {Dutch.Date(deposit.Payment.Transaction.Date)}";
     }
 
-    static string Sentence(PersonDeposits person)
+    static string Sentence(string person, IReadOnlyList<FoundDeposit> deposits)
     {
-        var (first, last) = (person.Deposits[0].Month, person.Deposits[^1].Month);
-        var count = person.Deposits.Count == 1 ? "1 deposit" : $"{person.Deposits.Count} deposits";
+        var (first, last) = (deposits[0].Month, deposits[^1].Month);
+        var count = deposits.Count == 1 ? "1 deposit" : $"{deposits.Count} deposits";
         var period = first == last ? Dutch.Month(first.Month)
             : first.Year == last.Year ? $"{Dutch.Month(first.Month)} to {Dutch.Month(last.Month)}"
             : $"{Dutch.MonthYear(first)} to {Dutch.MonthYear(last)}";
-        return $"{person.Person}: {count}, {period}";
+        return $"{person}: {count}, {period}";
     }
 }
