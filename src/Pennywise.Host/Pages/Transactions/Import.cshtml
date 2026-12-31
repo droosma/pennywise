@@ -207,7 +207,7 @@ var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
 }
 @if (Model.Unknown.Count > 0 && Model.Owners.Count == 1)
 {
-<p>A personal account needs that person in the budget first. Add a <a href="/budget/regel">budget line</a> or an <a href="/budget/inkomen">income</a> for that person.</p>
+<p>A personal account needs that person in the budget first. Add an <a href="/budget/inkomen">income</a> for that person.</p>
 }
 <partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab, at most 10 MB")' />
 @if (Model.Unknown.Count == 0)

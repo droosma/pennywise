@@ -23,6 +23,7 @@ public sealed class LineForm
     public string? StopNote { get; set; }
     public string? CorrectNote { get; set; }
     public string? Confirmed { get; set; }
+    public string? Back { get; set; }
     public long Seen { get; set; }
 }
 
@@ -32,6 +33,7 @@ public sealed class LineModel(
     TimeProvider time) : PageModel
 {
     private ReserveBook? _book;
+    private IReadOnlyList<BudgetLine> _lines = [];
 
     private ReserveBook Book => _book ??= reserves.Read();
 
@@ -43,6 +45,8 @@ public sealed class LineModel(
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public IReadOnlyList<string> Groups { get; private set; } = [];
     public IReadOnlyList<HistoryEntry> History { get; private set; } = [];
+    public IReadOnlyList<string> Persons { get; private set; } = [];
+    public IReadOnlyList<BudgetLine> Lines => _lines;
     public string? AskOwner { get; private set; }
     public int Payments { get; private set; }
 
@@ -55,7 +59,8 @@ public sealed class LineModel(
         _ => kind.ToString(),
     };
 
-    public IActionResult OnGet(long? id, string? melding, string? fout, string? bedrag, string? vanaf)
+    public IActionResult OnGet(long? id, string? melding, string? fout, string? bedrag, string? vanaf,
+        string? groep, string? van)
     {
         if (!Load(id))
             return Missing();
@@ -64,6 +69,12 @@ public sealed class LineModel(
         Form = Stored(DateOnly.TryParseExact(vanaf, DateFormat, out var at) ? at : null);
         if (Line is not null && Dutch.TryAmount(bedrag ?? "", out var amount))
             Form.Amount = Input(amount);
+        if (Line is null && Clean(groep) is { } group)
+        {
+            (Form.Group, Form.Back) = (group, "budget");
+            Form.Owner = van is not null && Owners.Contains(van) ? van : Form.Owner;
+        }
+
         return Page();
     }
 
@@ -218,8 +229,19 @@ public sealed class LineModel(
     {
         var version = ReadAmount();
         var (group, name, part) = ReadNames();
+        Form.NewOwner = null;
         var owner = ReadOwner(Form);
         var kind = ReadKind(Form.Kind);
+
+        if (!Errors.ContainsKey("Group") && !Errors.ContainsKey("Name"))
+        {
+            (group, name) = LineNames.Spelled(_lines, owner, group, name);
+            if (version.From is { } from && LineNames.Taken(_lines, owner, group, name, part, from) is { } taken
+                && !SentBefore(taken, new NewLine(owner, group, name, part, kind, version)))
+                Errors["Part"] = taken.Part is null
+                    ? $"{taken.Name} is already in {taken.Group}. Fill in for whom, or which part, this one is."
+                    : $"{taken.Name}, {taken.Part} is already in {taken.Group}. Fill in somebody or something else.";
+        }
 
         if (Errors.Count > 0)
             return Page();
@@ -227,6 +249,12 @@ public sealed class LineModel(
         var id = store.AddLine(new NewLine(owner, group, name, part, kind, version), UserId, Clean(Form.Note), Form.Seen);
         return Added(id, version);
     }
+
+    private bool SentBefore(BudgetLine taken, NewLine line) =>
+        (taken.Owner, taken.Group, taken.Name, taken.Part, taken.Kind, taken.Versions[0])
+            == (line.Owner, line.Group, line.Name, line.Part, line.Kind, line.Amount)
+        && _changes.Any(change => change.Kind == ChangeKind.LineAdded && change.LineId == taken.Id
+            && change.UserId == UserId && change.Id > Form.Seen);
 
     private IActionResult Change(BudgetLine line)
     {
@@ -271,11 +299,22 @@ public sealed class LineModel(
         var lines = store.Lines();
         var line = lines.Single(other => other.Id == id);
         var from = version.From!.Value;
-        return Redirected(id, new ChangeNotice(
+        var notice = new ChangeNotice(
             $"Added: {Named(line.Name, line.Part)}", null, AmountText.Of(version), $"{From(from, null)}, until you stop it",
             Total(line.Owner, lines.Where(other => other.Id != id).ToList(), lines, from),
-            ChangeNotice.See(line.Owner, from), OtherReading(id, version.Amount, from)));
+            ChangeNotice.See(line.Owner, from), OtherReading(id, version.Amount, from));
+        if (Form.Back is null)
+            return Redirected(id, notice);
+
+        var anchor = line.On(Today(time)) is null ? GroupAnchor(line.Group) : $"regel-{id}";
+        return Redirect(BudgetAddress(line.Owner, line.Group, anchor, notices.Add(notice)));
     }
+
+    public static string GroupAnchor(string group) => $"group-{Uri.EscapeDataString(group)}";
+
+    public static string BudgetAddress(string owner, string group, string anchor, string? message = null) =>
+        $"/budget?van={Uri.EscapeDataString(owner)}&open={Uri.EscapeDataString(group)}"
+        + (message is null ? "" : $"&melding={message}") + $"#{anchor}";
 
     private RedirectResult Changed(BudgetLine before, AmountVersion version, long change)
     {
@@ -444,6 +483,9 @@ public sealed class LineModel(
         var changes = store.Changes();
         var lines = store.Lines();
         Owners = BudgetView.Owners(lines, store.Incomes());
+        _lines = lines;
+        Persons = Owners.Concat(users.Persons()).Where(person => person != BudgetView.Joint)
+            .Distinct().Order(StringComparer.Ordinal).ToList();
         Groups = lines.Select(line => line.Group).Distinct().Order(StringComparer.CurrentCulture).ToList();
         Line = lines.SingleOrDefault(line => line.Id == id);
         History = BudgetForms.History(changes.Where(change => id is not null && change.LineId == id), users, time);

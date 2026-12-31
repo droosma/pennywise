@@ -9,7 +9,7 @@
     var action = line is null ? "/budget/regel" : $"/budget/regel/{line.Id}";
 }
 <div class="sheet">
-<p class="links"><a href="/budget">Back to the budget</a>@if (line is not null)
+<p class="links"><a href="@Back()">Back to the budget</a>@if (line is not null)
 {
 <a href="/transacties?regel=@line.Id">Payments of this line</a>
 }</p>
@@ -28,6 +28,12 @@
 {
 <p class="notice">This line stops on @Dutch.Date(stopped).</p>
 }
+@if (line is null)
+{
+    await AddForm();
+}
+else
+{
 <form class="form" method="post" action="@action">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
@@ -52,10 +58,6 @@
 <input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")">
 </label>
 @{ Error("From"); }
-@if (line is null)
-{
-    await KindAndOwner();
-}
 <label>Group
 <input type="text" name="Group" value="@form.Group" list="groups" aria-invalid="@Invalid("Group")">
 </label>
@@ -80,6 +82,7 @@
 @{ Error("Note"); }
 <button>Save</button>
 </form>
+}
 @if (line is not null)
 {
 <section id="correct">
@@ -129,7 +132,125 @@ else
 }
 </div>
 
+@if (line is null)
+{
+<script src="/edit.js" defer></script>
+}
+
 @functions {
+    string Back() => Model.Line is null && Model.Form.Back is not null && Model.Form.Group is { } group
+        ? LineModel.BudgetAddress(Model.Form.Owner ?? BudgetView.Joint, group, LineModel.GroupAnchor(group))
+        : "/budget";
+
+    bool Focus(string field) =>
+        new[] { "Name", "Part", "Amount", "Every", "From", "Kind", "Group", "Owner", "Note" }
+            .FirstOrDefault(Model.Errors.ContainsKey) == field;
+
+    static bool Same(string? one, string? other) => string.Equals(one, other?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    async Task AddForm()
+    {
+        var form = Model.Form;
+        var lines = Model.Lines;
+        var group = Pennywise.Host.BudgetForms.Clean(form.Group);
+        var name = Pennywise.Host.BudgetForms.Clean(form.Name);
+        var names = lines.Where(line => group is null || Same(line.Group, group)).Select(line => line.Name).Distinct();
+        var parts = Model.Persons.Concat(lines
+            .Where(line => (group is null || Same(line.Group, group)) && Same(line.Name, name))
+            .Select(line => line.Part).OfType<string>()).Distinct();
+        var known = System.Text.Json.JsonSerializer.Serialize(lines.Select(line => new[] { line.Group, line.Name, line.Part }));
+<form class="add" method="post" action="/budget/regel" data-add data-lines="@known" data-persons="@System.Text.Json.JsonSerializer.Serialize(Model.Persons)">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@form.Seen">
+<input type="hidden" name="Back" value="@form.Back">
+<label>What is it?
+<input type="text" name="Name" list="names" autocomplete="off" value="@form.Name" aria-invalid="@Invalid("Name")" autofocus="@Focus("Name")">
+</label>
+<datalist id="names">
+@foreach (var option in names)
+{
+<option value="@option"></option>
+}
+</datalist>
+@{ Error("Name"); }
+<label>For whom, or which part?
+<small>For example Kim, or Interest. Leave it empty when there is only one.</small>
+<input type="text" name="Part" list="parts" autocomplete="off" value="@form.Part" aria-invalid="@Invalid("Part")" autofocus="@Focus("Part")">
+</label>
+<datalist id="parts">
+@foreach (var option in parts)
+{
+<option value="@option"></option>
+}
+</datalist>
+@{ Error("Part"); }
+<label>Amount
+<input class="n" type="text" inputmode="decimal" name="Amount" value="@form.Amount" aria-invalid="@Invalid("Amount")" autofocus="@Focus("Amount")">
+</label>
+@{ Error("Amount"); }
+<div class="pair">
+<label>Every
+<input type="text" inputmode="numeric" name="Every" value="@form.Every" aria-invalid="@Invalid("Every")" autofocus="@Focus("Every")">
+</label>
+<label>Period
+<select name="Unit">
+<option value="@BudgetForms.Months" selected="@(form.Unit == BudgetForms.Months)">months</option>
+<option value="@BudgetForms.Weeks" selected="@(form.Unit == BudgetForms.Weeks)">weeks</option>
+<option value="@BudgetForms.Years" selected="@(form.Unit == BudgetForms.Years)">years</option>
+</select>
+</label>
+</div>
+@{ Error("Every"); }
+<label>Counts from
+<input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")" autofocus="@Focus("From")">
+</label>
+@{ Error("From"); }
+<fieldset class="lines">
+<legend>Kind</legend>
+@{ KindOption(LineKind.Bill, "it always comes"); }
+@{ KindOption(LineKind.Reserve, "only when it is needed, stays at one year's amount"); }
+@{ KindOption(LineKind.Saving, "goes to another account"); }
+<details open="@(form.Kind == nameof(LineKind.Refund))">
+<summary>More</summary>
+@{ KindOption(LineKind.Refund, "money that comes back"); }
+</details>
+</fieldset>
+@{ Error("Kind"); }
+<label>In which group?
+<input type="text" name="Group" list="groups" autocomplete="off" value="@form.Group" aria-invalid="@Invalid("Group")" autofocus="@Focus("Group")">
+</label>
+<datalist id="groups">
+@foreach (var option in Model.Groups)
+{
+<option value="@option"></option>
+}
+</datalist>
+@{ Error("Group"); }
+<label>Who pays?
+<select name="Owner" aria-invalid="@Invalid("Owner")" autofocus="@Focus("Owner")">
+<option value="@BudgetView.Joint" selected="@(form.Owner == BudgetView.Joint)">@IndexModel.Label(BudgetView.Joint)</option>
+@foreach (var person in Model.Persons)
+{
+<option value="@person" selected="@(form.Owner == person)">@person, from their own account</option>
+}
+</select>
+<small>Somebody missing? <a href="/budget/inkomen">Enter their income</a> first.</small>
+</label>
+@{ Error("Owner"); }
+<label>Note (can be empty)
+<textarea name="Note" rows="2" autofocus="@Focus("Note")">@form.Note</textarea>
+</label>
+@{ Error("Note"); }
+<p class="preview" data-preview hidden></p>
+<button>Save</button>
+</form>
+    }
+
+    void KindOption(LineKind kind, string meaning)
+    {
+<label class="option"><input type="radio" name="Kind" value="@kind" checked="@(Model.Form.Kind == kind.ToString())" autofocus="@(Focus("Kind") && kind == LineKind.Bill)"><span>@LineModel.KindLabel(kind): @meaning</span></label>
+    }
+
     string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
 
     async Task KindAndOwner()

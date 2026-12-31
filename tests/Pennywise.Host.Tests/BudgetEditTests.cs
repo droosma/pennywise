@@ -184,7 +184,6 @@ public sealed class BudgetEditTests : IDisposable
     [InlineData("Group", 100)]
     [InlineData("Name", 100)]
     [InlineData("Part", 100)]
-    [InlineData("NewOwner", 100)]
     [InlineData("Note", 500)]
     public async Task A_text_that_is_too_long_on_the_line_form_saves_nothing(string field, int most)
     {
@@ -195,6 +194,19 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Contains($"<p class=\"error\">Use at most {most} characters.", await Html(response));
         Assert.Empty(Store.Changes());
+    }
+
+    [Fact]
+    public async Task An_owner_that_is_too_long_on_the_correct_form_saves_nothing()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+
+        var response = await Post(browser, $"/budget/regel/{id}?handler=Correct",
+            Correction(Seen(id), "Bill", "joint", newOwner: new string('a', 101)));
+
+        Assert.Contains("<p class=\"error\">Use at most 100 characters.", await Html(response));
+        Assert.Single(Store.Changes());
     }
 
     [Fact]
@@ -531,8 +543,10 @@ public sealed class BudgetEditTests : IDisposable
     {
         var browser = await SignedIn();
         Store.AddIncome(new Income("Robin", 3000, null), User);
+        var id = Add(10);
 
-        await Saved(browser, "/budget/regel", With(Fields(0, "10", "2027-03-01"), ("Owner", chosen), ("NewOwner", typed)));
+        await Post(browser, $"/budget/regel/{id}?handler=Correct",
+            Correction(Seen(id), "Bill", chosen, newOwner: typed));
 
         Assert.Equal(owner, Assert.Single(Store.Lines()).Owner);
     }

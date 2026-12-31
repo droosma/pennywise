@@ -8,6 +8,26 @@ The menu item `Budget` (`/budget`) shows one budget with the totals per month an
 
 To fill an empty budget, use the [start sheet](#start-sheet) or add the lines yourself with `Add a line` and `Enter an income`.
 
+## Add a line
+
+`Add a line` opens the form for a new line. Each group also ends with `Add to <group>`. That link opens the form with the group and the budget filled in, and after `Save` you come back to the group.
+
+| On the form | What to put in it |
+|---|---|
+| `What is it?` | The name of the line. The form offers the names of the chosen group |
+| `For whom, or which part?` | A person or a part, for example Kim or Interest. Leave it empty when there is only one. The form offers the persons, and the parts that this name already has |
+| `Amount`, `Every`, `Period` | How much and how often |
+| `Counts from` | From when |
+| `Kind` | One of the [kinds](#kinds). `Refund` is under `More` |
+| `In which group?` | The group |
+| `Who pays?` | `Joint`, or a person, who pays from their own account. A person who is missing needs an income first |
+
+Below the fields, a preview shows where the line goes and what it costs per year, for example `People > Medicines > Kim, € 250,00 per year`. Without script there is no preview.
+
+When a name gets its first part, the line that had no part shows as `Other` on the screen. Its amount counts once. The form uses the spelling of a group and a name that the budget already has.
+
+The form refuses a line when the budget has a line with the same group, name and part, and that line does not stop before the new one starts.
+
 ## Lines
 
 ### Kinds
@@ -79,7 +99,7 @@ A new amount does not replace the old one. It has a date from which it counts (`
 
 | You want to | Do this |
 |---|---|
-| Add a line | `Add a line`. The line counts from its date. Before that date it is not in the budget |
+| Add a line | [`Add a line`](#add-a-line). The line counts from its date. Before that date it is not in the budget |
 | Change an amount or a rhythm | [In the row of the line](#change-an-amount-in-its-row). The old values count until the new date |
 | Correct a wrong amount | Save the right amount with the same date |
 | Stop a line | Select the line, then `Name, group, stop, history`, and use `Stop from`. The line counts until that date. A line that stops on its start date never counts |
