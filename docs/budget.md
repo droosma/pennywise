@@ -58,8 +58,8 @@ The amount per month is the amount per year ÷ 12. Pennywise rounds only what it
 A personal cost can be part of a joint bill, for example a personal insurance in the package of the household. Tick `Paid through the joint account` on the form of a new line or on the page of the line. Only a personal line has this tick. The history keeps each change of it. The tick has no date: it also counts for the past. When you move the line to the joint budget, the tick goes away.
 
 - The line stays in the budget of the person. The joint total, the shares and the scenario costs do not change.
-- A payment of the joint account can be split over joint lines and this line. The list of lines shows it under `Personal, paid through joint`. A rule can name it.
-- The transaction list and `Place differently` say when such a bill is more or less than its lines. They say it only when all lines have the same rhythm.
+- A payment of the joint account or the bills account can be split over joint lines and this line. The list of lines shows it under `Personal, paid through joint`. A rule can name it.
+- The transaction list and `Place differently` say when such a bill is more or less than its lines. They say it only when all lines have the same rhythm and no line is a reserve or a refund.
 - The person deposits their share plus this amount per month.
 - A bill or a reserve with this tick that does not come every month is in the [pot](pot.md), because the bills account pays it.
 

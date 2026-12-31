@@ -56,7 +56,7 @@ if (own.Any(costs => costs is not null))
 }
 @for (var index = 0; index < named.Count; index++)
 {
-<a href="/budget/regel/@named[index].LineId">@named[index].Name</a>@(index < named.Count - 1 ? ", " : "")
+<a href="/budget/regel/@named[index].LineId">@named[index].Title</a>@(index < named.Count - 1 ? ", " : "")
 }</span>
 @foreach (var costs in own)
 {
@@ -102,10 +102,10 @@ else
 }
 @for (var index = 0; index < lines.Count; index++)
 {
-<a href="/budget/regel/@lines[index].LineId">@lines[index].Name</a>@(index < lines.Count - 1 ? ", " : ".")
+<a href="/budget/regel/@lines[index].LineId">@lines[index].Title</a>@(index < lines.Count - 1 ? ", " : ".")
 }</p>
 }
-@if (Model.Persons.Count == 0)
+@if (now.Shares.Count == 0 && next.Shares.Count == 0)
 {
 <p class="notice">There is no income yet, so the total is not divided. <a href="/budget/inkomen">Enter the incomes</a></p>
 }

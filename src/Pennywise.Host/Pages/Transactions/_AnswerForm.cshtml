@@ -19,7 +19,7 @@
     var offer = splitting ? null : host.OfferFor(question);
     const string ThroughJointHeading = "Personal, paid through joint";
     var fromJoint = host.Words.Accounts.Any(account =>
-        account.Id == question.Latest.AccountId && account.Kind == AccountKind.Joint);
+        account.Id == question.Latest.AccountId && account.Kind is AccountKind.Joint or AccountKind.Bills);
 }
 <form id="@(card.Unsaved ? "pending" : "answer")" class="answer" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
 @if (host.Seen is { } seen)

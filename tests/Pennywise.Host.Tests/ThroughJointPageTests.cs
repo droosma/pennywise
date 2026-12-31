@@ -113,6 +113,60 @@ public sealed class ThroughJointPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_incomes_the_page_still_says_that_the_total_is_not_divided()
+    {
+        var browser = await SignedIn();
+        Transactions.AddAccount(Joint, "Joint account", AccountKind.Joint, "joint");
+        Line("joint", "Home insurance", 3000m);
+        Budget.AddLine(new NewLine("Sam", "Insurance", "Bicycle insurance", null, LineKind.Bill,
+            new AmountVersion(25m, Rhythm.Monthly, null), true), User);
+
+        var page = await Get(browser, "/budget/inleg");
+
+        Assert.Contains("There is no income yet, so the total is not divided.", page);
+        Assert.Contains("href=\"/budget/inkomen\">Enter the incomes</a>", page);
+    }
+
+    [Fact]
+    public async Task A_new_amount_of_only_a_marked_line_makes_the_start_page_say_that_the_deposit_changes()
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: true);
+        var address = $"/budget/regel/{bicycle}";
+        await TemporaryHost.Submit(browser, address, address,
+            ("Amount", "27"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Group", "Insurance"),
+            ("Name", "Bicycle insurance"), ("ThroughJoint", "true"),
+            ("Seen", $"{Budget.Changes().Where(change => change.LineId == bicycle).Max(change => change.Id)}"));
+        var outlook = _host.Services.GetRequiredService<ReserveReader>().Read()
+            .Outlook(Budget.Lines(), Budget.Incomes(), new(2026, 12, 31));
+
+        var page = await Get(browser, "/");
+
+        Assert.Equal(outlook.Now.Total, outlook.Next.Total);
+        Assert.Equal(outlook.Now.Shares, outlook.Next.Shares);
+        Assert.True(outlook.Differs);
+        Assert.Contains("From 1 January 2027 the deposit changes. Bicycle insurance of Sam has a new amount: € 2,00 more. <a href=\"/budget/inleg\">See the deposit</a>", page);
+    }
+
+    [Theory]
+    [InlineData(AccountKind.Bills)]
+    [InlineData(AccountKind.Joint)]
+    public async Task A_question_of_an_account_that_pays_the_bill_has_the_heading(AccountKind kind)
+    {
+        var browser = await SignedIn();
+        Sample(through: true);
+        const string other = "NL00TEST0000000005";
+        Transactions.AddAccount(other, "Other account", kind, "joint");
+        Transactions.Import(
+            [new BankTransaction(other, "other", new(2026, 12, 20), -25m, "NL00TEST0000000009", "Sample insurer", "Transfer", "Sample", null, null)],
+            "knab.csv", User);
+
+        var page = await Get(browser, "/transacties/vragen");
+
+        Assert.Contains("<summary><span>Personal, paid through joint</span>", page);
+    }
+
+    [Fact]
     public async Task A_question_of_the_joint_account_lists_the_line_under_its_own_heading()
     {
         var browser = await SignedIn();

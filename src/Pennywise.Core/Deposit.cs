@@ -8,7 +8,10 @@ public sealed record DepositMonth(DateOnly Month, decimal Total, IReadOnlyList<S
         + (Own.FirstOrDefault(costs => costs.Owner == person)?.PerMonth ?? 0m);
 }
 
-public sealed record OwnCostLine(long LineId, string Name, decimal PerMonth);
+public sealed record OwnCostLine(long LineId, string Name, decimal PerMonth, string? Part = null)
+{
+    public string Title => Part is null ? Name : $"{Name} ({Part})";
+}
 
 public sealed record OwnCosts(string Owner, decimal PerMonth, IReadOnlyList<OwnCostLine> Lines)
 {
@@ -23,12 +26,12 @@ public sealed record OwnCosts(string Owner, decimal PerMonth, IReadOnlyList<OwnC
             return [];
         }
 
-        if (Lines.FirstOrDefault(line => IsNear(missing, line.PerMonth)) is { } one)
-        {
-            return [one];
-        }
-
-        return IsNear(missing, PerMonth) ? Lines : [];
+        return Lines.Select(line => (Amount: line.PerMonth, Named: (IReadOnlyList<OwnCostLine>)[line]))
+            .Append((Amount: PerMonth, Named: Lines))
+            .Where(candidate => IsNear(missing, candidate.Amount))
+            .OrderBy(candidate => Math.Abs(missing - candidate.Amount))
+            .Select(candidate => candidate.Named)
+            .FirstOrDefault() ?? [];
     }
 
     private static bool IsNear(decimal amount, decimal of) => Math.Abs(amount - of) <= of * Near;
@@ -73,13 +76,13 @@ public static class Deposits
         var added = Added(lines, reserves, month);
         return lines
             .Where(line => line.ThroughJoint && line.Owner != BudgetView.Joint && line.On(month) is not null)
-            .Select(line => (line.Owner, Line: new OwnCostLine(line.Id, line.Title,
-                Cents(added.TryGetValue(line.Id, out var perMonth) ? perMonth : line.PerMonth(month)))))
+            .Select(line => (line.Owner, Line: new OwnCostLine(line.Id, line.Name,
+                Cents(added.TryGetValue(line.Id, out var perMonth) ? perMonth : line.PerMonth(month)), line.Part)))
             .Where(own => own.Line.PerMonth != 0m)
             .GroupBy(own => own.Owner, own => own.Line)
             .OrderBy(person => person.Key, StringComparer.Ordinal)
             .Select(person => new OwnCosts(person.Key, person.Sum(line => line.PerMonth),
-                person.OrderByDescending(line => line.PerMonth).ThenBy(line => line.Name, StringComparer.Ordinal).ToList()))
+                person.OrderByDescending(line => line.PerMonth).ThenBy(line => line.Title, StringComparer.Ordinal).ToList()))
             .ToList();
     }
 
