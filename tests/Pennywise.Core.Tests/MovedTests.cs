@@ -44,6 +44,9 @@ public sealed class MovedTests
         var second = Pay(40m, Savings, new PlacedPart(40m, null, 3, null, null, null));
         var answered = cost with { Parts = [new PlacedPart(-100m, 7, null, null, "sam", null)] };
         var later = Pay(-60m, Company);
+        later = later with { Transaction = later.Transaction with { Date = first.Transaction.Date } };
+        cost = cost with { Transaction = cost.Transaction with { Date = first.Transaction.Date.AddDays(-5) } };
+        answered = answered with { Transaction = cost.Transaction };
         Linked[] linked = [new(cost.Id, first.Id, 3), new(cost.Id, second.Id, 3)];
 
         var before = Propose([cost, first, second], []);

@@ -163,6 +163,55 @@ public sealed class MovedPageTests : IDisposable
         Assert.Empty(Store.Linked());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Two_earlier_answers_that_share_a_transfer_can_be_undone_in_both_orders(bool outsideFirst)
+    {
+        var browser = await Start(savingsAccountKnown: false);
+        var vet = Line("Pets", "Vet");
+        await Import(browser, Out("01-03-2026", "60,00", "Vet"), Out("01-03-2026", "40,00", "Groomer"),
+            FromSavings("01-03-2026", "100,00"));
+        var account = Store.AddAccount(Savings, "Pets savings", AccountKind.Pot, "joint");
+        var members = Store.Payments()
+            .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))
+            .ToList();
+        var first = members.First(member => member.Transaction.Amount < 0);
+        Settlement.Settle(
+            [new Together(first, members.Where(member => member.Id != first.Id).ToList(), PaidWith.PaidBack, null, 0m)],
+            User);
+        var before = Parts();
+        Assert.Null(Assert.Single(Payment(100m).Parts).OtherAccountId);
+        var outside = await Choose(browser, await Get(browser), "outside");
+        var placed = await Choose(browser, outside, $"lines:{vet}");
+        Assert.Equal(account, Assert.Single(Payment(100m).Parts).OtherAccountId);
+        string[] order = outsideFirst ? ["Vet", "Groomer"] : ["Groomer", "Vet"];
+
+        var one = await TogetherForms.Undo(browser, placed, order[0]);
+
+        Assert.DoesNotContain("Not undone", one);
+        Assert.Equal(account, Assert.Single(Payment(100m).Parts).OtherAccountId);
+
+        var both = await TogetherForms.Undo(browser, one, order[1]);
+
+        Assert.DoesNotContain("Not undone", both);
+        Assert.Equal(before, Parts());
+        Assert.Empty(Store.Linked());
+    }
+
+    [Fact]
+    public async Task A_rule_for_outside_the_budget_does_not_name_the_savings_of_this_payment()
+    {
+        var browser = await Start();
+        await Import(browser, Out("01-03-2026", "88,00", "Vet"), FromSavings("01-03-2026", "88,00"));
+
+        await Choose(browser, await Get(browser), "outside", always: true);
+        await Import(browser, Out("01-04-2026", "54,00", "Vet"));
+
+        Assert.Equal("Paid from Pets savings", Assert.Single(Payment(-88m).Parts).Reason);
+        Assert.Equal("Not in the budget", Assert.Single(Payment(-54m).Parts).Reason);
+    }
+
     [Fact]
     public async Task The_next_payment_to_the_same_party_gets_the_line_by_its_rule()
     {

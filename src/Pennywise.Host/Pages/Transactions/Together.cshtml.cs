@@ -233,7 +233,7 @@ public sealed class TogetherModel(
         else if (choice == OutsideChoice)
         {
             var reason = Words.Outside(moved);
-            target = new RuleTarget.Outside(reason);
+            target = new RuleTarget.Outside(Words.OutsideAlways);
             placement = moved.Earlier ? null : new Placement.Outside(reason);
             meaning = "not in the budget";
         }
