@@ -77,6 +77,7 @@ public sealed partial class ImportTests : IDisposable
             [("changed.csv", Csv(Row("T1", "01-12-2026", "15,00")))]));
 
         Assert.Equal(["Not saved"], Statuses(page));
+        Assert.Contains("<h2>Nothing is saved</h2>", page);
         Assert.Contains("1 row is not saved.", page);
         Assert.Contains("File: <bdi>changed.csv</bdi>", page);
     }

@@ -4,7 +4,8 @@
   const form = input?.form, box = input?.closest('.drop'), list = form?.querySelector('.progress');
   const withFiles = event => event.dataTransfer?.types.includes('Files');
   const plural = count => count === 1 ? '1 file' : `${count} files`;
-  let running = false;
+  const same = file => `${file.name}|${file.size}|${file.lastModified}`;
+  let running = false, waiting = [];
 
   const over = input && box.querySelector('.drop-text').appendChild(document.createElement('strong'));
   if (over) over.className = 'drop-over';
@@ -14,7 +15,10 @@
   const line = text => Object.assign(document.createElement('li'), { textContent: text });
   const leftOut = (name, file) => Object.assign(document.createElement('input'), { type: 'hidden', name, value: file });
 
-  const take = files => {
+  const take = added => {
+    const again = new Set(added.map(same));
+    const files = [...waiting.filter(file => !again.has(same(file))), ...added];
+    waiting = [];
     for (const field of form.querySelectorAll('input[data-left]')) field.remove();
     const chosen = new DataTransfer(), lines = [], left = [], refused = [];
     for (const file of files) {
@@ -49,13 +53,14 @@
 
     if (form.checkValidity()) form.requestSubmit();
     else {
+      waiting = files;
       list.replaceChildren(...refused, line(`${plural(chosen.files.length)} chosen. Fill in the account and press Import.`));
       form.reportValidity();
     }
   };
 
   const still = () => box?.classList.remove('dragging');
-  input?.addEventListener('change', () => take([...input.files]));
+  input?.addEventListener('change', () => { if (!running) take([...input.files]); });
   form?.addEventListener('submit', () => {
     running = true;
     if (!list.children.length) list.replaceChildren(...[...input.files].map(file => line(`${file.name}: importing…`)));
@@ -63,6 +68,7 @@
   addEventListener('pageshow', event => {
     if (!event.persisted || !form) return;
     running = false;
+    waiting = [];
     form.reset();
     list.replaceChildren();
   });
