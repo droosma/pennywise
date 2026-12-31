@@ -5,6 +5,8 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Transactions;
 
+public sealed record BillQuestion(Difference Difference, string Title, string Ask);
+
 [ExpiredForm]
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
@@ -33,6 +35,10 @@ public sealed class QuestionsModel(
     public override string SaveLabel => "Save and next";
 
     public IReadOnlyList<Question> Questions { get; private set; } = [];
+
+    public IReadOnlyList<Difference> Differences { get; private set; } = [];
+
+    public BillQuestion? Higher { get; private set; }
 
     public int Guessed { get; private set; }
 
@@ -521,7 +527,28 @@ public sealed class QuestionsModel(
         Questions = open.Questions();
         _together = together.Read();
         Together = _together.Count;
+        ReadDifferences();
         ReadThoughts();
+    }
+
+    private void ReadDifferences()
+    {
+        var payments = Store.Payments();
+        Differences = Bills.Differences(payments);
+        Higher = null;
+        if (Differences.Count == 0)
+            return;
+
+        var first = Differences[0];
+        var date = Dutch.Date(Bills.Since(first.Payment, payments));
+        var amount = Dutch.Euro(Math.Abs(first.Amount));
+        var standing = Bills.PartyKey(first.Payment.Transaction) is { } party
+            && _rules.SaidOnce(first.Payment.Id) is null
+            && Bills.For(party, first.Payment.Transaction.Date, _rules.Bills()) is not null;
+        var ask = standing
+            ? $"This bill is {amount} {(first.Amount > 0 ? "higher" : "lower")} since {date}. Which part is it?"
+            : $"{amount} of this bill of {date} is not divided yet. Which part is it?";
+        Higher = new BillQuestion(first, Words.Read(first.Payment.Transaction).Title, ask);
     }
 
     private void ReadThoughts()

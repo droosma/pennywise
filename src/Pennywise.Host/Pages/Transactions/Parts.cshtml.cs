@@ -1,0 +1,382 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Pages.Transactions;
+
+public sealed record PartRow(
+    BudgetLine Line, string Name, string Under, AmountVersion Budgeted, string Typed, bool Comparable, decimal? More, DateOnly ChangeFrom, bool Wrong);
+
+public sealed class PartsForm
+{
+    public List<long> Lines { get; set; } = [];
+
+    public Dictionary<long, string?> Amounts { get; set; } = [];
+
+    public long? Add { get; set; }
+
+    public bool Every { get; set; }
+
+    public bool New { get; set; }
+}
+
+[ExpiredForm]
+public sealed class PartsModel(
+    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices,
+    ProposalStore proposals, BankNames names) : PageModel
+{
+    private const decimal Rounding = 0.02m;
+
+    private const string Changed = "This payment was changed in the meantime. Nothing is saved. Below is how it is now.";
+
+    private IReadOnlyList<Payment> _payments = [];
+
+    private Payment _payment = null!;
+
+    private bool _ownAccount;
+
+    public PlacementWords Words { get; private set; } = null!;
+
+    public Payment Payment => _payment;
+
+    public Question Question { get; private set; } = null!;
+
+    public string Back { get; private set; } = "";
+
+    public string? Refused { get; private set; }
+
+    public string? Message { get; private set; }
+
+    public string? Done { get; private set; }
+
+    public IReadOnlyList<PartRow> Rows { get; private set; } = [];
+
+    public IReadOnlyList<BudgetLine> Choices { get; private set; } = [];
+
+    public PartsForm Form { get; private set; } = new();
+
+    public DateOnly? From { get; private set; }
+
+    public DateOnly? Since { get; private set; }
+
+    public bool Higher { get; private set; }
+
+    public decimal Together { get; private set; }
+
+    public decimal Paid => -_payment.Transaction.Amount;
+
+    public decimal Left => Math.Abs(Paid - Together) <= Rounding ? 0m : Paid - Together;
+
+    public string Seen => string.Join(';', _payment.Parts);
+
+    public string? Impossible => _payment.Transaction.Amount >= 0m
+        ? "Only a payment that went out has parts."
+        : _ownAccount
+            ? "This payment is a transfer between your own accounts, so it has no parts."
+            : null;
+
+    public IActionResult OnGet(long id, string? terug, string? fout, [FromQuery(Name = "new")] bool isNew)
+    {
+        if (!Load(id, terug))
+            return Missing();
+
+        if (fout == "verlopen")
+            Message = "The page had expired. Nothing is saved. Try again.";
+        if (Impossible is null)
+            Start(isNew);
+
+        return Page();
+    }
+
+    public IActionResult OnPost(long id, string? terug, string? seen, [FromForm(Name = "do")] string? press, PartsForm form)
+    {
+        if (!Load(id, terug))
+            return Missing();
+
+        if (Impossible is not null)
+            return Page();
+
+        if ((seen ?? "") != Seen)
+            return Stale();
+
+        Form = form;
+        Form.Lines = Form.Lines.Distinct().Where(line => Choices.Any(known => known.Id == line)).ToList();
+        Add();
+        var (verb, line) = Press(press);
+        if (verb == "drop")
+            Drop(line);
+
+        Show();
+        return verb switch
+        {
+            "save" => Save(),
+            "change" => ChangeBudget(line),
+            _ => Page(),
+        };
+    }
+
+    public IActionResult OnPostWhich(long id, string? seen, string? part)
+    {
+        if (!Load(id, "/transacties/vragen"))
+            return Missing();
+
+        var difference = Bills.Differences(_payments).FirstOrDefault(open => open.Payment.Id == id);
+        if (difference is null || (seen ?? "") != Seen)
+            return Redirected("Nothing is saved: this question changed in the meantime.");
+
+        if (part == "new")
+            return Redirect($"/transacties/rekening/{id}?new=true&terug=%2Ftransacties%2Fvragen");
+
+        if (!long.TryParse(part, out var line) || difference.Parts.All(known => known.LineId != line))
+            return Redirected("Nothing is saved. Choose which part it is.");
+
+        var parts = difference.Parts
+            .Select(known => known.LineId == line ? known with { Amount = known.Amount + difference.Amount } : known)
+            .ToList();
+        if (parts.Any(known => known.Amount == 0m || (known.LineId == line && known.Amount < 0m)))
+            return Redirected($"Nothing is saved: the difference is more than {Words.Line(line)}. Change the parts by hand.");
+
+        var every = Standing() is not null;
+        return Keep(parts, every ? Start(Bills.Since(_payment, _payments)) : null);
+    }
+
+    private BillParts? Standing() =>
+        rules.SaidOnce(_payment.Id) is null && Bills.PartyKey(_payment.Transaction) is { } party
+            ? Bills.For(party, _payment.Transaction.Date, rules.Bills())
+            : null;
+
+    private DateOnly Start(DateOnly since)
+    {
+        var counting = Bills.PartyKey(_payment.Transaction) is { } party
+            ? Bills.For(party, _payment.Transaction.Date, rules.Bills())?.From
+            : null;
+        return counting > since ? counting.Value : since;
+    }
+
+    private void Start(bool isNew)
+    {
+        var (lines, amounts) = Before();
+        Form = new PartsForm
+        {
+            Lines = lines,
+            Amounts = amounts.ToDictionary(part => part.Key, part => (string?)BudgetForms.Input(part.Value)),
+            Every = Bills.PartyKey(_payment.Transaction) is not null
+                && Bills.PaidTo(_payment, _payments).Count > 1
+                && rules.SaidOnce(_payment.Id) is null,
+            New = isNew,
+        };
+        Show();
+    }
+
+    private (List<long> Lines, Dictionary<long, decimal> Amounts) Before()
+    {
+        var date = _payment.Transaction.Date;
+        var known = rules.SaidOnce(_payment.Id)
+            ?? (Bills.PartyKey(_payment.Transaction) is { } party ? Bills.For(party, date, rules.Bills()) : null);
+        if (known is not null)
+        {
+            var parts = known.Parts.Where(part => Choices.Any(line => line.Id == part.LineId)).ToList();
+            return (parts.Select(part => part.LineId).ToList(), parts.ToDictionary(part => part.LineId, part => part.Amount));
+        }
+
+        var chosen = LinesOf(_payment);
+        if (chosen.Count == 0)
+        {
+            chosen = Bills.PaidTo(_payment, _payments)
+                .Where(other => other.Id != _payment.Id)
+                .Reverse()
+                .Select(LinesOf)
+                .FirstOrDefault(lines => lines.Count > 0) ?? [];
+        }
+
+        if (chosen.Count == 0
+            && Core.Rules.Match(_payment.Transaction, Words.Accounts, rules.All()) is RuleTarget.Lines named)
+        {
+            chosen = named.Ids.ToList();
+        }
+
+        var lines = Choices.Where(line => chosen.Contains(line.Id)).ToList();
+        return (lines.Select(line => line.Id).ToList(),
+            lines.ToDictionary(line => line.Id, line => Bills.Budgeted(line, date).Amount));
+    }
+
+    private List<long> LinesOf(Payment payment) => payment.Parts
+        .Where(part => part.LineId is { } id && Choices.Any(line => line.Id == id))
+        .Select(part => part.LineId!.Value)
+        .ToList();
+
+    private void Add()
+    {
+        if (Form.Add is not { } id || Form.Lines.Contains(id) || Choices.FirstOrDefault(line => line.Id == id) is not { } line)
+            return;
+
+        var left = Paid - Form.Lines.Sum(known => Typed(known) ?? 0m);
+        Form.Amounts[id] = BudgetForms.Input(
+            Form.New && left != 0m ? left : Bills.Budgeted(line, _payment.Transaction.Date).Amount);
+        Form.Lines.Add(id);
+        Form.New = false;
+    }
+
+    private void Drop(long line)
+    {
+        if (Form.Lines.Count == 1 && Form.Lines[0] == line)
+        {
+            Refused = "A bill has at least one part. Add another part first, then take this one out.";
+            return;
+        }
+
+        Form.Lines.Remove(line);
+    }
+
+    private static (string? Verb, long Line) Press(string? press) =>
+        press?.Split(':') is [var verb, var id] && long.TryParse(id, out var line) ? (verb, line) : (press, 0);
+
+    private decimal? Typed(long line) =>
+        Dutch.TryAmount(Form.Amounts.GetValueOrDefault(line) ?? "", out var amount) && amount != 0m ? amount : null;
+
+    private void Show()
+    {
+        var date = _payment.Transaction.Date;
+        var paid = Bills.PaidTo(_payment, _payments);
+        var lines = Form.Lines.Select(id => Choices.Single(line => line.Id == id)).ToList();
+        var usual = lines.GroupBy(line => Bills.Budgeted(line, date).Rhythm).MaxBy(group => group.Count())?.Key;
+        Since = Bills.Since(_payment, _payments);
+        Higher = paid.TakeWhile(other => other.Id != _payment.Id)
+            .Any(other => other.Transaction.Date < Since && -other.Transaction.Amount < Paid);
+        From = Bills.PartyKey(_payment.Transaction) is null ? null : Start(Since.Value);
+        Together = lines.Sum(line => Typed(line.Id) ?? 0m);
+        Rows = lines.Select(line =>
+        {
+            var budgeted = Bills.Budgeted(line, date);
+            var comparable = Bills.SameRhythm(budgeted.Rhythm, paid.Select(other => other.Transaction.Date).ToList(), usual!.Value);
+            var typed = Typed(line.Id);
+            var start = From ?? date;
+            return new PartRow(line, line.Part ?? line.Name, Under(line), budgeted, Form.Amounts.GetValueOrDefault(line.Id) ?? "",
+                comparable, comparable && typed is { } amount && amount != budgeted.Amount ? amount - budgeted.Amount : null,
+                budgeted.From > start ? budgeted.From.Value : start, Refused is not null && typed is null);
+        }).ToList();
+    }
+
+    private string Under(BudgetLine line)
+    {
+        var where = line.Part is null ? line.Group : $"{line.Group} · {line.Name}";
+        return line.Owner == BudgetView.Joint
+            ? where
+            : $"{where} · own costs of {AccountForm.Label(AccountForm.Owners(users), line.Owner)}";
+    }
+
+    private IActionResult Save()
+    {
+        if (Form.Lines.Count == 0)
+        {
+            Refused = "Add at least one part.";
+            return Page();
+        }
+
+        if (Form.Lines.Any(line => Typed(line) is null))
+        {
+            Refused = "Enter an amount for each part, such as 1.234,56. To leave a line out, take it out. Nothing is saved.";
+            Show();
+            return Page();
+        }
+
+        return Keep(Form.Lines.Select(line => new BillPart(line, Typed(line)!.Value)).ToList(),
+            Form.Every ? From : null);
+    }
+
+    private RedirectResult Keep(IReadOnlyList<BillPart> parts, DateOnly? from)
+    {
+        var userId = CurrentUser.From(User)!.Id;
+        var question = Question;
+        store.SayWhatIsInIt(_payment.Id, parts, from, userId);
+        proposals.Forget(Core.Questions.Key(question));
+
+        var title = Words.Read(_payment.Transaction).Title;
+        var count = parts.Count == 1 ? "1 part" : $"{parts.Count} parts";
+        var text = new List<string> { $"Saved: {title} is divided over {count}." };
+        if (from is { } start)
+        {
+            var others = store.DivideAgain(Bills.PartyKey(_payment.Transaction)!, budget.Lines(), userId)
+                + importer.PlaceUnplaced().Count;
+            text.Add($"Every bill from {Dutch.Date(start)} is divided in this way." +
+                (others > 0 ? $" Also divided now: {AnswerPageModel.Count(others)}." : ""));
+        }
+
+        var unknown = Bills.Divide(Paid, new BillParts(0, "", parts, from)).Unknown;
+        if (unknown != 0m)
+            text.Add($"{Dutch.Euro(Math.Abs(unknown))} stays unknown.");
+
+        return Redirected([.. text]);
+    }
+
+    private IActionResult ChangeBudget(long lineId)
+    {
+        if (Rows.FirstOrDefault(row => row.Line.Id == lineId) is not { Comparable: true } row
+            || Typed(lineId) is not { } amount || amount < 0m)
+        {
+            Refused = "The budget is not changed: enter an amount of more than zero for this part.";
+            return Page();
+        }
+
+        var from = row.ChangeFrom;
+        try
+        {
+            budget.ChangeAmount(lineId, new AmountVersion(amount, row.Budgeted.Rhythm, from), null,
+                CurrentUser.From(User)!.Id);
+        }
+        catch (InvalidOperationException)
+        {
+            Refused = $"The budget is not changed: {row.Name} is stopped on {Dutch.Date(from)}.";
+            return Page();
+        }
+
+        Done = $"Saved in the budget: {row.Name} is {Dutch.Euro(amount)} from {Dutch.Date(from)}.";
+        ReadLines();
+        Show();
+        return Page();
+    }
+
+    private RedirectResult Redirected(params string[] text)
+    {
+        var target = Back.Length > 0 ? Back : $"/transacties/anders/{_payment.Id}";
+        return Redirect($"{target}{(target.Contains('?') ? '&' : '?')}melding={notices.Add(new Notice(text))}#saved");
+    }
+
+    private PageResult Stale()
+    {
+        Message = Changed;
+        ModelState.Clear();
+        Start(false);
+        return Page();
+    }
+
+    private void ReadLines()
+    {
+        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
+        Choices = Words.Lines.Where(line => !(_payment.Transaction.Date >= line.StoppedFrom)).ToList();
+    }
+
+    private bool Load(long id, string? terug)
+    {
+        _payments = store.Payments();
+        if (_payments.SingleOrDefault(payment => payment.Id == id) is not { } payment)
+            return false;
+
+        _payment = payment;
+        if (Url.IsLocalUrl(terug) && terug.StartsWith("/transacties", StringComparison.Ordinal))
+            Back = terug;
+
+        ReadLines();
+        Question = Core.Questions.Group([new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)])[0];
+        _ownAccount = Core.Rules.Match(payment.Transaction, Words.Accounts, []) is RuleTarget.Transfer;
+        return true;
+    }
+
+    private ContentResult Missing() => new()
+    {
+        StatusCode = StatusCodes.Status404NotFound,
+        ContentType = "text/plain; charset=utf-8",
+        Content = "This payment does not exist.",
+    };
+}

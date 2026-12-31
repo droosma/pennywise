@@ -110,7 +110,7 @@ public class BillsTests
     {
         PlacedPart[] unknown = [new(-2.10m, null, null, null, "aad:test:sam", null, Unknown: true)];
 
-        var count = Bills.OpenQuestions(
+        var differences = Bills.Differences(
         [
             new Payment(1, 1, Payment(-119.10m), unknown),
             new Payment(2, 1, Payment(-119.10m), unknown),
@@ -118,8 +118,32 @@ public class BillsTests
             new Payment(4, 1, Payment(-117m), []),
         ]);
 
-        Assert.Equal(2, count);
+        Assert.Equal([1L, 3L], differences.Select(difference => difference.Payment.Id));
+        Assert.Equal(2.10m, differences[0].Amount);
     }
+
+    [Fact]
+    public void The_bill_counts_from_the_first_payment_with_this_amount()
+    {
+        Payment[] paid = [Paid(1, 1, -117m), Paid(2, 2, -119.10m), Paid(3, 3, -119.10m), Paid(4, 4, -119.10m)];
+
+        Assert.Equal(new DateOnly(2026, 2, 1), Bills.Since(paid[3], paid));
+        Assert.Equal(new DateOnly(2026, 1, 1), Bills.Since(paid[0], paid));
+    }
+
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(12, 1, false)]
+    [InlineData(3, 3, true)]
+    public void A_budget_amount_is_compared_only_when_the_line_comes_as_often_as_the_bill(int every, int apart, bool same)
+    {
+        DateOnly[] paid = [new(2026, 1, 1), new DateOnly(2026, 1, 1).AddMonths(apart), new DateOnly(2026, 1, 1).AddMonths(2 * apart)];
+
+        Assert.Equal(same, Bills.SameRhythm(Rhythm.EveryMonths(every), paid, Rhythm.Monthly));
+    }
+
+    private static Payment Paid(long id, int month, decimal amount) =>
+        new(id, 1, Payment(amount) with { Date = new DateOnly(2026, month, 1) }, []);
 
     private static BillParts Parts(long id, DateOnly? from, params decimal[] amounts) =>
         new(id, Company, amounts.Select((amount, index) => new BillPart(index + 1, amount)).ToList(), from);

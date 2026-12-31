@@ -9,9 +9,9 @@
 }
 <div class="sheet narrow">
 <div class="head"><div><h1>@(Model.Active is null ? "Questions" : "What was this for?")</h1>
-@if (Model.Questions.Count > 0)
+@if (Model.Questions.Count + Model.Differences.Count is var open && open > 0)
 {
-<p class="muted"><a href="/transacties/vragen/lijst">@(Model.Questions.Count == 1 ? "1 question left" : $"{Model.Questions.Count} questions left")</a></p>
+<p class="muted"><a href="/transacties/vragen/lijst">@(open == 1 ? "1 question left" : $"{open} questions left")</a></p>
 }
 </div>
 @if (Model.SkipLink is { } skip)
@@ -50,6 +50,25 @@
 else if (Model.Notice is { } notice)
 {
 <div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
+}
+@if (Model.Higher is { } higher)
+{
+<section class="card higher">
+<p><strong>@higher.Ask</strong></p>
+<p class="muted">@higher.Title · @Dutch.Euro(-higher.Difference.Payment.Transaction.Amount)</p>
+<form method="post" asp-page="/Transactions/Parts" asp-page-handler="Which" asp-route-id="@higher.Difference.Payment.Id">
+<input type="hidden" name="seen" value="@string.Join(';', higher.Difference.Payment.Parts)">
+<div class="reasons">
+@foreach (var part in higher.Difference.Parts)
+{
+<label class="chip"><input type="radio" name="part" value="@part.LineId">@Model.Words.Line(part.LineId)</label>
+}
+<label class="chip"><input type="radio" name="part" value="new">It is a new part</label>
+</div>
+<button class="secondary">Save this part</button>
+</form>
+<p class="links"><a href="/transacties/rekening/@higher.Difference.Payment.Id?terug=%2Ftransacties%2Fvragen">See all parts</a></p>
+</section>
 }
 @if (Model.Active is { } active)
 {
@@ -91,6 +110,10 @@ var words = Model.PairWords;
 }
 <section class="question" id="@(active.Change is null ? null : "split")">
 <partial name="_PaidFor" model="(Model.Words.Naming, active.Question)" />
+@if (active.Change is null && active.Question.Latest.Transaction.Amount < 0 && Model.OwnAccountNumber(active.Question) is null)
+{
+<p class="links"><a href="/transacties/rekening/@active.Question.Latest.Id?terug=%2Ftransacties%2Fvragen">There is more in this bill</a></p>
+}
 @{
     var latest = active.Question.Latest;
     var here = active.Change is null ? $"vraag={latest.Id}" : $"split={active.Change}";
@@ -104,7 +127,7 @@ var words = Model.PairWords;
 @{ await Html.RenderPartialAsync("_AnswerForm", ((AnswerPageModel)Model, active)); }
 </section>
 }
-else if (Model.Questions.Count == 0)
+else if (Model.Questions.Count == 0 && Model.Differences.Count == 0)
 {
 <section class="card">
 <p>There are no open questions. <a href="/transacties/inlezen">Import a file</a></p>

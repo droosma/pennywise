@@ -44,6 +44,20 @@ public sealed class RuleStore(Database database)
         return Bills(connection, transaction);
     }
 
+    public BillParts? SaidOnce(long transactionId)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        using var command = Command(connection, transaction,
+            "SELECT id, from_date FROM bill_parts WHERE transaction_id = $id ORDER BY id DESC LIMIT 1", ("$id", transactionId));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read() || !reader.IsDBNull(1))
+            return null;
+
+        var said = reader.GetInt64(0);
+        return Bills(connection, transaction).Single(bill => bill.Id == said);
+    }
+
     internal static List<BillParts> Bills(SqliteConnection connection, SqliteTransaction transaction)
     {
         var parts = new List<(long Bill, BillPart Part)>();

@@ -62,3 +62,75 @@
     show();
   }
 }
+{
+  const form = document.querySelector('form.parts-form');
+  if (form) {
+    const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const typed = /^(-)?\s*(?:([1-9]\d{0,2}(?:\.\d{3}){1,2}|\d{1,9})(?:,(\d{1,2}))?|(\d{1,9})\.(\d{1,2}))$/;
+    const cents = text => {
+      const m = typed.exec(text.replace('€', '').trim());
+      if (!m) return 0;
+      const whole = Number((m[2] ?? m[4]).replaceAll('.', '')), part = Number((m[3] ?? m[5] ?? '').padEnd(2, '0'));
+      return (m[1] ? -1 : 1) * (whole * 100 + part);
+    };
+    const whole = n => String(Math.floor(Math.abs(n) / 100)).replace(/\B(?=(\d{3})+$)/g, '.');
+    const rest = n => ',' + String(Math.abs(n) % 100).padStart(2, '0');
+    const euro = n => `${n < 0 ? '-' : ''}€ ${whole(n)}${rest(n)}`;
+    const amounts = [...form.querySelectorAll('input.n')];
+    const together = form.querySelector('.together'), diff = form.querySelector('.r.diff'), left = form.querySelector('.left');
+    const summary = document.querySelector('.savebar .summary');
+    const show = () => {
+      const sum = amounts.reduce((total, input) => total + cents(input.value), 0);
+      let open = Math.round(Number(form.dataset.paid) * 100) - sum;
+      if (Math.abs(open) <= 2) open = 0;
+      together.innerHTML = `${sum < 0 ? '-' : ''}€ ${whole(sum)}<small>${rest(sum)}</small>`;
+      diff.hidden = open === 0;
+      left.textContent = `${euro(Math.abs(open))} ${open < 0 ? 'too much' : 'is not divided yet'}`;
+      const parts = amounts.length === 1 ? '1 part' : `${amounts.length} parts`;
+      for (const input of amounts) {
+        const differs = input.closest('.r').querySelector('.differs');
+        if (!differs) continue;
+        const typedCents = cents(input.value), more = typedCents - Math.round(Number(differs.dataset.budget) * 100);
+        differs.hidden = typedCents === 0 || more === 0;
+        differs.firstElementChild.textContent = differs.hidden ? '' : `${euro(Math.abs(more))} ${more > 0 ? 'more' : 'less'} than in the budget`;
+      }
+      summary.textContent = open === 0 ? parts : `${parts}, ${euro(Math.abs(open))} ${open < 0 ? 'too much' : 'unknown'}`;
+    };
+    form.addEventListener('input', show);
+    form.querySelector('.calculate').hidden = true;
+
+    const select = form.querySelector('select[name=Add]');
+    const find = document.createElement('input'), found = document.createElement('div');
+    find.type = 'text';
+    find.className = 'find';
+    find.placeholder = 'Type to find it, for example insurance';
+    find.autocomplete = 'off';
+    found.className = 'found';
+    select.hidden = true;
+    select.after(find, found);
+    const add = option => {
+      select.value = option.value;
+      form.requestSubmit(form.querySelector('.calculate button'));
+    };
+    const matches = () => {
+      const words = plain(find.value).split(/\s+/).filter(Boolean);
+      return words.length ? [...select.options].filter(o => o.value && words.every(w => plain(o.text).includes(w))) : [];
+    };
+    find.addEventListener('input', () => {
+      found.replaceChildren(...matches().map(option => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = option.text;
+        button.addEventListener('click', () => add(option));
+        return button;
+      }));
+    });
+    find.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = matches()[0];
+      if (first) add(first);
+    });
+    if (select.autofocus) find.focus();
+  }
+}

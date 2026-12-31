@@ -6,9 +6,13 @@ public sealed record BillParts(long Id, string PartyKey, IReadOnlyList<BillPart>
 
 public sealed record Divided(IReadOnlyList<(long LineId, decimal Amount)> Parts, decimal Unknown);
 
+public sealed record Difference(Payment Payment, IReadOnlyList<BillPart> Parts, decimal Amount);
+
 public static class Bills
 {
     private const decimal Rounding = 0.02m;
+    private const double DaysPerMonth = 30.44;
+    private const double DaysOff = 5;
 
     public static Divided Divide(decimal paid, BillParts parts)
     {
@@ -39,10 +43,60 @@ public static class Bills
 
     public static string? PartyKey(BankTransaction transaction) => PartyNames.Key(transaction);
 
-    public static int OpenQuestions(IEnumerable<Payment> payments) =>
+    public static IReadOnlyList<Difference> Differences(IEnumerable<Payment> payments) =>
         payments
             .Where(payment => payment.Parts.Any(part => part.Unknown))
-            .Select(payment => PartyKey(payment.Transaction)?.ToUpperInvariant() ?? $"#{payment.Id}")
-            .Distinct()
-            .Count();
+            .GroupBy(payment => PartyKey(payment.Transaction)?.ToUpperInvariant() ?? $"#{payment.Id}")
+            .Select(party => party.OrderBy(payment => payment.Transaction.Date).ThenBy(payment => payment.Id).First())
+            .OrderBy(payment => payment.Transaction.Date)
+            .ThenBy(payment => payment.Id)
+            .Select(payment => new Difference(
+                payment,
+                payment.Parts.Where(part => part.LineId is not null)
+                    .Select(part => new BillPart(part.LineId!.Value, -part.Amount))
+                    .ToList(),
+                -payment.Parts.Where(part => part.Unknown).Sum(part => part.Amount)))
+            .ToList();
+
+    public static IReadOnlyList<Payment> PaidTo(Payment payment, IEnumerable<Payment> payments) =>
+        PartyKey(payment.Transaction) is not { } party
+            ? [payment]
+            : payments
+                .Where(other => other.Transaction.Amount < 0m
+                    && string.Equals(PartyKey(other.Transaction), party, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(other => other.Transaction.Date)
+                .ThenBy(other => other.Id)
+                .ToList();
+
+    public static DateOnly Since(Payment payment, IEnumerable<Payment> payments) =>
+        PaidTo(payment, payments)
+            .TakeWhile(other => other.Id != payment.Id)
+            .Reverse()
+            .TakeWhile(other => Math.Abs(other.Transaction.Amount - payment.Transaction.Amount) <= Rounding)
+            .Select(other => other.Transaction.Date)
+            .DefaultIfEmpty(payment.Transaction.Date)
+            .Last();
+
+    public static AmountVersion Budgeted(BudgetLine line, DateOnly date)
+    {
+        var day = date >= line.StoppedFrom ? line.StoppedFrom.Value.AddDays(-1) : date;
+        if (day < line.Start)
+        {
+            day = line.Start.Value;
+        }
+
+        return line.IgnoringStop(day)!;
+    }
+
+    public static bool SameRhythm(Rhythm line, IReadOnlyList<DateOnly> paid, Rhythm usual)
+    {
+        if (paid.Count < 2)
+        {
+            return line == usual;
+        }
+
+        var gaps = paid.Order().Zip(paid.Order().Skip(1), (one, next) => next.DayNumber - one.DayNumber).Order().ToList();
+        var days = line.Months > 0 ? line.Months * DaysPerMonth : line.Weeks * 7;
+        return Math.Abs(gaps[gaps.Count / 2] - days) <= DaysOff;
+    }
 }

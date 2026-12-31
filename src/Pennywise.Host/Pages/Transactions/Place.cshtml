@@ -29,6 +29,10 @@
     await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, Model.Payment.Id, row,
         $"/transacties/anders/{Model.Payment.Id}?{(Model.Active is { Split.Count: > 0 } ? "split=true&" : "")}terug={Uri.EscapeDataString(Model.Back)}"));
 }
+@if (row.Amount < 0 && !Model.OwnAccount)
+{
+<p class="links"><a href="/transacties/rekening/@(Model.Payment.Id)?terug=@Uri.EscapeDataString($"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}")">There is more in this bill</a></p>
+}
 <table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {
