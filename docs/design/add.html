@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a line - Pennywise design</title>
+<link rel="icon" href="../../site/assets/icon.svg"><link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="overview.html"><img src="../../site/assets/icon.svg" alt="" width="32" height="32">Pennywise</a><nav aria-label="Menu"><a href="overview.html">Overview</a><a href="budget.html" aria-current=page>Budget</a><a href="#">Transactions</a><a href="proposals.html">Questions (6)</a><a href="#">Settings</a></nav><form class="who"><span>Sam</span><button type="button">Sign out</button></form></div></header>
+<main class="wrap">
+<div class="sheet">
+<p><a href="budget.html">Back to the budget</a></p>
+<h1>Add a line</h1>
+<form class="add">
+<label>What is it?<input list="names" value="Medicines"></label>
+<datalist id="names"><option value="Food"></option><option value="Health insurance"></option></datalist>
+<label>For whom, or which part?<small>For example Kim, or Interest. Leave it empty when there is only one.</small><input list="parts" value="Kim"></label>
+<datalist id="parts"><option value="Kim"></option><option value="Sam"></option></datalist>
+<label>Amount<input class="n" inputmode="decimal" value="250"></label>
+<div class="pair"><label>Every<input inputmode="numeric" value="1"></label><label>Period<select><option>years</option><option>months</option><option>weeks</option></select></label></div>
+<label>Counts from<input type="date" value="2027-01-01"></label>
+<fieldset class="lines"><legend>Kind</legend>
+<label class="option"><input type="radio" name="Kind" value="Bill" checked><span>Bill: it always comes</span></label>
+<label class="option"><input type="radio" name="Kind" value="Reserve"><span>Reserve: only when it is needed, stays at one year's amount</span></label>
+<label class="option"><input type="radio" name="Kind" value="Saving"><span>Saving: goes to another account</span></label>
+<details><summary>More</summary>
+<label class="option"><input type="radio" name="Kind" value="Refund"><span>Refund: money that comes back</span></label>
+</details>
+</fieldset>
+<label>In which group?<input value="People"></label>
+<label>Who pays?<select><option>Joint</option><option>Kim, from their own account</option><option>Sam, from their own account</option></select></label>
+<label>Note (can be empty)<textarea rows="2"></textarea></label>
+<p class="preview">People &gt; Medicines &gt; Kim, € 250,00 per year</p>
+<button type="button">Save</button>
+</form>
+</div>
+</main>
+</body>
+</html>

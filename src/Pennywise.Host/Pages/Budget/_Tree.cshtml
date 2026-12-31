@@ -10,7 +10,7 @@
 @foreach (var group in groups)
 {
 <details data-group="@group.Name" open="@((ViewData["Rows"] as IndexModel)?.OpenGroups.Contains(group.Name!) == true)">
-<summary class="r"><span class="name">@group.Name</span>@{ Bar(group.Total.PerYear, largest); Sums(group.Total); }</summary>
+<summary class="r" id="@(ViewData["Rows"] is IndexModel ? LineModel.GroupAnchor(group.Name!) : null)"><span class="name">@group.Name</span>@{ Bar(group.Total.PerYear, largest); Sums(group.Total); }</summary>
 @foreach (var row in group.Rows)
 {
     if (row.Rows.Count == 0)
@@ -26,6 +26,10 @@
     }
 
 }
+@if (ViewData["Rows"] is IndexModel budget)
+    {
+<p class="addto"><a href="/budget/regel?groep=@Uri.EscapeDataString(group.Name!)&amp;van=@Uri.EscapeDataString(budget.Owner)">Add to @group.Name</a></p>
+    }
 </details>
 }
 <div class="r sum"><span class="name">Total</span><span></span>@{ Sums(Model.Total); }</div>
@@ -46,7 +50,7 @@
 
     async Task Line(BudgetRow row, string level)
     {
-        var name = row.Name ?? "No part";
+        var name = row.Name ?? LineNames.NoPart;
         if (row.Full)
         {
             level += " full";

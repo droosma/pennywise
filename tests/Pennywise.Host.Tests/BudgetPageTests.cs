@@ -132,7 +132,7 @@ public sealed class BudgetPageTests : IDisposable
             "<div class=\"r line\"><span class=\"name\">Hypotheek</span><span></span>" + Sums("€ 1.010,00", "€ 12.120,00") + "</div>"
             + Line(1, "Rente", "", "€ 600,00", "€ 7.200,00")
             + Line(2, "Aflossing", "", "€ 400,00", "€ 4.800,00")
-            + Line(3, "No part", "", "€ 10,00", "€ 120,00"),
+            + Line(3, "Other", "", "€ 10,00", "€ 120,00"),
             page);
     }
 

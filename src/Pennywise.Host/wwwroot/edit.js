@@ -1,4 +1,11 @@
 {
+  const typed = /^(?:([1-9]\d{0,2}(?:\.\d{3}){1,2}|\d{1,9})(?:,(\d{1,2}))?|(\d{1,9})\.(\d{1,2}))$/;
+  const cents = text => {
+    const m = typed.exec(text.replace(/€/g, '').trim());
+    return m ? BigInt((m[1] ?? m[3]).replace(/\./g, '') + (m[2] ?? m[4] ?? '').padEnd(2, '0')) : null;
+  };
+  const abs = n => n < 0n ? -n : n;
+  const euro = c => (c < 0n ? '-' : '') + '€ ' + String(abs(c) / 100n).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(abs(c) % 100n).padStart(2, '0');
   const ready = line => {
     const field = line.querySelector('[autofocus]') || line.querySelector('input[name=Amount]');
     field.focus(); field.select?.();
@@ -23,12 +30,6 @@
 
   const form = document.querySelector('form[data-update]');
   if (form) {
-    const typed = /^(?:([1-9]\d{0,2}(?:\.\d{3}){1,2}|\d{1,9})(?:,(\d{1,2}))?|(\d{1,9})\.(\d{1,2}))$/;
-    const cents = text => {
-      const m = typed.exec(text.replace(/€/g, '').trim());
-      return m ? BigInt((m[1] ?? m[3]).replace(/\./g, '') + (m[2] ?? m[4] ?? '').padEnd(2, '0')) : null;
-    };
-    const abs = n => n < 0n ? -n : n;
     const gcd = (a, b) => b ? gcd(b, a % b) : a;
     const plus = ([n, d], times, over) => {
       const top = n * over + times * d, under = d * over, by = gcd(abs(top), under);
@@ -38,7 +39,6 @@
       const under = d * 12n, whole = (abs(n) * 2n + under) / (under * 2n);
       return n < 0n ? -whole : whole;
     };
-    const euro = c => (c < 0n ? '-' : '') + '€ ' + String(abs(c) / 100n).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(abs(c) % 100n).padStart(2, '0');
     const fields = [...form.querySelectorAll('input[data-old]')];
     const byId = new Map(fields.map(field => [field.name.slice(1), field]));
     const date = form.querySelector('input[name=From]'), shown = form.querySelector('input[name=Shown]');
@@ -106,6 +106,36 @@
     form.addEventListener('submit', () => { leaving = true; });
     addEventListener('pageshow', () => { leaving = false; });
     addEventListener('beforeunload', e => { if (unsaved && !leaving) { e.preventDefault(); e.returnValue = ''; } });
+    show();
+  }
+
+  const add = document.querySelector('form[data-add]');
+  if (add) {
+    const lines = JSON.parse(add.dataset.lines), persons = JSON.parse(add.dataset.persons);
+    const preview = add.querySelector('[data-preview]');
+    const value = name => add.elements[name].value.trim();
+    const same = (one, other) => one.toLowerCase() === other.toLowerCase();
+    const offer = (list, values) => document.getElementById(list).replaceChildren(...[...new Set(values)].map(text => new Option(text, text)));
+    const perYear = () => {
+      const amount = cents(value('Amount')), unit = value('Unit');
+      if (amount === null || !/^\d+$/.test(value('Every'))) return null;
+      const every = BigInt(value('Every'));
+      if (every < 1n || every > (unit === 'years' ? 50n : 600n)) return null;
+      const [top, under] = unit === 'weeks' ? [amount * 36525n, every * 700n] : unit === 'years' ? [amount, every] : [amount * 12n, every];
+      const year = (top * 2n + under) / (under * 2n);
+      return add.elements.Kind.value === 'Refund' ? -year : year;
+    };
+    const show = () => {
+      const group = value('Group'), name = value('Name');
+      const inGroup = lines.filter(([other]) => !group || same(other, group));
+      offer('names', inGroup.map(line => line[1]));
+      offer('parts', persons.concat(inGroup.filter(line => same(line[1], name) && line[2]).map(line => line[2])));
+      const year = perYear();
+      preview.hidden = !group || !name || year === null;
+      preview.textContent = preview.hidden ? '' : `${[group, name, value('Part')].filter(Boolean).join(' > ')}, ${euro(year).replace('€ ', '€\u00a0')} per year`;
+    };
+    add.addEventListener('input', show);
+    add.addEventListener('change', show);
     show();
   }
 }
