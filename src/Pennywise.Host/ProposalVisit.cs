@@ -10,6 +10,8 @@ public abstract record ProposalOutcome(string Id)
     public sealed record No(string Id) : ProposalOutcome(Id);
 
     public sealed record Else(string Id) : ProposalOutcome(Id);
+
+    public sealed record Divided(string Id, IReadOnlyList<string> Lines) : ProposalOutcome(Id);
 }
 
 public sealed class ProposalItem(string key, Approval shown)
