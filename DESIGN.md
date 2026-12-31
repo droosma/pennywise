@@ -201,7 +201,7 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 | the bills account | an ordinary bill, paid the ordinary way | **yes**: the payment keeps its budget line, and the other one is a transfer |
 
 - The app finds them by itself: one payment and one or two in the other direction, within 30 days, with the same sum or at most € 1 or 0,2% apart (never more than € 5), nearest in time first. Standing payments and direct debits are not looked at.
-- It only proposes. The user approves the list in one go. This comes before the model: what is settled needs no question.
+- It only proposes, and nothing is chosen beforehand (changed 2026-12-31). Each group is one small question with `Yes` and `No`, saved at once, with `Undo`. This comes before the model: what is settled needs no question.
 - **An advance that is not paid back yet** can be marked as `Paid for <person>`. The overview shows what is still open, and for whom, until it comes back. Part of it may come back.
 - A small difference is shown and stays with the account that paid.
 
@@ -237,7 +237,8 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 **Decided (2026-12-29).** The user does not go through a year of payments by hand.
 
 - The model gets groups of payments that are alike, the budget lines, and a few groups that the user placed before. It answers with fixed choices: one or more budget lines, outside the budget, or "I do not know", with a probability and a short reason.
-- **It only proposes.** Proposals above a limit (a setting, 80% to start with) are in one list with one button to approve them all. The others are ordinary questions with the proposal filled in.
+- **It only proposes.** Proposals above a limit (a setting, 80% to start with) are in one list, each with its own `Yes` and `No`, and none is chosen beforehand (changed 2026-12-31). The others are ordinary questions with the proposal on top.
+- **What the app knows goes before what the model guesses.** A monthly payment of somebody of the household into the joint account is asked as the monthly deposit of that person, and the model gets no say in it. The model never calls it "outside the budget". A payment that may belong together with another one, such as a cost that was paid from the joint account and paid back later, is asked as that pair, and nowhere else. Each payment is in one question at a time.
 - An approved proposal becomes a rule, so the next file needs no model.
 - **It stays at home.** The address of the model is a setting (any OpenAI-compatible server). The app refuses an address on the internet. It sends no account numbers.
 - **It may be away.** The model can run on a laptop that is off. The app then works as usual, and asks again when the model is back.
