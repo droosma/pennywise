@@ -157,6 +157,15 @@ public class BillsTests
         Assert.Equal(same, Bills.SameRhythm(line, paid, Rhythm.Monthly));
     }
 
+    [Theory]
+    [InlineData("2026-02-01 2026-03-01", true)]
+    [InlineData("2026-06-01 2026-07-01 2026-08-03", true)]
+    [InlineData("2026-01-03 2026-02-02 2026-03-02", true)]
+    [InlineData("2026-01-01 2026-01-29", false)]
+    [InlineData("2026-01-01 2026-01-29 2026-02-26 2026-04-23 2026-05-21", false)]
+    public void A_monthly_line_is_compared_with_a_bill_of_every_calendar_month(string dates, bool same) =>
+        Assert.Equal(same, Bills.SameRhythm(Rhythm.Monthly, dates.Split(' ').Select(DateOnly.Parse).ToList(), Rhythm.Monthly));
+
     private static Payment Paid(long id, int month, decimal amount) =>
         new(id, 1, Payment(amount) with { Date = new DateOnly(2026, month, 1) }, []);
 
