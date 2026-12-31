@@ -27,9 +27,22 @@
 @await Html.PartialAsync("/Pages/Shared/_Costs.cshtml", new Pennywise.Host.CostsShown(costs, line!.Id, $"/transacties?regel={line.Id}", true))
 </div>
 }
-@foreach (var through in Model.PaidThrough)
+@if (Model.PaidThrough is { } through)
 {
-<p class="notice">@through <a href="/transacties/rekeningen">Own accounts</a></p>
+<section class="notice">
+<div>
+<p>@through.Title</p>
+@foreach (var said in through.Lines!)
+{
+<p>@said</p>
+}
+@if (through.Rows is { } accounts)
+{
+<partial name="/Pages/Shared/_Rows.cshtml" model="accounts" />
+}
+<p class="links"><a href="@through.Link!.Url">@through.Link.Text</a></p>
+</div>
+</section>
 }
 @if (Model.Unfollowed is { } unfollowed)
 {

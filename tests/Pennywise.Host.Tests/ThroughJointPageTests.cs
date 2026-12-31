@@ -190,6 +190,24 @@ public sealed class ThroughJointPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_deposit_that_is_too_low_comes_before_the_questions()
+    {
+        var browser = await SignedIn();
+        Sample(through: true);
+        Transactions.AddAccount("NL00TEST0000000077", "Bills account", AccountKind.Bills, "joint");
+        Budget.AddLine(new NewLine(BudgetView.Joint, "Home", "Pest control", null, LineKind.Reserve,
+            new AmountVersion(120m, Rhythm.Yearly, null)), User);
+        Transactions.Place(Import(1500m, "Sam", "NL00TEST0000000001"), new Placement.Deposit("Sam", new(2026, 12, 1)),
+            new PlacedBy.Person(User));
+
+        var page = await Get(browser, "/budget/inleg");
+
+        var low = page.IndexOf("is missing for Sam in December 2026</h3>", StringComparison.Ordinal);
+        var question = page.IndexOf("What is already set aside for Pest control?", StringComparison.Ordinal);
+        Assert.InRange(low, 0, question);
+    }
+
+    [Fact]
     public async Task Two_deposits_that_are_too_low_are_counted_and_listed_by_person()
     {
         var browser = await SignedIn();

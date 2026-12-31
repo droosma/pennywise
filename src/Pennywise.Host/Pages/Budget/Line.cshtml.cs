@@ -46,7 +46,7 @@ public sealed class LineModel(
     public BudgetLine? Line { get; private set; }
     public PaymentRows? Rows => Line is null ? null : _rows ??= PaymentsOf(Line.Id);
     public LineCosts? Costs { get; private set; }
-    public IReadOnlyList<string> PaidThrough { get; private set; } = [];
+    public PageMessage? PaidThrough { get; private set; }
     public LineForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
     public object? Notice { get; private set; }
@@ -612,7 +612,7 @@ public sealed class LineModel(
         History = BudgetForms.History(changes.Where(change => id is not null && change.LineId == id), users, time);
         _changes = changes;
         Costs = Line is null ? null : CostsOf(Line);
-        PaidThrough = Line is null ? [] : AccountsOf(Line);
+        PaidThrough = Line is null ? null : PaidThroughOf(Line);
         return id is null || Line is not null;
     }
 
@@ -622,18 +622,36 @@ public sealed class LineModel(
         return paid.Rows.Count == 0 ? null : LineCosts.Of(paid, line, null, null, Today(time));
     }
 
-    private List<string> AccountsOf(BudgetLine line)
+    private PageMessage? PaidThroughOf(BudgetLine line)
     {
         var accounts = transactions.Accounts();
-        return transactions.Purposes()
+        var through = transactions.Purposes()
             .Where(purpose => purpose.LineIds.Contains(line.Id))
             .Select(purpose => accounts.Single(account => account.Id == purpose.AccountId))
             .Where(account => AccountPurposes.CanHaveOne(account, balances.BillsAccount))
-            .Select(account => AccountPurposes.OwnFrom(Book.Payments, account.Id) is { } from
-                ? $"Paid through {account.Name}. Its transfers from the joint account count here until {Dutch.Date(from.AddDays(-1))}; " +
-                    $"from {Dutch.Date(from)} the payments of its statement count."
-                : $"Paid through {account.Name}. Its transfers from the joint account count here.")
+            .Select(account => (account.Name, From: AccountPurposes.OwnFrom(Book.Payments, account.Id)))
             .ToList();
+        var link = new NoticeLink("Own accounts", "/transacties/rekeningen");
+
+        return through switch
+        {
+            [] => null,
+            [var (name, from)] => new PageMessage($"Paid through {name}.",
+                [
+                    from is { } date
+                        ? $"Its transfers from the joint account count here until {Dutch.Date(date.AddDays(-1))}. " +
+                            $"Then from {Dutch.Date(date)} the payments of its statement count."
+                        : "Its transfers from the joint account count here.",
+                ],
+                Link: link),
+            _ => new PageMessage($"Paid through {through.Count} accounts.",
+                ["Their transfers from the joint account count here."],
+                new NoticeRows(
+                    through.Select(one => new NoticeRow(one.Name, [],
+                        one.From is { } date ? $"own statement from {Dutch.Date(date)}" : null)).ToList(),
+                    BudgetForms.Count(through.Count, "account")),
+                link),
+        };
     }
 
     private IReadOnlyList<Change> _changes = [];

@@ -10,9 +10,19 @@ public static class AccountWords
     public static string And(IReadOnlyList<string> names) =>
         names.Count < 2 ? string.Join("", names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 
+    public static (string Text, NoticeRows? Rows) Short(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> lines)
+    {
+        var names = lines.Where(line => ids.Contains(line.Id)).OrderBy(line => line.Id).Select(line => line.Title).ToList();
+        if (names.Count < 3)
+            return (And(names), null);
+
+        var count = BudgetForms.Count(names.Count, "budget line");
+        return (count, new NoticeRows(names.Select(name => new NoticeRow(name, [])).ToList(), count));
+    }
+
     public static string Transfers(int count) => count == 1 ? "1 transfer" : $"{count} transfers";
 
-    public static string Counts(IReadOnlyList<Payment> counted, long accountId, string lines, bool saved)
+    public static IReadOnlyList<string> Counts(IReadOnlyList<Payment> counted, long accountId, string lines, bool saved)
     {
         var onLines = counted
             .Select(payment => payment.Parts
@@ -22,11 +32,13 @@ public static class AccountWords
         var into = counted.Where(payment => payment.Transaction.Amount < 0).ToList();
         var back = onLines.Where(amount => amount > 0).ToList();
         var verb = saved ? (into.Count == 1 ? "counts" : "count") : "will count";
-        var text = $"{Transfers(into.Count)}, together {Dutch.Euro(-onLines.Where(amount => amount < 0).Sum())}, " +
-            $"{verb} on {lines}.";
+        List<string> text =
+        [
+            $"{Transfers(into.Count)}, together {Dutch.Euro(-onLines.Where(amount => amount < 0).Sum())}, {verb} on {lines}.",
+        ];
         if (back.Count > 0)
-            text += $" {Transfers(back.Count)} back, {Dutch.Euro(back.Sum())}, " +
-                (saved ? (back.Count == 1 ? "lowers it." : "lower it.") : "will lower it.");
+            text.Add($"{Transfers(back.Count)} back, {Dutch.Euro(back.Sum())}, " +
+                (saved ? (back.Count == 1 ? "lowers it." : "lower it.") : "will lower it."));
 
         return text;
     }

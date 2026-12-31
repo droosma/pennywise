@@ -20,11 +20,17 @@ public sealed record PageMessage(
 public sealed record Shown(string Partial, object Model)
 {
     public static Shown Of(PageMessage message) => new("/Pages/Shared/_Message.cshtml", message);
+
+    public int Rank => Model is PageMessage message
+        ? message.Tone switch { "trouble" => 0, "ask" => 1, _ => 2 }
+        : 2;
 }
 
 public sealed record Messages(IReadOnlyList<Shown> Items, int Limit = Messages.Most)
 {
     public const int Most = 3;
+
+    public IReadOnlyList<Shown> Ordered { get; } = Items.OrderBy(item => item.Rank).ToList();
 }
 
 public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null)

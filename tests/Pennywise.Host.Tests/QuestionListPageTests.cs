@@ -238,7 +238,7 @@ public sealed partial class QuestionListPageTests : IDisposable
         var response = await browser.PostAsync(Page, new FormUrlEncodedContent([]));
 
         Assert.Equal($"{Page}?fout=verlopen", response.Headers.Location!.OriginalString);
-        Assert.Contains("The page had expired. Nothing is saved.", await Get(browser, $"{Page}?fout=verlopen"));
+        Assert.Contains("The page had expired, so nothing is saved.", await Get(browser, $"{Page}?fout=verlopen"));
     }
 
     [Fact]

@@ -488,6 +488,20 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_warning_about_missing_payments_comes_before_the_news_about_the_account_for_bills()
+    {
+        var browser = await SignedIn();
+        AddAccount("NL00TEST0000000005", "Oud");
+        var full = Csv([.. Enumerable.Range(1, 2000).Select(number => Row($"T{number}", "01-12-2026", "1,00"))]);
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, full, Account("Lasten", "Bills")));
+
+        var warning = page.IndexOf("Payments may be missing", StringComparison.Ordinal);
+        var news = page.IndexOf("Lasten is now used for this, not Oud.", StringComparison.Ordinal);
+        Assert.InRange(warning, 0, news);
+    }
+
+    [Fact]
     public async Task A_name_with_HTML_is_shown_as_text()
     {
         var browser = await SignedIn();
