@@ -238,6 +238,20 @@ public sealed class UpdatePageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_planned_change_of_more_lines_is_counted_and_the_lines_are_listed()
+    {
+        var browser = await SignedIn();
+        var (water, power) = (Add("Water", 20), Add("Power", 40));
+        foreach (var id in new[] { water, power })
+            Store.ChangeAmount(id, new AmountVersion(50, Rhythm.Monthly, January.AddMonths(3)), null, User);
+
+        var page = await Follow(browser, await Save(browser, ($"a{water}", "22"), ($"a{power}", "44")));
+
+        Assert.Contains("A planned change takes over on 1 April 2027 for 2 lines.", Message(page));
+        Assert.Contains("Which 2 lines Water Power", Message(page));
+    }
+
+    [Fact]
     public async Task The_message_names_only_the_amount_that_can_be_read_in_two_ways()
     {
         var browser = await SignedIn();

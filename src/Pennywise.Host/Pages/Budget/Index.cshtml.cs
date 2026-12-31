@@ -288,16 +288,27 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private string Names(IReadOnlyList<long> ids)
     {
         var lines = ids.Order().Select(id => _lines.Single(line => line.Id == id)).ToList();
-        return lines.Select(line => line.Name).Distinct().Count() == 1 && lines.All(line => line.Part is not null)
-            ? $"{lines[0].Name}, {And(lines.Select(line => line.Part!).ToList())}"
-            : lines.Count > 2 ? $"{lines.Count} lines" : And(lines.Select(Named).ToList());
+        if (PartsOfOne(lines))
+            return $"{lines[0].Name}, " +
+                (lines.Count > 2 ? $"{lines.Count} parts" : And(lines.Select(line => line.Part!).ToList()));
+
+        return lines.Count > 2 ? $"{lines.Count} lines" : And(lines.Select(Named).ToList());
     }
+
+    private static bool PartsOfOne(IReadOnlyList<BudgetLine> lines) =>
+        lines.Select(line => line.Name).Distinct().Count() == 1 && lines.All(line => line.Part is not null);
 
     private IReadOnlyList<NoticeRows> ChangedRows(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> after, DateOnly from)
     {
         var rows = new List<NoticeRows>();
-        if (Names(ids) == $"{ids.Count} lines")
-            rows.Add(new NoticeRows(ids.Order().Select(id => new NoticeRow(Named(_lines.Single(line => line.Id == id)), [])).ToList(), $"Which {ids.Count} lines"));
+        if (ids.Count > 2)
+        {
+            var lines = ids.Order().Select(id => _lines.Single(line => line.Id == id)).ToList();
+            var parts = PartsOfOne(lines);
+            rows.Add(new NoticeRows(
+                lines.Select(line => new NoticeRow(parts ? line.Part! : Named(line), [])).ToList(),
+                $"Which {lines.Count} {(parts ? "parts" : "lines")}"));
+        }
 
         var next = ids.Order().Select(id => after.Single(line => line.Id == id))
             .Select(line => (Line: line, Date: line.NextChangeAfter(from)))

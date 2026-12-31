@@ -71,7 +71,7 @@
 @{ Problem(item); }
 @if (item.Outcome is ProposalOutcome.Divided divided)
 {
-    Said(divided.Lines);
+    Said(divided.Lines, item.Key == Model.Visit.LastDivided);
 }
 else if (meaning is null)
 {
@@ -162,13 +162,13 @@ else
 
         if (Model.Divided is { } divided && divided.Key == item.Key)
         {
-            Said(divided.Lines);
+            Said(divided.Lines, true);
         }
     }
 
-    void Said(IReadOnlyList<string> lines)
+    void Said(IReadOnlyList<string> lines, bool news)
     {
-<div role="status">
+<div role="@(news ? "status" : null)">
 <p><span aria-hidden="true">✓</span> @lines[0]</p>
 @foreach (var line in lines.Skip(1))
 {

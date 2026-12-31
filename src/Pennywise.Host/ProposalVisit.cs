@@ -28,6 +28,8 @@ public sealed class ProposalVisit(IReadOnlyList<ProposalItem> items)
     public IReadOnlyList<ProposalItem> Items => items;
 
     public (string Key, string Message)? Refused { get; set; }
+
+    public string? LastDivided { get; set; }
 }
 
 public sealed class ProposalVisits : Kept<ProposalVisit>;
