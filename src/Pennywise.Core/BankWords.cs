@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -20,6 +21,8 @@ public static partial class BankWords
     public const int LongestLine = 80;
 
     private const string Edges = " -–:;,./|*+=";
+
+    private static readonly SearchValues<char> Signs = SearchValues.Create("?!#$*=_~^<>{}[]|\\");
 
     public static Readable Of(BankTransaction payment, IReadOnlyList<string> household, string? given = null)
     {
@@ -107,17 +110,34 @@ public static partial class BankWords
         if (household.Any(member => member.Equals(name, StringComparison.OrdinalIgnoreCase)))
             return true;
 
+        var members = household.Select(NameParts).Where(parts => parts.Count > 0).ToList();
+        var written = NameParts(name);
+        if (members.Any(parts => InitialsAndSurname(written, parts)))
+            return true;
+
         if (!OwnAccounts.DirectDebit([payment]))
             return false;
 
-        var members = household.Select(NameParts).Where(parts => parts.Count > 0).ToList();
-        var written = NameParts(name);
+        if (members.Any(parts => parts.Count > 1 && Same(written, parts.Skip(1))))
+            return true;
+
         var words = written.Where(part => part.Length > 1).ToList();
         var known = members.SelectMany(parts => parts).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return words.Count > 0 && words.All(known.Contains) && members.Any(parts => written.Any(part =>
             part.Equals(parts[0], StringComparison.OrdinalIgnoreCase)
             || (part.Length == 1 && parts[0].StartsWith(part, StringComparison.OrdinalIgnoreCase))));
     }
+
+    private static bool InitialsAndSurname(List<string> written, List<string> member)
+    {
+        var initials = written.TakeWhile(part => part.Length == 1).Count();
+        return member.Count > 1 && initials > 0
+            && member[0].StartsWith(written[0], StringComparison.OrdinalIgnoreCase)
+            && Same(written.Skip(initials), member.Skip(1));
+    }
+
+    private static bool Same(IEnumerable<string> one, IEnumerable<string> other) =>
+        one.SequenceEqual(other, StringComparer.OrdinalIgnoreCase);
 
     private static List<string> NameParts(string name) =>
         NamePart().Matches(name)
@@ -145,13 +165,18 @@ public static partial class BankWords
         });
         left = Removed(left, codes);
         left = Iban().Replace(left, " ");
+        left = WebAddress().Replace(left, " ");
+        left = Pointer().Replace(left, " ");
+        left = EmptyBrackets().Replace(left, " ");
         left = Tax().Replace(left, " ");
         left = PostalCode().Replace(left, " ");
         left = Labelled().Replace(left, " ");
+        left = MonthAgainstWord().Replace(left, " ");
         var words = string.Join(' ', left.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(word => !IsCode(word))
+                .Where(word => !IsCode(word) && !IsScrambled(word))
                 .Select(Quiet))
             .Trim(Edges.ToCharArray());
+        words = EmptyLabel().Replace(words, "").Trim(Edges.ToCharArray());
         return (words.Length > 0 ? char.ToUpperInvariant(words[0]) + words[1..] : "", due);
     }
 
@@ -168,6 +193,12 @@ public static partial class BankWords
         var digits = word.Count(char.IsDigit);
         var letters = word.Count(char.IsLetter);
         return digits >= 4 || (digits > 0 && digits >= letters) || (digits == 0 && letters == 0 && word != "&");
+    }
+
+    private static bool IsScrambled(string word)
+    {
+        var inner = word.TrimEnd('?', '!');
+        return inner.Any(char.IsLetter) && inner.Any(char.IsDigit) && inner.AsSpan().IndexOfAny(Signs) >= 0;
     }
 
     private static string Quiet(string word) =>
@@ -199,6 +230,31 @@ public static partial class BankWords
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z]{4})?(?: ?\d){7,26}(?![A-Za-z0-9])")]
     private static partial Regex Iban();
+
+    [GeneratedRegex(
+        @"(?:\b(?:(?:(?<!\b(?:kijk|zie)\s+)voor\s+)?(?:meer|more)\s+(?:info(?:rmatie|rmation)?|uitleg)|info(?:rmatie)?|" +
+        @"zie(?:\s+ook)?|kijk(?:\s+ook)?|ga\s+naar)\b(?:\s+(?:op|via|at|on|naar)\b)?\s*:?\s*)*" +
+        @"(?:(?:(?<![\p{L}\p{Nd}])(?:h ?t ?t ?p(?: ?s)?\s*:?\s*/\s*/\s*(?:w ?w ?w\s*\.\s*)?|w ?w ?w\s*\.\s*)" +
+        @"\S*?(?:(?:\s*\.\s*|\s+)(?:nl|com|eu|org|net)\b(?:/\S*?)?)?)|" +
+        @"(?<![\p{L}\p{Nd}@._-])(?:[a-z0-9-]{2,}(?:\.[a-z0-9-]+)*\.(?:nl|com|eu|org|net|be|info)(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
+        @"[a-z0-9-]{2,} ?\. ?(?:nl|com|eu|org|net|be|info)/\S*?)|" +
+        @"\b(?:https?|www)\b)" +
+        @"(?=[.,;:!?)]*(?:\s|$))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WebAddress();
+
+    [GeneratedRegex(@"\b(?:kijk|zie)\s+voor\b.*?(?:[.!?](?=\s|$)|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex Pointer();
+
+    [GeneratedRegex(@"\(\s*\)")]
+    private static partial Regex EmptyBrackets();
+
+    [GeneratedRegex(@"(?<=\p{Ll})(?=(?:JAN|FEB|MRT|MAART|APR|MEI|JUNI?|JULI?|AUG|SEPT?|OKT|NOV|DEC)(?!\p{L}))")]
+    private static partial Regex MonthAgainstWord();
+
+    [GeneratedRegex(@"(?:(?<![^\s,;.])(?:adres|periode|datum|betreft|omschrijving|t/m)(?![\p{L}\p{Nd}])[\s:.,;-]*)+$",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex EmptyLabel();
 
     [GeneratedRegex(
         @"(?:\b(?:incl|excl)(?:usief)?\.?\s*)?\bBTW\b(?:\s*:)?(?:\s*\d+(?:[.,]\d+)?\s*%)?(?:\s*:)?(?:\s*(?:€|EUR\b))?" +
