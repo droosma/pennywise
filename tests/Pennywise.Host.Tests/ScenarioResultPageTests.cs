@@ -61,6 +61,19 @@ public sealed partial class ScenarioResultPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Savings_below_the_amount_to_keep_with_money_left_are_not_called_a_shortage()
+    {
+        var browser = await SignedIn();
+        Add("Home", "Rent", 2000m);
+        var id = Scenario(1000m, 5000m, Income("Sam", 4000m));
+
+        var page = await Page(browser, id);
+
+        Assert.Contains("the savings are below the amount that must not be touched from the first month, January 2027.", page);
+        Assert.DoesNotContain("there is a shortage", page);
+    }
+
+    [Fact]
     public async Task Savings_that_last_are_said_to_last()
     {
         var browser = await SignedIn();
@@ -144,6 +157,34 @@ public sealed partial class ScenarioResultPageTests : IDisposable
         Assert.Equal(["€ 500,00", "€ 100,00"], Amount().Matches(Tags().Replace(cuts, "")).Select(match => match.Value));
         Assert.Contains("4 months longer", cuts);
         Assert.Contains("1 month longer", cuts);
+    }
+
+    [Theory]
+    [InlineData(100000, "does not run out either way")]
+    [InlineData(10000, "no longer runs out")]
+    public async Task A_cut_says_when_the_savings_last_with_it(int savings, string expected)
+    {
+        var browser = await SignedIn();
+        Add("Savings", "Holiday fund", 500m, LineKind.Saving);
+        Add("Home", "Rent", 900m);
+        var id = Scenario(savings, 0m, Income("Sam", 1000m));
+
+        var page = await Page(browser, id);
+
+        Assert.Contains($"<span class=\"n\">{expected}</span>", page);
+    }
+
+    [Fact]
+    public async Task A_cut_that_saves_nothing_is_not_listed_when_the_savings_last()
+    {
+        var browser = await SignedIn();
+        var fund = Add("Savings", "Holiday fund", 500m, LineKind.Saving);
+        Budget.StopLine(fund, January, User);
+        var id = Scenario(100000m, 0m, Income("Sam", 1000m));
+
+        var page = await Page(browser, id);
+
+        Assert.Contains("Nothing is cut in this scenario.", page);
     }
 
     [Fact]

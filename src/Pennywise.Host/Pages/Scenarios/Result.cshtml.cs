@@ -169,9 +169,13 @@ public sealed class ResultModel(ScenarioStore store, BudgetStore budget, Reserve
             return $"With these choices, the savings do not run out within {Runways.Horizon / 12} years.";
 
         var lasted = runway.Months.TakeWhile(other => other.Month < month).Count();
-        return lasted == 0
+        if (lasted > 0)
+            return $"With these choices, the savings are used up in {Dutch.MonthYear(month)}, after {Months(lasted)}.";
+
+        var first = runway.Months[0];
+        return first.In + first.OneOffs < first.Out
             ? $"With these choices, there is a shortage from the first month, {Dutch.MonthYear(month)}."
-            : $"With these choices, the savings are used up in {Dutch.MonthYear(month)}, after {Months(lasted)}.";
+            : $"With these choices, the savings are below the amount that must not be touched from the first month, {Dutch.MonthYear(month)}.";
     }
 
     private static string Longer(CutEffect effect)
