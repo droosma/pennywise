@@ -378,7 +378,7 @@ public sealed class MovedPageTests : IDisposable
 
         var listed = await Get(browser);
 
-        Assert.Matches("<a href=\"#q0-tab-1\">Sam <small>1</small></a>", listed);
+        Assert.Matches("<a href=\"#q0-tab-1\" class=\"on\">Sam <small>1</small></a>", listed);
         Assert.Matches(
             $"<button class=\"pick1\" name=\"line\" value=\"{insurance}\"[^>]*><b class=\"person found-only\">Sam</b><span>Insurance</span>",
             listed);
