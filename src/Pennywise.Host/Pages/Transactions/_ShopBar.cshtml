@@ -1,0 +1,26 @@
+@using Pennywise.Host.Pages.Transactions
+@model Looking
+<div class="savebar many"><div class="wrap">
+<p class="sum" hidden><strong></strong> <span class="muted"></span></p>
+<div class="put">
+<span>Put on</span>
+<select name="choice" form="many" aria-label="Budget line">
+<option value="">Choose a budget line</option>
+@foreach (var owner in Model.Lines.GroupBy(line => line.Owner))
+{
+<optgroup label="@owner.Key">
+@foreach (var line in owner)
+{
+<option value="line:@line.Id" data-name="@line.Name" data-group="@line.Group" data-person="@line.Person" data-words="@($"{line.Name} {line.Group} {line.Owner}")" data-used="@(line.Own ? "1" : null)">@line.Group · @line.Name</option>
+}
+</optgroup>
+}
+<option value="outside">Not in the budget</option>
+</select>
+<div class="find" hidden><div class="hits" id="hits" role="listbox" aria-label="Budget lines" hidden></div><input type="search" placeholder="Type a budget line" aria-label="Find a budget line" aria-controls="hits" autocomplete="off"></div>
+<div class="best" hidden></div>
+<button class="plain outside" name="choice" value="outside" form="many" hidden>Not in the budget</button>
+<button class="save" form="many">Save</button>
+</div>
+</div></div>
+<script src="/many.js"></script>

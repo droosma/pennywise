@@ -28,6 +28,7 @@ public sealed class IndexModel(
     public IReadOnlyList<ToCome> StillToCome { get; private set; } = [];
     public IReadOnlyList<DepositCell> LateDeposits { get; private set; } = [];
     public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
+    public IReadOnlySet<string> Paying { get; private set; } = new HashSet<string>();
 
     public string? MonthLink(IReadOnlyList<FloatLine> unknown)
     {
@@ -78,6 +79,7 @@ public sealed class IndexModel(
         var today = BudgetForms.Today(time);
         var should = deposits.Should();
         var known = paid.Select(deposit => deposit.Person).ToHashSet();
+        Paying = known;
         var proposed = proposals.Read();
         var waiting = proposed.Deposits
             .SelectMany(person => person.Deposits)

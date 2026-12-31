@@ -67,8 +67,6 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
     [
         ("/transacties", TooHigh, 230),
         ("/transacties", Repeats, 230),
-        ("/transacties/regels", TooHigh, 232),
-        ("/transacties/regels", Repeats, 232),
     ];
 
     [Fact]
@@ -132,7 +130,96 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
     }
 
     [Fact]
-    public void The_list_of_broken_pages_only_gets_shorter() => Assert.True(Broken.Length <= 4);
+    public async Task The_money_for_bills_is_near_the_top_of_the_start_page()
+    {
+        var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        await using var browser = await Browser.Start();
+        await browser.SignIn(address);
+        await browser.Look(1280, dark: false);
+        await browser.Open(address + "/");
+
+        var found = await browser.Evaluate(
+            "({ top: document.querySelector('.pot h1').getBoundingClientRect().top + scrollY, " +
+            "messages: [...document.querySelectorAll('main > .news h3')].map(h => h.textContent).join('|') })");
+
+        var messages = found["messages"]!.GetValue<string>();
+        Assert.StartsWith("Not received yet: ", messages);
+        Assert.Contains("standing orders", messages);
+        var top = found["top"]!.GetValue<double>();
+        Assert.True(top <= 420, $"The money for bills starts at {top}");
+    }
+
+    [Theory]
+    [InlineData(1100)]
+    [InlineData(1280)]
+    public async Task The_menu_the_name_and_Sign_out_are_one_row_on_a_wide_screen(int width)
+    {
+        var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        await using var browser = await Browser.Start();
+        await browser.SignIn(address);
+        await browser.Look(width, dark: false);
+        await browser.Open(address + "/");
+
+        var found = await browser.Evaluate("({ height: document.querySelector('.top').offsetHeight })");
+
+        var height = found["height"]!.GetValue<int>();
+        Assert.True(height <= 64, $"The menu is {height} high at {width}");
+    }
+
+    [Fact]
+    public async Task On_a_phone_the_lines_that_fit_best_stand_beside_each_other_in_the_bar()
+    {
+        var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        await using var browser = await Browser.Start();
+        await browser.SignIn(address);
+        await browser.Look(390, dark: false);
+        await browser.Open(address + "/transacties/vragen/lijst");
+
+        var found = await browser.Evaluate(
+            "(() => { for (const box of [...document.querySelectorAll('#many .mq input')].slice(0, 3)) box.click(); " +
+            "const buttons = [...document.querySelectorAll('.many .best button')]; " +
+            "return { count: buttons.length, tops: new Set(buttons.map(b => b.offsetTop)).size, " +
+            "width: document.documentElement.scrollWidth }; })()");
+
+        Assert.Equal(2, found["count"]!.GetValue<int>());
+        Assert.Equal(1, found["tops"]!.GetValue<int>());
+        Assert.Equal(390, found["width"]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1280)]
+    public async Task Ticked_shops_are_put_on_a_line_from_the_bar(int width)
+    {
+        var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        var page = Demo.Pages.Of(household.Host.Folder)
+            .Single(listed => listed.StartsWith("/transacties/rekeningen?look=", StringComparison.Ordinal));
+        await using var browser = await Browser.Start();
+        await browser.SignIn(address);
+        await browser.Look(width, dark: false);
+        await browser.Open(address + page);
+
+        var found = await browser.Evaluate(
+            "(() => { const bar = document.querySelector('.savebar.many'), hidden = bar.hidden; " +
+            "for (const box of [...document.querySelectorAll('#many .mq input')].slice(0, 2)) box.click(); " +
+            "const button = bar.querySelector('.best button'); " +
+            "const sent = [...new FormData(document.querySelector('#many'), button)]; " +
+            "return { hidden, shown: !bar.hidden, chosen: bar.querySelector('.sum strong').textContent, " +
+            "shops: sent.filter(f => f[0] === 'payment').length, choice: sent.find(f => f[0] === 'choice')[1], " +
+            "open: document.querySelector('.mq .open1').checkVisibility(), " +
+            "width: document.documentElement.scrollWidth }; })()");
+
+        Assert.True(found["hidden"]!.GetValue<bool>());
+        Assert.True(found["shown"]!.GetValue<bool>());
+        Assert.Equal("2 chosen", found["chosen"]!.GetValue<string>());
+        Assert.Equal(2, found["shops"]!.GetValue<int>());
+        Assert.StartsWith("line:", found["choice"]!.GetValue<string>());
+        Assert.True(found["open"]!.GetValue<bool>());
+        Assert.Equal(width, found["width"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void The_list_of_broken_pages_only_gets_shorter() => Assert.True(Broken.Length <= 2);
 
     [Fact]
     public async Task A_page_with_the_same_link_25_times_fails()

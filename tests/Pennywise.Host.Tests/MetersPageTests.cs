@@ -201,7 +201,7 @@ public sealed class MetersPageTests : IDisposable
         await Type(browser, gas, "12", "2027-02-01", answer: "new");
         var imported = await Follow(browser, await Import(browser, file));
 
-        Assert.Contains("tick “New meter”", refused);
+        Assert.Contains("answer “New meter”", refused);
         Assert.Contains("Imported: 2 readings added, 1 already there.", imported);
         Assert.True(Store.Readings()[gas].Single(reading => reading.Value == 12).NewMeter);
     }

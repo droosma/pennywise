@@ -54,7 +54,7 @@ public sealed class CalculationPageTests : IDisposable
         Assert.Equal(["Power and gas", "Water", "Car per kilometre", "Own rows"],
             Regex.Matches(page, "\\?template=[^\"]+\">([^<]+)</a>").Select(match => match.Groups[1].Value));
         Assert.DoesNotContain("Use in the budget", page);
-        Assert.Contains($"href=\"/budget/regel/{id}/berekening\">How is this calculated?</a>",
+        Assert.Contains($"href=\"/budget/regel/{id}/berekening\">Calculation</a>",
             await Page(browser, $"/budget/regel/{id}"));
     }
 

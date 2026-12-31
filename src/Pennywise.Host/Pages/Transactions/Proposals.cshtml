@@ -105,38 +105,55 @@ else
 <li class="pair" id="q@(item.Key)" tabindex="-1">
 <div class="pays">
 @{ Problem(item); }
-<div class="r"><span class="name"><bdi>@read.Title</bdi></span><span class="when">@(several ? $"{question.Payments.Count} payments" : Dutch.Date(latest.Date))</span><span class="n">@if (amounts[0] != amounts[^1]) {<text>@Signed(amounts[0]) to @Signed(amounts[^1])</text>} else {@Signed(amounts[0])@(several ? " each" : "")}</span></div>
-@if (approval.Proposal.Kind == ProposalKind.Lines && approval.Split.Count > 1)
+<div class="r"><span class="name"><bdi>@read.Title</bdi> <span class="when@(several ? null : " date")">@(several ? $"{question.Payments.Count} payments" : Dutch.Date(latest.Date))</span></span><span class="n">@if (amounts[0] != amounts[^1]) {<text>@Signed(amounts[0]) to @Signed(amounts[^1])</text>} else {@Signed(amounts[0])@(several ? " each" : "")}</span></div>
+@if (approval.Proposal.Kind == ProposalKind.Lines && approval.Split is [var single])
+{
+    var line = Model.Words.Find(single.LineId);
+<p class="goes">@if (Model.Words.Person(line) is { } person) {<b class="person">@person</b>}@Model.Words.Named(line) <small>@line.Group</small></p>
+}
+else if (approval.Proposal.Kind == ProposalKind.Lines && approval.Split.Count > 1)
 {
 <p class="goes">Split over @approval.Split.Count lines</p>
-    foreach (var (lineId, amount) in approval.Split)
-    {
-<p class="part">@Model.Words.Line(lineId): <span class="n">@Dutch.Euro(amount)</span></p>
-    }
 }
 else
 {
 <p class="goes">@Target(approval)</p>
 }
+@if (approval.Proposal.Kind == ProposalKind.Lines && approval.Split.Count > 1)
+{
+    foreach (var (lineId, amount) in approval.Split)
+    {
+<p class="part">@Model.Words.Line(lineId): <span class="n">@Dutch.Euro(amount)</span></p>
+    }
+}
+<details class="behind why">
+<summary>Details</summary>
+@if (!several)
+{
+<p>Paid on @Dutch.Date(latest.Date)</p>
+}
 @if (read.Line.Length > 0)
 {
-<small>@read.Line</small>
+<p>@read.Line</p>
 }
-<partial name="_BankSays" model="latest" />
 @if (several)
 {
-<details class="behind">
-<summary>Show the @question.Payments.Count payments</summary>
+<h3>What the bank says of the @question.Payments.Count payments</h3>
 <ul>
 @foreach (var payment in question.Payments)
 {
-    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
+    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @BankWords.ShortWords(payment.Transaction)<div class="behind bank"><partial name="_BankText" model="payment.Transaction" /></div></li>
 }
 </ul>
-</details>
 }
-<details class="behind why">
-<summary>Why</summary>
+else
+{
+<h3>What the bank says</h3>
+<div class="behind bank">
+<partial name="_BankText" model="latest" />
+</div>
+}
+<h3>Why</h3>
 <p>@(approval.Proposal.Chance)% sure. @(approval.Proposal.Reason.Length > 0 ? approval.Proposal.Reason : $"{Model.ModelName} gives no reason.")</p>
 </details>
 </div>

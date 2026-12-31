@@ -5,20 +5,28 @@ namespace Pennywise.Host;
 public static class AccountWords
 {
     public static string Lines(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> lines) =>
-        And(lines.Where(line => ids.Contains(line.Id)).Select(line => line.Title).ToList());
+        And(lines.Where(line => ids.Contains(line.Id)).Select(line => Title(line, lines)).ToList());
+
+    private static string Title(BudgetLine line, IReadOnlyList<BudgetLine> lines) =>
+        lines.Any(other => other.Owner == line.Owner && other.Title == line.Title && other.Group != line.Group)
+            ? $"{line.Title} ({line.Group})"
+            : line.Title;
 
     public static string And(IReadOnlyList<string> names) =>
         names.Count < 2 ? string.Join("", names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 
     public static (string Text, NoticeRows? Rows) Short(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> lines)
     {
-        var names = lines.Where(line => ids.Contains(line.Id)).OrderBy(line => line.Id).Select(line => line.Title).ToList();
+        var names = lines.Where(line => ids.Contains(line.Id)).OrderBy(line => line.Id).Select(line => Title(line, lines)).ToList();
         if (names.Count < 3)
             return (And(names), null);
 
         var count = BudgetForms.Count(names.Count, "budget line");
         return (count, new NoticeRows(names.Select(name => new NoticeRow(name, [])).ToList(), count));
     }
+
+    public static string OwnPayments(string account, string lines) =>
+        $"{account} is for {lines}. Its own payments count, not the transfers to it.";
 
     public static string Transfers(int count) => count == 1 ? "1 transfer" : $"{count} transfers";
 

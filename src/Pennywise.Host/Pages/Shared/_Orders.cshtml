@@ -1,0 +1,16 @@
+@using Pennywise.Host
+@model OrderNews
+<section class="news orders">
+<h3>@Model.Message.Title</h3>
+<partial name="/Pages/Shared/_Rows.cshtml" model="Model.Message.Rows" />
+<div class="foot">
+@if (Model.Why.Reasons.Count > 0)
+{
+<details>
+<summary>Why: @Model.Why.Reasons.Count @(Model.Why.Reasons.Count == 1 ? "change" : "changes")</summary>
+<partial name="_DepositReasons" model="Model.Why" />
+</details>
+}
+<p class="links"><a href="@Model.Message.Link!.Url">@Model.Message.Link.Text</a></p>
+</div>
+</section>

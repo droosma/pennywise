@@ -8,7 +8,7 @@
     ViewData["OwnHead"] = true;
     var today = BudgetForms.Input(Model.TodayDate);
 }
-<div class="sheet">
+<div class="sheet wide">
 <p class="links"><a href="/budget">Back to the budget</a></p>
 @await Html.PartialAsync("_Notice", Model.Notice)
 @if (Model.UndoKey is { } undoKey)
@@ -22,7 +22,37 @@
 <div class="head">
 <div>
 <h1>Meters</h1>
-<p class="muted">Type what the meter says. The calculation of the budget line shows what the year will cost.</p>
+<p class="muted">Type what the meter says.</p>
+</div>
+<div class="tools">
+<details class="act" open="@(Model.Shown.Count == 0 || Model.NewName is not null)">
+<summary class="button plain">Add a meter</summary>
+<form class="addrow" method="post" action="/budget/meters?handler=Add">
+@Html.AntiForgeryToken()
+<div class="pair">
+<label>Name<input name="name" value="@Model.NewName" maxlength="100" autocomplete="off" required></label>
+<label>Unit<input name="unit" value="@Model.NewUnit" maxlength="20" autocomplete="off" list="units" required></label>
+</div>
+<datalist id="units">
+@foreach (var unit in Model.Units)
+{
+<option value="@unit"></option>
+}
+</datalist>
+<button class="plain">Add this meter</button>
+</form>
+</details>
+@if (Model.Shown.Count > 0)
+{
+<details class="act">
+<summary class="button plain">Import a CSV file</summary>
+<form class="addrow" method="post" action="/budget/meters?handler=Import" enctype="multipart/form-data">
+@Html.AntiForgeryToken()
+<partial name="/Pages/Shared/_FileDrop.cshtml" model='new FileDrop("file", ".csv", "Columns date;meter;reading. The same file twice changes nothing.")' />
+<button class="plain">Import</button>
+</form>
+</details>
+}
 </div>
 </div>
 @if (Model.Errors.Count > 0)
@@ -63,18 +93,21 @@ var meter = Model.Shown.Single(shown => shown.Meter.Id == lower.MeterId).Meter;
 </select></label>
 <label>Reading<input class="n" name="Value" inputmode="decimal" autocomplete="off" value="@(Model.Lower is null ? Model.Form.Value : null)" autofocus required></label>
 <label>Date<input type="date" name="Date" value="@(Model.Form.Date ?? today)" max="@today" required></label>
-<label class="tick"><input type="checkbox" name="Answer" value="new" checked="@(Model.Errors.Count > 0 && Model.Form.Answer == "new")"> New meter, it started at 0</label>
 <button>Save</button>
 </form>
-<div class="meterlist">
+<div class="meters">
+<div class="mh"><span>Meter</span><span>Last reading</span><span>Used</span><span class="n">Cost of a year</span></div>
 @foreach (var shown in Model.Shown)
 {
-<div id="meter-@shown.Meter.Id">
-<strong>@shown.Meter.Name</strong> <span class="muted">@shown.Usage</span>
-@if (shown.Readings.Count > 0)
+<details class="meterrow" id="meter-@shown.Meter.Id">
+<summary><strong>@shown.Meter.Name</strong><span>@if (shown.Last is { } last) {@($"{Dutch.Number(last.Value)} {shown.Meter.Unit}")<small class="under">@Dutch.Date(last.Date)</small>}</span><span class="used">@shown.Usage</span><span class="n">@foreach (var cost in shown.Costs) {@Dutch.Amount(cost.PerYear)<small class="under">@cost.Line</small>}</span></summary>
+<div class="readings">
+@if (shown.Readings.Count == 0)
 {
-<details>
-<summary>Readings, last @shown.Last</summary>
+<p class="muted">No readings yet.</p>
+}
+else
+{
 <p class="muted">Wrong number? Type it again with the same date. Wrong date or meter? Remove it.</p>
 <table>
 @foreach (var entry in shown.Readings)
@@ -82,32 +115,16 @@ var meter = Model.Shown.Single(shown => shown.Meter.Id == lower.MeterId).Meter;
 <tr class="@(entry.Replaced ? "muted" : null)"><td>@Dutch.Date(entry.Reading.Date)</td><td class="n">@Dutch.Number(entry.Reading.Value)</td><td class="muted">@(entry.Replaced ? "replaced" : entry.Reading.NewMeter ? "new meter" : "")</td><td><form method="post" action="/budget/meters?handler=Remove">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@entry.Id"><button class="plain" aria-label="Remove the reading of @Dutch.Date(entry.Reading.Date)">Remove</button></form></td></tr>
 }
 </table>
+}
+</div>
 </details>
 }
 </div>
 }
-</div>
-}
-<details class="addrow" open="@(Model.Shown.Count == 0 || Model.NewName is not null)">
-<summary>Add a meter</summary>
-<form method="post" action="/budget/meters?handler=Add">
-@Html.AntiForgeryToken()
-<div class="pair">
-<label>Name<input name="name" value="@Model.NewName" maxlength="100" autocomplete="off" required></label>
-<label>Unit<input name="unit" value="@Model.NewUnit" maxlength="20" autocomplete="off" list="units" required></label>
-</div>
-<datalist id="units">
-@foreach (var unit in Model.Units)
-{
-<option value="@unit"></option>
-}
-</datalist>
-<button class="plain">Add this meter</button>
-</form>
-</details>
 @if (Model.Shown.Count > 0)
 {
-<h2 id="rows">Rows that a meter counts</h2>
+<details class="quiet block" id="rows" open="@Model.Connecting">
+<summary>Which meter counts which row</summary>
 @if (Model.Rows.Count == 0)
 {
 <p class="muted">First use a calculation with a usage row in the budget, for example for power and gas.</p>
@@ -149,13 +166,6 @@ var fitting = Model.Shown.Where(shown => MeterWords.SameUnit(shown.Meter.Unit, r
 <button class="plain">Save these rows</button>
 </form>
 }
-<details class="addrow">
-<summary>Import a CSV file</summary>
-<form method="post" action="/budget/meters?handler=Import" enctype="multipart/form-data">
-@Html.AntiForgeryToken()
-<partial name="/Pages/Shared/_FileDrop.cshtml" model='new FileDrop("file", ".csv", "Columns date;meter;reading. The same file twice changes nothing.")' />
-<button class="plain">Import</button>
-</form>
 </details>
 }
 </div>

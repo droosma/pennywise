@@ -16,7 +16,7 @@
 <div class="row"><span>Came back</span>@Amount(Dutch.Euro(costs.CameBack))</div>
 <div class="row"><span>Own costs</span>@Amount(own)</div>
 }
-@if (Model.ShowBudget && (costs.CameBack != 0 || costs.PutAside is not null))
+@if (Model.ShowBudget && (Model.Always || costs.CameBack != 0 || costs.PutAside is not null))
 {
 <div class="row"><span class="when">Budget <small class="muted">@Dutch.Date(costs.From) up to and including @Dutch.Date(costs.Until)</small></span><strong><a href="/budget/regel/@Model.LineId">@Dutch.Euro(costs.Budget)</a></strong></div>
 }

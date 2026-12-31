@@ -116,14 +116,16 @@
 <input type="hidden" name="visit" value="@Model.VisitKey">
 <input type="hidden" name="item" value="@guess.Key">
 <p><strong>What was it for?</strong></p>
+<div class="best">
 @foreach (var button in ask.Best)
 {
     Line(button);
 }
 @foreach (var person in ask.Deposits)
 {
-<button class="plain" name="choice" value="deposit:@person">Monthly deposit of <bdi>@person</bdi></button>
+<button class="plain pick1 fit" name="choice" value="deposit:@person"><span>Monthly deposit of <bdi>@person</bdi></span></button>
 }
+</div>
 <details class="other">
 <summary>Another line</summary>
 @{ await Html.RenderPartialAsync("/Pages/Shared/_ChooseLine.cshtml", ask.Chooser); }
@@ -140,7 +142,7 @@
 
     void Line(LineButton button)
     {
-<button class="plain line" name="choice" value="@button.Value"><span>@if (button.Person is { } person) {<b class="person">@person</b>}@button.Name</span><small class="muted">@button.Group</small></button>
+<button class="plain pick1 fit" name="choice" value="@button.Value">@if (button.Person is { } person) {<b class="person">@person</b>}<span>@button.Name</span><small class="where muted">@button.Group</small></button>
     }
 
     async Task Group(Guess guess, Together together, int index)

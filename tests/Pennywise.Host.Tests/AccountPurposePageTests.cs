@@ -221,7 +221,7 @@ public sealed partial class AccountPurposePageTests : IDisposable
         Assert.Equal("Made Up Shop bn", shops[0]);
 
         var other = Store.Unplaced().First(row => row.Transaction.CounterName == "Made Up Shop bn");
-        await Shop(browser, other.Id, "another", ("another", $"{household}"));
+        await Shop(browser, other.Id, $"line:{household}");
         var all = await Shops(browser, "all");
 
         Assert.Contains("are on Food. Later payments of Food account go there by themselves.", all);
@@ -413,6 +413,58 @@ public sealed partial class AccountPurposePageTests : IDisposable
     }
 
     [Fact]
+    public async Task Ticked_shops_go_on_one_line_with_one_press_and_one_Undo()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        ImportShops(4, 2);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var shops = Store.Unplaced().GroupBy(row => row.Transaction.CounterName).Select(shop => shop.First().Id).ToList();
+
+        var saved = await Shop(browser, shops[0], $"line:{household}", ("payment", $"{shops[1]}"));
+
+        Assert.Contains("Saved: 4 payments of 2 shops are on Household goods.", saved);
+        Assert.Empty(Store.Unplaced());
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Contains("Undone: the payments of 2 shops are not placed again.", undone);
+        Assert.Equal(4, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task With_no_shop_ticked_nothing_is_saved()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(4, 2);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        var refused = await Post(browser, Page, "Shop", [("id", $"{_food}"), ("choice", $"line:{line}")]);
+
+        Assert.Contains("Tick a shop first. Nothing is saved.", refused);
+        Assert.Equal(4, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task An_account_with_its_own_statement_and_no_earlier_transfers_says_only_that_its_payments_count()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(2, 1);
+
+        var preview = await Answer(browser, ("lines", $"{line}"));
+        var saved = await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        foreach (var page in new[] { preview, saved })
+        {
+            Assert.Contains("Food account is for Food. Its own payments count, not the transfers to it.", page);
+            Assert.DoesNotContain("0 transfers", page);
+        }
+    }
+
+    [Fact]
     public async Task Undo_of_a_shop_answer_unplaces_its_payments_and_removes_its_rule()
     {
         var browser = await Start();
@@ -420,7 +472,7 @@ public sealed partial class AccountPurposePageTests : IDisposable
         var household = Line("Household goods");
         ImportShops(2, 1);
         await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
-        var saved = await Shop(browser, Store.Unplaced()[0].Id, "another", ("another", $"{household}"));
+        var saved = await Shop(browser, Store.Unplaced()[0].Id, $"line:{household}");
 
         var undone = await Undo(browser, saved);
 
@@ -438,7 +490,7 @@ public sealed partial class AccountPurposePageTests : IDisposable
         ImportShops(2, 1);
         await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
         var first = Store.Unplaced()[0].Id;
-        var saved = await Shop(browser, first, "another", ("another", $"{household}"));
+        var saved = await Shop(browser, first, $"line:{household}");
         Store.Place(first, new Placement.Outside("made up"), new PlacedBy.Person(User));
 
         var undone = await Undo(browser, saved);

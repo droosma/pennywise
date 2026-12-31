@@ -32,7 +32,12 @@ public sealed record UsageRow(BudgetLine Line, string Block, string Name, string
 
 public sealed record ShownReading(long Id, Reading Reading, bool Replaced);
 
-public sealed record ShownMeter(Meter Meter, string Usage, string? Last, IReadOnlyList<ShownReading> Readings);
+public sealed record YearCost(string Line, long LineId, decimal PerYear);
+
+public sealed record ShownMeter(Meter Meter, string Usage, Reading? Last, IReadOnlyList<ShownReading> Readings)
+{
+    public IReadOnlyList<YearCost> Costs { get; init; } = [];
+}
 
 [ExpiredForm]
 [RequestSizeLimit(FileLimit * 2)]
@@ -57,6 +62,7 @@ public sealed class MetersModel(
     public string? NewName { get; private set; }
     public string? NewUnit { get; private set; }
     public DateOnly TodayDate => Today(time);
+    public bool Connecting { get; private set; }
 
     public void OnGet(string? melding, string? fout, long meter, string? date, string? undo)
     {
@@ -185,6 +191,7 @@ public sealed class MetersModel(
     public IActionResult OnPostConnect(List<LinkInput> rows)
     {
         Load();
+        Connecting = true;
         var meters = Shown.ToDictionary(shown => shown.Meter.Id, shown => shown.Meter);
         var changes = new List<(UsageRow Row, long? Meter, long? Minus)>();
         var chosen = Rows.ToList();
@@ -266,7 +273,7 @@ public sealed class MetersModel(
             var (row, _) = meter.LastOrDefault(pair => pair.Reading == fall.Later || pair.Reading == fall.Earlier);
             var at = row ?? meter.First().Row;
             problems.Add(new RowError(at.Line,
-                $"Line {at.Line}: {at.Meter} goes down on {Dutch.Date(fall.Later.Date)}. For a new meter, type its first reading and tick “New meter”."));
+                $"Line {at.Line}: {at.Meter} goes down on {Dutch.Date(fall.Later.Date)}. For a new meter, type its first reading here and answer “New meter”."));
         }
 
         if (problems.Count > 0)
@@ -285,6 +292,35 @@ public sealed class MetersModel(
     private RedirectResult Saved(string line, string? undo = null) =>
         Redirect($"/budget/meters?melding={notices.Add(new Notice([line]))}{(undo is null ? "" : $"&undo={undo}")}");
 
+    private List<ShownMeter> WithCosts(DateOnly today)
+    {
+        var readings = store.Readings();
+        var year = FirstOfNextMonth(time).Year;
+        var costs = Rows.Where(row => row.Link is not null).GroupBy(row => row.Line.Id).SelectMany(line =>
+        {
+            var calculation = (Calculation)budget.LastCalculationOf(line.Key)!;
+            var expected = new List<long>();
+            var rows = calculation.Rows.Select(row =>
+            {
+                if (line.FirstOrDefault(used => used.Block == row.Block && used.Name == row.Name) is not { Link: { } link }
+                    || row.Kind != CalcKind.Usage
+                    || Meters.Usage(readings[link.MeterId],
+                        link.MinusMeterId is { } minus ? readings[minus] : null) is not { PerYear: >= 0 } usage)
+                {
+                    return row;
+                }
+
+                expected.Add(link.MeterId);
+                return row with { Quantity = MeterWords.Whole(usage.PerYear!.Value) };
+            }).ToList();
+            var total = (calculation with { Rows = rows }).WithoutIncompleteRows().PerYear(year);
+            var named = BudgetForms.Named(line.First().Line);
+            return expected.Distinct().Select(meter => (Meter: meter, Cost: new YearCost(named, line.Key, total)));
+        }).ToLookup(cost => cost.Meter, cost => cost.Cost);
+
+        return Shown.Select(shown => shown with { Costs = costs[shown.Meter.Id].ToList() }).ToList();
+    }
+
     private void Load()
     {
         var today = Today(time);
@@ -298,10 +334,7 @@ public sealed class MetersModel(
                     !ReferenceEquals(entered.Reading, own.Last(other => other.Date == entered.Reading.Date))))
                 .OrderByDescending(entry => entry.Reading.Date)
                 .ToList();
-            var last = counting.Count == 0
-                ? null
-                : $"{Dutch.Number(counting[^1].Value)} {meter.Unit} on {Dutch.Date(counting[^1].Date)}";
-            return new ShownMeter(meter, MeterWords.Usage(own, null, meter.Unit, today), last, shown);
+            return new ShownMeter(meter, MeterWords.Usage(own, null, meter.Unit, today), counting.LastOrDefault(), shown);
         }).ToList();
 
         var links = store.Links();
@@ -314,6 +347,7 @@ public sealed class MetersModel(
                         link.LineId == line.Id && link.Block == row.Block && link.Row == row.Name)))
                 : [])
             .ToList();
+        Shown = WithCosts(today);
         Units = Rows.Select(row => row.Unit).OfType<string>().Select(MeterWords.Unit).Append("m³").Append("kWh")
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }

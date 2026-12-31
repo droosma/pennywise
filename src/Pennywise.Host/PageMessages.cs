@@ -23,14 +23,18 @@ public static class PageMessages
     }
 
     public static PageMessage Late(IReadOnlyList<DepositCell> late) => new(
-        late.Count == 1
-            ? $"The deposit of {late[0].Person} for {Dutch.Month(late[0].Month.Month)} is not received yet"
-            : $"{late.Count} deposits are not received yet",
-        Rows: late.Count == 1 ? null : new NoticeRows(
-            late.Select(cell => new NoticeRow(cell.Person, [Dutch.MonthYear(cell.Month)])).ToList(),
-            $"Who and when: {late.Count} deposits"),
+        $"Not received yet: {AccountWords.And(late.Select(cell => cell.Person).ToList())}, {Dutch.Month(late[0].Month.Month)}",
         Link: new NoticeLink("See the deposits", Deposits),
-        Tone: "trouble");
+        Tone: "trouble",
+        Line: true);
+
+    public static Shown OrdersAndReasons(IReadOnlyList<StandingOrder> orders, DepositNews news) =>
+        new("/Pages/Shared/_Orders.cshtml", new OrderNews(Orders(orders), news));
+
+    public static bool Together(IReadOnlyList<StandingOrder> orders, DepositNews news, IReadOnlySet<string> paying) =>
+        orders.Any(order => order.From.Month == news.Month.Month && order.From.Year == news.Month.Year)
+        && news.Rows.Where(row => row.Difference != 0).All(row =>
+            paying.Contains(row.Name) || orders.Any(order => order.Person == row.Name));
 
     public static PageMessage SetAside(IReadOnlyList<string> reserves, string url) => new(
         reserves.Count == 1
