@@ -144,24 +144,79 @@ public sealed class MetersPageTests : IDisposable
     }
 
     [Fact]
-    public async Task An_expectation_is_a_link_and_changes_nothing_before_Use_in_the_budget()
+    public async Task An_expectation_fills_the_row_and_changes_nothing_before_Use_in_the_budget()
     {
         var browser = await SignedIn();
         var line = Energy(1100);
         var gas = Connected(line, (Today.AddYears(-1), 1000), (Today, 2250));
 
         var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
-        var link = Regex.Match(page, "<a href=\"([^\"]+fill=[^\"]+)\">At this rate").Groups[1].Value;
-        var filled = WebUtility.HtmlDecode(await Read(browser, link));
+        var filled = await Text(await Fill(browser, line, "1.100", "1,20"));
 
         Assert.Contains("last 12 months: 1.250 m³", page);
-        Assert.Contains("At this rate it will be 1.250 m³: € 15,00 more per month", page);
+        Assert.Contains("value=\"fill:0\">At this rate it will be 1.250 m³: € 15,00 more per month</button>", page);
         Assert.Contains($"href=\"/budget/meters#meter-{gas}\"", page);
         Assert.DoesNotContain("The season", page);
         Assert.Contains("value=\"1.250\"", filled);
         Assert.DoesNotContain("At this rate", filled);
         Assert.Equal(110m, Budget.Lines().Single().On(Today.AddDays(1))!.Amount);
         Assert.Equal(1100m, ((Calculation)Budget.LastCalculationOf(line)!).Rows[0].Quantity);
+    }
+
+    [Fact]
+    public async Task An_expectation_keeps_what_was_changed_and_not_yet_saved()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        Connected(line, (Today.AddYears(-1), 1000), (Today, 2250));
+
+        var filled = await Text(await Fill(browser, line, "1.100", "1,50"));
+
+        Assert.Contains("value=\"1,50\"", filled);
+        Assert.Contains("value=\"1.250\"", filled);
+        Assert.Equal(1.20m, ((Calculation)Budget.LastCalculationOf(line)!).Rows[0].Price);
+    }
+
+    [Fact]
+    public async Task With_readings_that_stopped_long_ago_the_row_names_the_last_date()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        Connected(line, (new DateOnly(2027, 1, 1), 0), (new DateOnly(2027, 4, 1), 90));
+
+        var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
+
+        Assert.Contains("1 January 2027 to 1 April 2027: 90 m³", page);
+        Assert.DoesNotContain("since 1 January", page);
+    }
+
+    [Fact]
+    public async Task A_history_with_a_replaced_meter_imports_after_the_new_meter_is_typed()
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+        const string file = "date;meter;reading\n2027-01-01;Gas;5.000\n2027-02-01;Gas;12\n2027-03-01;Gas;40\n";
+
+        var refused = await Text(await Import(browser, file));
+        await Type(browser, gas, "12", "2027-02-01", answer: "new");
+        var imported = await Follow(browser, await Import(browser, file));
+
+        Assert.Contains("tick “New meter”", refused);
+        Assert.Contains("Imported: 2 readings added, 1 already there.", imported);
+        Assert.True(Store.Readings()[gas].Single(reading => reading.Value == 12).NewMeter);
+    }
+
+    [Fact]
+    public async Task A_wrong_row_keeps_the_choices_of_all_rows()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var used = Store.Add("Gas", "m³");
+
+        var page = await Text(await Connect(browser, line, used.ToString(), used.ToString()));
+
+        Assert.Equal(2, Regex.Matches(page, $"<option value=\"{used}\" selected=\"selected\">Gas</option>").Count);
+        Assert.Empty(Store.Links());
     }
 
     [Fact]
@@ -211,6 +266,11 @@ public sealed class MetersPageTests : IDisposable
     }
 
     private static string Calculation(long line) => $"/budget/regel/{line}/berekening";
+
+    private Task<HttpResponseMessage> Fill(HttpClient browser, long line, string quantity, string price) =>
+        TemporaryHost.Submit(browser, Calculation(line), Calculation(line), ("From", "2028-01-01"), ("Do", "fill:0"),
+            ("Rows[0].Block", "Gas"), ("Rows[0].Name", "Used"), ("Rows[0].Kind", "Usage"), ("Rows[0].Unit", "m³"),
+            ("Rows[0].Quantity", quantity), ("Rows[0].Price", price));
 
     private Task<HttpResponseMessage> Type(HttpClient browser, long meter, string value, string date = "2027-12-31",
         string answer = "") =>

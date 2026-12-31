@@ -9,9 +9,7 @@ namespace Pennywise.Host.Pages.Budget;
 public sealed record EarlierCalculation(long Id, string Date, decimal Amount, string Rhythm, bool Opens, bool First,
     IReadOnlyList<string> Changes);
 
-public sealed record MeterProposal(string Words, string Address);
-
-public sealed record RowMeter(long MeterId, string Usage, bool Uncertain, MeterProposal? Proposal);
+public sealed record RowMeter(long MeterId, string Usage, bool Uncertain, string? Proposal);
 
 public sealed record Totals(IReadOnlyList<decimal?> Results, decimal? PerYear, decimal? PerMonth);
 
@@ -49,7 +47,7 @@ public sealed class CalculationModel(
 
     public IReadOnlyDictionary<int, RowMeter> RowMeters { get; private set; } = new Dictionary<int, RowMeter>();
 
-    public IActionResult OnGet(long id, string? template, long? earlier, string? melding, string? fout, int[] fill)
+    public IActionResult OnGet(long id, string? template, long? earlier, string? melding, string? fout)
     {
         if (!Load(id, out var kept))
             return Missing();
@@ -78,9 +76,7 @@ public sealed class CalculationModel(
             Form.From = Input(DefaultFrom());
             Form.Seen = Seen();
             Work();
-            ReadMeters([]);
-            if (Opened is null && fill.Length > 0)
-                Fill(fill);
+            ReadMeters();
         }
 
         return Page();
@@ -121,35 +117,26 @@ public sealed class CalculationModel(
         form.TidyShared();
         Marked = what == "use";
         Work();
-        ReadMeters([]);
+        ReadMeters();
+        if (what == "fill")
+            Fill(at);
         return what == "use" ? Use() : Page();
     }
 
-    private void Fill(int[] rows)
+    private void Fill(int index)
     {
-        var filled = new List<int>();
-        foreach (var index in rows.Distinct())
-        {
-            if (!RowMeters.TryGetValue(index, out var meter) || meter.Proposal is null)
-                continue;
-
-            Form!.Rows[index].Quantity = Dutch.Number(MeterWords.Whole(Expected(index)!.PerYear!.Value));
-            filled.Add(index);
-        }
-
-        if (filled.Count == 0)
+        if (!_expected.TryGetValue(index, out var expected))
             return;
 
-        Unsaved = true;
+        Form!.Rows[index].Quantity = Dutch.Number(MeterWords.Whole(expected.PerYear!.Value));
+        Focus = $"Rows[{index}].Quantity";
         Work();
-        ReadMeters(filled);
+        ReadMeters();
     }
 
     private readonly Dictionary<int, MeterUsage> _expected = [];
 
-    private MeterUsage? Expected(int index) => _expected.GetValueOrDefault(index);
-
-    private void ReadMeters(IReadOnlyList<int> filled)
+    private void ReadMeters()
     {
         var links = meters.Links().Where(link => link.LineId == Line.Id).ToList();
         if (links.Count == 0 || Form is null)
@@ -173,7 +160,7 @@ public sealed class CalculationModel(
             var own = readings[meter.Id].ToList();
             var less = minus is null ? null : readings[minus.Id].ToList();
             var usage = Meters.Usage(own, less);
-            MeterProposal? proposal = null;
+            string? proposal = null;
             var uncertain = false;
             if (usage is { PerYear: >= 0 } expected)
             {
@@ -186,10 +173,7 @@ public sealed class CalculationModel(
                     var more = DifferencePerMonth(index, quantity) is { } difference
                         ? $": {Dutch.MoreOrLess(difference)} per month"
                         : "";
-                    var fills = string.Concat(filled.Append(index).Select(number => $"&fill={number}"));
-                    proposal = new MeterProposal(
-                        $"At this rate it will be {MeterWords.Quantity(quantity, row.Unit!)}{more}",
-                        $"/budget/regel/{Line.Id}/berekening?{fills[1..]}");
+                    proposal = $"At this rate it will be {MeterWords.Quantity(quantity, row.Unit!)}{more}";
                 }
             }
 

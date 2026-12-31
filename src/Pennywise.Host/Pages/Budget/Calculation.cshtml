@@ -179,7 +179,7 @@ else
 <a href="/budget/meters#meter-@meter.MeterId">@meter.Usage</a>
 @if (meter.Proposal is { } proposal)
 {
-<span class="proposal" data-proposal><a href="@proposal.Address">@proposal.Words</a></span>
+<span class="proposal" data-proposal><button class="linkbutton" name="Do" value="fill:@index">@proposal</button></span>
 }
 @if (meter.Uncertain)
 {

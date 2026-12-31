@@ -10,10 +10,11 @@ public static class MeterWords
     {
         if (Meters.Usage(readings, minus) is { } usage)
         {
-            var since = !usage.FullYear ? $"since {Dutch.Date(usage.From)}"
-                : usage.Until < today.AddDays(-OldAfterDays) ? $"12 months to {Dutch.Date(usage.Until)}"
-                : "last 12 months";
-            return $"{since}: {Quantity(usage.Used, unit)}";
+            var old = usage.Until < today.AddDays(-OldAfterDays);
+            var period = usage.FullYear
+                ? old ? $"12 months to {Dutch.Date(usage.Until)}" : "last 12 months"
+                : old ? $"{Dutch.Date(usage.From)} to {Dutch.Date(usage.Until)}" : $"since {Dutch.Date(usage.From)}";
+            return $"{period}: {Quantity(usage.Used, unit)}";
         }
 
         var counting = Meters.Counting(readings);

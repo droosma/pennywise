@@ -55,6 +55,7 @@ var meter = Model.Shown.Single(shown => shown.Meter.Id == lower.MeterId).Meter;
 </select></label>
 <label>Reading<input class="n" name="Value" inputmode="decimal" autocomplete="off" value="@(Model.Lower is null ? Model.Form.Value : null)" autofocus required></label>
 <label>Date<input type="date" name="Date" value="@(Model.Form.Date ?? today)" max="@today" required></label>
+<label class="tick"><input type="checkbox" name="Answer" value="new" checked="@(Model.Errors.Count > 0 && Model.Form.Answer == "new")"> New meter, it started at 0</label>
 <button>Save</button>
 </form>
 <div class="meterlist">
@@ -123,14 +124,14 @@ var fitting = Model.Shown.Where(shown => MeterWords.SameUnit(shown.Meter.Unit, r
 <option value="">None</option>
 @foreach (var meter in fitting)
 {
-<option value="@meter.Id" selected="@(row.Link?.MeterId == meter.Id)">@meter.Name</option>
+<option value="@meter.Id" selected="@(row.Meter == meter.Id)">@meter.Name</option>
 }
 </select></label>
 <label class="muted">less <select name="rows[@number].Minus">
 <option value="">Nothing</option>
 @foreach (var meter in fitting)
 {
-<option value="@meter.Id" selected="@(row.Link?.MinusMeterId == meter.Id)">@meter.Name</option>
+<option value="@meter.Id" selected="@(row.Minus == meter.Id)">@meter.Name</option>
 }
 </select></label>
 </div>
