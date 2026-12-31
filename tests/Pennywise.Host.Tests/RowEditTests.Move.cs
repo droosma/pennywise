@@ -199,6 +199,100 @@ public sealed partial class RowEditTests
     }
 
     [Fact]
+    public async Task A_refused_name_keeps_the_other_lines_in_the_row()
+    {
+        var browser = await SignedIn();
+        var (kim, sam) = Insurance();
+        Add("Care", null, 10);
+
+        var row = Block(await Html(await Save(browser, kim, ("Name", "Care"))), kim);
+
+        Assert.Contains("Care is already in People.", row);
+        Assert.Contains($"name=\"Offered\" value=\"{sam}\"", row);
+        Assert.Contains($"name=\"Also\" value=\"{sam}\" checked=\"checked\"> Same for Sam", row);
+    }
+
+    [Fact]
+    public async Task A_move_with_another_set_aside_amount_saves_both_and_Undo_puts_both_back()
+    {
+        var browser = await SignedIn();
+        var id = Reserve();
+
+        var response = await Save(browser, id, ("Group", "Going out"), ("SetAside", "250"));
+
+        var page = await Page(browser, response.Headers.Location!.ToString());
+        Assert.StartsWith("Repairs is now in Going out.", Message(page));
+        Assert.Contains("250,00", Message(page));
+        Assert.Equal(("Going out", 250m), (Line(id).Group, Balances.ReserveStarts()[id].Amount));
+
+        var undone = await Undo(browser, page);
+
+        Assert.Equal(("Home", 600m), (Line(id).Group, Balances.ReserveStarts()[id].Amount));
+        var back = Message(await Page(browser, undone.Headers.Location!.ToString()));
+        Assert.StartsWith("Undone: Repairs is now in Home.", back);
+        Assert.Contains("The next Undo does not bring back the month or the set aside amount.", back);
+    }
+
+    [Fact]
+    public async Task A_move_with_a_set_aside_amount_that_was_changed_meanwhile_saves_nothing()
+    {
+        var browser = await SignedIn();
+        var id = Reserve();
+        var fields = await Fields(browser, id);
+        SetAside(id, 500);
+
+        var page = await Html(await Post(browser, id, With(fields, ("Group", "Going out"), ("SetAside", "250"))));
+
+        Assert.Contains("A month or a set aside amount was changed while you were busy. Nothing is saved.", page);
+        Assert.Equal(("Home", 500m), (Line(id).Group, Balances.ReserveStarts()[id].Amount));
+    }
+
+    [Theory]
+    [InlineData(null, "Water is now in Going out. Undo", "Going out")]
+    [InlineData("3", "A month or a set aside amount was changed while you were busy. Nothing is saved.", "Home")]
+    public async Task A_move_of_a_calculated_line_minds_a_newer_month_only_when_it_changes_the_month(
+        string? month, string said, string group)
+    {
+        var browser = await SignedIn();
+        var id = In("Home", "Water", 150, Rhythm.Yearly);
+        In("Going out", "Cinema", 10);
+        Store.UseCalculation(id, new Calculation(
+                [new CalcRow("Water", "Used", null, CalcKind.Usage, 1.50m, 100m, "m³", null, null)],
+                new Dictionary<string, decimal>()),
+            Rhythm.Yearly, January, User);
+        var row = await Row(browser, id);
+        var action = Regex.Match(row, "action=\"([^\"]*)\"").Groups[1].Value;
+        Balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart>(),
+            new Dictionary<long, int?> { [id] = 5 }), Balances.Revision);
+        List<(string Name, string Value)> fields = With(FieldsOf(row), ("Group", "Going out"));
+        if (month is not null)
+            fields = With(fields, ("Month", month));
+
+        var response = await TemporaryHost.Submit(browser, "/budget", action, [.. fields]);
+
+        var page = response.Headers.Location is { } location
+            ? Message(await Page(browser, location.ToString()))
+            : await Html(response);
+        Assert.Contains(said, page);
+        Assert.Equal(group, Line(id).Group);
+    }
+
+    [Fact]
+    public async Task A_drop_moves_the_line_and_saves_nothing_else_that_the_row_shows()
+    {
+        var browser = await SignedIn();
+        var id = In("Car", "Theatre", 150);
+        In("Going out", "Cinema", 10);
+
+        var response = await Save(browser, id,
+            ("Group", "Going out"), ("Name", "Shows"), ("Amount", "180"), ("Dragged", "true"));
+
+        Assert.Equal("Theatre is now in Going out. Undo",
+            Message(await Page(browser, response.Headers.Location!.ToString())));
+        Assert.Equal(("Going out", "Theatre", 150m), (Line(id).Group, Line(id).Name, Amount(id)));
+    }
+
+    [Fact]
     public async Task A_move_of_a_line_that_somebody_else_changed_overwrites_nothing()
     {
         var browser = await SignedIn();
@@ -227,6 +321,20 @@ public sealed partial class RowEditTests
         Assert.Contains("Another line called Theatre is in Car now. Nothing is undone.", refused);
         Assert.Equal("Culture", Line(id).Group);
     }
+
+    private BalanceStore Balances => _host.Services.GetRequiredService<BalanceStore>();
+
+    private long Reserve()
+    {
+        var id = In("Home", "Repairs", 600, Rhythm.Yearly, kind: LineKind.Reserve);
+        In("Going out", "Cinema", 10);
+        SetAside(id, 600);
+        return id;
+    }
+
+    private void SetAside(long id, decimal amount) => Balances.Save(new PotSettings(null,
+        new Dictionary<long, ReserveStart> { [id] = new(new(2026, 12, 1), amount) },
+        new Dictionary<long, int?>()), Balances.Revision);
 
     private long In(string group, string name, decimal amount, Rhythm? rhythm = null, string? part = null,
         string owner = BudgetView.Joint, DateOnly? from = null, LineKind kind = LineKind.Bill) => Store.AddLine(

@@ -73,6 +73,21 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_drag_of_a_row_that_shows_an_unsaved_amount_leaves_the_amount()
+    {
+        await Open(1280, $"/budget?regel={_theatre}&bedrag=999");
+        await _chrome.Evaluate($"document.getElementById('regel-{_theatre}').open = false");
+
+        await Press(Row(_theatre));
+        await MoveTo(Heading("Going out"));
+        await Release(Heading("Going out"));
+        await _chrome.WaitFor("document.readyState === 'complete' && document.querySelector('.saved') !== null");
+
+        Assert.Equal("Going out", Line(_theatre).Group);
+        Assert.Equal(150m, Assert.Single(Line(_theatre).Versions).Amount);
+    }
+
+    [Fact]
     public async Task A_drop_below_the_last_group_opens_the_row_to_name_the_new_group()
     {
         await Press(Row(_theatre));

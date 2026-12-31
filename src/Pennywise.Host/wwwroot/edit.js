@@ -251,7 +251,11 @@
       }
       group.value = target.parentElement.dataset.group;
       sessionStorage.setItem(kept, String(scrollY));
+      const dragged = make('input', '', '');
+      Object.assign(dragged, { type: 'hidden', name: 'Dragged', value: 'true' });
+      form.append(dragged);
       form.requestSubmit();
+      dragged.remove();
     };
     ledger.addEventListener('pointerdown', e => {
       const row = e.target.closest('[data-drag]');

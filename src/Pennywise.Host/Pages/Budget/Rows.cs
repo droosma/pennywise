@@ -26,6 +26,7 @@ public sealed class RowForm
     public string? OpenedSetAside { get; set; }
     public bool Confirmed { get; set; }
     public long PotSeen { get; set; }
+    public bool Dragged { get; set; }
 }
 
 public sealed record Row(long Id, RowForm Form, IReadOnlyList<Offer> Offers, IReadOnlyDictionary<string, string> Errors,
