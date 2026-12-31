@@ -822,7 +822,7 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
   .tx > summary { min-height: 46px; }
   .txf .chips { flex-wrap: nowrap; overflow-x: auto; } .txf .chip { white-space: nowrap; }
   .tx > summary { grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 0 10px; padding: 8px 4px; } .tx .to { grid-column: 2; grid-row: 2; font-size: .9375rem; } .tx .n { grid-column: 3; grid-row: 1; } .txmore { padding-left: 2.5rem; }
-  .txm h2 { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 4px; } .txm h2 .in { display: none; }
+  .txm h2 { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-inline: 4px; } .txm h2 .in { grid-column: 2; text-align: right; }
   .txmore > dl, .txmore .bank dl { grid-template-columns: minmax(0, 1fr); }
   .card .txmore { padding-left: 8px; }
   .card:has(.txm) { padding-inline: 10px; } .parts:has(.txm) { padding-left: 0; }

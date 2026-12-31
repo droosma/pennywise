@@ -13,7 +13,10 @@
 {
 <a href="/transacties?regel=@line.Id">Payments of this line</a><a href="/budget/regel/@line.Id/berekening">How is this calculated?</a>
 }</p>
+@if (Model.Rows?.Notice is null || !Model.Rows.Shown.Any(row => row.Payment.Id == Model.Rows.Open))
+{
 @await Html.PartialAsync("_Notice", Model.Notice)
+}
 @if (Model.Errors.Count > 0)
 {
 <p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>

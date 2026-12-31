@@ -38,7 +38,10 @@ public sealed record PaymentRows(
             return new RowShown("todo", note, null, "", "");
 
         if (parts.All(part => part.OtherAccountId is not null))
-            return new RowShown("move", "moved between own accounts", null, "Own account", "");
+        {
+            var others = parts.Select(part => Words.Account(part.OtherAccountId!.Value)).Distinct();
+            return new RowShown("move", "moved between own accounts", null, string.Join(", ", others), "");
+        }
 
         if (parts is [{ DepositPerson: { } person } deposit])
             return new RowShown("", $"deposit for {Dutch.Month(deposit.DepositMonth!.Value.Month)}", person, "Monthly deposit", "");
