@@ -9,8 +9,8 @@ namespace Pennywise.Host.Pages.Transactions;
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
     OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
-    SettlementStore settlements, TogetherProposals together)
-    : AnswerPageModel(store, budget, rules, users, importer)
+    SettlementStore settlements, TogetherProposals together, BankNames names)
+    : AnswerPageModel(store, budget, rules, users, importer, names)
 {
     private readonly RuleStore _rules = rules;
     private readonly Users _users = users;
@@ -220,11 +220,11 @@ public sealed class QuestionsModel(
         var paid = payments.ToDictionary(payment => payment.Id);
         var advances = settlements.Open()
             .Select(advance => new BackChoice($"a{advance.Id}",
-                $"{advance.For}: {PlacementWords.Who(paid[advance.PaymentId].Transaction)}, {Dutch.Date(advance.Date)}, " +
+                $"{advance.For}: {Words.Read(paid[advance.PaymentId].Transaction).Title}, {Dutch.Date(advance.Date)}, " +
                 $"{Dutch.Euro(advance.Amount - advance.Back)} still to come back"));
         var near = Near(question, payments)
             .Select(payment => new BackChoice($"p{payment.Id}",
-                $"{PlacementWords.Who(payment.Transaction)}, {Dutch.Date(payment.Transaction.Date)}, " +
+                $"{Words.Read(payment.Transaction).Title}, {Dutch.Date(payment.Transaction.Date)}, " +
                 $"{Dutch.Euro(-payment.Transaction.Amount)}"));
         return new Offer(persons, advances.Concat(near).ToList());
     }
@@ -296,7 +296,7 @@ public sealed class QuestionsModel(
                 [new Together(new StoredTransaction(paid.Id, paid.AccountId, paid.Transaction), incoming,
                     PaidWith.PaidBack, null, 0, open.For)], UserId);
             return Settled(question, answer, ids, ids,
-                $"Paid back by {open.For}: {PlacementWords.Who(paid.Transaction)}.");
+                $"Paid back by {open.For}: {Words.Read(paid.Transaction).Title}.");
         }
 
         if (answer.Back[0] == 'p' && Near(question, payments).FirstOrDefault(payment => $"{payment.Id}" == chosen) is { } near)
@@ -305,7 +305,7 @@ public sealed class QuestionsModel(
                 [new Together(near, incoming, PaidWith.PaidBack, null,
                     -(near.Transaction.Amount + question.Total))], UserId);
             return Settled(question, answer, ids, [.. ids, near.Id],
-                $"Also settled: {PlacementWords.Who(near.Transaction)}, {Dutch.Euro(near.Transaction.Amount)}.");
+                $"Also settled: {Words.Read(near.Transaction).Title}, {Dutch.Euro(near.Transaction.Amount)}.");
         }
 
         Ask(question, answer, Field.Back, "That is not open any more. Choose again.", "Choose what is paid back to save this");

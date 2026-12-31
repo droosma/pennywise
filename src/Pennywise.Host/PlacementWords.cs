@@ -5,7 +5,7 @@ using Pennywise.Data;
 namespace Pennywise.Host;
 
 public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Account> accounts,
-    IReadOnlyList<(string Value, string Label)> owners)
+    IReadOnlyList<(string Value, string Label)> owners, Naming naming)
 {
     public IReadOnlyList<BudgetLine> Lines { get; } = lines
         .OrderBy(line => line.Owner != BudgetView.Joint)
@@ -17,11 +17,9 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
 
     public IReadOnlyList<Account> Accounts { get; } = accounts;
 
-    public static string Who(BankTransaction row) =>
-        row.CounterName.Length > 0 ? row.CounterName
-        : row.CounterAccount.Length > 0 ? row.CounterAccount
-        : row.Description.Length > 0 ? row.Description
-        : "Unknown party";
+    public Naming Naming { get; } = naming;
+
+    public Readable Read(BankTransaction row) => Naming.Of(row);
 
     public string Line(long lineId)
     {
@@ -57,17 +55,32 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
 
     public static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
-    public static string Conditions(Rule rule)
+    public string Conditions(Rule rule, BankTransaction? example)
     {
         var conditions = new List<string>();
-        if (rule.CounterAccount is { } counter)
-            conditions.Add($"{rule.MoneyIn switch { true => "from", false => "to", null => "from or to" }} account {counter}");
-        if (rule.CreditorId is { } creditor)
+        var direction = rule.MoneyIn switch { true => "from", false => "to", null => "from or to" };
+        var called = Called(rule, example);
+        if (rule.CounterAccount is { } counter && called is null)
+            conditions.Add($"{direction} account {counter}");
+        if (called is not null)
+            conditions.Add($"{direction} {called}");
+        else if (rule.CreditorId is { } creditor)
             conditions.Add($"with creditor ID {creditor}");
-        if (rule.Mandate is { } mandate)
-            conditions.Add($"with mandate {mandate}");
+        if (rule.CounterAccount is not null && rule.CreditorId is not null && called is not null)
+            conditions.Add("on the same account");
+        if (rule.Mandate is not null)
+            conditions.Add($"under the same mandate{OfMandate(called, example)}");
+        else if (rule.CreditorId is not null && rule.TextContains is null)
+            conditions.Add(rule.MoneyIn == true
+                ? "for all refunds of direct debits of this company"
+                : "for all direct debits of this company");
         if (rule.TextContains is { } text)
-            conditions.Add($"with ‘{text}’ in the name or description");
+        {
+            string?[] codes = [rule.Mandate, rule.CreditorId, .. example is null ? [] : BankWords.Codes(example)];
+            conditions.Add(BankWords.WithoutCodes(text, codes) is { Length: > 0 } words
+                ? $"with ‘{words}’ in the name or description"
+                : "with the same text in the name or description");
+        }
 
         if (rule.Amounts is { } range)
             conditions.Add($"from {Dutch.Euro(range.Lowest)} up to and including {Dutch.Euro(range.Highest)}");
@@ -92,6 +105,27 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         RuleTarget.Deposit deposit => $"is a deposit of {deposit.Person}",
         _ => "goes to what you choose here. With more lines, Pennywise divides by the budgeted amounts",
     };
+
+    private static string OfMandate(string? called, BankTransaction? example)
+    {
+        if (example is null)
+            return "";
+
+        var words = BankWords.Cut(BankWords.WordsWithoutDue(example), BankWords.LongestTitle);
+        return words.Length > 0 && !words.Equals(called, StringComparison.OrdinalIgnoreCase) ? $" as ‘{words}’" : "";
+    }
+
+    private string? Called(Rule rule, BankTransaction? example)
+    {
+        if (rule.CreditorId is null || example is null)
+            return null;
+
+        if (rule.Mandate is null)
+            return BankWords.CompanyName(example, Naming.Household);
+
+        var title = Read(example).Title;
+        return title.Contains(rule.CreditorId, StringComparison.OrdinalIgnoreCase) ? null : title;
+    }
 
     private static string Listed(List<string> names) => $"{string.Join(", ", names[..^1])} and {names[^1]}";
 }

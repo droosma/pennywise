@@ -79,6 +79,12 @@ When there are more than 7 days between the period of the file and the period th
 
 Pennywise keeps each payment as it was imported. You can change where it belongs, but not the payment.
 
+## Names and words of a payment
+
+A page shows a payment with a title and one line below it. The title is the name of the other party. When the bank gives a name of your household, as with many direct debits, the title is made from the words of the description, and without words it is `Direct debit of` and the creditor ID. References, mandate numbers, other long numbers and postal codes are left out, and a due date reads as `due 1 December`.
+
+`What the bank says`, at the payment or one click further, shows the original text with all its numbers.
+
 ## Questions
 
 A payment that is not a transfer and that no rule places is a question. Payments that look alike are one question: the same other account, creditor ID and mandate, and the same direction (money in or out). Without those three, the name of the other party or else the description decides. Numbers of four digits or more do not count. Payments of one party with clearly different amounts are separate questions: a question holds the amounts that are at most 25% from the middle one. Direct debits stay one question. The question with the largest total is at the top.
@@ -134,7 +140,7 @@ A rule stops placing payments that are dated on or after the stop of one of its 
 
 ### See and remove rules
 
-`Rules for payments` (`/transacties/regels`) shows each rule in words and the number of payments that it placed. Select that number to see the payments.
+`Rules for payments` (`/transacties/regels`) shows each rule in words and the number of payments that it placed. Select that number to see the payments. A rule for a creditor ID without a mandate covers all direct debits of that company, and says so. Rules for different mandates that read the same get a number, such as `(1 of 2 that read the same)`.
 
 You cannot change a rule. To change it, remove it, or make a new one with the same conditions. When you remove a rule that placed payments, you choose:
 
@@ -145,7 +151,7 @@ When another rule also matches payments that went back to the questions, that ru
 
 ## Find and correct payments
 
-`Transactions` (`/transacties`) shows the payments, the newest first, 50 on a page. Filter by `Budget line`, `From`, `Up to and including` and `Search` (the name, the description or the other account), and select `Show`. The total is of all payments that match, on all pages. With a filter on a budget line, only the part of a split payment on that line counts.
+`Transactions` (`/transacties`) shows the payments, the newest first, 50 on a page. Filter by `Budget line`, `From`, `Up to and including` and `Search` (the title, the name, the description, the other account, the reference, the mandate or the creditor ID), and select `Show`. The total is of all payments that match, on all pages. With a filter on a budget line, only the part of a split payment on that line counts.
 
 ### Money that comes back on a cost
 

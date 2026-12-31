@@ -7,7 +7,7 @@ namespace Pennywise.Host.Pages.Transactions;
 
 public sealed class IndexModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices,
-    TimeProvider time) : PageModel
+    BankNames names, TimeProvider time) : PageModel
 {
     public const int PageSize = 50;
 
@@ -43,7 +43,7 @@ public sealed class IndexModel(
     {
         _names = BudgetForms.Names(users);
         var accounts = store.Accounts();
-        Words = new PlacementWords(budget.Lines(), accounts, AccountForm.Owners(users));
+        Words = new PlacementWords(budget.Lines(), accounts, AccountForm.Owners(users), names.Read());
         _rules = rules.All().ToDictionary(rule => rule.Id);
         Notice = notices.Find(melding);
 
@@ -71,7 +71,7 @@ public sealed class IndexModel(
 
         var payments = store.Payments();
         Empty = payments.Count == 0;
-        List = PaymentList.Of(payments, Filter);
+        List = PaymentList.Of(payments, Filter, Words.Naming);
         if (Words.Lines.FirstOrDefault(known => known.Id == line) is { } chosen)
             Costs = LineCosts.Of(List, chosen, from, until, BudgetForms.Today(time));
         Pages = Math.Max(1, (List.Rows.Count + PageSize - 1) / PageSize);
@@ -117,7 +117,7 @@ public sealed class IndexModel(
             return ("Recognised as an own account", null);
 
         return _rules.TryGetValue(id, out var rule)
-            ? ($"By the rule: {PlacementWords.Conditions(rule)}", $"/transacties/regels#regel-{id}")
+            ? ($"By the rule: {Words.Conditions(rule, row.Payment.Transaction)}", $"/transacties/regels#regel-{id}")
             : ("By a rule that no longer exists", null);
     }
 

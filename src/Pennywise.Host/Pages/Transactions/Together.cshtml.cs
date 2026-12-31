@@ -9,7 +9,8 @@ namespace Pennywise.Host.Pages.Transactions;
 [RequestFormLimits(ValueCountLimit = 20_000)]
 public sealed class TogetherModel(
     TogetherProposals proposals, SettlementStore settlements, TransactionStore store, OpenQuestions open,
-    ProposalStore thoughts, SavedSettlements answers, SavedNotices notices) : PageModel
+    ProposalStore thoughts, SavedSettlements answers, SavedNotices notices,
+    BankNames names) : PageModel
 {
     private HashSet<string> _unticked = [];
 
@@ -110,7 +111,7 @@ public sealed class TogetherModel(
 
     private void Show()
     {
-        Words = new TogetherWords(store.Accounts());
+        Words = new TogetherWords(store.Accounts(), names.Read());
         List = proposals.Read();
     }
 }

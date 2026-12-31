@@ -58,7 +58,7 @@ else
 {
 <small>@difference</small>
 }
-@{ Behind(together); }
+@{ await Behind(together); }
 </td>
 <td class="n">@Model.Words.Meaning(together)</td>
 </tr>
@@ -76,7 +76,7 @@ else
 {
 <tr>
 <td class="what">@Model.Words.Sentence(together)
-@{ Behind(together); }
+@{ await Behind(together); }
 </td>
 <td class="n amount">@Model.Words.Meaning(together)</td>
 </tr>
@@ -95,7 +95,7 @@ var payments = Model.List.ToSettle.Sum(together => together.Others.Count + 1);
 }
 
 @{
-    void Behind(Together together)
+    async Task Behind(Together together)
     {
         var payments = TogetherWords.Payments(together);
 <details class="behind">
@@ -103,7 +103,7 @@ var payments = Model.List.ToSettle.Sum(together => together.Others.Count + 1);
 <ul>
 @foreach (var payment in payments)
 {
-    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @Model.Words.Who(payment) @payment.Transaction.Description</li>
+    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @Model.Words.Who(payment) @BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
 </details>

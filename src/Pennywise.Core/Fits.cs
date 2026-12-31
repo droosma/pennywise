@@ -37,13 +37,15 @@ public static class Fits
     }
 
     public static IReadOnlyList<Fit> For(
-        Question question, IReadOnlyList<BudgetLine> lines, IReadOnlyList<PlacedExample> earlier, Proposal? proposal)
+        Question question, IReadOnlyList<BudgetLine> lines, IReadOnlyList<PlacedExample> earlier, Proposal? proposal,
+        Naming naming)
     {
         var latest = question.Latest.Transaction;
+        var asked = question.ForModel(naming);
         var choices = Choices(lines, latest.Date);
         var found = new List<Fit>();
 
-        if (earlier.FirstOrDefault(example => SameParty(latest, example.Group)) is { Kind: ProposalKind.Lines } last)
+        if (earlier.FirstOrDefault(example => SameParty(latest, asked.Holder, example)) is { Kind: ProposalKind.Lines } last)
             Add(last.LineIds, LastTime, 1);
 
         if (proposal is { Kind: ProposalKind.Lines })
@@ -105,14 +107,16 @@ public static class Fits
             parts.Select(part => part.Id).ToList(), name, words, parts[0].Owner, parts[0].Group, amount);
     }
 
-    private static bool SameParty(BankTransaction payment, PaymentGroup group)
+    private static bool SameParty(BankTransaction payment, string holder, PlacedExample example)
     {
+        var group = example.Group;
         if (!string.IsNullOrWhiteSpace(payment.CreditorId) || !string.IsNullOrWhiteSpace(group.CreditorId))
             return string.Equals(payment.CreditorId, group.CreditorId, StringComparison.OrdinalIgnoreCase);
 
         return payment.CounterName.Length > 0
             && group.MoneyIn == payment.Amount > 0
-            && string.Equals(payment.CounterName, group.Holder, StringComparison.OrdinalIgnoreCase);
+            && (string.Equals(holder, group.Holder, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(payment.CounterName, example.BankName, StringComparison.OrdinalIgnoreCase));
     }
 
     private static HashSet<string> WordsOf(string text)

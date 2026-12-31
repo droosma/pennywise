@@ -11,9 +11,9 @@
 <details class="behind">
 <summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(item.Behind.Count)</summary>
 <ul>
-@foreach (var payment in item.Behind)
+@foreach (var (payment, who) in item.Behind)
 {
-<li>@Dutch.Date(payment.Date) · <span class="n">@Dutch.Euro(payment.Amount)</span> @PlacementWords.Who(payment)</li>
+<li>@Dutch.Date(payment.Date) · <span class="n">@Dutch.Euro(payment.Amount)</span> @who<partial name="/Pages/Transactions/_BankSays.cshtml" model="payment" /></li>
 }
 </ul>
 </details></dt>

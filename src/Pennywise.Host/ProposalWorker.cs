@@ -40,6 +40,7 @@ public sealed class ProposalWorker : BackgroundService
     private readonly TimeProvider _time;
     private readonly ILogger<ProposalWorker> _logger;
     private readonly ProposingModel? _model;
+    private readonly BankNames _names;
     private readonly Channel<bool> _wake =
         Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private readonly Lock _progress = new();
@@ -50,10 +51,10 @@ public sealed class ProposalWorker : BackgroundService
 
     public ProposalWorker(
         OpenQuestions open, TransactionStore transactions, BudgetStore budget, ProposalStore proposals, Importer importer,
-        TimeProvider time, ILogger<ProposalWorker> logger, ProposingModel? model = null)
+        TimeProvider time, ILogger<ProposalWorker> logger, BankNames names, ProposingModel? model = null)
     {
         (_open, _transactions, _budget, _proposals) = (open, transactions, budget, proposals);
-        (_importer, _time, _logger, _model) = (importer, time, logger, model);
+        (_importer, _time, _logger, _names, _model) = (importer, time, logger, names, model);
         _state = model is null ? new ModelState.Off() : new ModelState.Ready();
         budget.Written += Wake;
         importer.FileImported += Wake;
@@ -126,7 +127,8 @@ public sealed class ProposalWorker : BackgroundService
             return null;
 
         var offered = PaymentPrompt.Offered(lines, today);
-        var examples = Questions.Examples(_transactions.Payments());
+        var naming = _names.Read();
+        var examples = Questions.Examples(_transactions.Payments(), naming);
         _done = 0;
         if (_awaySince is null)
             _state = new ModelState.Working(0, todo.Count);
@@ -141,7 +143,7 @@ public sealed class ProposalWorker : BackgroundService
             var key = Questions.Key(question);
             if (IsOpen(key))
             {
-                var (system, user, schema) = PaymentPrompt.Make(question.ForModel(), lines, examples, today);
+                var (system, user, schema) = PaymentPrompt.Make(question.ForModel(naming), lines, examples, today);
                 var problem = "";
                 Proposal? proposal = null;
                 for (var attempt = 0; attempt < Attempts && proposal is null; attempt++)

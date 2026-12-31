@@ -27,9 +27,11 @@ public sealed class ProposalWorkerTests : IDisposable
     private readonly Importer _importer;
     private readonly long _line;
 
+    private Database? _database;
+
     public ProposalWorkerTests()
     {
-        var database = new Database(_root);
+        var database = _database = new Database(_root);
         Migrator.Run(database, development: true);
         _transactions = new TransactionStore(database);
         _budget = new BudgetStore(database, _time);
@@ -240,7 +242,7 @@ public sealed class ProposalWorkerTests : IDisposable
     {
         Import(2);
         using var worker = new ProposalWorker(
-            new OpenQuestions(_transactions), _transactions, _budget, _proposals, _importer, _time, _log);
+            new OpenQuestions(_transactions), _transactions, _budget, _proposals, _importer, _time, _log, Names());
 
         await worker.StartAsync(CancellationToken.None);
         await worker.ExecuteTask!;
@@ -295,8 +297,10 @@ public sealed class ProposalWorkerTests : IDisposable
     }
 
     private ProposalWorker Worker(string name = "test-model") => new(
-        new OpenQuestions(_transactions), _transactions, _budget, _proposals, _importer, _time, _log,
+        new OpenQuestions(_transactions), _transactions, _budget, _proposals, _importer, _time, _log, Names(),
         new ProposingModel(name, 80, _model.Ask));
+
+    private BankNames Names() => new(_transactions, new Users(_database!));
 
     private long AddLine(string name) => _budget.AddLine(
         new NewLine("joint", "House", name, null, LineKind.Bill, new AmountVersion(20m, Rhythm.Monthly, null)), User);
