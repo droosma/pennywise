@@ -26,15 +26,16 @@ public static class BalanceWords
         return words;
     }
 
-    public static string Counted(CountedBalance balance, int payments, int transfers)
+    public static string Counted(CountedBalance balance, string lead = "Counted")
     {
+        var (payments, transfers) = (balance.Payments.Count, balance.Transfers.Count);
         List<string> counted = [];
         if (payments > 0)
             counted.Add($"{payments} {(payments == 1 ? "payment" : "payments")} of the statement");
         if (transfers > 0)
             counted.Add($"{transfers} {(transfers == 1 ? "transfer" : "transfers")} in the other statements");
 
-        var from = $"Counted from the balance of {Dutch.Date(balance.From.Date)}";
+        var from = $"{lead} from the balance of {Dutch.Date(balance.From.Date)}";
         return counted.Count == 0 ? $"{from}. No payment is counted with it." : $"{from} and {Dutch.Names(counted)}.";
     }
 }

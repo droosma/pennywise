@@ -101,6 +101,17 @@ public class BalanceCountTests
     }
 
     [Fact]
+    public void A_1_January_counted_from_an_earlier_year_is_covered_only_with_a_statement_of_that_time()
+    {
+        var year = Year([Typed(1, new(2025, 3, 1), 1000), Typed(1, new(2026, 7, 1), 900)], [],
+            new() { [1] = [new(new(2026, 1, 2), Today)] });
+
+        var joint = year.Accounts[0];
+        Assert.Equal(new DateOnly(2025, 3, 1), joint.Start!.From.Date);
+        Assert.Equal(StatementCover.Part, joint.Coverage.Cover);
+    }
+
+    [Fact]
     public void Of_two_balances_for_one_date_the_last_typed_one_counts()
     {
         Balance[] typed = [Typed(1, Today, 100), Typed(1, Today, 120)];

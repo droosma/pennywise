@@ -60,6 +60,33 @@ public class PotContentsTests
     }
 
     [Fact]
+    public void A_payment_of_the_last_14_days_makes_an_old_typed_balance_no_doubt()
+    {
+        var input = Sample(balance: 5000) with
+        {
+            Balance = CountedBalance.Typed(new Balance(1, Today.AddDays(-30), 5000, "user")),
+            Payments = [Paid(null, Today.AddDays(-14), 10)],
+        };
+
+        var pot = Pots.Contents(input, Today);
+
+        Assert.Empty(pot.Doubts.OfType<Doubt.OldBalance>());
+    }
+
+    [Theory]
+    [InlineData(StatementCover.Part)]
+    [InlineData(StatementCover.None)]
+    public void A_balance_without_a_statement_for_the_whole_period_is_a_doubt(StatementCover cover)
+    {
+        var coverage = new Coverage(cover, null, []);
+        var typed = CountedBalance.Typed(new Balance(1, Today, 5000, "user"));
+
+        var pot = Pots.Contents(Sample(balance: 5000) with { Balance = typed with { Coverage = coverage } }, Today);
+
+        Assert.Equal(coverage, Assert.Single(pot.Doubts.OfType<Doubt.Uncovered>()).Coverage);
+    }
+
+    [Fact]
     public void Open_questions_late_and_unknown_bills_are_doubts()
     {
         var input = Sample(balance: 5000) with

@@ -166,12 +166,13 @@ public sealed record Overview(int Year, DateOnly End, IReadOnlyList<int> Years, 
         {
             var own = typed.Where(balance => balance.AccountId == account.Id).ToList();
             var history = AccountHistory.Of(account, accounts, payments, files.GetValueOrDefault(account.Id) ?? []);
-            var from = BalanceCount.On(own, history, end)?.From.Date;
-            var after = from < before ? from.Value : before;
-            var through = from > end ? from.Value : end;
+            var first = BalanceCount.On(own, history, before);
+            var last = BalanceCount.On(own, history, end);
+            var after = first?.From.Date < before ? first.From.Date : before;
+            var through = last?.From.Date > end ? last.From.Date : end;
             var (paid, moved) = BalanceCount.Between(history, after, through);
             return new AccountYear(
-                account, BalanceCount.On(own, history, before), BalanceCount.On(own, history, end),
+                account, first, last,
                 BalanceCount.Cover(history, after, through), paid, moved,
                 BalanceCount.Checks(own, history).Reverse().ToList());
         }).ToList());

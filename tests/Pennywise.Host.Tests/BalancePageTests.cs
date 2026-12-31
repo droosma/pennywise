@@ -93,6 +93,67 @@ public sealed class BalancePageTests : IDisposable
         Assert.Equal(2, Balances.Typed().Count);
     }
 
+    [Fact]
+    public async Task With_two_balances_in_one_year_each_amount_says_what_it_is_counted_from()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 3, 1), 100m), (new(2026, 8, 1), 10m));
+        Balances.Add(new Balance(_joint, new(2025, 12, 31), 1000, User));
+        Balances.Add(new Balance(_joint, new(2026, 7, 1), 1100, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<p>Counted from the balance of 1 July 2026 and 1 payment of the statement.</p>", page);
+        Assert.Contains("<p>1 January is counted from the balance of 31 December 2025. No payment is counted with it.</p>", page);
+    }
+
+    [Fact]
+    public async Task An_account_without_a_statement_and_one_with_a_gap_say_so_in_their_row()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 1, 5), 10m));
+        Import((new(2026, 12, 28), 10m));
+        Balances.Add(new Balance(_joint, new(2025, 12, 31), 1000, User));
+        Balances.Add(new Balance(_savings, new(2025, 12, 31), 500, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<p>The statement has no payments from 5 January 2026 to 28 December 2026.</p>", page);
+        Assert.Contains("<p>There is no statement of this account for this period.", page);
+    }
+
+    [Fact]
+    public async Task A_time_without_payments_inside_one_file_is_not_a_gap()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 1, 5), 10m));
+        Import((new(2026, 1, 5), 10m), (new(2026, 6, 1), 20m), (new(2026, 12, 28), 30m));
+        Balances.Add(new Balance(_joint, new(2025, 12, 31), 1000, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.DoesNotContain("The statement has no payments", page);
+    }
+
+    [Fact]
+    public async Task Remove_and_undo_stay_in_the_chosen_year()
+    {
+        var browser = await SignedIn();
+        Balances.Add(new Balance(_joint, new(2025, 6, 1), 1000, User));
+        var id = Balances.Typed()[0].Id;
+        Balances.Add(new Balance(_joint, new(2025, 7, 1), 1100, User));
+
+        var removed = await TemporaryHost.Submit(browser, Page, "/rekeningen?handler=Remove", ("id", $"{id}"), ("jaar", "2025"));
+        var location = removed.Headers.Location!.OriginalString;
+        var page = await Get(browser, location);
+        var key = Regex.Match(page, "name=\"key\" value=\"([^\"]+)\"").Groups[1].Value;
+        var undone = await TemporaryHost.Submit(browser, location, "/rekeningen?handler=Undo", ("key", key), ("jaar", "2025"));
+
+        Assert.Contains("jaar=2025", location);
+        Assert.Contains("jaar=2025", undone.Headers.Location!.OriginalString);
+        Assert.Contains("<input type=\"hidden\" name=\"jaar\" value=\"2025\">", page);
+    }
+
     [Theory]
     [InlineData("2026-12-31", "much", "This is not an amount. Type for example 1.234,50.")]
     [InlineData("2026-12-31", "", "Type at least one balance.")]
@@ -143,8 +204,8 @@ public sealed class BalancePageTests : IDisposable
             ($"amounts[{_savings}]", savings), ($"amounts[{_food}]", food));
 
     private void Import(params (DateOnly Date, decimal Amount)[] rows) => Transactions.Import(
-        rows.Select((row, index) => new BankTransaction(
-            Joint, $"ref-{index}", row.Date, row.Amount, "NL00TEST0000000001", "Sample shop", "Card", "Sample", null, null))
+        rows.Select(row => new BankTransaction(
+            Joint, $"ref-{row.Date:yyyyMMdd}", row.Date, row.Amount, "NL00TEST0000000001", "Sample shop", "Card", "Sample", null, null))
             .ToList(),
         "knab.csv", User);
 
