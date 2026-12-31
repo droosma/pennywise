@@ -105,6 +105,7 @@ public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices not
         }
 
         var lines = made.Select(change => change.LineId!.Value).ToList();
+        Tab = owner;
         return Back(owner, Message("Undone", lines, made[0].New!.From!.Value, _lines, undone, []));
     }
 

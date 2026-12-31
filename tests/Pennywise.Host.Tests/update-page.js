@@ -18,7 +18,7 @@ const fields = page.fields.map(field => {
     querySelector: () => button,
   };
   return element({
-    name: field.name, value: field.value, button, classes, offsetParent: field.hidden ? null : {}, closest: () => row,
+    name: field.name, value: field.value, button, classes, offsetParent: field.hidden ? null : {}, closest: selector => selector === '.r' ? row : field.collapsed ? {} : null,
     focus() { focused = field.name; }, attributes: field.invalid ? { 'aria-invalid': field.invalid } : {},
     dataset: { old: field.old, times: field.times, over: field.over, owner: field.owner, twin: field.twin },
   });

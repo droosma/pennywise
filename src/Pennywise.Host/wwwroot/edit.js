@@ -91,7 +91,7 @@
     form.addEventListener('keydown', e => {
       if (e.key !== 'Enter' || !e.target.dataset?.old) return;
       e.preventDefault();
-      const seen = fields.filter(field => field.offsetParent !== null);
+      const seen = fields.filter(field => field.offsetParent !== null && !field.closest('details:not([open])'));
       seen[seen.indexOf(e.target) + 1]?.focus();
     });
     form.addEventListener('submit', () => { leaving = true; });

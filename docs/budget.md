@@ -60,7 +60,7 @@ A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yea
 
 The page `/budget/bijwerken` has a field for each amount of the budget, with the amount of today and the rhythm beside it. On a phone, the amount of today is not shown. The tabs select the joint budget or the budget of a person. What you type on one tab stays when you open another tab. `Counts from` is one date for all amounts, with the same default as in the row of a line. Enter goes to the next amount. You cannot change a rhythm, a name or a new line on this page.
 
-The bar at the bottom shows how many amounts changed, the new total per month and the difference. After you change the date, select `Check` to see the total of that date. Without script, `Check` shows the count and the total. When one of two persons has the same amount for a line, the other row has the button `Same for` with the name of that person. The browser warns you when you leave the page with changes that are not saved.
+The bar at the bottom shows how many amounts changed, the new total per month and the difference. After you change the date, select `Check` to see the total of that date. Without script, `Check` shows the count and the total. When two persons had the same amount for a line and you change the amount of one of them, the other row shows the button `Same for` with the name of the first person. The browser warns you when you leave the page with changes that are not saved.
 
 `Save all` saves only the changed amounts, all together or not at all. `Undo` in the message takes all of them back. Pennywise refuses it when somebody changed one of these lines after your save.
 

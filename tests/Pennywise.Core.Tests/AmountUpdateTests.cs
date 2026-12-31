@@ -34,6 +34,17 @@ public sealed class AmountUpdateTests
         Assert.Same(power, after[1]);
     }
 
+    [Fact]
+    public void A_new_amount_wins_over_an_earlier_one_from_the_same_date()
+    {
+        var water = Line(1, 20);
+        var first = AmountUpdate.Apply([water], [new NewAmount(1, new AmountVersion(25, Rhythm.Monthly, January))]);
+
+        var after = AmountUpdate.Apply(first, [new NewAmount(1, new AmountVersion(27, Rhythm.Monthly, January))]);
+
+        Assert.Equal((20m, 27m), (after[0].On(January.AddDays(-1))!.Amount, after[0].On(January)!.Amount));
+    }
+
     private static BudgetLine Line(long id, decimal amount) =>
         new(id, "joint", "Home", $"Line {id}", null, LineKind.Bill, [new AmountVersion(amount, Rhythm.Monthly, null)], null);
 }

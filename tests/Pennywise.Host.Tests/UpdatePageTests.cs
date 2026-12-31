@@ -238,6 +238,37 @@ public sealed class UpdatePageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_message_names_only_the_amount_that_can_be_read_in_two_ways()
+    {
+        var browser = await SignedIn();
+        var rent = Add("Rent", 1000);
+        var water = Add("Water", 20);
+
+        var page = await Follow(browser, await Save(browser, ($"a{rent}", "1.100"), ($"a{water}", "22")));
+
+        var message = Message(page);
+        Assert.Contains("You typed 1.100 for Rent: saved as € 1.100,00.", message);
+        Assert.Single(Regex.Matches(message, "You typed"));
+    }
+
+    [Fact]
+    public async Task After_Undo_the_budget_of_the_open_tab_stays_the_main_one()
+    {
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        var phone = Add("Phone", 25, owner: "Kim");
+        var saved = await Follow(browser,
+            await Save(browser, ($"a{water}", "22"), ($"a{phone}", "26"), ("Tab", "Kim")));
+
+        var undone = await Follow(browser, await Undo(browser, saved));
+
+        Assert.Equal(
+            "Undone: 2 amounts from 1 January 2027 Joint: € 20,00 per month, € 2,00 less. " +
+            "Kim: € 25,00 per month € 1,00 less See January 2027 Undo",
+            Message(undone));
+    }
+
+    [Fact]
     public async Task The_page_has_every_amount_in_order_with_its_rhythm_and_the_budget_page_leads_to_it()
     {
         var browser = await SignedIn();
@@ -351,11 +382,12 @@ public sealed class UpdatePageTests : IDisposable
     {
         var browser = await SignedIn();
         var water = Add("Water", 30);
-        var phone = Add("Phone", 25, owner: "Kim");
+        var gas = Add("Gas", 25);
+        var phone = Add("Phone", 22);
         var power = Add("Power", 20);
         var page = await Page(browser, Address);
 
-        var state = Script(page, [phone], new Step($"a{water}", "", Enter: true))[1];
+        var state = Script(page, [gas], [phone], new Step($"a{water}", "", Enter: true))[1];
 
         Assert.True(state.Prevented);
         Assert.Equal($"a{power}", state.Focused);
@@ -427,9 +459,9 @@ public sealed class UpdatePageTests : IDisposable
         Regex.Matches(page, "data-budget=\"([^\"]*)\">[^<]*<span data-total>([^<]*)<")
             .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
 
-    private static List<State> Script(string page, params Step[] steps) => Script(page, [], steps);
+    private static List<State> Script(string page, params Step[] steps) => Script(page, [], [], steps);
 
-    private static List<State> Script(string page, long[] outOfView, params Step[] steps)
+    private static List<State> Script(string page, long[] outOfView, long[] inClosedGroup, params Step[] steps)
     {
         var fields = Regex.Matches(page, "<input[^>]*data-old=[^>]*>").Select(match => match.Value).Select(input => new
         {
@@ -438,6 +470,7 @@ public sealed class UpdatePageTests : IDisposable
             Owner = Attribute(input, "data-owner"), Twin = Attribute(input, "data-twin"),
             Invalid = Attribute(input, "aria-invalid"),
             Hidden = outOfView.Any(id => Attribute(input, "name") == $"a{id}"),
+            Collapsed = inClosedGroup.Any(id => Attribute(input, "name") == $"a{id}"),
         });
         var sent = new
         {
