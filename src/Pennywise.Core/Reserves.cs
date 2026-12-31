@@ -75,7 +75,7 @@ public static class Reserves
     {
         var paid = payments.SpentPerLine(date);
         var states = new Dictionary<long, ReserveState>();
-        foreach (var line in lines.Where(line => line.Owner == BudgetView.Joint && line.Kind == LineKind.Reserve))
+        foreach (var line in lines.Where(line => line.PaidFromJoint && line.Kind == LineKind.Reserve))
         {
             var known = starts[line.Id].Where(start => start.Date <= date).MaxBy(start => start.Date);
             if (known is null && !unsaidIsFull)

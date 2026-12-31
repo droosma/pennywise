@@ -53,6 +53,16 @@ The rhythm says how often the amount comes: each N weeks, months or years. You t
 
 The amount per month is the amount per year ÷ 12. Pennywise rounds only what it shows. Totals are exact. When the rounded rows do not add up to the shown total, one line below the table says `Rows are rounded to the cent, the total is exact.` A difference of more than one cent for each row is not rounding. The page then shows an error, and Pennywise writes it to the log.
 
+### Paid through the joint account
+
+A personal cost can be part of a joint bill, for example a personal insurance in the package of the household. Tick `Paid through the joint account` on the form of a new line or on the page of the line. Only a personal line has this tick. The history keeps each change of it. The tick has no date: it also counts for the past. When you move the line to the joint budget, the tick goes away.
+
+- The line stays in the budget of the person. The joint total, the shares and the scenario costs do not change.
+- A payment of the joint account can be split over joint lines and this line. The list of lines shows it under `Personal, paid through joint`. A rule can name it.
+- The transaction list and `Place differently` say when such a bill is more or less than its lines. They say it only when all lines have the same rhythm.
+- The person deposits their share plus this amount per month.
+- A bill or a reserve with this tick that does not come every month is in the [pot](pot.md), because the bills account pays it.
+
 ## Change an amount in its row
 
 A line opens under itself with the amount, the rhythm (`Every` and `Period`) and the date (`From`). Type the amount and press Enter, or select `Save`. The page comes back at the line. Escape closes the line again. The link `Name, group, stop, history` goes to the page of the line.
@@ -73,6 +83,8 @@ The last choice goes before this table. Lines that changed together are ticked, 
 ## Deposit
 
 `Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too.
+
+For a person with a line that is [paid through the joint account](#paid-through-the-joint-account), the page shows the `Share` and `Your own costs in joint bills` with the lines. When deposits of a month are placed and the amount of such a line is missing, the page names the line.
 
 A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. When the yearly amount changed after the first day of the month and the reserve does not hold the new amount, the page shows `does not count this month`. What a reserve needs is decided on the last day of the month before. So a reserve that fills, or that you use, changes the deposit from the first day of the next month. An amount that you type on the settings page as already set aside counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
 

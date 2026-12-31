@@ -1,0 +1,198 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class ThroughJointPageTests : IDisposable
+{
+    private const string Listed = "22222222-2222-2222-2222-222222222222";
+    private const string User = "aad:test:sam";
+    private const string Joint = "NL00TEST0123456789";
+
+    private readonly TemporaryHost _host = new();
+    private readonly Clock _clock = new();
+
+    public ThroughJointPageTests()
+    {
+        _host.Settings["Auth:AllowedUsers:0"] = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+        _host.Time = _clock;
+    }
+
+    public void Dispose() => _host.Dispose();
+
+    private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
+
+    private TransactionStore Transactions => _host.Services.GetRequiredService<TransactionStore>();
+
+    [Fact]
+    public async Task A_new_personal_line_can_be_paid_through_the_joint_account_and_the_history_says_so()
+    {
+        var browser = await SignedIn();
+        Sample(through: false);
+
+        var saved = await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel",
+            ("Amount", "10"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Kind", "Bill"),
+            ("Owner", "Sam"), ("Group", "Insurance"), ("Name", "Glasses"), ("ThroughJoint", "true"), ("Seen", "0"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        var line = Budget.Lines().Single(line => line.Name == "Glasses");
+        Assert.True(line.ThroughJoint);
+        Assert.Contains("paid through the joint account", await Get(browser, $"/budget/regel/{line.Id}"));
+    }
+
+    [Fact]
+    public async Task A_new_joint_line_with_the_tick_is_refused_with_the_reason()
+    {
+        var browser = await SignedIn();
+
+        var refused = await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel",
+            ("Amount", "10"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Kind", "Bill"),
+            ("Owner", "joint"), ("Group", "Insurance"), ("Name", "Glasses"), ("ThroughJoint", "true"), ("Seen", "0"));
+        var page = WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync());
+
+        Assert.Contains("Only a personal line can be paid through the joint account. Choose a person, or remove the tick.", page);
+        Assert.Empty(Budget.Lines());
+    }
+
+    [Fact]
+    public async Task The_tick_on_the_page_of_a_line_is_saved_with_its_history_and_a_move_to_joint_removes_it()
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: false);
+        var address = $"/budget/regel/{bicycle}";
+        string Seen() => $"{Budget.Changes().Where(change => change.LineId == bicycle).Max(change => change.Id)}";
+
+        var saved = await TemporaryHost.Submit(browser, address, address,
+            ("Amount", "25"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Group", "Insurance"),
+            ("Name", "Bicycle insurance"), ("ThroughJoint", "true"), ("Seen", Seen()));
+        var marked = await Get(browser, saved.Headers.Location!.ToString());
+
+        Assert.Contains("Now paid through the joint account", marked);
+        Assert.Contains("Paid through the joint account: no → yes", marked);
+        Assert.Contains("name=\"ThroughJoint\" value=\"true\" checked", marked);
+
+        await TemporaryHost.Submit(browser, address, $"{address}?handler=Correct",
+            ("Kind", nameof(LineKind.Bill)), ("Owner", "joint"), ("Seen", Seen()));
+        var moved = await Get(browser, address);
+
+        Assert.False(Budget.Lines().Single(line => line.Id == bicycle).ThroughJoint);
+        Assert.Contains("Paid through the joint account: yes → no", moved);
+        Assert.DoesNotContain("name=\"ThroughJoint\"", moved);
+    }
+
+    [Fact]
+    public async Task The_deposit_page_shows_the_share_and_the_own_costs()
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: true);
+
+        var page = await Get(browser, "/budget/inleg");
+
+        Assert.Contains("<bdi>Sam</bdi></span>\n<span class=\"n\">€ 1.525<small>,00</small></span>", page);
+        Assert.Contains("<span class=\"name leaf\">Share</span>\n<span class=\"n\">€ 1.500<small>,00</small></span>", page);
+        Assert.Contains($"Your own costs in joint bills: <a href=\"/budget/regel/{bicycle}\">Bicycle insurance</a></span>\n<span class=\"n\">€ 25<small>,00</small></span>", page);
+        Assert.Contains("<bdi>Kim</bdi></span>\n<span class=\"n\">€ 1.500<small>,00</small></span>", page);
+        Assert.Contains("datum=2026-12-31\">€ 3.000<small>,00</small></a>", page);
+        Assert.Contains("Total to deposit</span>\n<span class=\"n\">€ 3.025<small>,00</small></span>", page);
+        Assert.DoesNotContain("is missing", page);
+    }
+
+    [Fact]
+    public async Task A_month_with_only_the_share_names_the_line_that_is_missing()
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: true);
+        var id = Import(1500m, "Sam", "NL00TEST0000000001");
+        Transactions.Place(id, new Placement.Deposit("Sam", new(2026, 12, 1)), new PlacedBy.Person(User));
+
+        var page = await Get(browser, "/budget/inleg");
+
+        Assert.Contains($"<bdi>Sam</bdi>, December 2026: € 25,00 is missing for <a href=\"/budget/regel/{bicycle}\">Bicycle insurance</a>.", page);
+    }
+
+    [Fact]
+    public async Task A_question_of_the_joint_account_lists_the_line_under_its_own_heading()
+    {
+        var browser = await SignedIn();
+        Sample(through: true);
+        Import(-102m, "Sample insurer", "NL00TEST0000000009");
+
+        var page = await Get(browser, "/transacties/vragen");
+
+        Assert.Contains("<summary><span>Personal, paid through joint</span>", page);
+    }
+
+    [Fact]
+    public async Task A_bill_that_costs_more_than_its_lines_says_so()
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: true);
+        var id = Import(-3027m, "Sample insurer", "NL00TEST0000000009");
+        var lines = Budget.Lines();
+        Transactions.Place(id, new Placement.OnLines(Split.ByBudget(-3027m, lines, new(2026, 12, 20))),
+            new PlacedBy.Person(User));
+
+        var list = await Get(browser, "/transacties");
+        var place = await Get(browser, $"/transacties/anders/{id}");
+
+        Assert.Contains("This bill is € 2,00 more than its lines.", list);
+        Assert.Contains("This bill is € 2,00 more than its lines.", place);
+    }
+
+    [Fact]
+    public async Task A_full_reserve_with_the_mark_counts_in_a_scenario_as_it_did_without_it()
+    {
+        var browser = await SignedIn();
+        Sample(through: true);
+        var glasses = Budget.AddLine(new NewLine("Sam", "Care", "Glasses", null, LineKind.Reserve,
+            new AmountVersion(120m, Rhythm.Yearly, null), true), User);
+        var balances = _host.Services.GetRequiredService<BalanceStore>();
+        balances.Save(new PotSettings(0, new Dictionary<long, ReserveStart> { [glasses] = new(new(2026, 11, 30), 120) },
+            new Dictionary<long, int?>()), balances.Revision);
+        var scenario = _host.Services.GetRequiredService<ScenarioStore>().Add("Less", new(2027, 1, 1), User);
+
+        var page = await Get(browser, $"/scenarios/{scenario}/uitkomst");
+
+        Assert.Contains($"<a href=\"/budget/regel/{glasses}\">Glasses</a></span><span class=\"n\">€ 10<small>,00</small></span>", page);
+    }
+
+    private long Sample(bool through)
+    {
+        Transactions.AddAccount(Joint, "Joint account", AccountKind.Joint, "joint");
+        Line("joint", "Home insurance", 3000m);
+        var bicycle = Budget.AddLine(new NewLine("Sam", "Insurance", "Bicycle insurance", null, LineKind.Bill,
+            new AmountVersion(25m, Rhythm.Monthly, null), through), User);
+        Budget.AddIncome(new Income("Kim", 3000, null), User);
+        Budget.AddIncome(new Income("Sam", 3000, null), User);
+        return bicycle;
+    }
+
+    private void Line(string owner, string name, decimal amount) => Budget.AddLine(
+        new NewLine(owner, "Insurance", name, null, LineKind.Bill, new AmountVersion(amount, Rhythm.Monthly, null)), User);
+
+    private long Import(decimal amount, string name, string from) => Transactions.Import(
+        [new BankTransaction(Joint, $"ref{amount}", new(2026, 12, 20), amount, from, name, "Transfer", "Sample", null, null)],
+        "knab.csv", User).Added.Single().Id;
+
+    private static async Task<string> Get(HttpClient browser, string path) =>
+        WebUtility.HtmlDecode(await browser.GetStringAsync(path)).ReplaceLineEndings("\n");
+
+    private async Task<HttpClient> SignedIn()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+        _clock.Fixed = new DateTimeOffset(new DateOnly(2026, 12, 31), new TimeOnly(12, 0), TimeSpan.Zero);
+        return browser;
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset? Fixed { get; set; }
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+        public override DateTimeOffset GetUtcNow() => Fixed ?? System.GetUtcNow();
+    }
+}

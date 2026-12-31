@@ -76,6 +76,12 @@ else
 <input type="text" name="Part" value="@form.Part" aria-invalid="@Invalid("Part")">
 </label>
 @{ Error("Part"); }
+@if (line is null || line.Owner != BudgetView.Joint)
+{
+<label class="next"><input type="checkbox" name="ThroughJoint" value="true" checked="@form.ThroughJoint" aria-invalid="@Invalid("ThroughJoint")"> Paid through the joint account</label>
+<p class="hint">@(line is null ? "Only for a personal line. " : "")The joint account pays it, and this person deposits it on top of their share.</p>
+    Error("ThroughJoint");
+}
 <label>Note (can be empty)
 <textarea name="Note" rows="2">@form.Note</textarea>
 </label>

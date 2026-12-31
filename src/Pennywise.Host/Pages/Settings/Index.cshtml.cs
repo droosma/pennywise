@@ -154,7 +154,7 @@ public sealed class IndexModel(
         var starts = balances.ReserveStarts();
         var paid = transactions.PaidLines();
         var joint = budget.Lines()
-            .Where(line => line.Owner == BudgetView.Joint && !(today >= line.StoppedFrom))
+            .Where(line => line.PaidFromJoint && !(today >= line.StoppedFrom))
             .OrderBy(line => line.Group).ThenBy(line => line.Name).ThenBy(line => line.Part)
             .ToList();
 

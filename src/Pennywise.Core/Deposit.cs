@@ -1,6 +1,38 @@
 namespace Pennywise.Core;
 
-public sealed record DepositMonth(DateOnly Month, decimal Total, IReadOnlyList<Share> Shares, IReadOnlyList<string> Reasons);
+public sealed record DepositMonth(DateOnly Month, decimal Total, IReadOnlyList<Share> Shares, IReadOnlyList<OwnCosts> Own,
+    IReadOnlyList<string> Reasons)
+{
+    public decimal Should(string person) =>
+        (Shares.FirstOrDefault(share => share.Owner == person)?.PerMonth ?? 0m)
+        + (Own.FirstOrDefault(costs => costs.Owner == person)?.PerMonth ?? 0m);
+}
+
+public sealed record OwnCostLine(long LineId, string Name, decimal PerMonth);
+
+public sealed record OwnCosts(string Owner, decimal PerMonth, IReadOnlyList<OwnCostLine> Lines)
+{
+    private const decimal Unnamed = 1m;
+    private const decimal Near = 0.10m;
+
+    public IReadOnlyList<OwnCostLine> Missing(decimal cameIn, decimal should)
+    {
+        var missing = should - cameIn;
+        if (cameIn <= 0m || missing < Unnamed)
+        {
+            return [];
+        }
+
+        if (Lines.FirstOrDefault(line => IsNear(missing, line.PerMonth)) is { } one)
+        {
+            return [one];
+        }
+
+        return IsNear(missing, PerMonth) ? Lines : [];
+    }
+
+    private static bool IsNear(decimal amount, decimal of) => Math.Abs(amount - of) <= of * Near;
+}
 
 public sealed record DepositBasis(DateOnly Date, IReadOnlyDictionary<long, ReserveState> Reserves,
     IReadOnlyList<Payment> Payments);
@@ -31,7 +63,24 @@ public static class Deposits
         var reasons = before is null
             ? []
             : LineReasons(month, lines, reserves, before).Concat(IncomeReasons(month, incomes, before.Date)).ToList();
-        return new DepositMonth(FirstOf(month), total, Shares.Divide(total, incomes, month), reasons);
+        return new DepositMonth(FirstOf(month), total, Shares.Divide(total, incomes, month),
+            Own(month, lines, reserves), reasons);
+    }
+
+    public static IReadOnlyList<OwnCosts> Own(DateOnly month, IReadOnlyList<BudgetLine> lines,
+        IReadOnlyDictionary<long, ReserveState> reserves)
+    {
+        var added = Added(lines, reserves, month);
+        return lines
+            .Where(line => line.ThroughJoint && line.Owner != BudgetView.Joint && line.On(month) is not null)
+            .Select(line => (line.Owner, Line: new OwnCostLine(line.Id, line.Title,
+                Cents(added.TryGetValue(line.Id, out var perMonth) ? perMonth : line.PerMonth(month)))))
+            .Where(own => own.Line.PerMonth != 0m)
+            .GroupBy(own => own.Owner, own => own.Line)
+            .OrderBy(person => person.Key, StringComparer.Ordinal)
+            .Select(person => new OwnCosts(person.Key, person.Sum(line => line.PerMonth),
+                person.OrderByDescending(line => line.PerMonth).ThenBy(line => line.Name, StringComparer.Ordinal).ToList()))
+            .ToList();
     }
 
     private static IEnumerable<string> LineReasons(DateOnly month, IReadOnlyList<BudgetLine> lines,
@@ -39,8 +88,9 @@ public static class Deposits
     {
         var added = Added(lines, reserves, month);
         var wasAdded = Added(lines, before.Reserves, before.Date);
-        foreach (var line in lines.Where(line => line.Owner == BudgetView.Joint)
-            .OrderBy(line => line.Name, StringComparer.Ordinal).ThenBy(line => line.Part, StringComparer.Ordinal))
+        foreach (var line in lines.Where(line => line.PaidFromJoint)
+            .OrderBy(line => line.Owner != BudgetView.Joint).ThenBy(line => line.Owner, StringComparer.Ordinal)
+            .ThenBy(line => line.Name, StringComparer.Ordinal).ThenBy(line => line.Part, StringComparer.Ordinal))
         {
             var reserve = added.ContainsKey(line.Id);
             var then = wasAdded.TryGetValue(line.Id, out var earlier) ? earlier : line.PerMonth(before.Date);
@@ -55,7 +105,7 @@ public static class Deposits
             var wasFull = wasAdded.ContainsKey(line.Id) && then == 0m;
             var target = line.PerYear(FirstOf(month));
             var oldTarget = line.PerYear(FirstOf(before.Date));
-            var name = line.Title;
+            var name = line.Owner == BudgetView.Joint ? line.Title : $"{line.Title} of {line.Owner}";
             var difference = $"{Money.Euro(Math.Abs(change))} {(change > 0 ? "more" : "less")}";
             yield return (line.On(before.Date), line.On(month)) switch
             {

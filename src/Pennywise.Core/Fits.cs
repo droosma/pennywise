@@ -5,7 +5,8 @@ namespace Pennywise.Core;
 
 public sealed record Fit(IReadOnlyList<long> LineIds, string Name, string Why, int Order);
 
-public sealed record LineChoice(IReadOnlyList<long> LineIds, string Name, string Words, string Owner, string Group, AmountVersion? Amount);
+public sealed record LineChoice(IReadOnlyList<long> LineIds, string Name, string Words, string Owner, string Group, AmountVersion? Amount,
+    bool ThroughJoint = false);
 
 public static class Fits
 {
@@ -104,7 +105,8 @@ public static class Fits
                     versions.Sum(version => BudgetLine.PerYear(LineKind.Bill, version)), Rhythm.Yearly, null);
 
         return new LineChoice(
-            parts.Select(part => part.Id).ToList(), name, words, parts[0].Owner, parts[0].Group, amount);
+            parts.Select(part => part.Id).ToList(), name, words, parts[0].Owner, parts[0].Group, amount,
+            parts.All(part => part.ThroughJoint));
     }
 
     private static bool SameParty(BankTransaction payment, string holder, PlacedExample example)

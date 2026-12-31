@@ -38,6 +38,20 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         : part.Reason is null && part.SettlementId is not null ? "Settled, outside the budget"
         : $"Outside the budget: {part.Reason}";
 
+    public string? AboveLines(Payment payment)
+    {
+        var split = payment.Parts.Select(part => Lines.FirstOrDefault(line => line.Id == part.LineId))
+            .OfType<BudgetLine>()
+            .ToList();
+        if (split.Count < 2 || split.Count != payment.Parts.Count || !split.Any(line => line.ThroughJoint)
+            || Split.AboveLines(payment.Transaction.Amount, split, payment.Transaction.Date) is not { } above || above == 0m)
+        {
+            return null;
+        }
+
+        return $"This bill is {Dutch.Euro(Math.Abs(above))} {(above > 0 ? "more" : "less")} than its lines.";
+    }
+
     public static string Month(DateOnly month) => month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
 
     public string? Lowered(SavedAnswer saved)
