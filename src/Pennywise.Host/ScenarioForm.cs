@@ -134,6 +134,7 @@ public sealed class ScenarioForm
                 Savings = new Savings(savings, keep),
                 Incomes = incomes,
                 OneOffs = oneOffs,
+                Cuts = stored.Cuts.Select(cut => cut.From == stored.Start ? cut with { From = start } : cut).ToList(),
             };
     }
 
