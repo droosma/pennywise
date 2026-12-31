@@ -103,6 +103,20 @@ public sealed partial class BankWordsPageTests : IDisposable
         AssertNoCodes(page);
     }
 
+    [Theory]
+    [InlineData(Coded, "<p>Diverse verzekeringen[^<]*</p>")]
+    [InlineData("1000001", "</span></p>")]
+    public async Task The_original_text_is_next_to_the_words_of_another_account(string text, string before)
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("REF-900001", text));
+        Store.ConfirmOwnAccounts([], [Company], "aad:test:sam");
+
+        var page = await Get(browser, "/transacties/rekeningen");
+
+        Assert.Matches($"{before}\\s*<details class=\"behind bank\">", page);
+    }
+
     [Fact]
     public async Task What_belongs_together_and_what_is_still_to_come_show_no_reference_outside_what_the_bank_says()
     {
