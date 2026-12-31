@@ -34,7 +34,7 @@
         PaidWith.PaidBack => ("Paid back", "both stay out of the budget."),
         PaidWith.FromPot => ("Paid from your savings", "the pot paid it, not the budget."),
         PaidWith.PassedOn => ("Passed on", "it only came through the joint account."),
-        _ => ("Paid from the bills account", "the transfer is placed, and the bill still gets its budget line."),
+        _ => ($"Paid with money from {Model.Words.NameOf(section.First().guess.Group!.AccountId)}", "the transfer is placed, and the bill still gets its budget line."),
     };
 <section class="pairs">
 <h2>@heading</h2>
@@ -63,7 +63,7 @@
 @if (visit.Bills.Count > 0)
 {
 <details class="quiet">
-<summary>@(visit.Bills.Count == 1 ? "1 bill was" : $"{visit.Bills.Count} bills were") paid from the bills account. Nothing to answer.</summary>
+<summary>@(visit.Bills.Count == 1 ? "1 bill was" : $"{visit.Bills.Count} bills were") paid with money from @Model.Words.NameOf(visit.Bills[0].AccountId). Nothing to answer.</summary>
 <section class="pairs">
 <ul>
 @foreach (var bill in visit.Bills)
@@ -91,6 +91,7 @@
                 {
                     PaidWith.PaidBack => "paid back",
                     PaidWith.PassedOn => "passed on",
+                    PaidWith.FromBills => $"paid with money from {Model.Words.NameOf(together.AccountId)}",
                     _ => $"paid from {Model.Words.NameOf(together.AccountId)}",
                 };
 <li class="pair done" id="q@(index)" tabindex="-1">

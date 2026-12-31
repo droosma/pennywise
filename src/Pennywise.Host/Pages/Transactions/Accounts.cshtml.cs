@@ -15,7 +15,7 @@ public sealed class AccountsModel(
     TransactionStore store, BalanceStore balances, RuleStore rules, Users users, Importer importer, SavedNotices notices,
     BankNames names) : PageModel
 {
-    public const string JointQuestion = "Are the yearly bills really paid from the joint account?";
+    public const string JointQuestion = "Does the money for bills wait on the joint account?";
 
     private long? _changed;
 
@@ -132,7 +132,7 @@ public sealed class AccountsModel(
         }
 
         store.ChooseBillsAccount(account.Id);
-        return Saved(before, $"Saved: {account.Name} is the bills account.", tellChange: false);
+        return Saved(before, $"Saved: the money for bills waits on {account.Name}.", tellChange: false);
     }
 
     private PageResult Refuse(string message, string? form)

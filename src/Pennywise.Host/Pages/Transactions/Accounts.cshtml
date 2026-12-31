@@ -32,7 +32,7 @@ else
     var account = known.Account;
     var form = $"change-{account.Id}";
 <details class="edit" id="account-@account.Id" open="@(Model.RefusedForm == form || Model.Removing == account.Id)">
-<summary class="r"><span class="name"><bdi>@account.Name</bdi></span><span class="n">@OwnAccounts.LastFour(account.Number)</span><span>@AccountForm.Label(AccountForm.Kinds, account.Kind.ToString())@(known.IsBills && account.Kind != AccountKind.Bills ? " · bills account" : "")</span><span>@AccountForm.Label(Model.Owners, account.Owner)</span></summary>
+<summary class="r"><span class="name"><bdi>@account.Name</bdi></span><span class="n">@OwnAccounts.LastFour(account.Number)</span><span>@AccountForm.Label(AccountForm.Kinds, account.Kind.ToString())@(known.IsBills && account.Kind != AccountKind.Bills ? " · money for bills" : "")</span><span>@AccountForm.Label(Model.Owners, account.Owner)</span></summary>
 <div class="open">
 <p class="muted">Number @account.Number</p>
 <form id="@form" class="form" method="post" action="/transacties/rekeningen?handler=Change">
@@ -64,7 +64,7 @@ else if (Model.Removing == account.Id)
 }
 @if (known.IsBills)
 {
-<p>It is the bills account. Pennywise then has no bills account.</p>
+<p>The money for bills waits on it. Pennywise then does not know where that money waits.</p>
 }
 @if (known.Transfers.Count > 0)
 {
@@ -84,8 +84,8 @@ else
 }
 </div>
 <section class="card" id="bills">
-<h2>Bills account</h2>
-<p>The one account that the yearly bills are paid from.</p>
+<h2>Where does the money for bills wait?</h2>
+<p>The savings account that holds the money for bills that do not come every month. The joint account pays them.</p>
 <form method="post" action="/transacties/rekeningen?handler=Bills">
 @Html.AntiForgeryToken()
 @if (Model.Asked is { } asked)
@@ -93,15 +93,15 @@ else
 <input type="hidden" name="bills" value="@asked.Id">
 <input type="hidden" name="confirmed" value="true">
 <p role="alert"><strong>@AccountsModel.JointQuestion</strong> Nothing is saved yet.</p>
-<p class="tools"><button>Yes, from @asked.Name</button> <a class="button plain" href="/transacties/rekeningen">No</a></p>
+<p class="tools"><button>Yes, on @asked.Name</button> <a class="button plain" href="/transacties/rekeningen">No</a></p>
 }
 else
 {
 @if (Model.Bills is { Kind: AccountKind.Joint } chosen && Model.Accounts.Where(known => known.Account.Kind == AccountKind.Bills).Select(known => known.Account.Name).ToList() is { Count: > 0 } others)
 {
-<p role="alert"><strong>Which one is the bills account?</strong> @chosen.Name is chosen, and @string.Join(" and ", others) @(others.Count == 1 ? "has" : "have") the kind Bills account.</p>
+<p role="alert"><strong>Is it @string.Join(" or ", others)?</strong> @chosen.Name is chosen, and @string.Join(" and ", others) @(others.Count == 1 ? "has" : "have") the kind Savings for bills.</p>
 }
-<label>Bills account
+<label>Account
 <select name="bills" required>
 <option value="">Choose an account</option>
 @foreach (var known in Model.Accounts)
@@ -112,7 +112,7 @@ else
 </label>
 @if (Model.Bills is { Kind: AccountKind.Joint })
 {
-<p class="hint">@AccountsModel.JointQuestion</p>
+<p class="muted">The money for bills is on the account that pays them.</p>
 }
 <p><button class="plain">Choose</button></p>
 }

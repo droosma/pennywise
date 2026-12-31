@@ -108,7 +108,7 @@ public sealed class ImportModel(
         var asked = forms.All(form => filled.Contains(form));
         var problem = asked ? forms.Select(form => form.Problem(users)).FirstOrDefault(found => found is not null) : null;
         if (asked && forms.Count(form => form.Kind == nameof(AccountKind.Bills)) > 1)
-            problem ??= "Only one account can be the bills account. Nothing is saved yet.";
+            problem ??= "Only one account can have the kind Savings for bills. Nothing is saved yet.";
 
         if (!asked || problem is not null)
         {

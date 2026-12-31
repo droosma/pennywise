@@ -28,8 +28,8 @@ When the file is of an account that Pennywise does not know, it stores nothing y
 
 | Kind | Meaning |
 |---|---|
-| `Joint account` | Both partners pay in. Monthly bills are paid from it |
-| `Bills account` | Money for bills that do not come every month |
+| `Joint account` | Both partners pay in. It pays all bills |
+| `Savings for bills` | The money for bills that do not come every month waits here. The joint account pays them |
 | `Savings account` | Savings |
 | `Personal account` | The account of one person |
 
@@ -52,7 +52,7 @@ Add your other accounts on `Own accounts` (`/transacties/rekeningen`), also each
 
 The page has one row for each account. Open a row to change the name, the kind and the owner. The number does not change. Select `This is not my account` to remove an account. Pennywise first says how many payments become a question again, and which of your rules are removed. You cannot remove an account with an imported statement or a typed balance.
 
-Choose the bills account on the same page, under `Bills account`. Only one account can be the bills account.
+On the same page, under `Where does the money for bills wait?`, choose the savings account that holds the money for bills that do not come every month. Only one account can have the kind `Savings for bills`. A household with one account can choose the joint account.
 
 The list `Not my accounts` shows each account that you did not tick. Select `It is mine after all` to add it.
 
@@ -118,7 +118,7 @@ The same page asks about money that was paid back, paid from your savings or pas
 
 A payment of one of these groups is not a question until you answer the group. When you open it as a question, the group is on top with `Yes` and `No`.
 
-Bills that were paid from the bills account are one closed line at the end. They need no answer.
+Bills that were paid with money from the savings account for bills are one closed line at the end. They need no answer.
 
 ## Questions
 
@@ -196,7 +196,7 @@ Somebody else can pay a part of a bill, for example an employer. Put that money 
 
 With a filter on that line, and on the page of the line, Pennywise then shows `Paid`, `Came back` and `Own costs` (paid minus came back), and the budget of the same period. When nothing came back, it shows only `Paid`. The period is that of `From` and `Up to and including`. Without them, it starts in the month of the first payment and ends with this month. With a filter on a search, a rule or an account, there is no budget.
 
-A repayment is never the last payment of a bill, so it does not change what must stay in the bills account. A reserve fills up again with money that comes back. A `Refund` line has only its total.
+A repayment is never the last payment of a bill, so it does not change what must stay in the savings account for bills. A reserve fills up again with money that comes back. A `Refund` line has only its total.
 
 Each placed payment says who or what placed it: a person, a rule, or `Recognised as an own account`.
 

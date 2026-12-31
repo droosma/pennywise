@@ -13,7 +13,8 @@ public sealed class AccountsPageTests : IDisposable
     private const string Household = "NL00TEST0123456789";
     private const string Savings = "1000001";
     private const string Other = "1000002";
-    private const string Question = "Are the yearly bills really paid from the joint account?";
+    private const string Question = "Does the money for bills wait on the joint account?";
+    private const string OnePlace = "The money for bills is on the account that pays them.";
 
     private readonly TemporaryHost _host = new();
 
@@ -40,7 +41,7 @@ public sealed class AccountsPageTests : IDisposable
             ("Owner", "joint"));
 
         Assert.Contains("Saved: New bills.", saved);
-        Assert.Contains("New bills is now the bills account, not Old bills.", saved);
+        Assert.Contains("New bills is now used for this, not Old bills.", saved);
         Assert.Equal((AccountKind.Bills, "New bills", Savings), (Stored(savings).Kind, Stored(savings).Name, Stored(savings).Number));
         Assert.Equal(AccountKind.Pot, Stored(old).Kind);
         Assert.Equal(savings, Balances.BillsAccount);
@@ -60,8 +61,8 @@ public sealed class AccountsPageTests : IDisposable
         await TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "300"));
 
         Assert.Contains($"<option value=\"{joint}\" selected=\"selected\">", page);
-        Assert.Contains(Question, page);
-        Assert.Contains("Joint account · bills account", page);
+        Assert.Contains(OnePlace, page);
+        Assert.Contains("Joint account · money for bills", page);
         Assert.DoesNotContain("BillsAccount", settings);
         Assert.Equal((300m, joint), (Balances.Buffer, Balances.BillsAccount));
     }
@@ -80,7 +81,7 @@ public sealed class AccountsPageTests : IDisposable
 
         var saved = await Send(browser, "Bills", ("bills", $"{joint}"), ("confirmed", "true"));
 
-        Assert.Contains("Saved: Samen is the bills account.", saved);
+        Assert.Contains("Saved: the money for bills waits on Samen.", saved);
         Assert.Equal(joint, Balances.BillsAccount);
         Assert.Equal((AccountKind.Joint, AccountKind.Pot), (Stored(joint).Kind, Stored(bills).Kind));
     }
@@ -190,7 +191,7 @@ public sealed class AccountsPageTests : IDisposable
         var saved = await Send(browser, "Change", ("id", $"{bills}"), ("Name", "Vast"), ("Kind", "Pot"),
             ("Owner", "joint"));
 
-        Assert.Contains("Pennywise has no bills account now. Choose one under Own accounts.", saved);
+        Assert.Contains("Pennywise does not know now where the money for bills waits. Choose an account under Own accounts.", saved);
         Assert.Null(Balances.BillsAccount);
         Assert.Equal(AccountKind.Pot, Stored(bills).Kind);
     }
@@ -203,12 +204,12 @@ public sealed class AccountsPageTests : IDisposable
 
         var page = await Read(await browser.GetAsync(Page));
 
-        Assert.Contains("<strong>Which one is the bills account?</strong> Samen is chosen, and Vast has the kind Bills account.", page);
+        Assert.Contains("<strong>Is it Vast?</strong> Samen is chosen, and Vast has the kind Savings for bills.", page);
         Assert.Equal(joint, Balances.BillsAccount);
 
         var saved = await Send(browser, "Bills", ("bills", $"{joint}"));
 
-        Assert.DoesNotContain("Which one is the bills account?", saved);
+        Assert.DoesNotContain("Is it Vast?", saved);
         Assert.Equal((joint, AccountKind.Pot), (Balances.BillsAccount, Stored(bills).Kind));
     }
 
@@ -224,7 +225,7 @@ public sealed class AccountsPageTests : IDisposable
             ("Kind", renamed), ("Owner", "joint"));
 
         Assert.Contains("Saved: New name.", saved);
-        Assert.DoesNotContain("is now the bills account", saved);
+        Assert.DoesNotContain("is now used for this", saved);
         Assert.Equal((joint, AccountKind.Bills, AccountKind.Joint), (Balances.BillsAccount, Stored(bills).Kind, Stored(joint).Kind));
     }
 
@@ -325,8 +326,8 @@ public sealed class AccountsPageTests : IDisposable
         var asked = await Read(await browser.GetAsync($"{Page}?remove={joint}"));
         var saved = await Send(browser, "Remove", ("id", $"{joint}"));
 
-        Assert.Contains("It is the bills account. Pennywise then has no bills account.", asked);
-        Assert.Contains("Pennywise has no bills account now. Choose one under Own accounts.", saved);
+        Assert.Contains("The money for bills waits on it. Pennywise then does not know where that money waits.", asked);
+        Assert.Contains("Pennywise does not know now where the money for bills waits. Choose an account under Own accounts.", saved);
         Assert.Null(Balances.BillsAccount);
         Assert.Empty(Store.Accounts());
     }
@@ -371,8 +372,8 @@ public sealed class AccountsPageTests : IDisposable
         await Send(browser, "Bills", ("bills", $"{account}"), ("confirmed", "true"));
         var after = await Read(await browser.GetAsync("/"));
 
-        Assert.Contains($"<a href=\"{Page}\">Choose the bills account</a>", before);
-        Assert.DoesNotContain("Choose the bills account", after);
+        Assert.Contains($"<a class=\"button plain\" href=\"{Page}\">Choose the account</a>", before);
+        Assert.DoesNotContain("Choose the account", after);
         Assert.Equal(account, Balances.BillsAccount);
     }
 
@@ -386,6 +387,30 @@ public sealed class AccountsPageTests : IDisposable
 
         Assert.DoesNotContain("<b>Pot</b>", page);
         Assert.Contains("&lt;b&gt;Pot&lt;/b&gt;", page);
+    }
+
+    [Fact]
+    public async Task A_chosen_savings_account_is_named_with_what_must_stay_in_it()
+    {
+        var browser = await SignedIn();
+        _host.Services.GetRequiredService<BudgetStore>().AddLine(
+            new NewLine("joint", "Home", "Water", null, LineKind.Bill,
+                new AmountVersion(240m, Rhythm.Yearly, null)), User);
+        Store.AddAccount(Household, "Samen", AccountKind.Joint, "joint");
+        var savings = Store.AddAccount(Savings, "Bills savings", AccountKind.Pot, "joint");
+
+        var before = await Read(await browser.GetAsync("/"));
+        await Send(browser, "Bills", ("bills", $"{savings}"));
+        var after = await Read(await browser.GetAsync("/"));
+        var settings = await Read(await browser.GetAsync("/instellingen"));
+        var accounts = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains("Where does the money for your yearly bills wait?", before);
+        Assert.Contains("<h1>Bills savings</h1>", after);
+        Assert.Contains("Must stay in this account: <strong>€ 490,00</strong>", after);
+        Assert.Contains("This amount always stays on Bills savings.", settings);
+        Assert.Contains("<h2>Where does the money for bills wait?</h2>", accounts);
+        Assert.DoesNotContain(OnePlace, accounts);
     }
 
     private (long Joint, long Bills) JointChosenBesideABillsAccount()

@@ -30,7 +30,7 @@ public sealed class OwnAccountsModel(
     public static IReadOnlyList<(AccountKind Value, string Label)> Kinds { get; } =
     [
         (AccountKind.Pot, "Savings (pot)"),
-        (AccountKind.Bills, "Bills account"),
+        (AccountKind.Bills, "Savings for bills"),
         (AccountKind.Joint, "Joint account"),
         (AccountKind.Personal, "Personal account"),
     ];
@@ -73,7 +73,7 @@ public sealed class OwnAccountsModel(
             .ToHashSet();
         Lines = Lines
             .Select(line => second.Contains(line.Guess.Number)
-                ? line with { Problem = "Only one account can be the bills account." }
+                ? line with { Problem = "Only one account can have the kind Savings for bills." }
                 : line)
             .ToList();
         if (Lines.Any(line => line.Problem is not null))
