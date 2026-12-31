@@ -16,21 +16,29 @@ public sealed record ChangedAmount(DateOnly Date, IReadOnlyList<AmountStep> Step
 
     public decimal PerMonth => PerYear / 12;
 
-    public AmountVersion? Was => Together(Steps.Select(step => step.Was));
+    public AmountVersion? Was => Together(step => step.Was);
 
-    public AmountVersion? Is => Together(Steps.Select(step => step.Is));
+    public AmountVersion? Is => Together(step => step.Is);
 
-    private static AmountVersion? Together(IEnumerable<AmountVersion?> amounts)
+    private AmountVersion? Together(Func<AmountStep, AmountVersion?> amount)
     {
-        var known = amounts.OfType<AmountVersion>().ToList();
+        var known = Steps
+            .Select(step => (step.Line.Kind, Version: amount(step)))
+            .Where(part => part.Version is not null)
+            .Select(part => (part.Kind, Version: part.Version!))
+            .ToList();
         if (known.Count < 2)
         {
-            return known.SingleOrDefault();
+            return known.SingleOrDefault().Version;
         }
 
-        return known.Select(version => version.Rhythm).Distinct().Count() == 1
-            ? known[0] with { Amount = known.Sum(version => version.Amount) }
-            : new AmountVersion(known.Sum(version => BudgetLine.PerYear(LineKind.Bill, version)), Rhythm.Yearly, null);
+        var sign = Line.Kind == LineKind.Refund ? -1 : 1;
+        return known.Select(part => part.Version.Rhythm).Distinct().Count() == 1
+            ? known[0].Version with
+            {
+                Amount = sign * known.Sum(part => part.Kind == LineKind.Refund ? -part.Version.Amount : part.Version.Amount),
+            }
+            : new AmountVersion(sign * known.Sum(part => BudgetLine.PerYear(part.Kind, part.Version)), Rhythm.Yearly, null);
     }
 }
 

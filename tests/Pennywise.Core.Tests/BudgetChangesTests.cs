@@ -92,6 +92,25 @@ public sealed class BudgetChangesTests
         Assert.Single(rows, row => row.Steps.Count == 1);
     }
 
+    [Theory]
+    [InlineData(LineKind.Bill, LineKind.Bill, 220, 242)]
+    [InlineData(LineKind.Bill, LineKind.Refund, 20, 22)]
+    [InlineData(LineKind.Refund, LineKind.Refund, 220, 242)]
+    public void Parts_with_different_rhythms_are_shown_per_year_with_the_kind_of_each_part(
+        LineKind monthly, LineKind yearly, int was, int now)
+    {
+        var lines = new[]
+        {
+            Part(1, "Sewage", 0m) with { Kind = monthly, Versions = [Month(10m), Month(11m, new(2026, 8, 1))] },
+            Part(2, "Waste", 100m) with { Kind = yearly },
+        };
+
+        var row = Assert.Single(BudgetChanges.Rows(Of(lines).Steps, _ => null));
+
+        Assert.Equal((was, now, Rhythm.Yearly), (row.Was!.Amount, row.Is!.Amount, row.Is.Rhythm));
+        Assert.Equal(monthly == LineKind.Refund ? was - now : now - was, row.PerYear);
+    }
+
     [Fact]
     public void Biggest_first_sorts_by_the_size_of_the_difference_more_or_less_alike()
     {

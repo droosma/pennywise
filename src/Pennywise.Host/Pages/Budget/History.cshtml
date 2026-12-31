@@ -3,7 +3,6 @@
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Budget
 @model HistoryModel
-@inject ILogger<RowSum> Logger
 @{
     ViewData["Title"] = "What changed in the budget";
     ViewData["OwnHead"] = true;
@@ -75,7 +74,7 @@ else
 <p class="delta">
 <span class="muted">In @Model.Year@(Model.Since is { } since ? $", since {since.Day} {Dutch.Month(since.Month)}" : ""), per month</span>
 <b>@Dutch.Signed(Model.Difference)</b>
-<span class="muted"><a href="@budget&amp;datum=@BudgetForms.Input(Model.StartDate)">@Dutch.Amount(Model.StartPerMonth) at the start</a>, <a href="@budget&amp;datum=@BudgetForms.Input(Model.EndDate)">@Dutch.Amount(Model.EndPerMonth) @(Model.EndDate == Model.Today ? "now" : "at the end")</a></span>
+<span class="muted">@if (Model.StartDate is { } startDate) {<a href="@budget&amp;datum=@BudgetForms.Input(startDate)">@Dutch.Amount(Model.StartPerMonth) at the start</a>} else {<text>@Dutch.Amount(Model.StartPerMonth) at the start</text>}, <a href="@budget&amp;datum=@BudgetForms.Input(Model.EndDate)">@Dutch.Amount(Model.EndPerMonth) @(Model.EndDate == Model.Today ? "now" : "at the end")</a></span>
 </p>
 @if (Model.CountedPerMonth is { } counted)
 {
