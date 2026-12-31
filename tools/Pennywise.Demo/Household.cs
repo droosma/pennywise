@@ -336,8 +336,15 @@ public static class Household
         private void AddMoneyInThePots()
         {
             var accounts = _transactions.Accounts().ToDictionary(account => account.Number, account => account.Id);
-            foreach (var (number, amount) in new[] { (JointAccount, 1940.10m), (BillsAccount, 5180.45m), (PotAccount, 2600m) })
+            foreach (var (number, amount) in new[] { (JointAccount, 5940.10m), (BillsAccount, 5180.45m), (PotAccount, 3600m) })
                 _balances.Add(new Balance(accounts[number], today, amount, UserId));
+
+            var bills = _transactions.Accounts().Single(account => account.Number == BillsAccount);
+            var history = AccountHistory.Of(bills, _transactions.Accounts(), _transactions.Payments(),
+                _transactions.Files()[bills.Id]);
+            var halfway = _first.AddMonths(6);
+            var counted = BalanceCount.On([new Balance(bills.Id, today, 5180.45m, UserId)], history, halfway)!.Amount;
+            _balances.Add(new Balance(bills.Id, halfway, counted - 12.40m, UserId));
 
             var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-6);
             var reserves = new (string Name, string Owner, decimal Amount)[]

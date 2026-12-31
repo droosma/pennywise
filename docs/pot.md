@@ -2,7 +2,7 @@
 
 The joint account pays all bills. The money for bills that do not come every month waits in a savings account, and goes back to the joint account when such a bill comes. The start page shows that savings account. To see it, choose the account on the page `Own accounts` and make a budget.
 
-Type the balance of today on the start page. Pennywise keeps each balance that you type. Without a balance, the page shows what must stay in the account.
+The balance is counted from a balance that you type once at the account. See [accounts.md](accounts.md). The page says from which typed balance it is counted. Without a typed balance, the page shows what must stay in the account and a button to type it.
 
 ## The four parts
 
@@ -83,8 +83,8 @@ In the example, the lowest balance is € 3.175 in March, after the car insuranc
 
 A number can be wrong when Pennywise does not know enough. The part `Check this` then says why:
 
-- the balance is older than 14 days;
-- payments of this savings account are dated after the balance;
+- nothing newer than 14 days is imported or typed;
+- the statement of this account does not cover the whole period since the typed balance, so interest and other payments can be missing;
 - questions about payments are open;
 - a bill is late;
 - no payment and no month is known for a bill;

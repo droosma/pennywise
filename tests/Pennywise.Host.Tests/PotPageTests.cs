@@ -239,53 +239,25 @@ public sealed partial class PotPageTests : IDisposable
 
         var page = await Get(browser);
 
-        Assert.Contains("There is no balance yet. Type the balance of today", page);
+        Assert.Contains("There is no balance yet.", page);
         Assert.Contains("Must stay in this account: <strong>€ 1.890,00</strong>", page);
-        Assert.Contains("action=\"/?handler=Balance\"", page);
+        Assert.Contains($"<a class=\"button\" href=\"/rekeningen/saldi?rekening={_account}\">Type the balance</a>", page);
+        Assert.DoesNotContain("<input type=\"text\"", page);
         Assert.DoesNotContain("No purpose yet", page);
     }
 
     [Fact]
-    public async Task A_typed_balance_is_saved_for_today_and_named_on_the_next_page()
+    public async Task The_balance_is_counted_from_the_typed_one_and_says_from_when()
     {
         var browser = await SignedIn();
         Sample();
+        Balance(5000, Today.AddDays(-2));
+        Import(Today.AddDays(-1), 10);
 
-        var saved = await Type(browser, "5.000,00");
+        var page = await Get(browser);
 
-        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
-        var page = await Get(browser, saved.Headers.Location!.ToString());
-        Assert.Contains("Saved: a balance of € 5.000,00 on 30 December 2026.", page);
-        Assert.Contains("Balance of 30 December 2026.", page);
-        Assert.Equal((Today, 5000m), (Balances.Last(_account)!.Date, Balances.Last(_account)!.Amount));
-    }
-
-    [Theory]
-    [InlineData("", "Type an amount.")]
-    [InlineData("much", "This is not an amount. Type for example 1.234,50.")]
-    public async Task A_balance_that_cannot_be_read_is_not_saved_and_the_page_says_why(string typed, string message)
-    {
-        var browser = await SignedIn();
-        Sample();
-
-        var response = await Type(browser, typed);
-
-        Assert.Contains($"role=\"alert\">{message}</p>", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
-        Assert.Null(Balances.Last(_account));
-    }
-
-    [Fact]
-    public async Task An_expired_form_saves_nothing_and_says_so()
-    {
-        var browser = await SignedIn();
-        Sample();
-
-        var response = await browser.PostAsync("/?handler=Balance",
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["balance"] = "10" }));
-
-        Assert.Equal("/?fout=verlopen", response.Headers.Location!.OriginalString);
-        Assert.Contains("The page had expired, so nothing is saved.", await Get(browser, "/?fout=verlopen"));
-        Assert.Null(Balances.Last(_account));
+        Assert.Contains("<p class=\"big\">€ 4.990<small>,00</small></p>", page);
+        Assert.Contains($"<a href=\"/rekeningen?open={_account}#account-{_account}\">Counted from the balance of 28 December 2026</a>", page);
     }
 
     [Fact]
@@ -304,7 +276,7 @@ public sealed partial class PotPageTests : IDisposable
     }
 
     [Fact]
-    public async Task Later_payments_late_unknown_and_unsaid_parts_are_said_with_their_links()
+    public async Task Late_unknown_and_unsaid_parts_are_said_with_their_links()
     {
         var browser = await SignedIn();
         Account();
@@ -317,7 +289,6 @@ public sealed partial class PotPageTests : IDisposable
 
         var page = await Get(browser);
 
-        Assert.Contains($"<a href=\"/transacties?rekening={_account}&van=2026-12-29\">1 payment is dated after the balance</a> of 28 December 2026, so the balance does not count it.", page);
         Assert.Contains($"<a href=\"/transacties?regel={insurance}\">Insurance</a> is late: it was expected around 1 November 2026. It counts in full.", page);
         Assert.Contains($"No payment or month is known for <a href=\"/transacties?regel={tax}\">Tax</a>. It counts in full. <a href=\"/instellingen\">Give the month</a>", page);
         Assert.Contains("<h3>What is already set aside for Pest control?</h3>", page);
@@ -374,9 +345,6 @@ public sealed partial class PotPageTests : IDisposable
 
     private void Pay(long line, DateOnly date, decimal amount) => Transactions.Place(
         Import(date, amount), new Placement.OnLines([(line, -amount)]), new PlacedBy.Person(User));
-
-    private static Task<HttpResponseMessage> Type(HttpClient browser, string balance) =>
-        TemporaryHost.Submit(browser, "/", "/?handler=Balance", ("balance", balance));
 
     private static async Task<string> Get(HttpClient browser, string path = "/") =>
         WebUtility.HtmlDecode(await browser.GetStringAsync(path)).ReplaceLineEndings("\n");

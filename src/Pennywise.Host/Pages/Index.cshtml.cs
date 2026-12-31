@@ -11,7 +11,8 @@ public sealed record ToCome(
 
 [ExpiredForm]
 public sealed class IndexModel(
-    BalanceStore balances, BudgetStore budget, TransactionStore transactions, OpenQuestions questions, SavedNotices notices,
+    BalanceStore balances, AccountBalances counted, BudgetStore budget, TransactionStore transactions, OpenQuestions questions,
+    SavedNotices notices,
     ReserveReader reserves, SettlementStore settlements, BankNames names, DepositReader deposits, TogetherProposals proposals,
     TimeProvider time) : PageModel
 {
@@ -22,8 +23,6 @@ public sealed class IndexModel(
     public IReadOnlyList<ForecastMonth> Forecast { get; private set; } = [];
     public long AccountId { get; private set; }
     public Notice? Notice { get; private set; }
-    public string? Typed { get; private set; }
-    public string? Error { get; private set; }
     public IReadOnlyList<ToCome> StillToCome { get; private set; } = [];
     public IReadOnlyList<DepositCell> LateDeposits { get; private set; } = [];
     public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
@@ -34,28 +33,6 @@ public sealed class IndexModel(
             ? Notice.Expired
             : notices.Find(melding);
         Load();
-    }
-
-    public IActionResult OnPostBalance(string? balance)
-    {
-        if (BillsAccount() is not { } account)
-            return Redirect("/");
-
-        if (BudgetForms.Clean(balance) is null)
-            Error = "Type an amount.";
-        else if (!Dutch.TryAmount(balance!, out var amount))
-            Error = "This is not an amount. Type for example 1.234,50.";
-        else
-        {
-            var today = BudgetForms.Today(time);
-            balances.Add(new Balance(account.Id, today, amount, CurrentUser.From(User)!.Id));
-            var key = notices.Add(new Notice([$"Saved: a balance of {Dutch.Euro(amount)} on {Dutch.Date(today)}."]));
-            return Redirect($"/?melding={key}");
-        }
-
-        Typed = balance;
-        Load();
-        return Page();
     }
 
     private Account? BillsAccount()
@@ -109,7 +86,7 @@ public sealed class IndexModel(
         if (lines.Count == 0 || BillsAccount() is not { } account)
             return;
 
-        var input = new PotInput(account, balances.Last(account.Id), balances.Buffer, lines, Book.Payments,
+        var input = new PotInput(account, counted.On(account, transactions.Payments(), BudgetForms.Today(time)), balances.Buffer, lines, Book.Payments,
             balances.DueMonths(), Book.Starts, questions.Count(), proposals.Read().Count, questions.Ready());
         AccountId = account.Id;
         var today = BudgetForms.Today(time);

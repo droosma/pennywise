@@ -187,7 +187,7 @@ public sealed partial class AccountsModel(
                 account.Id == bills,
                 payments.Any(payment => payment.AccountId == account.Id)
                     ? "Its own statement was imported, so it cannot be removed."
-                    : balances.Last(account.Id) is not null
+                    : balances.EverTyped(account.Id)
                         ? "A balance was typed for it, so it cannot be removed."
                         : null,
                 TransfersTo(payments, account.Id),

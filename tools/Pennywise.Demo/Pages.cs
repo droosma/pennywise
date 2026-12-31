@@ -1,3 +1,4 @@
+using Pennywise.Core;
 using Pennywise.Data;
 
 namespace Pennywise.Demo;
@@ -17,6 +18,8 @@ public static class Pages
         var package = payments.Last(payment => payment.Parts.Count == 3).Id;
         var open = payments.Last(payment => payment.Parts.Count == 0
             && payment.Transaction.CounterName == "Voorbeeld Hardware store").Id;
+
+        var bills = store.Accounts().Single(account => account.Kind == AccountKind.Bills).Id;
 
         var year = payments.Max(payment => payment.Transaction.Date).Year;
 
@@ -46,6 +49,9 @@ public static class Pages
             "/transacties/vragen/lijst",
             "/transacties/voorstellen",
             "/transacties/samen",
+            "/rekeningen",
+            $"/rekeningen?open={bills}",
+            "/rekeningen/saldi",
             "/scenarios",
             $"/scenarios/{scenario}",
             $"/scenarios/{scenario}/kosten",

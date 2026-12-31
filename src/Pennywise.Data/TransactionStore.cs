@@ -628,6 +628,20 @@ public sealed partial class TransactionStore(Database database)
         return reader.Read() && Date(reader, 0) is { } first ? new Period(first, Date(reader, 1)!.Value) : null;
     }
 
+    public IReadOnlyDictionary<long, IReadOnlyList<Period>> Files()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT account_id, min(date), max(date) FROM bank_transaction GROUP BY account_id, import_id");
+        using var reader = command.ExecuteReader();
+        var files = new List<(long Account, Period Period)>();
+        while (reader.Read())
+            files.Add((reader.GetInt64(0), new Period(Date(reader, 1)!.Value, Date(reader, 2)!.Value)));
+
+        return files.GroupBy(file => file.Account)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<Period>)group.Select(file => file.Period).ToList());
+    }
+
     public IReadOnlySet<long> PaidLines()
     {
         using var connection = database.Open();

@@ -33,6 +33,7 @@ builder.Services.AddSingleton<TogetherProposals>();
 builder.Services.AddSingleton<TogetherVisits>();
 builder.Services.AddSingleton<RuleStore>();
 builder.Services.AddSingleton<BalanceStore>();
+builder.Services.AddSingleton<AccountBalances>();
 builder.Services.AddSingleton<Importer>();
 builder.Services.AddSingleton<OpenQuestions>();
 builder.Services.AddSingleton<ReserveReader>();

@@ -32,7 +32,7 @@ public class ForecastTests
         };
         var mustStay = Pots.Contents(input, today).MustStay;
 
-        var months = Forecast(input with { Balance = new Balance(1, today, mustStay, "user") }, today);
+        var months = Forecast(input with { Balance = CountedBalance.Typed(new Balance(1, today, mustStay, "user")) }, today);
 
         Assert.Equal(12, months.Count);
         Assert.All(months, forecast => Assert.Equal(0m, forecast.Missing));
@@ -48,7 +48,7 @@ public class ForecastTests
         };
         var mustStay = Pots.Contents(input, Today).MustStay;
 
-        var lowest = Forecasts.Lowest(Forecast(input with { Balance = new Balance(1, Today, mustStay - 200, "user") }, Today))!;
+        var lowest = Forecasts.Lowest(Forecast(input with { Balance = CountedBalance.Typed(new Balance(1, Today, mustStay - 200, "user")) }, Today))!;
 
         Assert.Equal((new DateOnly(2027, 2, 1), 200m), (lowest.Month, lowest.Missing));
         Assert.Equal("Local taxes", Assert.Single(lowest.Bills).Name);
@@ -179,7 +179,7 @@ public class ForecastTests
         {
             Lines = [Line(1, "Cleaning", 40, Rhythm.EveryWeeks(4))],
             Payments = [Paid(1, new(year, month, day), 40)],
-            Balance = new Balance(1, Today, 260, "user"),
+            Balance = CountedBalance.Typed(new Balance(1, Today, 260, "user")),
         };
 
         var first = Forecast(input, Today)[0];
@@ -200,7 +200,7 @@ public class ForecastTests
             ],
             Payments = [Paid(1, new(2026, 2, 5), 600), Paid(2, new(2026, 8, 5), 660)],
             ReserveStarts = new Dictionary<long, ReserveStart> { [3] = new(Today, 0) },
-            Balance = new Balance(1, Today, 2000, "user"),
+            Balance = CountedBalance.Typed(new Balance(1, Today, 2000, "user")),
         };
 
         var lowest = Forecasts.Lowest(Forecast(input, Today))!;
@@ -214,7 +214,7 @@ public class ForecastTests
         var input = Sample() with
         {
             Lines = [Line(1, "Licence", 130)],
-            Balance = new Balance(1, Today, 300, "user"),
+            Balance = CountedBalance.Typed(new Balance(1, Today, 300, "user")),
         };
 
         var lowest = Forecasts.Lowest(Forecast(input, Today))!;
@@ -237,7 +237,7 @@ public class ForecastTests
     }
 
     private static PotInput Sample() => new(
-        Bills, new Balance(1, Today, 1000, "user"), 250, [], [], new Dictionary<long, int>(),
+        Bills, CountedBalance.Typed(new Balance(1, Today, 1000, "user")), 250, [], [], new Dictionary<long, int>(),
         new Dictionary<long, ReserveStart>(), 0);
 
     private static BudgetLine Line(long id, string name, decimal amount, Rhythm? rhythm = null) =>

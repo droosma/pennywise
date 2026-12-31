@@ -1,0 +1,102 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Pages.Accounts;
+
+public sealed record TypedRow(long Id, BalanceCheck Check, string Who, DateOnly EnteredOn);
+
+public sealed record AccountRow(
+    AccountYear Year, string Role, IReadOnlyList<TypedRow> Typed, IReadOnlyList<Payment> Transfers);
+
+[ExpiredForm]
+public sealed class IndexModel(
+    TransactionStore store, BalanceStore balances, AccountBalances counted, BudgetStore budget, Users users, SavedNotices notices,
+    AccountUndos undos, BankNames names, TimeProvider time) : PageModel
+{
+    public Overview Overview { get; private set; } = null!;
+
+    public IReadOnlyList<AccountRow> Rows { get; private set; } = [];
+
+    public Naming Naming { get; private set; } = Naming.None;
+
+    public Notice? Notice { get; private set; }
+
+    public string? UndoKey { get; private set; }
+
+    public long? Open { get; private set; }
+
+    public bool Running => Overview.Year == BudgetForms.Today(time).Year;
+
+    public void OnGet(int? jaar, long? open, string? melding, string? undo, string? fout)
+    {
+        Notice = fout == "verlopen" ? Notice.Expired : notices.Find(melding);
+        UndoKey = undos.Find(undo) is null ? null : undo;
+        Open = open;
+        Overview = counted.Overview(jaar, BudgetForms.Today(time));
+        Naming = names.Read();
+
+        var payments = store.Payments().ToDictionary(payment => payment.Id);
+        var typed = balances.Typed();
+        var who = users.All().ToDictionary(user => user.Id, user => user.Person ?? Settings.AccessModel.Name(user.Name));
+        var bills = balances.BillsAccount;
+        var purposes = store.Purposes();
+        var lines = budget.Lines();
+        Rows = Overview.Accounts.Select(year =>
+        {
+            var own = typed.Where(balance => balance.Balance.AccountId == year.Account.Id).Reverse().ToList();
+            var checks = year.Checks.ToList();
+            return new AccountRow(
+                year,
+                Role(year.Account, bills, purposes.FirstOrDefault(purpose => purpose.AccountId == year.Account.Id), lines),
+                own.Select((balance, index) => new TypedRow(
+                    balance.Id,
+                    checks[index],
+                    Name(who, balance.Balance.UserId),
+                    DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(balance.EnteredAt, time.LocalTimeZone).DateTime))).ToList(),
+                year.Transfers.Select(movement => payments[movement.PaymentId])
+                    .OrderByDescending(payment => payment.Transaction.Date)
+                    .ToList());
+        }).ToList();
+    }
+
+    public IActionResult OnPostRemove(long id)
+    {
+        if (balances.Typed().FirstOrDefault(typed => typed.Id == id) is not { } found)
+            return Said(new Notice(["This balance is already removed. Nothing is changed."]));
+
+        var name = store.Accounts().Single(account => account.Id == found.Balance.AccountId).Name;
+        var text = $"the balance of {name} of {Dutch.Date(found.Balance.Date)}";
+        balances.Remove([id], CurrentUser.From(User)!.Id);
+        var key = undos.Add(() =>
+        {
+            balances.PutBack([id]);
+            return $"Undone: {text} is back.";
+        });
+
+        return Said(new Notice([$"Removed: {text}, {Dutch.Euro(found.Balance.Amount)}."]), key, found.Balance.AccountId);
+    }
+
+    public IActionResult OnPostUndo(string? key)
+    {
+        if (undos.Find(key) is not { } undo)
+            return Said(new Notice(["This can no longer be undone here. Nothing is changed."]));
+
+        undos.Remove(key!);
+        return Said(new Notice([undo()]));
+    }
+
+    private RedirectToPageResult Said(Notice notice, string? undo = null, long? open = null) =>
+        RedirectToPage(new { melding = notices.Add(notice), undo, open });
+
+    private static string Name(IReadOnlyDictionary<string, string> who, string userId) =>
+        who.GetValueOrDefault(userId) is { Length: > 0 } name ? name : userId;
+
+    private static string Role(Account account, long? bills, AccountPurpose? purpose, IReadOnlyList<BudgetLine> lines) =>
+        account.Kind == AccountKind.Joint ? "pays the bills"
+        : account.Id == bills ? "the money for yearly bills waits here"
+        : purpose is { LineIds.Count: > 0 } ? $"for {AccountWords.Lines(purpose.LineIds, lines)}"
+        : account.Kind == AccountKind.Personal ? account.Owner
+        : "";
+}

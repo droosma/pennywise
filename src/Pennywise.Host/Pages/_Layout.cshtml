@@ -22,6 +22,7 @@
 <a href="/budget" aria-current="@(page?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
 <a href="/transacties" aria-current="@(page?.StartsWith("/Transactions/") == true && page is not ("/Transactions/Questions" or "/Transactions/QuestionList" or "/Transactions/Proposals" or "/Transactions/Together") ? "page" : null)">Transactions</a>
 <a href="@(questions > 10 ? "/transacties/vragen/lijst" : "/transacties/vragen")" aria-current="@(page is "/Transactions/Questions" or "/Transactions/QuestionList" or "/Transactions/Proposals" or "/Transactions/Together" ? "page" : null)">Questions@(questions is { } count ? $" ({count})" : "")</a>
+<a href="/rekeningen" aria-current="@(page?.StartsWith("/Accounts/", StringComparison.Ordinal) == true ? "page" : null)">Accounts</a>
 <a href="/scenarios" aria-current="@(page?.StartsWith("/Scenarios/", StringComparison.Ordinal) == true ? "page" : null)">Scenarios</a>
 <a href="/instellingen" aria-current="@(page == "/Settings/Index" ? "page" : null)">Settings</a>
 <a href="/instellingen/toegang" aria-current="@(ViewContext.RouteData.Values["page"] is "/Settings/Access" ? "page" : null)">Access</a>

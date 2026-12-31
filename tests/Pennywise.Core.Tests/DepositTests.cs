@@ -231,7 +231,7 @@ public class DepositTests
         var january = new DateOnly(2027, 1, 1);
 
         var pot = Pots.Contents(new PotInput(new Account(1, "NL00TEST0123456789", "Bills account", AccountKind.Bills, "joint"),
-            new Balance(1, january, 384, "Sam"), 0, [line], [], new Dictionary<long, int>(), new Dictionary<long, ReserveStart>(), 0),
+            CountedBalance.Typed(new Balance(1, january, 384, "Sam")), 0, [line], [], new Dictionary<long, int>(), new Dictionary<long, ReserveStart>(), 0),
             january);
 
         Assert.Equal(0m, Unsaid(1, line).Total);
