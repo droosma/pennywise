@@ -140,7 +140,7 @@ public static partial class ShortMessages
     [GeneratedRegex("<!--.*?-->|<!DOCTYPE[^>]*>|<(script|style|svg|select|textarea)\\b.*?</\\1>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex Skipped();
 
-    [GeneratedRegex("<(?<end>/?)(?<name>[a-zA-Z][a-zA-Z0-9]*)(?<attributes>(?:\"[^\"]*\"|'[^']*'|[^'\">])*)>|[^<]+")]
+    [GeneratedRegex("<(?<end>/?)(?<name>[a-zA-Z][a-zA-Z0-9]*)(?<attributes>(?>\"[^\"]*\"|'[^']*'|[^'\">]+)*)>|[^<]+")]
     private static partial Regex Token();
 
     [GeneratedRegex("\\bclass=\"([^\"]*)\"")]

@@ -317,8 +317,8 @@ public sealed class BudgetEditTests : IDisposable
         var response = await Post(browser, $"/budget/regel/{id}?handler=Keep", ("Seen", $"{Seen(id)}"));
 
         var page = await Html(response);
-        Assert.Contains("Water in the group Wonen (Joint) has taken the place of this line. " +
-            "This line stays stopped. Nothing is saved.", page);
+        Assert.Contains("<p>Water in the group Wonen (Joint) has taken the place of this line.</p>", page);
+        Assert.Contains("<p>This line stays stopped. Nothing is saved.</p>", page);
         Assert.Contains($"href=\"/budget/regel/{other}\"", page);
         Assert.Equal(changes, Store.Changes().Count);
         Assert.Equal(new DateOnly(2027, 3, 1), Store.Lines().Single(line => line.Id == id).StoppedFrom);

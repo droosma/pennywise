@@ -182,7 +182,7 @@ public sealed class LineModel(
             Form = Stored();
             Notice = new Notice(
                 [$"{Named(taken.Name, taken.Part)} in the group {taken.Group} ({IndexModel.Label(taken.Owner)}) " +
-                    "has taken the place of this line. This line stays stopped. Nothing is saved."],
+                    "has taken the place of this line.", "This line stays stopped. Nothing is saved."],
                 new NoticeLink("See that line", $"/budget/regel/{taken.Id}"));
             return Page();
         }
