@@ -6,7 +6,7 @@ using Pennywise.Demo;
 namespace Pennywise.Host.Tests;
 
 [Collection(nameof(BrowserTests))]
-public sealed class TimelineBrowserTests : IAsyncLifetime
+public sealed class TimelineBrowserTests(SharedBrowser shared) : IAsyncLifetime
 {
     private const string Page = "/transacties/tijdlijn";
 
@@ -43,7 +43,7 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
 
     private readonly TemporaryHost _host = new();
 
-    private Browser _browser = null!;
+    private Tab _tab = null!;
 
     private string _address = "";
 
@@ -56,13 +56,13 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
         _host.UseKestrel(0);
         _host.StartServer();
         _address = _host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
-        _browser = await Browser.Start();
-        await _browser.SignIn(_address);
+        _tab = await shared.Browser.NewTab();
+        await _tab.SignIn(_address);
     }
 
     public async Task DisposeAsync()
     {
-        await _browser.DisposeAsync();
+        await _tab.DisposeAsync();
         _host.Dispose();
     }
 
@@ -72,10 +72,10 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
     [InlineData(390)]
     public async Task No_text_overlaps_another_and_no_line_goes_through_a_text_for_the_whole_household(int width)
     {
-        await _browser.Look(width, dark: false);
-        await _browser.Open($"{_address}{Page}?maanden=24");
+        await _tab.Look(width, dark: false);
+        await _tab.Open($"{_address}{Page}?maanden=24");
 
-        var found = await _browser.Evaluate(Collisions);
+        var found = await _tab.Evaluate(Collisions);
 
         Assert.Empty(found["found"]!.AsArray().Select(text => text!.GetValue<string>()));
         Assert.True(found["texts"]!.GetValue<int>() > 1000);
@@ -86,28 +86,28 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
     [Fact]
     public async Task An_unknown_payment_is_answered_below_itself_and_the_timeline_stays_at_the_same_place()
     {
-        await _browser.Look(1280, dark: false);
-        await _browser.Open(_address + Page);
+        await _tab.Look(1280, dark: false);
+        await _tab.Open(_address + Page);
         var open = await Count("document.querySelectorAll('a.ask').length");
 
         await OpenPanel(5);
-        await _browser.Press("Escape", 27);
+        await _tab.Press("Escape", 27);
         Assert.Equal(0, await Count("document.querySelectorAll('.ans').length"));
-        await _browser.Press("ArrowDown", 40);
+        await _tab.Press("ArrowDown", 40);
         Assert.Equal(6, await Count("[...document.querySelectorAll('a.ask')].indexOf(document.activeElement)"));
 
         await OpenPanel(12);
         var before = await Count("Math.round(scrollY)");
         Assert.True(before > 0);
-        await _browser.Evaluate("document.querySelector('.ans input[name=Always]').checked = false");
-        await _browser.Evaluate("document.querySelector('.ans .more-lines').click()");
-        await _browser.Navigate("document.querySelector('.ans .panel.on button.pick1[name=Pick]').click()");
+        await _tab.Evaluate("document.querySelector('.ans input[name=Always]').checked = false");
+        await _tab.Evaluate("document.querySelector('.ans .more-lines').click()");
+        await _tab.Navigate("document.querySelector('.ans .panel.on button.pick1[name=Pick]').click()");
 
         await Task.Delay(300);
         Assert.Equal(open - 1, await Count("document.querySelectorAll('a.ask').length"));
         Assert.Equal(before, await Count("Math.round(scrollY)"));
         Assert.Equal(1, await Count("document.querySelectorAll('.tlsaved button.undo').length"));
-        Assert.True((await _browser.Evaluate("location.pathname")).GetValue<string>() == Page);
+        Assert.True((await _tab.Evaluate("location.pathname")).GetValue<string>() == Page);
     }
 
     [Theory]
@@ -115,25 +115,25 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
     [InlineData(390)]
     public async Task The_panel_closes_with_its_button_and_with_a_click_outside(int width)
     {
-        await _browser.Look(width, dark: false);
-        await _browser.Open(_address + Page);
+        await _tab.Look(width, dark: false);
+        await _tab.Open(_address + Page);
 
         await OpenPanel(0);
-        await _browser.Evaluate("document.querySelector('.ans .shut').click()");
+        await _tab.Evaluate("document.querySelector('.ans .shut').click()");
         Assert.Equal(0, await Count("document.querySelectorAll('.ans').length"));
 
         await OpenPanel(0);
-        await _browser.Evaluate("document.querySelector('h1').click()");
+        await _tab.Evaluate("document.querySelector('h1').click()");
         Assert.Equal(0, await Count("document.querySelectorAll('.ans').length"));
     }
 
     [Fact]
     public async Task Two_clicks_before_the_question_has_loaded_give_one_panel()
     {
-        await _browser.Look(1280, dark: false);
-        await _browser.Open(_address + Page);
+        await _tab.Look(1280, dark: false);
+        await _tab.Open(_address + Page);
 
-        await _browser.Evaluate("(() => { const a = document.querySelectorAll('a.ask'); a[0].click(); a[1].click(); a[1].click(); })()");
+        await _tab.Evaluate("(() => { const a = document.querySelectorAll('a.ask'); a[0].click(); a[1].click(); a[1].click(); })()");
         await Task.Delay(1500);
 
         Assert.Equal(1, await Count("document.querySelectorAll('.ans').length"));
@@ -143,13 +143,13 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
     [Fact]
     public async Task The_search_of_the_panel_answers_with_Enter()
     {
-        await _browser.Look(1280, dark: false);
-        await _browser.Open(_address + Page);
+        await _tab.Look(1280, dark: false);
+        await _tab.Open(_address + Page);
         var store = _host.Services.GetRequiredService<TransactionStore>();
         var open = store.Unplaced().Count;
 
         await OpenPanel(0);
-        await _browser.Evaluate("""
+        await _tab.Evaluate("""
             (() => {
               document.querySelector('.ans input[name=Always]').checked = false;
               const find = document.querySelector('.ans .find');
@@ -158,7 +158,7 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
               find.focus();
             })()
             """);
-        await _browser.Press("Enter", 13, "\r", navigates: true);
+        await _tab.Press("Enter", 13, "\r", navigates: true);
 
         Assert.Equal(open - 1, store.Unplaced().Count);
     }
@@ -166,23 +166,22 @@ public sealed class TimelineBrowserTests : IAsyncLifetime
     [Fact]
     public async Task Without_script_a_click_goes_to_the_question_and_back_to_the_timeline()
     {
-        await _browser.Look(1280, dark: false);
-        await _browser.ScriptOff();
-        await _browser.Open(_address + Page);
+        await _tab.Look(1280, dark: false);
+        await _tab.ScriptOff();
+        await _tab.Open(_address + Page);
 
-        await _browser.Navigate("document.querySelector('a.ask').click()");
-        Assert.StartsWith("/transacties/anders/", (await _browser.Evaluate("location.pathname")).GetValue<string>());
-        await _browser.Navigate("document.querySelector('.head .links a').click()");
+        await _tab.Navigate("document.querySelector('a.ask').click()");
+        Assert.StartsWith("/transacties/anders/", (await _tab.Evaluate("location.pathname")).GetValue<string>());
+        await _tab.Navigate("document.querySelector('.head .links a').click()");
 
-        Assert.Equal(Page, (await _browser.Evaluate("location.pathname")).GetValue<string>());
+        Assert.Equal(Page, (await _tab.Evaluate("location.pathname")).GetValue<string>());
     }
 
     private async Task OpenPanel(int index)
     {
-        await _browser.Evaluate($"(() => {{ const a = document.querySelectorAll('a.ask')[{index}]; a.focus(); a.click(); }})()");
-        for (var tries = 0; tries < 200 && await Count("document.querySelectorAll('.ans .chooser').length") == 0; tries++)
-            await Task.Delay(50);
+        await _tab.Evaluate($"(() => {{ const a = document.querySelectorAll('a.ask')[{index}]; a.focus(); a.click(); }})()");
+        await _tab.WaitFor("document.querySelector('.ans .chooser') !== null");
     }
 
-    private async Task<int> Count(string expression) => (await _browser.Evaluate(expression)).GetValue<int>();
+    private async Task<int> Count(string expression) => (await _tab.Evaluate(expression)).GetValue<int>();
 }
