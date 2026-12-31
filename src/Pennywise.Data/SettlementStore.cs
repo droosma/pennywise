@@ -9,10 +9,20 @@ public sealed class SettlementStore(Database database)
     private const string PaidForKind = "PaidFor";
     private const string PlacedAlready = "Nothing is settled: one of these payments is placed already. Load the page again.";
 
-    public IReadOnlyList<long> Settle(IReadOnlyList<Together> groups, string userId)
+    public IReadOnlyList<long> Settle(IReadOnlyList<Together> groups, string userId,
+        IReadOnlyList<(long TransactionId, Placement.Deposit Deposit)>? deposits = null)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
+        foreach (var (transactionId, deposit) in deposits ?? [])
+        {
+            if (Seen(connection, transaction, transactionId).AsTransfer is not null)
+                throw new InvalidOperationException(
+                    "A deposit was placed in the meantime. Nothing is saved. Check the list and try again.");
+
+            TransactionStore.Place(connection, transaction, transactionId, deposit, new PlacedBy.Person(userId));
+        }
+
         var made = new List<long>();
         foreach (var group in groups)
         {

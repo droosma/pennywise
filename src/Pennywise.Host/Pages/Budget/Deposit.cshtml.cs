@@ -85,8 +85,9 @@ public sealed class DepositModel(
         Year = asked is { } year && Years.Contains(year) ? year : Today.Year;
         Cells = DepositLedger.Year(Year, paid, shares, Today);
         Totals = DepositLedger.Totals(Cells);
-        Orders = DepositLedger.StandingOrders(paid, shares, Today);
-        Waiting = proposals.Read().Deposits
+        var proposed = proposals.Read();
+        Orders = DepositLedger.StandingOrders(proposed.Arrived(paid), shares, Today);
+        Waiting = proposed.Deposits
             .SelectMany(person => person.Deposits)
             .Select(deposit => (deposit.Person, deposit.Month))
             .ToHashSet();

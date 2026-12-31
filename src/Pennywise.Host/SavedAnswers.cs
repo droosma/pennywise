@@ -12,6 +12,8 @@ public sealed record SavedAnswer(
 {
     public PersonAccount? Learned { get; init; }
 
+    public string? Earlier { get; init; }
+
     public Payment Latest => AsSaved.Single(payment => payment.Id == Answered[0]);
 }
 

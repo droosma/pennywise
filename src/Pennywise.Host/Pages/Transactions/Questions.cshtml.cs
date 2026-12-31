@@ -175,7 +175,7 @@ public sealed class QuestionsModel(
 
         answers.Remove(key!);
         if (saved.Learned is { } learned)
-            Store.ForgetPersonAccount(learned.Number, learned.Person);
+            Store.ForgetPersonAccount(learned.Number, learned.Person, saved.Earlier);
         var text = new List<string>
         {
             undoneCount == 1
@@ -231,7 +231,10 @@ public sealed class QuestionsModel(
         if (!CanBeDeposit(question) || deposits.Persons() is not { Count: > 0 } persons)
             return null;
 
-        var found = deposits.Find(question.Payments.Select(payment => payment.Id));
+        var declined = settlements.Declined();
+        var found = deposits.Find(question.Payments
+            .Select(payment => payment.Id)
+            .Where(id => !declined.Contains(PersonDeposits.Declined(id))));
         var fit = found.Count == question.Payments.Count && found.Select(deposit => deposit.Person).Distinct().Count() == 1
             ? found[0].Person
             : null;
@@ -280,6 +283,7 @@ public sealed class QuestionsModel(
         }
 
         var number = Account.Normalize(question.Latest.Transaction.CounterAccount);
+        var earlier = Store.PersonAccounts().FirstOrDefault(account => account.Number == number)?.Person;
         PersonAccount? learned = null;
         if (number.Length > 0 && !Store.PersonAccounts().Contains(new PersonAccount(number, person)))
         {
@@ -298,6 +302,7 @@ public sealed class QuestionsModel(
         return ToSaved(answers.Add(new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done)
         {
             Learned = learned,
+            Earlier = earlier,
         }));
     }
 

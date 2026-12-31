@@ -19,6 +19,15 @@ public sealed record Proposed(IReadOnlyList<Together> ToSettle, IReadOnlyList<To
         .SelectMany(together => together.Others.Prepend(together.Payment))
         .Concat(Deposits.SelectMany(person => person.Deposits).Select(deposit => deposit.Payment))
         .Select(payment => payment.Id);
+
+    public IReadOnlyList<PaidDeposit> Arrived(IReadOnlyList<PaidDeposit> paid)
+    {
+        var known = paid.Select(deposit => deposit.Person).ToHashSet();
+        return paid.Concat(Deposits
+            .SelectMany(person => person.Deposits)
+            .Where(deposit => known.Contains(deposit.Person))
+            .Select(deposit => new PaidDeposit(deposit.Person, deposit.Month, deposit.Payment))).ToList();
+    }
 }
 
 public sealed class TogetherProposals(TransactionStore transactions, SettlementStore settlements, BalanceStore balances,

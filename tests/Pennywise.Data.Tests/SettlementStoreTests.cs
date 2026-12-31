@@ -178,6 +178,21 @@ public sealed class SettlementStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_deposit_that_was_placed_before_stores_nothing()
+    {
+        var deposit = Pay(600m);
+        _transactions.Place(deposit.Id, new Placement.Outside("gift"), new PlacedBy.Person(Sam));
+        var group = new Together(Pay(-120m), [Pay(120m)], PaidWith.PaidBack, null, 0m);
+        var before = Dump();
+
+        var error = Assert.Throws<InvalidOperationException>(() => _store.Settle(
+            [group], Sam, [(deposit.Id, new Placement.Deposit("Kim", new DateOnly(2026, 3, 1)))]));
+
+        Assert.StartsWith("A deposit was placed in the meantime.", error.Message);
+        Assert.Equal(before, Dump());
+    }
+
+    [Fact]
     public void An_error_at_the_third_group_of_five_stores_nothing()
     {
         var groups = Enumerable.Range(1, 5)
