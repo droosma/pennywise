@@ -736,7 +736,7 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
 .news .why a:hover, .news .why a.person { text-decoration: underline; }
 @media (max-width: 44rem) {
   .news .why .name small { display: block; margin: 0; }
-  .news .why .name:has(small) a { min-height: 0; padding-block: 10px; margin-block: -10px; }
+  .news .why .name a { min-height: 0; padding-block: 10px; margin-block: -10px; }
 }
 .news h3 a { display: inline-block; padding-block: 4px; }
 .pairs.above { margin: 0 0 28px; } .pairs.above .pair { grid-template-columns: minmax(0, 1fr); } .pairs.above .yn { justify-content: flex-start; }
