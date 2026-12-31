@@ -132,6 +132,68 @@ public sealed class LineModel(
         return Stopped(line, from);
     }
 
+    public IActionResult OnPostKeep(long? id, LineForm form)
+    {
+        if (!Load(id) || Line is not { } line)
+            return Missing();
+
+        if (form.Seen != Seen(line.Id))
+            return Conflict(form);
+
+        if (line.StoppedFrom is null)
+            return BadRequest();
+
+        long change;
+        try
+        {
+            change = store.KeepLine(line.Id, Today(time), UserId, form.Seen);
+        }
+        catch (ChangedMeanwhileException)
+        {
+            Load(line.Id);
+            return Conflict(form);
+        }
+        catch (LineTakenException exception)
+        {
+            var taken = exception.Line;
+            Form = Stored();
+            Notice = new Notice(
+                [$"{Named(taken.Name, taken.Part)} in the group {taken.Group} ({IndexModel.Label(taken.Owner)}) " +
+                    "has taken the place of this line. This line stays stopped. Nothing is saved."],
+                new NoticeLink("See that line", $"/budget/regel/{taken.Id}"));
+            return Page();
+        }
+
+        return Kept(line, change);
+    }
+
+    public IActionResult OnPostStopAgain(long? id, long change)
+    {
+        if (!Load(id) || Line is not { } line)
+            return Missing();
+
+        if (!_changes.Any(entry => entry.Id == change && entry.LineId == line.Id && entry.Kind == ChangeKind.LineKept))
+            return BadRequest();
+
+        try
+        {
+            store.StopAgain(change, UserId);
+        }
+        catch (ChangedMeanwhileException)
+        {
+            Load(line.Id);
+            Form = Stored();
+            Notice = new Notice([
+                $"{History[0].Who} changed this line after this save. Nothing is undone.",
+                $"{History[0].What}.",
+            ]);
+            return Page();
+        }
+
+        var stop = _changes.Single(entry => entry.Id == change).Old!.From!.Value;
+        return Stopped(line, stop, "Undone");
+    }
+
     public IActionResult OnPostCorrect(long? id, LineForm form)
     {
         if (!Load(id) || Line is not { } line)
@@ -360,14 +422,25 @@ public sealed class LineModel(
     private RedirectResult Marked(BudgetLine before, bool through) => Redirected(before.Id, new ChangeNotice(
         $"Saved: {Named(before.Name, before.Part)}", null, null, Mark(through), null, null, null));
 
-    private RedirectResult Stopped(BudgetLine before, DateOnly stop)
+    private RedirectResult Kept(BudgetLine before, long change)
+    {
+        var lines = store.Lines();
+        var date = new[] { Today(time), before.StoppedFrom!.Value, before.Start ?? DateOnly.MinValue }.Max();
+        return Redirected(before.Id, new ChangeNotice(
+            $"Kept: {Named(before.Name, before.Part)}", null, AmountText.Of(before.IgnoringStop(date)!),
+            "No stop date any more", Total(before.Owner, Replaced(lines, before), lines, date),
+            ChangeNotice.See(before.Owner, date), null,
+            new UndoAction($"/budget/regel/{before.Id}?handler=StopAgain", [change], [])));
+    }
+
+    private RedirectResult Stopped(BudgetLine before, DateOnly stop, string what = "Stopped")
     {
         var lines = store.Lines();
         var never = stop <= before.Start;
         var last = never ? before.Start!.Value : stop.AddDays(-1);
         var changed = before.StoppedFrom is { } old && old < stop ? old : stop;
         return Redirected(before.Id, new ChangeNotice(
-            $"Stopped: {Named(before.Name, before.Part)}", AmountText.Of(before.IgnoringStop(last)!), null,
+            $"{what}: {Named(before.Name, before.Part)}", AmountText.Of(before.IgnoringStop(last)!), null,
             never ? "It never counts" : $"Last month: {Dutch.MonthYear(last)}",
             Total(before.Owner, Replaced(lines, before), lines, changed),
             ChangeNotice.See(before.Owner, changed), null));

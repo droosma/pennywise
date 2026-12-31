@@ -10,7 +10,7 @@ namespace Pennywise.Data;
 public sealed record NewLine(string Owner, string Group, string Name, string? Part, LineKind Kind, AmountVersion Amount,
     bool ThroughJoint = false);
 
-public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded, LineCorrected }
+public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded, LineCorrected, LineKept }
 
 public sealed record ChangeValue(
     string? Owner = null, string? Group = null, string? Name = null, string? Part = null,
@@ -24,6 +24,11 @@ public sealed record KeptCalculation(long Id, AmountVersion Amount, ILineDetail 
 public sealed class ChangedMeanwhileException(long? lineId = null) : Exception("The budget changed after it was read.")
 {
     public long? LineId => lineId;
+}
+
+public sealed class LineTakenException(BudgetLine line) : Exception("Another budget line took the place of this one.")
+{
+    public BudgetLine Line => line;
 }
 
 public sealed class BudgetStore(Database database, TimeProvider time)
@@ -54,8 +59,9 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     {
         using var connection = database.Open();
         using var command = Command(connection, null,
-            "SELECT COALESCE(MAX(id), 0) FROM budget_change WHERE kind IN ($added, $stopped)",
-            ("$added", nameof(ChangeKind.LineAdded)), ("$stopped", nameof(ChangeKind.LineStopped)));
+            "SELECT COALESCE(MAX(id), 0) FROM budget_change WHERE kind IN ($added, $stopped, $kept)",
+            ("$added", nameof(ChangeKind.LineAdded)), ("$stopped", nameof(ChangeKind.LineStopped)),
+            ("$kept", nameof(ChangeKind.LineKept)));
         return (long)command.ExecuteScalar()!;
     }
 
@@ -385,6 +391,30 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 line.StoppedFrom is { } old ? new ChangeValue(From: old) : null, new ChangeValue(From: from), note);
             return lineId;
         });
+
+    public long KeepLine(long lineId, DateOnly today, string userId, long seen) => Write((connection, transaction) =>
+    {
+        CheckSeen(connection, transaction, lineId, seen);
+        var line = Line(connection, transaction, lineId);
+        if (line.StoppedFrom is not { } stop)
+            throw new ArgumentException($"Budget line {lineId} is not stopped.", nameof(lineId));
+        var others = ReadLines(connection, transaction).Where(other => other.Id != lineId).ToList();
+        if (LineNames.Taken(others, line.Owner, line.Group, line.Name, line.Part, today) is { } taken)
+            throw new LineTakenException(taken);
+
+        Insert(connection, transaction, "UPDATE budget_line SET stopped_from = NULL WHERE id = $id", ("$id", lineId));
+        return Record(connection, transaction, userId, ChangeKind.LineKept, lineId, new ChangeValue(From: stop),
+            new ChangeValue());
+    });
+
+    public void StopAgain(long changeId, string userId)
+    {
+        var kept = Changes().SingleOrDefault(change => change.Id == changeId);
+        if (kept is not { Kind: ChangeKind.LineKept, LineId: { } lineId, Old.From: { } stop })
+            throw new ArgumentException($"Change {changeId} did not take back a stop.", nameof(changeId));
+
+        StopLine(lineId, stop, userId, seen: changeId);
+    }
 
     public void Rename(long lineId, string group, string name, string? part, string userId) => Write((connection, transaction) =>
     {

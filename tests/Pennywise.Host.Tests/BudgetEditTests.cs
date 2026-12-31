@@ -270,6 +270,61 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stop_that_is_taken_back_counts_again_and_undo_stops_on_the_same_date()
+    {
+        var browser = await SignedIn();
+        var today = BudgetForms.Today(TimeProvider.System);
+        var stop = new DateOnly(today.Year, 1, 1);
+        var id = Add(20);
+        Store.StopLine(id, stop, User);
+        Assert.Contains("Keep this line after all", await Page(browser, $"/budget/regel/{id}"));
+
+        var page = await Saved(browser, $"/budget/regel/{id}", $"/budget/regel/{id}?handler=Keep", ("Seen", $"{Seen(id)}"));
+
+        var line = Assert.Single(Store.Lines());
+        Assert.NotNull(line.On(today));
+        Assert.NotNull(line.On(today.AddYears(1)));
+        Assert.Equal(
+            "Kept: Water € 20,00 per month No stop date any more Joint: € 20,00 per month € 20,00 more " +
+            $"See {Dutch.MonthYear(today)} Undo", Message(page));
+        Assert.Contains($"Stops from {Dutch.Date(stop)}", page);
+        Assert.Contains($"Stop from {Dutch.Date(stop)} taken back", page);
+        Assert.DoesNotContain("Keep this line after all", page);
+        Assert.Contains($"stop taken back, was {Dutch.Date(stop)}",
+            await Page(browser, $"/budget/geschiedenis?regel={id}"));
+
+        var kept = $"{Seen(id)}";
+        var undone = await Saved(browser, $"/budget/regel/{id}", $"/budget/regel/{id}?handler=StopAgain", ("change", kept));
+
+        Assert.Equal(stop, Assert.Single(Store.Lines()).StoppedFrom);
+        Assert.StartsWith("Undone: Water € 20,00 per month Last month: December", Message(undone));
+
+        var again = await Post(browser, $"/budget/regel/{id}?handler=StopAgain", ("change", kept));
+
+        Assert.Contains("changed this line after this save. Nothing is undone.", await Html(again));
+        Assert.Equal(4, Store.Changes().Count);
+    }
+
+    [Fact]
+    public async Task A_stop_is_not_taken_back_when_another_line_took_its_place()
+    {
+        var browser = await SignedIn();
+        var id = Add(20);
+        Store.StopLine(id, new DateOnly(2027, 3, 1), User);
+        var other = Add(30, new DateOnly(2027, 3, 1));
+        var changes = Store.Changes().Count;
+
+        var response = await Post(browser, $"/budget/regel/{id}?handler=Keep", ("Seen", $"{Seen(id)}"));
+
+        var page = await Html(response);
+        Assert.Contains("Water in the group Wonen (Joint) has taken the place of this line. " +
+            "This line stays stopped. Nothing is saved.", page);
+        Assert.Contains($"href=\"/budget/regel/{other}\"", page);
+        Assert.Equal(changes, Store.Changes().Count);
+        Assert.Equal(new DateOnly(2027, 3, 1), Store.Lines().Single(line => line.Id == id).StoppedFrom);
+    }
+
+    [Fact]
     public async Task A_new_amount_for_a_line_that_stops_shows_the_last_day()
     {
         var browser = await SignedIn();
