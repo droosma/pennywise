@@ -69,7 +69,7 @@ public sealed class ShortMessagesTests : IDisposable
         foreach (var name in new[] { "Car insurance", "Water board charges", "Home insurance" })
             Assert.Contains(name, start);
         Assert.Contains("The deposit goes up from 1 January", start);
-        Assert.Contains("Why: 3 bills in", start);
+        Assert.Contains("Why: 5 bills<", start);
         Assert.Contains("href=\"/budget/inleg\">See the deposits</a>", start);
         var deposit = await Get(browser, "/budget/inleg");
         Assert.Contains("standing order", deposit);

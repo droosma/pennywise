@@ -32,7 +32,7 @@
 <section class="notice">
 <div>
 <p>@through.Title</p>
-@foreach (var said in through.Lines!)
+@foreach (var said in through.Lines ?? [])
 {
 <p>@said</p>
 }

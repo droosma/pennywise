@@ -518,6 +518,57 @@ public sealed partial class AccountPurposePageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_line_that_is_paid_through_two_accounts_says_per_account_until_when_transfers_count()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var spare = Store.AddAccount("1000002", "Spare account", AccountKind.Pot, "joint");
+        TransferTwelveMonths(500m);
+        Import(Row(Food, 7, 1, -450m, "NL00TEST0900000001", "Made Up Shop"));
+        Store.SetPurpose(_food, new AccountPurpose(_food, [line]), User);
+        Store.SetPurpose(spare, new AccountPurpose(spare, [line]), User);
+
+        var page = await Read(browser, $"/budget/regel/{line}");
+
+        Assert.Contains("Paid through 2 accounts.", page);
+        Assert.Contains("<summary>2 accounts</summary>", page);
+        Assert.Contains("<bdi>Food account</bdi> <small>transfers count until 1 July 2026, then its own payments</small>", page);
+        Assert.Contains("<bdi>Spare account</bdi> <small>transfers count</small>", page);
+    }
+
+    [Fact]
+    public async Task An_account_saved_for_three_lines_says_the_count_and_has_the_names_in_rows()
+    {
+        var browser = await Start();
+        var lines = new[] { Line("Food"), Line("Household goods"), Line("Pet food") };
+        TransferTwelveMonths(500m);
+
+        var saved = await Answer(browser,
+            [.. lines.Select(line => ("lines", $"{line}")), ("confirmed", "true")]);
+
+        Assert.Contains("Saved: Food account is for 3 budget lines.", saved);
+        Assert.Contains("12 transfers, together € 6.000,00, count on 3 budget lines.", saved);
+        Assert.Contains("<summary>3 budget lines</summary>", saved);
+        foreach (var name in new[] { "Food", "Household goods", "Pet food" })
+            Assert.Contains($"<span class=\"name\"><bdi>{name}</bdi></span>", saved);
+        Assert.Empty(ShortMessages.Problems(saved));
+    }
+
+    [Fact]
+    public async Task An_answer_by_shop_for_an_account_with_three_lines_names_the_chosen_line_only()
+    {
+        var browser = await Start();
+        var lines = new[] { Line("Food"), Line("Household goods"), Line("Pet food") };
+        ImportShops(4, 2);
+        await Answer(browser, [.. lines.Select(line => ("lines", $"{line}")), ("confirmed", "true")]);
+
+        var saved = await Shop(browser, Store.Unplaced()[0].Id, $"line:{lines[2]}");
+
+        Assert.Contains("2 payments of Made Up Shop aa are on Pet food.", saved);
+        Assert.Empty(ShortMessages.Problems(saved));
+    }
+
+    [Fact]
     public async Task The_same_lines_again_keep_the_payments_on_the_line()
     {
         var browser = await Start();

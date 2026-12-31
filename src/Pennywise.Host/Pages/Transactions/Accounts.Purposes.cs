@@ -114,7 +114,7 @@ public sealed partial class AccountsModel
         var answered = answer == "all" ? ShopsAnswer.All : ShopsAnswer.No;
         store.AnswerShops(id, answered, userId);
         var placed = importer.PlaceUnplaced().Keys.Intersect(held.Payments.Select(payment => payment.Id)).Count();
-        var (lines, rows) = AccountWords.Short(held.LineIds, budget.Lines());
+        var lines = AccountWords.Lines(held.LineIds, budget.Lines());
         var text = answer == "all"
             ? $"Saved: {OwnAccountsModel.Count(placed, "payment")} of {name} {(placed == 1 ? "is" : "are")} on {lines}. " +
                 $"Later payments of {name} go there by themselves."
@@ -128,7 +128,7 @@ public sealed partial class AccountsModel
 
             store.AnswerShops(id, ShopsAnswer.Unanswered, userId);
             return $"Undone: Pennywise asks again about the payments of {name}.";
-        }, rows: answer == "all" ? rows : null);
+        });
     }
 
     public IActionResult OnPostShop(long id, long payment, string? choice, long? another)

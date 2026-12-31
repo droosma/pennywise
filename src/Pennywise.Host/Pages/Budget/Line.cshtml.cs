@@ -645,12 +645,13 @@ public sealed class LineModel(
                 ],
                 Link: link),
             _ => new PageMessage($"Paid through {through.Count} accounts.",
-                ["Their transfers from the joint account count here."],
-                new NoticeRows(
+                Rows: new NoticeRows(
                     through.Select(one => new NoticeRow(one.Name, [],
-                        one.From is { } date ? $"own statement from {Dutch.Date(date)}" : null)).ToList(),
+                        one.From is { } date
+                            ? $"transfers count until {Dutch.Date(date)}, then its own payments"
+                            : "transfers count")).ToList(),
                     BudgetForms.Count(through.Count, "account")),
-                link),
+                Link: link),
         };
     }
 
