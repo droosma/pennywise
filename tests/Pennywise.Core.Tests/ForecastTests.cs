@@ -20,11 +20,12 @@ public class ForecastTests
                 Line(1, "Insurance", 100), Line(2, "Local taxes", 720), Line(3, "Water", 100, Rhythm.EveryMonths(3)),
                 Line(4, "Road tax", 500), Line(5, "Cleaning", 40, Rhythm.EveryWeeks(4)), Line(6, "Licence", 130),
                 Line(7, "Repairs", 700) with { Kind = LineKind.Reserve },
+                Line(8, "Vegetables", 40, Rhythm.EveryWeeks(1)), Line(9, "Windows", 40, Rhythm.EveryWeeks(4)),
             ],
             Payments =
             [
                 Paid(1, new(2026, 3, 15), 100), Paid(2, new(2026, 2, 24), 720), Paid(3, new(2026, 11, 10), 100),
-                Paid(5, today.AddDays(-21), 40),
+                Paid(5, today.AddDays(-21), 40), Paid(8, today.AddDays(-7), 40), Paid(9, today.AddDays(-28), 40),
             ],
             DueMonths = new Dictionary<long, int> { [4] = 4 },
             ReserveStarts = new Dictionary<long, ReserveStart> { [7] = new(today, 100) },
