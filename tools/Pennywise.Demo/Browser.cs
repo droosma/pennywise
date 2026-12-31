@@ -45,7 +45,7 @@ public sealed class Browser : IAsyncDisposable
 
     private Browser(Process process, DirectoryInfo profile) => (_process, _profile) = (process, profile);
 
-    public TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(30);
+    public TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(120);
 
     public static string Executable()
     {

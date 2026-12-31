@@ -8,6 +8,9 @@ namespace Pennywise.Host.Tests;
 
 public sealed class Chrome : IAsyncDisposable
 {
+    // Only a stop for a browser that hangs. It is no measure of speed: a busy machine needs time to start one.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(120);
+
     private readonly Process _process;
     private readonly ClientWebSocket _socket = new();
     private readonly string _profile;
@@ -46,7 +49,7 @@ public sealed class Chrome : IAsyncDisposable
     {
         var id = ++_sent;
         var message = JsonSerializer.SerializeToUtf8Bytes(new { id, method, @params = parameters ?? new { } });
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(Patience);
         await _socket.SendAsync(message, WebSocketMessageType.Text, true, timeout.Token);
 
         var buffer = new byte[64 * 1024];
@@ -138,8 +141,8 @@ public sealed class Chrome : IAsyncDisposable
         var watch = Stopwatch.StartNew();
         while (!await condition())
         {
-            if (watch.Elapsed > TimeSpan.FromSeconds(30))
-                throw new TimeoutException("The browser did not get there in 30 seconds.");
+            if (watch.Elapsed > Patience)
+                throw new TimeoutException($"The browser did not get there in {Patience.TotalSeconds} seconds.");
 
             await Task.Delay(50);
         }

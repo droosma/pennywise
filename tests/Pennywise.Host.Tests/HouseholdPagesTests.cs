@@ -54,6 +54,7 @@ public sealed class MeasuredHousehold : IAsyncLifetime
     }
 }
 
+[Collection(nameof(BrowserTests))]
 public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : IClassFixture<MeasuredHousehold>
 {
     private const string Sideways = "scrolls sideways";

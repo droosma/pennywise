@@ -7,6 +7,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Tests;
 
+[Collection(nameof(BrowserTests))]
 public sealed class BrowserDropTests : IDisposable
 {
     private const string FakeUser = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
