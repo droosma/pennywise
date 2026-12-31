@@ -13,9 +13,7 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
     public string Who(StoredTransaction payment) =>
         OwnAccount(payment)?.Name ?? naming.Of(payment.Transaction).Title;
 
-    public string Line(StoredTransaction payment) => OwnAccount(payment) is null
-        ? naming.Of(payment.Transaction).Line
-        : BankWords.ShortWords(payment.Transaction);
+    public string Names(Together together) => Names(Payments(together));
 
     public string Sentence(Together together)
     {
@@ -32,13 +30,6 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
             _ => $"{Side(paid)}, paid with money from {NameOf(together.AccountId)} {Sum(came)} {when}",
         };
     }
-
-    public string Meaning(Together together) => together.With switch
-    {
-        PaidWith.PaidBack => "Paid back",
-        PaidWith.PassedOn => "Passed on",
-        _ => $"From {NameOf(together.AccountId)}",
-    };
 
     public string? Difference(Together together)
     {
@@ -60,7 +51,7 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
         return own.FirstOrDefault(account => Account.Normalize(account.Number) == number);
     }
 
-    private string NameOf(long? id) => own.Single(account => account.Id == id).Name;
+    public string NameOf(long? id) => own.Single(account => account.Id == id).Name;
 
     private string Names(IReadOnlyList<StoredTransaction> payments) =>
         string.Join(" and ", payments.Select(Who).Distinct());

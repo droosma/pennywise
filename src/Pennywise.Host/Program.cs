@@ -27,7 +27,7 @@ builder.Services.AddSingleton<TransactionStore>();
 builder.Services.AddSingleton<SettlementStore>();
 builder.Services.AddSingleton<DepositReader>();
 builder.Services.AddSingleton<TogetherProposals>();
-builder.Services.AddSingleton<SavedSettlements>();
+builder.Services.AddSingleton<TogetherVisits>();
 builder.Services.AddSingleton<RuleStore>();
 builder.Services.AddSingleton<BalanceStore>();
 builder.Services.AddSingleton<Importer>();

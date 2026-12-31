@@ -127,7 +127,7 @@ public sealed partial class BankWordsPageTests : IDisposable
 
         var together = await Get(browser, "/transacties/samen");
 
-        Assert.Contains("Diverse verzekeringen € 120,00, paid back by", WebUtility.HtmlDecode(together));
+        Assert.Contains("aria-label=\"Diverse verzekeringen € 120,00, paid back by", WebUtility.HtmlDecode(together));
         Assert.DoesNotContain("Diverse verzekeringen Diverse verzekeringen", together);
         AssertNoCodes(together);
 
@@ -275,7 +275,7 @@ public sealed partial class BankWordsPageTests : IDisposable
 
         var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/samen"));
 
-        Assert.Contains($"Savings · {words}<details", page);
+        Assert.Matches($"<bdi>Savings</bdi></p>\\s*<p>{words}</p>", page);
     }
 
     [Theory]
@@ -411,6 +411,6 @@ public sealed partial class BankWordsPageTests : IDisposable
         return browser;
     }
 
-    [GeneratedRegex("<details class=\"behind bank\">.*?</details>", RegexOptions.Singleline)]
+    [GeneratedRegex("<details class=\"behind bank[^\"]*\">.*?</details>", RegexOptions.Singleline)]
     private static partial Regex BankSays();
 }

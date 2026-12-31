@@ -33,44 +33,82 @@ public sealed class DepositMonthsPageTests : IDisposable
     private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
 
     [Fact]
-    public async Task A_year_of_two_persons_is_two_ticks_and_one_press()
+    public async Task The_deposits_of_a_person_are_one_row_with_one_answer_for_all_months()
     {
         var browser = await SignedIn();
-        Import(Year("Kim Voorbeeld", Kim, 600).Concat(Year("Robin Voorbeeld", Robin, 400)));
+        Import(Year("Kim Voorbeeld", Kim, 600).Concat(Year("Robin Voorbeeld", Robin, 400))
+            .Select(row => row.Date.Month == 2 && row.CounterAccount == Robin ? row with { Amount = 380 } : row));
 
         var listed = await Get(browser, Together);
 
-        Assert.Contains("Kim: 12 deposits, January to December", listed);
-        Assert.Contains("Robin: 12 deposits, January to December", listed);
-        Assert.Contains("2 groups, 24 payments in this list.", listed);
-        var shown = Values(listed);
-        Assert.Equal(2, shown.Count);
-
-        var saved = await Press(browser, shown, shown);
-
-        Assert.Contains("Saved: 24 deposits, 24 payments placed.", saved);
-        Assert.Empty(Store.Unplaced());
-        Assert.Equal(24, Store.Payments().Count(payment => payment.Parts is [{ DepositPerson: not null }]));
-
-        var key = Regex.Match(saved, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
-        var undone = await Follow(browser, await TemporaryHost.Submit(browser, Together, $"{Together}?handler=Undo", ("key", key)));
-
-        Assert.Contains("Undone: the payments are as they were.", undone);
+        Assert.Contains("<h2>Monthly deposit</h2>", listed);
+        Assert.Contains("<bdi>Kim</bdi></span><span class=\"when\">12 months</span><span class=\"n\">+ € 600<small>,00</small>", listed);
+        Assert.Contains("<span class=\"n\">from € 380<small>,00</small> to € 400<small>,00</small></span>", listed);
+        Assert.Contains(">Yes, all 12</button>", listed);
+        Assert.Contains("<details class=\"more\">", listed);
+        Assert.Equal(2, Regex.Matches(listed, "<summary>What the bank says</summary>").Count);
         Assert.Equal(24, Store.Unplaced().Count);
+
+        var saved = await TogetherForms.Yes(browser, TogetherForms.Ask(listed, "Kim: 12 deposits, January to December"));
+
+        Assert.Contains("<bdi>Kim, 12 months: monthly deposit</bdi>", saved);
+        Assert.Equal(12, Store.Unplaced().Count);
+        Assert.Equal(12, Store.Payments().Count(payment => payment.Parts is [{ DepositPerson: "Kim" }]));
+
+        var undone = await TogetherForms.Undo(browser, saved, "Kim, 12 months");
+
+        Assert.Equal(24, Store.Unplaced().Count);
+        Assert.Contains(">Yes, all 12</button>", undone);
     }
 
     [Fact]
-    public async Task A_person_without_a_tick_stays_questions_and_is_not_listed_again()
+    public async Task One_month_can_be_a_question_and_the_rest_deposits()
     {
         var browser = await SignedIn();
-        Import(Year("Kim Voorbeeld", Kim, 600).Concat(Year("Robin Voorbeeld", Robin, 400)));
-        var shown = Values(await Get(browser, Together));
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        var march = TogetherForms.Ask(await Get(browser, Together), "Kim, March");
 
-        var saved = await Press(browser, shown, [shown[0]]);
+        var one = await TogetherForms.No(browser, march);
 
-        Assert.Contains("Saved: 12 deposits, 12 payments placed.", saved);
-        Assert.Contains("1 group without a tick: its open payments are questions.", saved);
-        Assert.Contains("There is nothing to put together.", saved);
+        Assert.Contains("March: back to the questions", one);
+        Assert.Contains("<details class=\"more\" open=\"open\">", one);
+        Assert.Contains(">Yes, all 11</button>", one);
+        Assert.Equal(12, Store.Unplaced().Count);
+
+        var rest = await TogetherForms.Yes(browser, TogetherForms.Ask(one, "Kim: 12 deposits"));
+
+        Assert.Equal(new DateOnly(2026, 3, 1).AddDays(-4), Store.Unplaced().Single().Transaction.Date);
+        Assert.Contains("Nothing is left to answer here.", rest);
+
+        var undone = await TogetherForms.Undo(browser, rest, "Kim, March");
+
+        Assert.Equal("Kim, March", Assert.Single(TogetherForms.Asks(undone), ask => ask.Month is not null).Label);
+    }
+
+    [Fact]
+    public async Task A_month_that_another_window_answered_stops_the_answer_for_all_months()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        var all = TogetherForms.Ask(await Get(browser, Together), "Kim: 12");
+        await TogetherForms.Yes(browser, TogetherForms.Ask(await Get(browser, Together), "Kim, March"));
+
+        var late = await TogetherForms.Yes(browser, all);
+
+        Assert.Equal(11, Store.Unplaced().Count);
+        Assert.Contains("March: answered already", late);
+        Assert.Contains(">Yes, all 11</button>", late);
+    }
+
+    [Fact]
+    public async Task A_person_with_a_no_is_not_listed_again()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+
+        await TogetherForms.No(browser, TogetherForms.Ask(await Get(browser, Together), "Kim: 12"));
+
+        Assert.Contains("There is nothing to put together.", await Get(browser, Together));
         Assert.Equal(12, Store.Unplaced().Count);
     }
 
@@ -81,7 +119,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         Import(Year("Kim Voorbeeld", Kim, 600).Where(row => row.Date.Month != 3)
             .Select(row => row.Date.Month == 5 ? row with { Amount = 599.60m } : row)
             .Select(row => row.Date.Month == 6 ? row with { Amount = 550 } : row));
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
 
         var page = await Get(browser, "/budget/inleg");
 
@@ -100,7 +138,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         Import(Year("Kim Voorbeeld", Kim, 600));
 
         var listed = await Get(browser, Together);
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
         var page = await Get(browser, "/budget/inleg");
 
         Assert.Contains("<summary>What the bank says</summary>", listed);
@@ -115,7 +153,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         var browser = await SignedIn();
         Import(new DateOnly[] { new(2025, 11, 1), new(2025, 12, 1), new(2026, 2, 1), new(2026, 3, 1) }
             .Select(month => Row(month.AddDays(-4), 600, "Kim Voorbeeld", Kim)));
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
 
         var current = await Get(browser, "/budget/inleg");
         var earlier = await Get(browser, "/budget/inleg?jaar=2025");
@@ -137,51 +175,25 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_refused_group_keeps_the_deposits_of_the_same_press_open()
-    {
-        var browser = await SignedIn();
-        Import(Year("Kim Voorbeeld", Kim, 600).Concat([
-            Row(new(2026, 3, 2), -75, "Tickets", "NL00TEST0000000004"),
-            Row(new(2026, 3, 2), 75, "Noor", "NL00TEST0000000005"),
-        ]));
-        var shown = Values(await Get(browser, Together));
-        Assert.Equal(2, shown.Count);
-        Execute("CREATE TRIGGER taken AFTER INSERT ON allocation WHEN NEW.deposit_person IS NOT NULL BEGIN " +
-            "INSERT INTO allocation(transaction_id, cents, outside_reason, placed_by_user) " +
-            "SELECT id, cents, 'gift', 'somebody' FROM bank_transaction WHERE counter_name = 'Tickets' " +
-            "AND id NOT IN (SELECT transaction_id FROM allocation); END");
-
-        var response = await TemporaryHost.Submit(browser, Together, Together,
-            shown.SelectMany(value => new[] { ("shown", value), ("ticked", value) }).ToArray());
-
-        Assert.Contains("Nothing is settled: one of these payments is placed already.",
-            WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
-        Assert.Equal(14, Store.Unplaced().Count);
-    }
-
-    [Fact]
     public async Task Undo_after_a_change_of_a_deposit_changes_nothing()
     {
         var browser = await SignedIn();
         Import(Year("Kim Voorbeeld", Kim, 600));
-        var shown = Values(await Get(browser, Together));
-        var saved = await Press(browser, shown, shown);
-        var key = Regex.Match(saved, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
+        var saved = await TogetherForms.Yes(browser, TogetherForms.Ask(await Get(browser, Together), "Kim: 12"));
         Store.Place(Store.Payments()[0].Id, new Placement.Outside("gift"), new PlacedBy.Person(User));
 
-        var refused = await Follow(browser,
-            await TemporaryHost.Submit(browser, Together, $"{Together}?handler=Undo", ("key", key)));
+        var refused = await TogetherForms.Undo(browser, saved, "Kim, 12 months");
 
-        Assert.Contains("Not undone: somebody changed a deposit after it. Nothing is changed.", refused);
+        Assert.Contains("Not undone: somebody changed a deposit after it. Nothing is changed.", WebUtility.HtmlDecode(refused));
         Assert.Empty(Store.Unplaced());
     }
 
     [Fact]
-    public async Task A_person_without_a_tick_is_not_the_best_fit_of_the_question()
+    public async Task A_person_with_a_no_is_not_the_best_fit_of_the_question()
     {
         var browser = await SignedIn();
         Import([Row(new(2026, 12, 2), 600, "Kim Voorbeeld", Kim)]);
-        await Press(browser, Values(await Get(browser, Together)), []);
+        await TogetherForms.No(browser, TogetherForms.Ask(await Get(browser, Together), "Kim: 1 deposit"));
 
         var asked = await Get(browser, Questions);
 
@@ -209,7 +221,7 @@ public sealed class DepositMonthsPageTests : IDisposable
     {
         var browser = await SignedIn();
         Import(Year("Kim Voorbeeld", Kim, 600));
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
         Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
 
         Budget.ChangeAmount(Budget.Lines().Single().Id, new AmountVersion(1100, Rhythm.Monthly, new(2027, 1, 1)), null, User);
@@ -223,7 +235,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
         Assert.DoesNotContain("change the standing order", await Get(browser, "/budget/inleg"));
 
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
 
         Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
         Assert.DoesNotContain("change the standing order", await Get(browser, "/budget/inleg"));
@@ -234,7 +246,7 @@ public sealed class DepositMonthsPageTests : IDisposable
     {
         var browser = await SignedIn();
         Import(Year("Kim Voorbeeld", Kim, 600));
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
 
         Budget.AddIncome(new Income("Kim", 0, new(2027, 1, 1)), User);
         const string sentence = "From January <bdi>Kim</bdi> deposits nothing in place of € 600,00: stop the standing order.";
@@ -248,7 +260,7 @@ public sealed class DepositMonthsPageTests : IDisposable
     {
         var browser = await SignedIn();
         Import([Row(new(2024, 3, 1), 600, "Kim Voorbeeld", Kim), Row(new(2026, 3, 1), 600, "Kim Voorbeeld", Kim)]);
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
 
         Assert.Contains("href=\"/budget/inleg?jaar=2025\"", await Get(browser, "/budget/inleg"));
         var empty = await Get(browser, "/budget/inleg?jaar=2025");
@@ -275,11 +287,11 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task The_overview_names_a_late_deposit_but_not_one_that_waits_for_its_tick()
+    public async Task The_overview_names_a_late_deposit_but_not_one_that_waits_for_an_answer()
     {
         var browser = await SignedIn();
         Import(Year("Kim Voorbeeld", Kim, 600).Where(row => row.Date.Month is 9 or 10));
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
         const string late = "The deposit of <bdi>Kim</bdi> for December is not received yet.";
 
         Assert.Contains(late, await Get(browser, "/"));
@@ -287,7 +299,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         Import([Row(new(2026, 11, 27), 600, "Kim Voorbeeld", Kim)]);
 
         Assert.DoesNotContain(late, await Get(browser, "/"));
-        Assert.Contains("waiting for your tick", await Get(browser, "/budget/inleg"));
+        Assert.Contains("waiting for your answer", await Get(browser, "/budget/inleg"));
     }
 
     [Fact]
@@ -380,7 +392,7 @@ public sealed class DepositMonthsPageTests : IDisposable
 
         var listed = await Get(browser, Together);
 
-        Assert.Contains("1 group, 2 payments in this list.", listed);
+        Assert.Contains("1 question. Every answer", listed);
         Assert.DoesNotContain("Kim: 1 deposit", listed);
         Assert.DoesNotContain("value=\"deposits:", listed);
     }
@@ -397,9 +409,10 @@ public sealed class DepositMonthsPageTests : IDisposable
 
         var listed = await Get(browser, Together);
 
-        Assert.Contains("1 group, 1 payment in this list.", listed);
-        Assert.Contains("Kim: 1 deposit, December", listed);
-        Assert.StartsWith("deposits:Kim:", Assert.Single(Values(listed)));
+        Assert.Contains("1 question. Every answer", listed);
+        var ask = Assert.Single(TogetherForms.Asks(listed));
+        Assert.Equal("Kim: 1 deposit, December", ask.Label);
+        Assert.StartsWith("deposits:Kim:", ask.Item);
     }
 
     [Fact]
@@ -409,7 +422,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         Budget.AddLine(new NewLine("Kim", "Insurance", "Glasses", null, LineKind.Bill,
             new AmountVersion(30, Rhythm.Monthly, null), true), User);
         Import([Row(new(2026, 12, 2), 600, "Kim Voorbeeld", Kim), Row(new(2026, 12, 3), 30, "Kim Voorbeeld", Kim)]);
-        await PressAll(browser);
+        await TogetherForms.YesToAll(browser);
 
         var page = await Get(browser, "/budget/inleg");
 
@@ -425,20 +438,6 @@ public sealed class DepositMonthsPageTests : IDisposable
         new(Joint, $"ref-{++_references}", date, amount, number, holder, "Transfer", "", null, null);
 
     private void Import(IEnumerable<BankTransaction> rows) => Store.Import(rows.ToList(), "knab.csv", User);
-
-    private async Task PressAll(HttpClient browser)
-    {
-        var shown = Values(await Get(browser, Together));
-        await Press(browser, shown, shown);
-    }
-
-    private static List<string> Values(string page) => Regex.Matches(page, "name=\"shown\" value=\"([^\"]+)\"")
-        .Select(match => match.Groups[1].Value)
-        .ToList();
-
-    private static async Task<string> Press(HttpClient browser, List<string> shown, List<string> ticked) =>
-        await Follow(browser, await TemporaryHost.Submit(browser, Together, Together,
-            shown.Select(value => ("shown", value)).Concat(ticked.Select(value => ("ticked", value))).ToArray()));
 
     private static async Task<string> Answer(HttpClient browser, params (string, string)[] fields) =>
         await Follow(browser, await TemporaryHost.Submit(browser, Questions, Questions, fields));

@@ -169,13 +169,6 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
   .saved .effect { text-align: left; }
 }
 
-/* What belongs together */
-.together td.n { font-weight: 650; }
-.bills { margin-top: 32px; }
-@media (max-width: 44rem) {
-  .together td.n { text-align: left; }
-}
-
 /* Additions of the app to docs/design/theme.css. */
 
 /* Frame: the name and Sign out stay on a phone, beside the brand */
@@ -665,4 +658,37 @@ button:disabled { opacity: .4; cursor: default; }
   .calc .r > .n { grid-column: 2; grid-row: 1; }
   .calc .cap > :nth-child(2), .calc .cap > :nth-child(3), .calc .r > span:empty { display: none; }
   .ledger .edit .opened { padding-left: 12px; }
+}
+
+/* two payments that belong together: one small question each, nothing is chosen beforehand */
+.pairs { margin: 26px 0 0; } .pairs h2 { margin: 0; } .pairs > p { margin: 0 0 8px; }
+.pairs ul { list-style: none; margin: 0; padding: 0; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; gap: 6px 32px; align-items: center; padding: 12px 0; border-top: 1px solid var(--rule); }
+.pair .r { display: grid; grid-template-columns: minmax(0, 1fr) 6rem 8rem; gap: 0 14px; min-height: 28px; align-items: baseline; }
+.pair .name { font-weight: 600; overflow-wrap: anywhere; } .pair .when, .pair .note { color: var(--muted); } .pair .note { margin: 2px 0 0; font-size: .875rem; }
+.yn { display: flex; gap: 10px; justify-content: flex-end; } .yn button { min-width: 4.5rem; min-height: 44px; }
+.pair.done { color: var(--muted); padding: 4px 0; } .pair.done p { margin: 0; }
+.undo { justify-self: end; min-height: 44px; padding: 0 8px; border: 0; background: none; color: inherit; font-weight: 400; text-decoration: underline; cursor: pointer; }
+.more > summary, .quiet > summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; color: var(--muted); font-size: .875rem; text-decoration: underline; }
+.more p { margin: 0 0 4px; font-size: .875rem; color: var(--muted); } .quiet { margin-top: 28px; }
+.each li { display: grid; grid-template-columns: minmax(0, 1fr) 7rem auto; gap: 14px; align-items: center; padding: 4px 0; }
+@media (max-width: 44rem) {
+  .pair { grid-template-columns: minmax(0, 1fr); } .pair.done { grid-template-columns: minmax(0, 1fr) auto; }
+  .pair .r { grid-template-columns: minmax(0, 1fr) 4rem 7.5rem; gap: 0 8px; } .pair > .yn button { flex: 1; }
+  .each li { grid-template-columns: minmax(0, 1fr) 5.5rem auto; gap: 8px; } .each .yn { gap: 6px; } .each .yn button { min-width: 3.25rem; padding-inline: 8px; }
+}
+/* a full date needs more room than the example has, and an answer leaves the focus on the next question */
+.pair .r { grid-template-columns: minmax(0, 1fr) 10.5rem 11.5rem; }
+.each li { grid-template-columns: minmax(0, 1fr) 7rem 10rem; }
+.each .undo { justify-self: end; }
+.pair .more { margin: 0; }
+.pair, .each li { scroll-margin-top: 5rem; }
+.pair:focus, .each li:focus { outline: 2px solid var(--action); outline-offset: 2px; }
+.pair .more > summary, .quiet > summary { min-height: 44px; }
+.pair.done p, .each .done { color: var(--muted); }
+.quiet .pair { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 44rem) {
+  .pair .r { grid-template-columns: minmax(0, 1fr) auto; }
+  .each li { grid-template-columns: minmax(0, 1fr) 5.5rem 7rem; }
+  .pair .r .name { grid-column: 1; grid-row: 1; } .pair .r .n { grid-column: 2; grid-row: 1; } .pair .r .when { grid-column: 1 / -1; grid-row: 2; font-size: .875rem; }
 }
