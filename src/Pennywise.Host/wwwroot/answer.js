@@ -17,8 +17,14 @@
     find.closest('label').hidden = false;
     const name = pick => plain(pick.querySelector(':scope > span').textContent).trim();
     // What Enter takes: a line with exactly this name, then a name that starts with it, then a name that has it, and only then a line whose person or group has it.
-    const rank = (pick, text, words) => name(pick) === text ? 0 : name(pick).startsWith(text) ? 1 : words.every(w => name(pick).includes(w)) ? 2 : 3;
-    let first = null;
+    // The name of a line with parts has a comma behind it (`Water, all 2 parts`). With the same score a whole line goes before a part.
+    const score = (pick, words) => {
+      const line = name(pick), text = words.join(' '), part = pick.closest('.partlist') ? 1 : 0;
+      return part + 2 * (line === text || line.startsWith(`${text},`) ? 0 : line.startsWith(text) ? 1 : words.every(w => line.includes(w)) ? 2 : 3);
+    };
+    const said = find.closest('label').appendChild(Object.assign(document.createElement('span'), { className: 'unseen' }));
+    said.setAttribute('role', 'status');
+    let marked = null;
     find.addEventListener('input', () => {
       const words = plain(find.value).split(/\s+/).filter(Boolean);
       chooser.classList.toggle('searching', words.length > 0);
@@ -28,6 +34,10 @@
         pick.hidden = !hit;
         if (hit) seen++;
       }
+      marked = null;
+      if (words.length) for (const pick of picks) if (!pick.hidden && (!marked || score(pick, words) < score(marked, words))) marked = pick;
+      for (const pick of picks) pick.classList.toggle('at', pick === marked);
+      said.textContent = marked ? `Enter takes ${marked.dataset.name}` : '';
       for (const whole of chooser.querySelectorAll('.withparts')) {
         const [first, ...parts] = whole.querySelectorAll('.pick1');
         const part = parts.some(p => !p.hidden);
@@ -35,7 +45,7 @@
         const details = whole.querySelector('details');
         if (words.length) {
           details.dataset.was ??= details.open;
-          details.open = part && first.hidden;
+          details.open = part && (first.hidden || details.contains(marked));
         } else if (details.dataset.was) {
           details.open = details.dataset.was === 'true' || !!details.querySelector('.pick1.on, input:checked');
           delete details.dataset.was;
@@ -43,18 +53,14 @@
       }
       for (const group of chooser.querySelectorAll('.pg')) group.hidden = ![...group.querySelectorAll('.pick1')].some(p => !p.hidden);
       none.hidden = !words.length || seen > 0;
-      first = !words.length ? null : picks.filter(p => !p.hidden)
-        .map(p => [rank(p, words.join(' '), words), p])
-        .reduce((best, next) => !best || next[0] < best[0] ? next : best, null)?.[1] ?? null;
-      for (const pick of picks) pick.classList.toggle('at', pick === first);
     });
     find.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
-      if (!first) return;
-      const input = first.querySelector('input');
-      const chosen = input ? input.checked : chooser.classList.contains('multi') && first.classList.contains('on');
-      if (!chosen) (input ?? first).click();
+      if (!marked) return;
+      const input = marked.querySelector('input');
+      const chosen = input ? input.checked : chooser.classList.contains('multi') && marked.classList.contains('on');
+      if (!chosen) (input ?? marked).click();
       find.value = '';
       find.dispatchEvent(new Event('input'));
     });
