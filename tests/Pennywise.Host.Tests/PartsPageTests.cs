@@ -91,6 +91,29 @@ public sealed class PartsPageTests : IDisposable
         Assert.Empty(Store.Unplaced());
         Assert.All(Store.Payments().Where(payment => bills.Contains(payment.Id)), payment =>
             Assert.Equal(5, payment.Parts.Count));
+
+        var again = await Save(browser, bills[1], lines, every: true);
+
+        Assert.Contains("Every bill from 1 January 2026 is divided in this way.", again);
+        Assert.DoesNotContain("Also divided now", again);
+    }
+
+    [Fact]
+    public async Task The_message_does_not_count_a_bill_before_the_start_date()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 2, "117,00");
+        await Save(browser, Latest(), lines, every: true);
+        await ImportMonths(browser, 3, 4, "119,10");
+        var bills = Store.Payments().OrderBy(payment => payment.Transaction.Date).Select(payment => payment.Id).ToList();
+        Store.Place(bills[0], new Placement.OnLines([(lines[0].Line, -117m)]), new PlacedBy.Person(User));
+        lines[0] = (lines[0].Line, 43.30m);
+
+        var saved = await Save(browser, bills[2], lines, every: true);
+
+        Assert.Contains("Every bill from 1 March 2026 is divided in this way. Also divided now: 1 payment.", saved);
+        Assert.Equal(6, Store.Payments().Single(payment => payment.Id == bills[0]).Parts.Count);
     }
 
     [Fact]
