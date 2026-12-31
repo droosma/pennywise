@@ -107,6 +107,37 @@ public sealed class AddLinePageTests : IDisposable
         Assert.Contains("Added: Medicines, Kim", back);
     }
 
+    [Fact]
+    public async Task A_line_that_counts_already_comes_back_to_the_line_itself()
+    {
+        var browser = await SignedIn();
+        Add("People", "Food", null);
+
+        var response = await Post(browser, [.. Fields("Medicines", "Kim", "People"), ("From", "2020-01-01"), ("Back", "budget")]);
+        var address = response.Headers.Location!.ToString();
+        var back = await Page(browser, address);
+
+        var id = Store.Lines().Single(line => line.Name == "Medicines").Id;
+        Assert.EndsWith($"#regel-{id}", address);
+        Assert.Contains($"<details class=\"edit\" id=\"regel-{id}\"", back);
+        Assert.Contains("<details data-group=\"People\" open=\"open\">", back);
+    }
+
+    [Theory]
+    [InlineData("Kim", "Kim")]
+    [InlineData("Nobody", "joint")]
+    public async Task Add_to_a_group_fills_in_the_budget_that_it_comes_from(string van, string owner)
+    {
+        var browser = await SignedIn();
+        Store.AddIncome(new Income("Kim", 3000, null), User);
+
+        var form = await Page(browser, $"/budget/regel?groep=People&van={van}");
+
+        var label = owner == "joint" ? "Joint" : $"{owner}, from their own account";
+        Assert.Contains($"<option value=\"{owner}\" selected=\"selected\">{label}</option>", form);
+        Assert.Contains($"href=\"/budget?van={owner}&open=People#group-People\">Back to the budget", form);
+    }
+
     [Theory]
     [InlineData("", "Kim", "Name", "Enter a name.")]
     [InlineData("medicines", "kim", "Part", "Medicines, Kim is already in People. Fill in somebody or something else.")]
@@ -141,6 +172,39 @@ public sealed class AddLinePageTests : IDisposable
     public async Task The_script_shows_where_the_line_goes_and_what_it_costs_per_year(
         string amount, string every, string unit, string kind, string part, string? preview)
     {
+        var shown = await Script(new()
+        {
+            ["Name"] = "Medicines", ["Part"] = part, ["Group"] = "People", ["Amount"] = amount, ["Every"] = every,
+            ["Unit"] = unit, ["Kind"] = kind,
+        });
+
+        Assert.Equal(preview ?? "", shown.Preview);
+    }
+
+    [Fact]
+    public async Task The_script_offers_the_names_of_the_typed_group_and_the_persons_and_parts_of_the_typed_name()
+    {
+        var browser = await SignedIn();
+        Store.AddIncome(new Income("Kim", 3000, null), User);
+        Add("People", "Medicines", "Glasses");
+        Add("People", "Food", null);
+        Add("Home", "Water", "Meter");
+        var page = await browser.GetStringAsync("/budget/regel");
+
+        var shown = await Script(new()
+        {
+            ["Name"] = "medicines", ["Part"] = "", ["Group"] = "people", ["Amount"] = "", ["Every"] = "1",
+            ["Unit"] = "months", ["Kind"] = "Bill",
+        }, Data(page, "lines"), Data(page, "persons"));
+
+        Assert.Equal(["Food", "Medicines"], shown.Names.Order());
+        Assert.Equal(["Kim", "Glasses"], shown.Parts);
+    }
+
+    private sealed record Shown(string Preview, string[] Names, string[] Parts);
+
+    private static async Task<Shown> Script(Dictionary<string, string> typed, string lines = "[]", string persons = "[]")
+    {
         var start = new ProcessStartInfo("node")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -148,19 +212,18 @@ public sealed class AddLinePageTests : IDisposable
             ArgumentList = { Path.Combine(AppContext.BaseDirectory, "add-page.js"), Path.Combine(AppContext.BaseDirectory, "edit.js") },
         };
         using var node = Process.Start(start)!;
-        node.StandardInput.Write(JsonSerializer.Serialize(new Dictionary<string, string>
-        {
-            ["Name"] = "Medicines", ["Part"] = part, ["Group"] = "People", ["Amount"] = amount, ["Every"] = every,
-            ["Unit"] = unit, ["Kind"] = kind,
-        }));
+        node.StandardInput.Write(JsonSerializer.Serialize(new { typed, lines, persons }));
         node.StandardInput.Close();
         var error = node.StandardError.ReadToEndAsync();
         var output = await node.StandardOutput.ReadToEndAsync();
         await node.WaitForExitAsync();
 
         Assert.True(node.ExitCode == 0, await error);
-        Assert.Equal(preview ?? "", output);
+        return JsonSerializer.Deserialize<Shown>(output, JsonSerializerOptions.Web)!;
     }
+
+    private static string Data(string page, string name) =>
+        WebUtility.HtmlDecode(Regex.Match(page, $" data-{name}=\"([^\"]*)\"").Groups[1].Value);
 
     private static string Typed(string page, string field) =>
         Regex.Match(page, $"name=\"{field}\"[^>]*?>").Value is var input

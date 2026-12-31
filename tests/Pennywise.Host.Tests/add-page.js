@@ -1,22 +1,23 @@
 const fs = require('fs');
 const vm = require('vm');
 
-const typed = JSON.parse(fs.readFileSync(0, 'utf8'));
+const { typed, lines, persons } = JSON.parse(fs.readFileSync(0, 'utf8'));
 const elements = Object.fromEntries(Object.entries(typed).map(([name, value]) => [name, { value }]));
 const preview = { hidden: true, textContent: '' };
+const offered = {};
 const form = {
-  dataset: { lines: '[]', persons: '[]' },
+  dataset: { lines, persons },
   elements,
   querySelector: () => preview,
   addEventListener() {},
 };
 vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), {
-  Option: function () {},
+  Option: function (text) { this.value = text; },
   document: {
     addEventListener() {},
     querySelector: selector => selector === 'form[data-add]' ? form : null,
     querySelectorAll: () => [],
-    getElementById: () => ({ replaceChildren() {} }),
+    getElementById: list => ({ replaceChildren(...options) { offered[list] = options.map(option => option.value); } }),
   },
 });
-process.stdout.write(preview.hidden ? '' : preview.textContent);
+process.stdout.write(JSON.stringify({ preview: preview.hidden ? '' : preview.textContent, ...offered }));
