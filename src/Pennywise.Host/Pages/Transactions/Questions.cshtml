@@ -56,7 +56,7 @@ else if (Model.Notice is { } notice)
 @if (Model.Pair is { } pair && !active.Unsaved)
 {
 var words = Model.PairWords;
-<section class="pairs">
+<section class="pairs above">
 <h2>Do these belong together?</h2>
 <p class="muted">@words.Sentence(pair)</p>
 <ul>
@@ -64,7 +64,7 @@ var words = Model.PairWords;
 <div class="pays">
 @foreach (var payment in TogetherWords.Payments(pair))
 {
-<div class="r"><span class="name"><bdi>@words.Who(payment)</bdi></span><span class="when">@Dutch.Date(payment.Transaction.Date)</span><span class="n">@Dutch.Euro(payment.Transaction.Amount)</span></div>
+<div class="r"><span class="name"><bdi>@words.Who(payment)</bdi></span><span class="when">@Dutch.Date(payment.Transaction.Date)</span><span class="n">@(payment.Transaction.Amount < 0 ? "− " : "+ ")@Dutch.Amount(Math.Abs(payment.Transaction.Amount))</span></div>
 }
 @if (words.Difference(pair) is { } difference)
 {
