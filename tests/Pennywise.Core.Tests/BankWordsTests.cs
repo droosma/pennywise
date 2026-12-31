@@ -112,6 +112,22 @@ public sealed class BankWordsTests
     [InlineData("Termijnfactuur Voorbeeldmrt", "Termijnfactuur Voorbeeldmrt")]
     [InlineData("Abonnement AB?CDE12fGh3", "Abonnement")]
     [InlineData("Abonnement A4-formaat, klaar?", "Abonnement A4-formaat, klaar?")]
+    [InlineData("Termijn#2 water", "Termijn#2 water")]
+    [InlineData("Huur_dec26", "Huur_dec26")]
+    [InlineData("Termijnbetaling. Info/vragen 0800-1234", "Termijnbetaling. Info/vragen")]
+    [InlineData("Termijnbetaling. App/uitleg", "Termijnbetaling. App/uitleg")]
+    [InlineData("Termijnbetaling. Shop/uitleg", "Termijnbetaling. Shop/uitleg")]
+    [InlineData("Nota voorbeeld. nl", "Nota")]
+    [InlineData("Nota voorbeeld . nl", "Nota")]
+    [InlineData("Nota voorbeeld .eu", "Nota")]
+    [InlineData("Nota voorbeeld. org water", "Nota water")]
+    [InlineData("Nota \"voorbeeld.nl\"", "Nota")]
+    [InlineData("Nota 'www.voorbeeld.nl'", "Nota")]
+    [InlineData("Nota <https://voorbeeld.nl/uitleg>", "Nota")]
+    [InlineData("Nota [voorbeeld.nl]", "Nota")]
+    [InlineData("HUUR EERSTE PERIODE", "Huur eerste periode")]
+    [InlineData("NIEUW ADRES", "Nieuw adres")]
+    [InlineData("NOTA PERIODE: 01-12-2026", "Nota")]
     public void Filler_of_the_bank_is_left_out_of_the_words_and_stays_in_the_original(string text, string words)
     {
         var payment = DirectDebit("S.A. Voorbeeld", text);
@@ -128,6 +144,23 @@ public sealed class BankWordsTests
     [InlineData("Voorbeeld Schilders", "Onderhoud", "Voorbeeld Schilders")]
     public void A_direct_debit_is_titled_after_filler_is_left_out(string name, string text, string title) =>
         Assert.Equal(title, BankWords.Of(DirectDebit(name, text), Household).Title);
+
+    [Theory]
+    [InlineData("Voorbeeld", true, "Water")]
+    [InlineData("S. Voorbeeld", true, "Water")]
+    [InlineData("S.A. Voorbeeld", true, "Water")]
+    [InlineData("S.A. Voorbeeld", false, "Water")]
+    [InlineData("S.B. Voorbeeld", false, "S.B. Voorbeeld")]
+    [InlineData("T.A. Voorbeeld", false, "T.A. Voorbeeld")]
+    public void A_person_with_two_first_names_is_recognised_by_initials_and_surname(
+        string name, bool directDebit, string title)
+    {
+        var payment = DirectDebit(name, "Water");
+        if (!directDebit)
+            payment = payment with { Method = "Overboeking", Mandate = "", CreditorId = "" };
+
+        Assert.Equal(title, BankWords.Of(payment, ["Sam Anna Voorbeeld"]).Title);
+    }
 
     [Fact]
     public void A_shop_keeps_its_name_and_the_words_are_the_line()

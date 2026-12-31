@@ -123,7 +123,7 @@ public static partial class BankWords
         if (!OwnAccounts.DirectDebit([payment]))
             return false;
 
-        if (members.Any(parts => parts.Count > 1 && Same(written, parts.Skip(1))))
+        if (members.Any(parts => EndsName(parts, written)))
             return true;
 
         var words = written.Where(part => part.Length > 1).ToList();
@@ -136,10 +136,13 @@ public static partial class BankWords
     private static bool InitialsAndSurname(List<string> written, List<string> member)
     {
         var initials = written.TakeWhile(part => part.Length == 1).Count();
-        return member.Count > 1 && initials > 0
-            && member[0].StartsWith(written[0], StringComparison.OrdinalIgnoreCase)
-            && Same(written.Skip(initials), member.Skip(1));
+        return initials > 0 && EndsName(member, written.Skip(initials).ToList())
+            && written.Take(initials).Zip(member.Take(member.Count - written.Count + initials))
+                .All(pair => pair.Second.StartsWith(pair.First, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static bool EndsName(List<string> member, List<string> surname) =>
+        surname.Count > 0 && surname.Count < member.Count && Same(surname, member.TakeLast(surname.Count));
 
     private static bool Same(IEnumerable<string> one, IEnumerable<string> other) =>
         one.SequenceEqual(other, StringComparer.OrdinalIgnoreCase);
@@ -193,18 +196,23 @@ public static partial class BankWords
 
     private static string WithoutEmptyLabels(string words)
     {
-        while (EmptyLabel().Match(words) is { Success: true } last && IsLabel(last))
+        var cased = words.Any(char.IsLower);
+        var beforeUntil = false;
+        while (EmptyLabel().Match(words) is { Success: true } last && IsLabel(last, cased, beforeUntil))
+        {
+            beforeUntil = IsUntil(last);
             words = words[..last.Index];
+        }
 
         return words;
     }
 
-    private static bool IsLabel(Match match)
-    {
-        var label = match.Groups["label"].Value;
-        return char.IsUpper(label[0]) || label.Equals("t/m", StringComparison.OrdinalIgnoreCase)
+    private static bool IsLabel(Match match, bool cased, bool beforeUntil) =>
+        (cased && char.IsUpper(match.Groups["label"].Value[0])) || beforeUntil || IsUntil(match)
             || match.Value.Contains(':') || match.Value.Contains(Value, StringComparison.Ordinal);
-    }
+
+    private static bool IsUntil(Match match) =>
+        match.Groups["label"].Value.Equals("t/m", StringComparison.OrdinalIgnoreCase);
 
     private static string Removed(string text, IReadOnlyList<string?> codes) =>
         codes.OfType<string>()
@@ -224,7 +232,11 @@ public static partial class BankWords
     private static bool IsScrambled(string word)
     {
         var inner = word.TrimEnd('?', '!');
-        return inner.Any(char.IsLetter) && inner.Any(char.IsDigit) && inner.AsSpan().IndexOfAny(Signs) >= 0;
+        if (inner.AsSpan().IndexOfAny(Signs) < 0)
+            return false;
+
+        var digits = inner.Where(char.IsLetterOrDigit).Select(char.IsDigit).ToList();
+        return digits.Zip(digits.Skip(1)).Count(pair => pair.First != pair.Second) >= 3;
     }
 
     private static string Quiet(string word) =>
@@ -267,13 +279,15 @@ public static partial class BankWords
 
     private const string Bare = @"(?<![\p{L}\p{Nd}@._-])[a-z0-9-]{2,}";
 
+    private const string SpacedEnding = @"(?:nl|com|eu|org)";
+
     private const string WebHost =
         @"(?:" + Start + @"\S*?(?:(?:\s*\.\s*" + Domain + @"|\s+(?:nl|com|eu|org|net))\b(?:/\S*?)?)?|" +
         Bare + @"(?:\.[a-z0-9-]+)*\." + BareDomain + @"(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
-        Bare + @" \.(?:nl|com)(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
-        Bare + @" ?\. ?" + Domain + @"/\S*?|" +
+        Bare + @" ?\. ?" + SpacedEnding + @"(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
+        Bare + @" ?\." + Domain + @"/\S*?|" +
         @"\b(?:https?|www)\b)" +
-        @"(?=[.,;:!?)]*(?:\s|$))";
+        @"(?=[.,;:!?)\]}>""'»”’]*(?:\s|$))";
 
     [GeneratedRegex(WebHost, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WebAddress();
@@ -287,7 +301,7 @@ public static partial class BankWords
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingPhrase();
 
-    [GeneratedRegex(@"\(\s*\)")]
+    [GeneratedRegex(@"\(\s*\)|\[\s*\]|<\s*>|""\s*""|'\s*'")]
     private static partial Regex EmptyBrackets();
 
     [GeneratedRegex(@"(?<=\p{Ll})(?=(?:JAN|FEB|MRT|MAART|APR|MEI|JUNI?|JULI?|AUG|SEPT?|OKT|NOV|DEC)(?!\p{L}))")]
