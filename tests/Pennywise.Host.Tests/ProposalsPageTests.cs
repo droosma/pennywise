@@ -378,6 +378,27 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Undo_of_something_else_is_refused_when_somebody_changed_the_payment_after_the_answer()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        var power = AddLine("Power", 360m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 95, water);
+        var link = Else().Match(await Read(await browser.GetAsync(Page))).Groups["href"].Value;
+        var back = Back().Match(await Read(await browser.GetAsync(link))).Groups["value"].Value;
+        var returned = await Read(await Follow(browser, await TemporaryHost.Submit(browser, link, QuestionsPage,
+            ("ids", $"{IdOf("W1")}"), ("Lines", $"{power}"), ("terug", back))));
+
+        var payment = Assert.Single(Store.Payments());
+        Store.Correct(payment, new Placement.Outside("gift"), null, User);
+        var refused = await Undo(browser, returned, "Made Up 1");
+
+        Assert.Contains("Not undone: somebody changed a payment of this answer after it. Nothing is changed.", refused);
+        Assert.Equal("gift", Assert.Single(Assert.Single(Store.Payments()).Parts).Reason);
+    }
+
+    [Fact]
     public async Task An_answer_from_a_page_that_is_gone_says_so()
     {
         var browser = await SignedIn();
