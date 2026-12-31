@@ -66,7 +66,7 @@ else
 {
 @:—
 }</span>
-<input class="n" name="a@(row.Id)" inputmode="decimal" autocomplete="off" value="@row.Value" data-owner="@budget.Owner" data-old="@UpdateModel.Cents(row.Was.Amount)" data-times="@row.Times" data-over="@row.Over" data-twin="@(row.Twins.Count == 0 ? null : string.Join(",", row.Twins))" aria-invalid="@(row.Error is null ? null : "true")" autofocus="@(Model.Focus == row.Id)">
+<input class="n" name="a@(row.Id)" inputmode="decimal" autocomplete="off" value="@row.Value" data-owner="@budget.Owner" data-old="@UpdateModel.Cents(row.Was.Amount)" data-times="@row.Times" data-over="@row.Over" data-reserve="@(row.Reserve ? "true" : null)" data-twin="@(row.Twins.Count == 0 ? null : string.Join(",", row.Twins))" aria-invalid="@(row.Error is null ? null : "true")" autofocus="@(Model.Focus == row.Id)">
 <span class="how">@row.How@if (row.Twins.Count > 0)
 {
 <button type="button" class="plain same" hidden>Same for @row.Part</button>
@@ -98,7 +98,7 @@ else
 <p><strong data-count>@(Model.Unreadable > 0 ? $"{BudgetForms.Count(Model.Unreadable, "amount")} cannot be read" : Model.ChangedCount > 0 ? $"{BudgetForms.Count(Model.ChangedCount, "amount")} changed" : "Nothing changed yet")</strong>
 @foreach (var budget in Model.Budgets)
 {
-<span class="budget muted" data-budget="@budget.Owner">@IndexModel.Label(budget.Owner): <span data-total>@Dutch.Euro(budget.PerMonth) per month@(budget.Changed ? $", {Dutch.MoreOrLess(budget.Difference)}" : "")</span></span>
+<span class="budget muted" data-budget="@budget.Owner" data-reserve-before="@budget.ReserveBefore" data-reserve-after="@budget.ReserveAfter">@IndexModel.Label(budget.Owner): <span data-total>@Dutch.Euro(budget.PerMonth) per month@(budget.Changed ? $", {Dutch.MoreOrLess(budget.Difference)}" : "")</span></span>
 }
 </p>
 <div class="tools">

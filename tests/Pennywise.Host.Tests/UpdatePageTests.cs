@@ -393,6 +393,35 @@ public sealed class UpdatePageTests : IDisposable
         Assert.Equal($"a{power}", state.Focused);
     }
 
+    [Fact]
+    public async Task A_full_reserve_counts_as_on_the_budget_page_and_a_changed_reserve_asks_to_check()
+    {
+        var browser = await SignedIn();
+        var rent = Add("Rent", 900);
+        var pests = Add("Pest control", 200, Rhythm.Yearly, kind: LineKind.Reserve);
+        _host.Services.GetRequiredService<BalanceStore>().Save(new PotSettings(250,
+            new Dictionary<long, ReserveStart> { [pests] = new(new DateOnly(2026, 11, 15), 200) },
+            new Dictionary<long, int?>()), _host.Services.GetRequiredService<BalanceStore>().Revision);
+        var page = await Page(browser, Address);
+
+        var states = Script(page, new Step($"a{rent}", "910"), new Step($"a{pests}", "400"));
+        var check = await Html(await Post(browser, "", With(Parse(page), ($"a{rent}", "910"), ($"a{pests}", "400"))));
+        var checkedState = Script(check)[0];
+        var saved = await Follow(browser, await Save(browser, ($"a{rent}", "910"), ($"a{pests}", "400")));
+        var budget = await Page(browser, "/budget?datum=2027-01-01");
+
+        Assert.Contains("per year · reserve · full, does not count", page);
+        Assert.Equal("€ 900,00 per month", states[0].Totals[BudgetView.Joint]);
+        Assert.Equal("€ 910,00 per month, € 10,00 more", states[1].Totals[BudgetView.Joint]);
+        Assert.False(states[1].Check);
+        Assert.Equal("Check shows the total with this reserve", states[2].Totals[BudgetView.Joint]);
+        Assert.True(states[2].Check);
+        Assert.Equal("€ 943,33 per month, € 43,33 more", checkedState.Totals[BudgetView.Joint]);
+        Assert.Equal(Totals(check)[BudgetView.Joint], checkedState.Totals[BudgetView.Joint]);
+        Assert.Contains("€ 943,33 per month", Message(saved));
+        Assert.Contains("€ 943<small>,33</small>", budget);
+    }
+
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();
 
     private long Add(string name, decimal amount, Rhythm? rhythm = null, string owner = BudgetView.Joint,
@@ -456,7 +485,7 @@ public sealed class UpdatePageTests : IDisposable
     }
 
     private static Dictionary<string, string> Totals(string page) =>
-        Regex.Matches(page, "data-budget=\"([^\"]*)\">[^<]*<span data-total>([^<]*)<")
+        Regex.Matches(page, "data-budget=\"([^\"]*)\"[^>]*>[^<]*<span data-total>([^<]*)<")
             .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
 
     private static List<State> Script(string page, params Step[] steps) => Script(page, [], [], steps);
@@ -468,13 +497,23 @@ public sealed class UpdatePageTests : IDisposable
             Name = Attribute(input, "name"), Value = Attribute(input, "value"), Old = Attribute(input, "data-old"),
             Times = Attribute(input, "data-times"), Over = Attribute(input, "data-over"),
             Owner = Attribute(input, "data-owner"), Twin = Attribute(input, "data-twin"),
-            Invalid = Attribute(input, "aria-invalid"),
+            Invalid = Attribute(input, "aria-invalid"), Reserve = Attribute(input, "data-reserve"),
             Hidden = outOfView.Any(id => Attribute(input, "name") == $"a{id}"),
             Collapsed = inClosedGroup.Any(id => Attribute(input, "name") == $"a{id}"),
         });
         var sent = new
         {
-            Fields = fields, Steps = steps, Budgets = Totals(page).Keys, Tab = BudgetView.Joint,
+            Fields = fields, Steps = steps,
+            Budgets = Totals(page).Keys.Select(owner =>
+            {
+                var tag = Regex.Match(page, $"<span [^>]*data-budget=\"{Regex.Escape(owner)}\"[^>]*>").Value;
+                return new
+                {
+                    Owner = owner, ReserveBefore = Attribute(tag, "data-reserve-before"),
+                    ReserveAfter = Attribute(tag, "data-reserve-after"),
+                };
+            }),
+            Tab = BudgetView.Joint,
             Date = "2027-01-01", Shown = "2027-01-01",
         };
         var start = new ProcessStartInfo("node")

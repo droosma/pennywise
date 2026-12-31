@@ -48,6 +48,8 @@
     const rejected = new Map(fields.filter(field => field.getAttribute('aria-invalid') === 'true')
       .map(field => [field, field.value]));
     let unsaved = 0, leaving = false;
+    const loaded = new Map(fields.filter(field => field.dataset.reserve).map(field => [field, field.value]));
+    const reserved = 1000000000000n;
     const show = () => {
       const sums = new Map();
       let wrong = 0;
@@ -68,16 +70,23 @@
       }
       count.textContent = wrong ? `${wrong} amount${wrong > 1 ? 's' : ''} cannot be read`
         : unsaved ? `${unsaved} amount${unsaved > 1 ? 's' : ''} changed` : 'Nothing changed yet';
-      const moved = date.value !== shown.value, tab = form.querySelector('input[name=Tab]:checked')?.value;
+      let stale = date.value !== shown.value;
+      const moved = stale, tab = form.querySelector('input[name=Tab]:checked')?.value;
       for (const budget of budgets) {
         const sum = sums.get(budget.dataset.budget) ?? { before: [0n, 1n], after: [0n, 1n], changed: false };
-        const [n, d] = sum.before, difference = month(plus(sum.after, -n, d));
-        let text = `${euro(month(sum.after))} per month`;
+        const before = plus(sum.before, BigInt(budget.dataset.reserveBefore), reserved);
+        const after = plus(sum.after, BigInt(budget.dataset.reserveAfter), reserved);
+        const [n, d] = before, difference = month(plus(after, -n, d));
+        let text = `${euro(month(after))} per month`;
         if (sum.changed) text += difference ? `, ${euro(abs(difference))} ${difference < 0n ? 'less' : 'more'}` : ', No difference';
         budget.hidden = budget.dataset.budget !== tab && !sum.changed;
-        budget.querySelector('[data-total]').textContent = moved ? 'Check shows the total from this date' : text;
+        const unknown = [...loaded].some(([field, value]) =>
+          field.dataset.owner === budget.dataset.budget && cents(field.value) !== cents(value));
+        budget.querySelector('[data-total]').textContent = moved ? 'Check shows the total from this date'
+          : unknown ? 'Check shows the total with this reserve' : text;
+        stale ||= moved || unknown;
       }
-      check.hidden = !moved;
+      check.hidden = !stale;
       for (const field of fields.filter(field => field.dataset.twin)) {
         const source = field.dataset.twin.split(',').map(id => byId.get(id))
           .find(twin => twin && differs(twin) && cents(twin.value) !== null && cents(twin.value) !== cents(field.value));
