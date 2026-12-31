@@ -105,6 +105,14 @@ public static class Float
     private static DateOnly NextAfter(DateOnly paid, int month, int monthsBetween)
     {
         var paidIn = new DateOnly(paid.Year, paid.Month, 1);
+        if (monthsBetween >= 12)
+        {
+            return new[] { -1, 0, 1 }
+                .Select(years => new DateOnly(paid.Year + years, month, 1))
+                .MinBy(typed => Math.Abs(MonthsFrom(paidIn, typed)))
+                .AddMonths(monthsBetween);
+        }
+
         var due = new DateOnly(paid.Year, month, 1);
         while (due > paidIn)
         {

@@ -75,18 +75,27 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
 
         IReadOnlyList<long> made = [];
         PotChange? saved = null;
+        var missed = false;
         try
         {
             if (changes.Count > 0)
                 made = store.ChangeEach(changes, UserId, long.Parse(Request.Form["Seen"].ToString(), CultureInfo.InvariantCulture));
+        }
+        catch (ChangedMeanwhileException)
+        {
+            return Again();
+        }
+
+        try
+        {
             if (_months.Count > 0)
                 saved = balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart>(), _months), PotSeen);
         }
         catch (ChangedMeanwhileException)
         {
-            Messages.Clear();
-            Review();
-            return Page();
+            if (changes.Count == 0)
+                return Again();
+            missed = true;
         }
 
         var readings = changes
@@ -99,8 +108,16 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
                 saved.DueMonths.Count == 1 ? $"{Named(Line(saved.DueMonths.Keys.Single()))}: {PotFields.Said(saved, Line)}" : "",
                 null, null, null, new UndoAction($"{Address}?handler=Undo&van={Uri.EscapeDataString(Tab)}&pot={pot}", [], [])));
 
-        var also = saved is null ? "" : $"{BudgetForms.Count(saved.DueMonths.Count, "month")} saved too.";
+        var also = missed ? "The amounts are saved. The months are not: a month or a set aside amount was changed meanwhile."
+            : saved is null ? "" : $"{BudgetForms.Count(saved.DueMonths.Count, "month")} saved too.";
         return Back(Tab, Message("Saved", changes.Select(change => change.LineId).ToList(), from, _lines, made, readings, pot, also));
+    }
+
+    private PageResult Again()
+    {
+        Messages.Clear();
+        Review();
+        return Page();
     }
 
     public IActionResult OnPostUndo(string? van, string? pot)

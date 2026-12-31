@@ -401,6 +401,121 @@ public sealed class BudgetPotTests : IDisposable
     }
 
     [Fact]
+    public async Task An_old_Undo_does_not_take_away_a_month_that_was_chosen_later()
+    {
+        var browser = await SignedIn();
+        var birthday = Add("Birthday of Bo", LineKind.Bill, 75m, Rhythm.Yearly);
+        var first = await Page(browser, await Choose(browser, birthday, "4"));
+        await TemporaryHost.Submit(browser, "/budget", "/budget?van=joint&handler=Pot",
+            ("Line", $"{birthday}"), ("PotSeen", "1"), ("OpenedMonth", "4"), ("Month", "5"));
+
+        var refused = await Read(await PostUndo(browser, first));
+
+        Assert.Contains("Nothing is undone", refused);
+        Assert.Equal(5, Balances.DueMonths()[birthday]);
+    }
+
+    [Fact]
+    public async Task An_old_Undo_does_not_take_away_a_set_aside_amount_that_was_typed_later()
+    {
+        var browser = await SignedIn();
+        var reserve = Add("Repairs", LineKind.Reserve, 420m, Rhythm.Yearly);
+        var first = await Page(browser, await SaveRow(browser, reserve, ("SetAside", "150")));
+        await SaveRow(browser, reserve, ("SetAside", "200"));
+
+        var refused = await Read(await PostUndo(browser, first));
+
+        Assert.Contains("Nothing is undone", refused);
+        Assert.Equal(200m, Balances.ReserveStarts()[reserve].Amount);
+    }
+
+    [Fact]
+    public async Task Update_all_amounts_saves_an_amount_and_a_month_and_one_Undo_takes_both_back()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+
+        var shown = await Page(browser, (await UpdateBoth(browser, bill)).Headers.Location!.ToString());
+
+        Assert.Contains("Saved: 1 amount", shown);
+        Assert.Contains("1 month saved too.", shown);
+        Assert.Equal(6, Balances.DueMonths()[bill]);
+        Assert.Equal(660m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
+
+        await Undo(browser, shown);
+
+        Assert.Empty(Balances.DueMonths());
+        Assert.Equal(600m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
+    }
+
+    [Fact]
+    public async Task Update_all_amounts_says_that_only_the_amounts_are_saved_when_the_months_changed_meanwhile()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+        Budget.Written += () => Balances.Save(
+            new PotSettings(300m, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?>()), Balances.Revision);
+
+        var shown = await Page(browser, (await UpdateBoth(browser, bill)).Headers.Location!.ToString());
+
+        Assert.Contains("The amounts are saved. The months are not", shown);
+        Assert.Contains("handler=Undo", shown);
+        Assert.Empty(Balances.DueMonths());
+        Assert.Equal(660m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
+    }
+
+    [Fact]
+    public async Task A_wrong_buffer_on_a_form_that_is_behind_shows_what_is_stored()
+    {
+        var browser = await SignedIn();
+        AddBalance();
+        await SaveBuffer(browser, "0", "300");
+
+        var page = await Read(await SaveBuffer(browser, "0", "much"));
+
+        Assert.Contains("The amount was changed while you were busy. Nothing is saved.", page);
+        Assert.Contains("value=\"300,00\"", Field(page, "buffer"));
+    }
+
+    [Fact]
+    public async Task A_wrong_Every_does_not_refuse_the_month_too()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+
+        var page = await Read(await PostRow(browser, bill, ("Every", "x"), ("Month", "4")));
+
+        Assert.Contains("Enter a whole number", page);
+        Assert.DoesNotContain(PotFields.MonthRefused, page);
+    }
+
+    [Theory]
+    [InlineData("2026-12-15", HttpStatusCode.Redirect)]
+    [InlineData("2027-01-01", HttpStatusCode.OK)]
+    public async Task The_limit_of_what_is_set_aside_is_the_year_that_counts_today(string from, HttpStatusCode status)
+    {
+        var browser = await SignedIn();
+        var reserve = Add("Repairs", LineKind.Reserve, 420m, Rhythm.Yearly);
+
+        var response = await PostRow(browser, reserve, ("Amount", "480"), ("From", from), ("SetAside", "480"));
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(status == HttpStatusCode.Redirect, Balances.ReserveStarts().ContainsKey(reserve));
+    }
+
+    [Fact]
+    public async Task A_refused_month_gets_the_focus()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+
+        var page = await Read(await TemporaryHost.Submit(browser, "/budget", "/budget?van=joint&handler=Pot",
+            ("Line", $"{bill}"), ("PotSeen", "0"), ("Month", "13")));
+
+        Assert.Contains("autofocus", Regex.Match(page, "<select name=\"Month\"[^>]*>").Value);
+    }
+
+    [Fact]
     public async Task The_old_address_sends_to_the_budget_and_the_menu_has_no_settings()
     {
         var browser = await SignedIn();
@@ -480,14 +595,29 @@ public sealed class BudgetPotTests : IDisposable
 
     private static async Task<string> Undo(HttpClient browser, string saved)
     {
+        var response = await PostUndo(browser, saved);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return response.Headers.Location!.ToString();
+    }
+
+    private static async Task<HttpResponseMessage> UpdateBoth(HttpClient browser, long bill)
+    {
+        const string update = "/budget/bijwerken";
+        var page = await Page(browser, update);
+        return await TemporaryHost.Submit(browser, update, $"{update}?handler=Save",
+            ("Seen", Value(page, "Seen")), ("PotSeen", Value(page, "PotSeen")), ("Shown", "2027-01-01"),
+            ("From", "2027-01-01"), ("Tab", "joint"), ($"a{bill}", "660,00"), ($"w{bill}", "60000;12;0"), ($"o{bill}", ""),
+            ($"m{bill}", "6"));
+    }
+
+    private static async Task<HttpResponseMessage> PostUndo(HttpClient browser, string saved)
+    {
         var form = Regex.Match(saved, "<form method=\"post\" action=\"([^\"]*handler=Undo[^\"]*)\">(.*?)</form>",
             RegexOptions.Singleline);
         Assert.True(form.Success, "The message has no Undo.");
         var fields = Regex.Matches(form.Groups[2].Value, "<input type=\"hidden\" name=\"(change|open)\" value=\"([^\"]*)\">")
             .Select(match => (match.Groups[1].Value, match.Groups[2].Value));
-        var response = await TemporaryHost.Submit(browser, "/budget", form.Groups[1].Value, [.. fields]);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        return response.Headers.Location!.ToString();
+        return await TemporaryHost.Submit(browser, "/budget", form.Groups[1].Value, [.. fields]);
     }
 
     private static string Field(string page, string name) => Regex.Match(page, $"<input[^>]*name=\"{name}\"[^>]*>").Value;

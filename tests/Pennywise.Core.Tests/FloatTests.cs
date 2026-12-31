@@ -291,6 +291,20 @@ public class FloatTests
     }
 
     [Theory]
+    [InlineData(24, 12, "2027-01-04", "2027-01-10", "2028-12-01", 50)]
+    [InlineData(24, 1, "2026-12-15", "2026-12-29", "2029-01-01", 0)]
+    [InlineData(24, 12, "2025-12-20", "2026-12-29", "2027-12-01", 325)]
+    [InlineData(24, 12, "2026-06-10", "2026-12-29", "2027-12-01", 325)]
+    public void A_typed_month_of_a_bill_every_two_years_is_the_nearest_one_also_across_a_year(
+        int months, int dueMonth, string paid, string today, string next, int mustStay)
+    {
+        var result = Float.For(Bill(600, Rhythm.EveryMonths(months)), DateOnly.Parse(paid, CultureInfo.InvariantCulture), dueMonth,
+            DateOnly.Parse(today, CultureInfo.InvariantCulture));
+
+        Assert.Equal((DateOnly.Parse(next, CultureInfo.InvariantCulture), (decimal)mustStay), (result.Next!.Value, result.MustStay));
+    }
+
+    [Theory]
     [InlineData("2027-05-31", FloatBasis.DueMonth)]
     [InlineData("2027-06-01", FloatBasis.Overdue)]
     public void A_bill_with_a_typed_month_is_late_when_that_month_has_passed(string today, FloatBasis basis)

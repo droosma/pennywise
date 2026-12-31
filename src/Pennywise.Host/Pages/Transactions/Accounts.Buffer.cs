@@ -21,6 +21,9 @@ public sealed partial class AccountsModel
 
     public IActionResult OnPostBuffer(string? buffer, long seen)
     {
+        if (seen != balances.Revision)
+            return BufferChanged();
+
         TypedBuffer = buffer;
         var amount = 0m;
         if (BudgetForms.Clean(buffer) is null)
@@ -32,9 +35,6 @@ public sealed partial class AccountsModel
 
         if (BufferError is not null)
             return Refuse("Nothing is saved. Look at the field with a message.", Stays);
-
-        if (seen != balances.Revision)
-            return BufferChanged();
 
         if (amount == balances.Buffer)
             return Saved(null, "Saved. Nothing changed.", tellChange: false);

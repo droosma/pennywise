@@ -29,7 +29,7 @@
 <form method="post" action="@ViewData["PotAction"]">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Line" value="@Model.Id">
-@{ await MonthField(); }
+@{ await MonthField(focus == "Month"); }
 @{ SetAsideField(); }
 <button>Save</button>
 </form>
@@ -60,7 +60,7 @@ else
 <option value="@BudgetForms.Weeks" selected="@(form.Unit == BudgetForms.Weeks)">weeks</option>
 <option value="@BudgetForms.Years" selected="@(form.Unit == BudgetForms.Years)">years</option>
 </select></label>
-@{ await MonthField(); }
+@{ await MonthField(focus == "Month"); }
 <label>From<input type="date" name="From" value="@form.From" aria-invalid="@(errors.ContainsKey("From") ? "true" : null)" autofocus="@(focus == "From")">@{ Error("From"); }</label>
 @{ SetAsideField(); }
 @foreach (var offer in parts)
@@ -88,7 +88,7 @@ else if (others.Count > 0)
 }
 
 @functions {
-    async Task MonthField()
+    async Task MonthField(bool focus)
     {
         if (Model.Bill is not { } bill)
         {
@@ -100,7 +100,7 @@ else if (others.Count > 0)
             : "not typed";
 <input type="hidden" name="OpenedMonth" value="@Model.Form.OpenedMonth">
 <input type="hidden" name="PotSeen" value="@Model.Form.PotSeen">
-<label>In<select name="Month" aria-label="Month in which it comes" aria-invalid="@(Model.Errors.ContainsKey("Month") ? "true" : null)">
+<label>In<select name="Month" aria-label="Month in which it comes" aria-invalid="@(Model.Errors.ContainsKey("Month") ? "true" : null)" autofocus="@focus">
 <option value="">@none</option>
 @for (var month = 1; month <= 12; month++)
 {

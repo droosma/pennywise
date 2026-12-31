@@ -49,6 +49,28 @@ public sealed class MonthKeyboardTests : IDisposable
         Assert.Equal(1, Months()[_line]);
     }
 
+    [Fact]
+    public async Task A_chosen_month_of_a_new_line_stays_while_Every_is_typed_again_and_goes_when_it_is_monthly()
+    {
+        await using var chrome = await Chrome.Start();
+        await chrome.Send("Page.navigate", new { url = $"{_address}/aanmelden?returnUrl=/budget/regel" });
+        await chrome.WaitFor("document.readyState === 'complete' && document.querySelector('button[name=nep]') !== null");
+        await chrome.Evaluate("document.querySelector('button[name=nep]').click()");
+        await chrome.WaitFor("document.readyState === 'complete' && document.querySelector('form[data-add]') !== null");
+        const string type = "(name, value) => { const field = document.querySelector('form[data-add]').elements[name]; "
+            + "field.value = value; field.dispatchEvent(new Event('input', { bubbles: true })); }";
+        const string month = "document.querySelector('form[data-add]').elements.Month.value";
+
+        await chrome.Evaluate($"(type => {{ type('Every', '3'); type('Month', '4'); type('Every', ''); type('Every', '6'); }})({type})");
+
+        Assert.Equal("4", await chrome.Evaluate(month));
+
+        await chrome.Evaluate($"({type})('Every', '1')");
+        await chrome.Evaluate("document.querySelector('form[data-add]').dispatchEvent(new Event('submit', { cancelable: true }))");
+
+        Assert.Equal("", await chrome.Evaluate(month));
+    }
+
     private IReadOnlyDictionary<long, int> Months() => _host.Services.GetRequiredService<BalanceStore>().DueMonths();
 
     private static async Task Press(Chrome chrome, string key, int code)
