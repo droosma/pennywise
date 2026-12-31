@@ -82,8 +82,59 @@ public sealed partial class HistoryPageTests : IDisposable
 
         var page = await Page(browser, "/budget/geschiedenis");
 
-        Assert.Contains("In 2036, since 30 June, per month", page);
+        Assert.Contains("In 2036, per month", page);
+        Assert.DoesNotContain("since 30 June", page);
         Assert.Contains("<b>+ € 5<small>,00</small></b>", page);
+        Assert.Contains("<span class=\"muted\">€ 20<small>,00</small> at the start, <a", page);
+        Assert.DoesNotContain("datum=2036-06-30\">€ 20", page);
+    }
+
+    [Fact]
+    public async Task The_start_of_a_budget_that_started_halfway_the_year_opens_the_budget_of_that_day()
+    {
+        _host.Time = new FakeTimeProvider(new DateTimeOffset(2036, 6, 30, 12, 0, 0, TimeSpan.Zero));
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        Change(water, 25, new(2036, 7, 1));
+        Clock.Advance(TimeSpan.FromDays(2));
+
+        var page = await Page(browser, "/budget/geschiedenis");
+
+        Assert.Contains("In 2036, since 30 June, per month", page);
+        Assert.Contains("datum=2036-06-30\">€ 20<small>,00</small> at the start</a>", page);
+    }
+
+    [Fact]
+    public async Task An_earlier_year_shows_its_own_rows_and_the_amounts_at_its_start_and_end()
+    {
+        var browser = await SignedInWithTwoYears();
+
+        var page = await Page(browser, "/budget/geschiedenis?jaar=2036");
+
+        Assert.Contains("In 2036, per month", page);
+        Assert.Contains("<b>+ € 105<small>,00</small></b>", page);
+        Assert.Contains("datum=2035-12-31\">€ 150<small>,00</small> at the start</a>", page);
+        Assert.Contains("datum=2036-12-31\">€ 255<small>,00</small> at the end</a>", page);
+        Assert.Equal(["Water", "Roof"], Rows(page).Select(Name));
+        Assert.DoesNotContain("Krant", page);
+        Assert.DoesNotContain("Coming in", page);
+        Assert.DoesNotContain("A reserve that is full", page);
+
+        var newest = await Page(browser, "/budget/geschiedenis");
+
+        Assert.Equal(["Krant", "Water"], Rows(newest).Select(Name));
+        Assert.Contains("Coming in 2038", newest);
+        Assert.Contains("A reserve that is full", newest);
+    }
+
+    [Fact]
+    public async Task Biggest_first_puts_the_largest_difference_on_top()
+    {
+        var browser = await SignedInWithTwoYears();
+
+        var page = await Page(browser, "/budget/geschiedenis?jaar=2036&volgorde=grootste");
+
+        Assert.Equal(["Roof", "Water"], Rows(page).Select(Name));
     }
 
     [Fact]
@@ -161,8 +212,8 @@ public sealed partial class HistoryPageTests : IDisposable
     }
 
     [Theory]
-    [InlineData("regel=99", "There is no budget line “99”. You see all changes.")]
-    [InlineData("regel=abc", "There is no budget line “abc”. You see all changes.")]
+    [InlineData("regel=99", "There is no budget line “99”. You see the joint budget.")]
+    [InlineData("regel=abc", "There is no budget line “abc”. You see the joint budget.")]
     [InlineData("van=Nobody", "There is no budget of “Nobody”. You see the joint budget.")]
     [InlineData("jaar=1999", "There are no changes in “1999”. You see 2036.")]
     public async Task A_line_budget_or_year_that_does_not_exist_says_so(string query, string warning)
@@ -226,6 +277,24 @@ public sealed partial class HistoryPageTests : IDisposable
             if (Rows(page).Count > 0)
                 Assert.Contains($"<b>{Dutch.Signed(shown / 12)}</b>", page);
         }
+    }
+
+    private async Task<HttpClient> SignedInWithTwoYears()
+    {
+        var water = Add("Water", 20);
+        var paper = Add("Krant", 30);
+        var roof = Store.AddLine(new NewLine(BudgetView.Joint, "Wonen", "Roof", null, LineKind.Reserve,
+            new AmountVersion(1200, Rhythm.Yearly, null)), User);
+        NextDay();
+        Store.ChangeAmount(roof, new AmountVersion(2400, Rhythm.Yearly, new DateOnly(2036, 8, 1)), null, User);
+        Change(water, 25, new(2036, 9, 1));
+        Change(paper, 40, new(2037, 3, 1));
+        Change(water, 30, new(2038, 1, 1));
+        var balances = _host.Services.GetRequiredService<BalanceStore>();
+        balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart> { [roof] = new(new DateOnly(2036, 10, 1), 2400m) },
+            new Dictionary<long, int?>()), balances.Revision);
+        Clock.SetUtcNow(new DateTimeOffset(2037, 12, 15, 12, 0, 0, TimeSpan.Zero));
+        return await SignedIn();
     }
 
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();

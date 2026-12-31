@@ -31,7 +31,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
     public DateOnly Today { get; private set; }
     public DateOnly? Started { get; private set; }
     public DateOnly? Since { get; private set; }
-    public DateOnly StartDate { get; private set; }
+    public DateOnly? StartDate { get; private set; }
     public DateOnly EndDate { get; private set; }
     public decimal StartPerMonth { get; private set; }
     public decimal EndPerMonth { get; private set; }
@@ -51,13 +51,14 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
         Owners = BudgetView.Owners(lines, incomes);
         BiggestFirst = volgorde == Biggest;
 
+        var unknownLine = false;
         if (!string.IsNullOrEmpty(regel))
         {
             if (long.TryParse(regel, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
                 && lines.SingleOrDefault(line => line.Id == id) is { } line)
                 (Line, Owner) = (line, line.Owner);
             else
-                Warnings.Add($"There is no budget line “{regel}”. You see all changes.");
+                unknownLine = true;
         }
 
         if (Line is null && !string.IsNullOrEmpty(van))
@@ -66,6 +67,12 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
                 Owner = van;
             else
                 Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
+        }
+
+        if (unknownLine)
+        {
+            var seen = Owner == BudgetView.Joint ? "the joint budget" : $"the budget of {Owner}";
+            Warnings.Add($"There is no budget line “{regel}”. You see {seen}.");
         }
 
         Others = OtherChanges(lines);
@@ -114,14 +121,17 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
             return;
 
         var first = new DateOnly(Year, 1, 1);
-        Since = started.Year == Year && started > first ? started : null;
-        StartDate = Since ?? first.AddDays(-1);
         EndDate = Year < Today.Year ? new DateOnly(Year, 12, 31) : Today;
         var before = changes.PerYearBefore(first);
         var after = changes.PerYearOn(EndDate);
         StartPerMonth = before / 12;
         EndPerMonth = after / 12;
         Difference = (after - before) / 12;
+
+        DateOnly? since = started.Year == Year && started > first ? started : null;
+        var startDate = since ?? first.AddDays(-1);
+        if (changes.PerYearOn(startDate) == before)
+            (Since, StartDate) = (since, startDate);
 
         if (EndDate == Today)
         {

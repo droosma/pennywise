@@ -178,9 +178,11 @@ To see the budget of another day, select `Another date` on the budget page, choo
 
 ## History
 
-`History` (`/budget/geschiedenis`) shows each change of the budget and the income, the newest first, 50 on a page. A change shows who made it, when, the old and new amount, the date from which it counts, the difference per year and the note (`Note`). A new name or a moved stop date shows words and no amounts.
+`What changed in the budget` (`/budget/geschiedenis`) shows one budget and one year. It starts with what all changes of the year did to the total per month. Then each change of an amount is one row, by the date from which it counts, with the old and new amount and the difference per month. Select a row to see who typed it, when, and the note. Changes that start later are below the sum. `Biggest first` puts the largest difference on top.
 
-For one line, select the line and then `Amounts and difference per year of this line`. Nothing in the app changes or removes the history.
+The amount at the start of the year and the amount now or at the end open the budget of that date. In the first year of a budget, the amount at the start has no link when the budget of the first day shows another total, for example after a change that counts from that day. Changes without another amount, such as a new name or an income, are behind a link at the bottom.
+
+For one line, select the line, then `Name, group, stop, history`, and then `What changed in the amount of this line`. Nothing in the app changes or removes the history.
 
 ## Start sheet
 
