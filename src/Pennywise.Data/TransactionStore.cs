@@ -303,6 +303,9 @@ public sealed class TransactionStore(Database database)
             if (from is not null && party is null)
                 throw new ArgumentException(
                     "This payment names no company, so its parts count only for this payment.", nameof(from));
+            if (from > payment.Date)
+                throw new ArgumentException(
+                    "Parts for every time cannot start after the date of this payment.", nameof(from));
 
             Place(connection, transaction, transactionId,
                 Bills.Place(payment.Amount, new BillParts(0, party ?? "", parts, from)), new PlacedBy.Person(userId));
@@ -311,7 +314,7 @@ public sealed class TransactionStore(Database database)
                 "INSERT INTO bill_parts(party_key, from_date, transaction_id, user_id, said_at) " +
                 "VALUES ($party, $from, $payment, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
                 ("$party", party ?? ""), ("$from", Text(from)),
-                ("$payment", from is null ? transactionId : null), ("$user", userId));
+                ("$payment", transactionId), ("$user", userId));
             foreach (var part in parts)
                 Insert(connection, transaction, "INSERT INTO bill_part(bill_id, line_id, cents) VALUES ($bill, $line, $cents)",
                     ("$bill", bill), ("$line", part.LineId), ("$cents", Cents(part.Amount)));
@@ -325,15 +328,20 @@ public sealed class TransactionStore(Database database)
     {
         var known = RuleStore.Bills(connection, transaction);
         var kept = Ids(connection, transaction,
-            "SELECT transaction_id FROM bill_parts WHERE transaction_id IS NOT NULL " +
-            "UNION SELECT transaction_id FROM settlement_member");
+            "SELECT transaction_id FROM bill_parts WHERE from_date IS NULL " +
+            "AND id IN (SELECT max(id) FROM bill_parts GROUP BY transaction_id)");
+        var billed = known
+            .Where(bill => bill.From is not null && string.Equals(bill.PartyKey, partyKey, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(bill => bill.Parts.Select(part => part.LineId))
+            .ToHashSet();
         var placed = Parts(connection, transaction, null);
         var divided = 0;
         foreach (var (id, _, payment) in Transactions(connection, transaction, ""))
         {
             var parts = placed[id].ToList();
             if (payment.Amount >= 0 || kept.Contains(id) || parts.Count == 0
-                || parts.Any(part => part.SettlementId is not null || (part.LineId is null && !part.Unknown))
+                || parts.Any(part => part.LineId is null && !part.Unknown)
+                || parts.Any(part => part.UserId is not null && part.LineId is { } line && !billed.Contains(line))
                 || !string.Equals(Bills.PartyKey(payment), partyKey, StringComparison.OrdinalIgnoreCase)
                 || Bills.For(partyKey, payment.Date, known) is not { } bill
                 || Rules.Running(bill.Parts.Select(part => part.LineId).ToList(), lines, payment.Date) is null)
