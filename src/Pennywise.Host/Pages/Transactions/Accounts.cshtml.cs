@@ -12,7 +12,8 @@ public sealed record OtherAccount(OwnAccountGuess Guess, AccountForm Form, IRead
 
 [ExpiredForm]
 public sealed class AccountsModel(
-    TransactionStore store, BalanceStore balances, RuleStore rules, Users users, Importer importer, SavedNotices notices) : PageModel
+    TransactionStore store, BalanceStore balances, RuleStore rules, Users users, Importer importer, SavedNotices notices,
+    BankNames names) : PageModel
 {
     public const string JointQuestion = "Are the yearly bills really paid from the joint account?";
 
@@ -37,6 +38,8 @@ public sealed class AccountsModel(
     public IReadOnlyList<KnownAccount> Accounts { get; private set; } = [];
 
     public IReadOnlyList<OtherAccount> Others { get; private set; } = [];
+
+    public Naming Naming { get; private set; } = Naming.None;
 
     public Account? Bills => Accounts.FirstOrDefault(known => known.IsBills)?.Account;
 
@@ -160,6 +163,7 @@ public sealed class AccountsModel(
     private void Read()
     {
         Owners = AccountForm.Owners(users);
+        Naming = names.Read();
         var accounts = store.Accounts();
         var payments = store.Payments();
         var all = rules.All();

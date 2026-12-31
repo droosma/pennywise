@@ -25,7 +25,7 @@ public sealed record OwnAccountLine(
 [ExpiredForm]
 public sealed class OwnAccountsModel(
     OwnAccountGuesses guesses, TransactionStore store, BalanceStore balances, Users users, Importer importer,
-    SavedNotices notices) : PageModel
+    SavedNotices notices, BankNames names) : PageModel
 {
     public static IReadOnlyList<(AccountKind Value, string Label)> Kinds { get; } =
     [
@@ -38,6 +38,8 @@ public sealed class OwnAccountsModel(
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
 
     public IReadOnlyList<OwnAccountLine> Lines { get; private set; } = [];
+
+    public Naming Naming { get; private set; } = Naming.None;
 
     public string? Message { get; private set; }
 
@@ -122,6 +124,7 @@ public sealed class OwnAccountsModel(
     private void Show(string? number, IReadOnlyList<OwnAccountRow> posted)
     {
         var state = guesses.Read();
+        Naming = names.Read();
         Owners = AccountForm.Owners(users)
             .Select(owner => owner.Value == AccountForm.Joint ? (owner.Value, "Joint") : owner)
             .ToList();

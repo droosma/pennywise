@@ -9,6 +9,9 @@ public sealed class BankNames(TransactionStore transactions, Users users)
     {
         var persons = users.Persons().Concat(users.All().Select(user => user.Name));
         var payments = transactions.Payments().Select(payment => payment.Transaction).ToList();
-        return new Naming(BankWords.Household(persons, transactions.Accounts(), payments));
+        return new Naming(BankWords.Household(persons, transactions.Accounts(), payments))
+        {
+            Parties = new PartyNames(transactions.PartyNames(), payments),
+        };
     }
 }

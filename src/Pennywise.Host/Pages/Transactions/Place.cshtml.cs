@@ -24,6 +24,8 @@ public sealed class PlaceModel(
 
     public string? Message { get; private set; }
 
+    public Notice? Notice { get; private set; }
+
     public string Back { get; private set; } = "/transacties";
 
     public Payment Payment => _payment;
@@ -36,10 +38,12 @@ public sealed class PlaceModel(
         ? "Pennywise recognises the own account and sees such payments as a transfer. A rule does not change that."
         : base.NoRule;
 
-    public IActionResult OnGet(long id, string? terug, string? fout, bool split)
+    public IActionResult OnGet(long id, string? terug, string? fout, bool split, string? melding)
     {
         if (!Load(id, terug))
             return Missing();
+
+        Notice = notices.Find(melding);
 
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";

@@ -1,10 +1,14 @@
 @using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Transactions
-@model IReadOnlyList<Payment>
+@model (Naming Naming, IReadOnlyList<Payment> Payments)
 <ul>
-@foreach (var payment in Model)
+@foreach (var payment in Model.Payments)
 {
-    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
+    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @if (Model.Naming.Parties.Of(payment.Transaction) is { } given)
+{
+<strong>@given.Name</strong>
+}
+@BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>

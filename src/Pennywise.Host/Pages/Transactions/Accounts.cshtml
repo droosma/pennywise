@@ -69,7 +69,7 @@ else if (Model.Removing == account.Id)
 @if (known.Transfers.Count > 0)
 {
 <details><summary>Show @(known.Transfers.Count == 1 ? "the payment" : "the payments")</summary>
-@await Html.PartialAsync("_PaymentLinks", known.Transfers)
+@await Html.PartialAsync("_PaymentLinks", (Model.Naming, known.Transfers))
 </details>
 }
 <p class="tools"><button>Yes, remove it</button> <a class="button plain" href="/transacties/rekeningen">Keep it</a></p>
@@ -127,8 +127,11 @@ else
 {
     var guess = other.Guess;
     var form = $"other-{guess.Number}";
+    var given = other.Payments
+        .Select(payment => Model.Naming.Parties.Of(payment.Transaction with { CreditorId = null }))
+        .FirstOrDefault();
 <div class="other">
-<p><strong><bdi>@(guess.Holder.Length > 0 ? guess.Holder : "No name")</bdi></strong> <span class="muted">@guess.Number</span></p>
+<p><strong><bdi>@(given?.Name ?? (guess.Holder.Length > 0 ? guess.Holder : "No name"))</bdi></strong> <span class="muted">@guess.Number</span></p>
 @if ((other.Payments.FirstOrDefault(payment => BankWords.ShortWords(payment.Transaction).Length > 0) ?? other.Payments.FirstOrDefault()) is { } shown)
 {
     if (BankWords.ShortWords(shown.Transaction) is { Length: > 0 } said)
@@ -139,7 +142,7 @@ else
 }
 <details>
 <summary><span>@OwnAccountsModel.Count(guess.Payments, "payment"), <span class="n">@AccountForm.Money(guess)</span></span></summary>
-@await Html.PartialAsync("_PaymentLinks", other.Payments)
+@await Html.PartialAsync("_PaymentLinks", (Model.Naming, other.Payments))
 </details>
 <details class="mine" open="@(Model.RefusedForm == form)">
 <summary class="button plain">It is mine after all</summary>

@@ -9,7 +9,9 @@ public sealed record Naming(IReadOnlyList<string> Household)
 {
     public static Naming None { get; } = new([]);
 
-    public Readable Of(BankTransaction payment) => BankWords.Of(payment, Household);
+    public PartyNames Parties { get; init; } = PartyNames.None;
+
+    public Readable Of(BankTransaction payment) => BankWords.Of(payment, Household, Parties.Of(payment)?.Name);
 }
 
 public static partial class BankWords
@@ -19,9 +21,15 @@ public static partial class BankWords
 
     private const string Edges = " -–:;,./|*+=";
 
-    public static Readable Of(BankTransaction payment, IReadOnlyList<string> household)
+    public static Readable Of(BankTransaction payment, IReadOnlyList<string> household, string? given = null)
     {
         var (words, due) = Read(payment);
+        if (given is not null)
+        {
+            var said = words.Equals(given, StringComparison.OrdinalIgnoreCase) ? "" : words;
+            return new Readable(given, Short(said, due), payment.Description);
+        }
+
         var name = Spaced(payment.CounterName);
         var own = IsHousehold(payment, name, household);
         var fromWords = false;
