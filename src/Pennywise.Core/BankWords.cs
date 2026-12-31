@@ -269,9 +269,11 @@ public static partial class BankWords
 
     private const string Path = @"(?:[/?#](?:[^\s,;]*[^\s,;" + Closing + @"])?)?";
 
+    private const string Dot = @"\s*\.(?!\s+(?-i:\p{Lu}))\s*";
+
     private const string WebHost =
-        Start + @"(?:[a-z0-9-]+(?:\s*\.\s*[a-z0-9-]+)*?\s*\.\s*" + Ending + Path + @"|(?<!\.\s)[^\s,;]*?" + Stop + @")|" +
-        @"(?<![\p{L}\p{Nd}@._-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\." + Ending + Stop + @"|" +
+        Start + @"(?:[a-z0-9-]+(?:" + Dot + @"[a-z0-9-]+)*?" + Dot + Ending + Path + @"|(?<!\.\s)[^\s,;]*?" + Stop + @")|" +
+        @"(?<![\p{L}\p{Nd}@._-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\." + Ending + Path + Stop + @"|" +
         @"\b(?:https?|www)\b" + Stop;
 
     [GeneratedRegex(WebHost, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

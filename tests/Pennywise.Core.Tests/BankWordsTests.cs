@@ -144,14 +144,18 @@ public sealed class BankWordsTests
     [InlineData("Nota voorbeeld .be", "Nota voorbeeld .be")]
     [InlineData("Nota voorbeeld .de", "Nota voorbeeld .de")]
     [InlineData("Nota voorbeeld .net", "Nota voorbeeld .net")]
-    [InlineData("Nota voorbeeld.nl#uitleg", "Nota voorbeeld.nl#uitleg")]
+    [InlineData("Nota voorbeeld.nl#uitleg", "Nota")]
     [InlineData("Nota voorbeeld .nl?id=1", "Nota voorbeeld .nl?id=1")]
     [InlineData("Nota voorbeeld.DE/uitleg", "Nota voorbeeld.DE/uitleg")]
     [InlineData("Nota voorbeeld. nl", "Nota voorbeeld. nl")]
     [InlineData("Nota voorbeeld .eu", "Nota voorbeeld .eu")]
     [InlineData("Nota voorbeeld. org water", "Nota voorbeeld. org water")]
-    [InlineData("Nota voorbeeld.nl?id=1", "Nota voorbeeld.nl?id=1")]
+    [InlineData("Nota voorbeeld.nl?id=1", "Nota")]
     [InlineData("Nota voorbeeld.co.uk", "Nota voorbeeld.co.uk")]
+    [InlineData("Nota voorbeeld.nl/uitleg", "Nota")]
+    [InlineData("Betaling via www.voorbeeld.be. EU bijdrage", "Betaling via eu bijdrage")]
+    [InlineData("NOTA PERIODE:", "Nota")]
+    [InlineData("Nota periode:", "Nota")]
     public void Filler_of_the_bank_is_left_out_of_the_words_and_stays_in_the_original(string text, string words)
     {
         var payment = DirectDebit("S.A. Voorbeeld", text);
