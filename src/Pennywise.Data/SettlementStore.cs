@@ -54,11 +54,14 @@ public sealed class SettlementStore(Database database)
         transaction.Commit();
     }
 
-    public IReadOnlyList<Advance> Open()
+    public IReadOnlyList<Advance> Open() =>
+        All().Where(advance => !Settlements.Closes(advance.Amount, advance.Back)).ToList();
+
+    public IReadOnlyList<Advance> All()
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction(deferred: true);
-        return Advances(connection, transaction).Where(advance => !Settlements.Closes(advance.Amount, advance.Back)).ToList();
+        return Advances(connection, transaction);
     }
 
     private static void TakeApart(SqliteConnection connection, SqliteTransaction transaction, long groupId)
@@ -160,8 +163,7 @@ public sealed class SettlementStore(Database database)
         if (came > open && !Settlements.Near(open, came))
             throw new InvalidOperationException("Nothing is settled: more came back than is still open.");
 
-        var difference = Settlements.Closes(advance.Amount, advance.Back + came) ? open - came : 0;
-        var id = Add(connection, transaction, nameof(PaidWith.PaidBack), advance.PaymentId, difference, advance.For,
+        var id = Add(connection, transaction, nameof(PaidWith.PaidBack), advance.PaymentId, 0, advance.For,
             advance.Id, userId);
         foreach (var repayment in repayments)
             TransactionStore.Place(connection, transaction, repayment.Id, new Placement.Settled(id),

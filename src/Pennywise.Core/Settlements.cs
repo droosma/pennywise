@@ -8,7 +8,10 @@ public sealed record Together(
     StoredTransaction Payment, IReadOnlyList<StoredTransaction> Others, PaidWith With, long? AccountId,
     decimal Difference, string? Person = null);
 
-public sealed record Advance(long Id, long PaymentId, string For, decimal Amount, decimal Back, DateOnly Date);
+public sealed record Advance(long Id, long PaymentId, string For, decimal Amount, decimal Back, DateOnly Date)
+{
+    public decimal Difference => Settlements.Closes(Amount, Back) ? Amount - Back : 0;
+}
 
 public static partial class Settlements
 {

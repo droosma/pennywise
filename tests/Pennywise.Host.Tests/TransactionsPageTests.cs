@@ -98,10 +98,13 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var list = await Get(browser, Page);
         var form = await Get(browser, $"{Page}/anders/{paid}");
+        var saved = await Place(browser, $"{Page}/anders/{paid}", ("Lines", $"{AddLine("Water")}"));
 
         Assert.Contains("Settled, outside the budget", list);
         Assert.DoesNotContain("Outside the budget:", list);
         Assert.DoesNotContain("value=\"lines\" checked", form);
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(back, Assert.Single(Store.Unplaced()).Id);
     }
 
     [Fact]
