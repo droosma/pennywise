@@ -75,6 +75,20 @@ public class FloatTests
     }
 
     [Theory]
+    [InlineData(1, "2026-11-24", 200)]
+    [InlineData(4, "2026-11-03", 80)]
+    [InlineData(4, "2026-11-10", 40)]
+    [InlineData(1, "2026-11-01", 200)]
+    public void A_bill_in_weeks_keeps_each_payment_still_due_this_month(int weeks, string paid, int mustStay)
+    {
+        var date = DateOnly.Parse(paid, System.Globalization.CultureInfo.InvariantCulture);
+
+        var result = Float.For(Bill(40, Rhythm.EveryWeeks(weeks)), date, null, new DateOnly(2026, 12, 1));
+
+        Assert.Equal(mustStay, result.MustStay);
+    }
+
+    [Theory]
     [InlineData("2026-12-29", 12, 3, "2027-03-01", 500)]
     [InlineData("2027-03-01", 12, 3, "2027-03-01", 600)]
     [InlineData("2027-03-31", 12, 3, "2027-03-01", 600)]

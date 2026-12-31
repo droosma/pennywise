@@ -96,12 +96,7 @@ public static class Forecasts
 
         if (rhythm.Weeks > 0)
         {
-            var thisMonth = 0m;
-            for (var day = due; day < first.AddMonths(1); day = rhythm.Next(day))
-            {
-                thisMonth += day == due ? amount : line.On(day)?.Amount ?? 0m;
-            }
-
+            var thisMonth = Float.DueThisMonth(line, due, amount, rhythm, today);
             if (thisMonth > 0)
             {
                 bills[0].Add(new ForecastBill(line.Id, bill.Name, thisMonth));

@@ -10,7 +10,7 @@ The four parts add up to the balance. They include only the lines of the joint b
 
 | Part | What it holds |
 |---|---|
-| For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. The five largest bills are open |
+| For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. A bill in a rhythm of weeks counts with one full amount, or with each payment that is still due this month when that is more. The five largest bills are open |
 | Reserved for emergencies | Each reserve with its amount. A reserve is `full`, or it shows its target. After use, it shows the date and the payment |
 | Buffer | The buffer of the settings page |
 | No purpose yet | The rest. When the balance is too small, the line shows how much is short |
@@ -24,7 +24,7 @@ Select the name of a bill or a reserve to see its payments.
 When there is a balance, the page looks 12 months ahead, from this month. It shows the month with the least money, and the bills of that month. When the balance does not hold what must stay, it warns instead, with the month that misses the most and the amount that is missing. The warning also names each bill without a known month.
 
 - **In** is what the monthly deposit holds for bills that do not come every month, and for reserves. The deposit of this month counts as already in the balance.
-- **Out** is each of those bills in its month. A late bill is in this month. For a bill in a rhythm of weeks, this month has each payment that is still due, and the later months have an equal share. The pot keeps one such payment. Thus, when two or more are still due, this month can miss money although the balance is what must stay now.
+- **Out** is each of those bills in its month. A late bill is in this month. For a bill in a rhythm of weeks, this month has each payment that is still due, and the later months have an equal share.
 - A reserve is never spent in the forecast.
 - A bill without a known month is not paid in the forecast. Its full amount must stay all year.
 - Lines that come every month, savings and refunds are not in the forecast.

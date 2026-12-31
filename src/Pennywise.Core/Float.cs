@@ -33,10 +33,24 @@ public static class Float
         var amount = basis == FloatBasis.DueMonth ? HighestInMonth(line, next!.Value) : onNext?.Amount ?? 0m;
         var monthly = months == 1 && onNext is not { Rhythm.Months: not 1 };
         var mustStay = monthly ? 0m
+            : months == 0 && next is { } coming
+                ? Math.Max(amount, DueThisMonth(line, basis == FloatBasis.Overdue ? today : coming, amount, rhythm, today))
             : months == 0 || basis is FloatBasis.NothingKnown or FloatBasis.Overdue ? amount
             : amount * Math.Min(StartedMonths(lastPaid ?? next!.Value.AddMonths(-months), today), months) / months;
 
         return new FloatLine(line.Id, name, amount, mustStay, lastPaid, next, basis);
+    }
+
+    internal static decimal DueThisMonth(BudgetLine line, DateOnly due, decimal amount, Rhythm rhythm, DateOnly today)
+    {
+        var end = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        var total = 0m;
+        for (var day = due; day < end; day = rhythm.Next(day))
+        {
+            total += day == due ? amount : line.On(day)?.Amount ?? 0m;
+        }
+
+        return total;
     }
 
     public static bool NeedsDueMonth(BudgetLine line, DateOnly today) =>
