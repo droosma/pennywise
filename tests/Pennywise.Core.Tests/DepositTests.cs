@@ -304,6 +304,31 @@ public class DepositTests
     }
 
     [Fact]
+    public void Lines_of_one_name_of_two_persons_with_a_different_raise_are_two_reasons()
+    {
+        var first = new DateOnly(2027, 1, 1);
+
+        var january = Unsaid(1, Own(2, "Kim", "Phone", 20, 30, first), Own(3, "Sam", "Phone", 20, 32, first));
+
+        Assert.Equal(["Phone|Sam|Amount|12.00", "Phone|Kim|Amount|10.00"], Told(january));
+    }
+
+    [Fact]
+    public void Two_persons_with_one_part_each_are_one_reason_without_the_names_of_the_parts()
+    {
+        var first = new DateOnly(2027, 1, 1);
+
+        var january = Unsaid(1, Own(2, "Kim", "Phone", 20, 30, first) with { Part = "Home" },
+            Own(3, "Sam", "Phone", 20, 30, first) with { Part = "Work" });
+
+        var reason = Assert.Single(january.Reasons);
+        Assert.Equal(("Phone", 20m), (reason.Name, reason.PerMonth));
+        Assert.Equal(["Kim", "Sam"], reason.Persons);
+        Assert.Equal([2L, 3L], reason.LineIds);
+        Assert.Null(reason.Parts);
+    }
+
+    [Fact]
     public void A_part_that_goes_up_and_a_part_that_starts_are_two_reasons()
     {
         var january = Unsaid(1, Part(2, "Kim", 130, 148), Part(3, "Sam", null, 18));
