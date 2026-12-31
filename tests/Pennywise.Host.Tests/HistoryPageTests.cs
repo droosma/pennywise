@@ -230,6 +230,78 @@ public sealed partial class HistoryPageTests : IDisposable
     }
 
     [Fact]
+    public async Task An_income_after_the_first_day_is_listed_in_the_joint_budget_and_in_the_budget_of_its_owner()
+    {
+        var browser = await SignedIn();
+        Store.AddIncome(new Income("Robin", 3000, null), User);
+        Store.AddIncome(new Income("Kim", 2000, null), User);
+        NextDay();
+        Store.AddIncome(new Income("Robin", 3300, new DateOnly(2036, 3, 1)), User);
+
+        var joint = await Page(browser, "/budget/geschiedenis");
+        var robin = await Page(browser, "/budget/geschiedenis?van=Robin");
+        var kim = await Page(browser, "/budget/geschiedenis?van=Kim");
+
+        foreach (var page in new[] { joint, robin })
+        {
+            Assert.Contains("<summary>1 change without another amount</summary>", page);
+            Assert.Contains("<li>1 January 2036", page);
+            Assert.Matches("<li>1 January 2036[^<]*, Sam: Income\\. [^<]*Robin[^<]*€ 3\\.300", page);
+        }
+
+        Assert.DoesNotContain("another amount", kim);
+        Assert.DoesNotContain("3.300", kim);
+    }
+
+    [Fact]
+    public async Task Parts_of_one_line_with_one_note_are_one_row_that_holds_each_part()
+    {
+        var browser = await SignedIn();
+        var sewage = AddPart("Sewage", 10);
+        var waste = AddPart("Waste", 20);
+        var water = AddPart("Water", 30);
+        NextDay();
+        Change(sewage, 12, new(2036, 8, 1));
+        Change(waste, 25, new(2036, 8, 1));
+        Store.ChangeAmount(water, new AmountVersion(33, Rhythm.Monthly, new DateOnly(2036, 8, 1)), "Meter", User);
+
+        var page = await Page(browser, "/budget/geschiedenis");
+
+        var rows = Rows(page);
+        Assert.Equal(2, rows.Count);
+        var together = Assert.Single(rows, row => row.Contains("<small>Wonen, 2 parts</small>"));
+        Assert.Equal("Local taxes", Name(together));
+        var summary = together[..together.IndexOf("</summary>", StringComparison.Ordinal)];
+        Assert.Contains("<span class=\"n was\">€ 30<small>,00</small>", summary);
+        Assert.Contains("<span class=\"n is\">€ 37<small>,00</small>", summary);
+        Assert.Contains("<span class=\"n d\">+ € 7<small>,00</small></span>", summary);
+        var parts = together.Split("<div class=\"h part\">")[1..];
+        Assert.Equal(2, parts.Length);
+        AssertPart(parts[0], "Sewage", 10, 12, 2, sewage);
+        AssertPart(parts[1], "Waste", 20, 25, 5, waste);
+        var apart = Assert.Single(rows, row => row != together);
+        Assert.DoesNotContain("parts</small>", apart);
+        Assert.Contains("“Meter”", apart);
+        Assert.Contains($"href=\"/budget/regel/{water}\"", apart);
+    }
+
+    [Fact]
+    public async Task A_calculated_amount_says_so_in_its_row()
+    {
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        NextDay();
+        var calculation = new Calculation(
+            [new CalcRow("Water", "Supply", null, CalcKind.PerMonth, 25m, null, null, null, null)],
+            new Dictionary<string, decimal>());
+        Store.UseCalculation(water, calculation, Rhythm.Monthly, new DateOnly(2036, 1, 1), User);
+
+        var row = Assert.Single(Rows(await Page(browser, "/budget/geschiedenis")));
+
+        Assert.Contains("Calculated.", row);
+    }
+
+    [Fact]
     public async Task Without_a_budget_the_page_says_so()
     {
         var browser = await SignedIn();
@@ -301,6 +373,19 @@ public sealed partial class HistoryPageTests : IDisposable
 
     private long Add(string name, decimal amount) => Store.AddLine(
         new NewLine(BudgetView.Joint, "Wonen", name, null, LineKind.Bill, new AmountVersion(amount, Rhythm.Monthly, null)), User);
+
+    private long AddPart(string part, decimal amount) => Store.AddLine(
+        new NewLine(BudgetView.Joint, "Wonen", "Local taxes", part, LineKind.Bill,
+            new AmountVersion(amount, Rhythm.Monthly, null)), User);
+
+    private static void AssertPart(string html, string part, int was, int now, int perMonth, long id)
+    {
+        Assert.Contains($"<span class=\"nm\">{part}<small", html);
+        Assert.Contains($"<span class=\"n was\">€ {was}<small>,00</small>", html);
+        Assert.Contains($"<span class=\"n is\">€ {now}<small>,00</small>", html);
+        Assert.Contains($"<span class=\"n\">+ € {perMonth}<small>,00</small></span>", html);
+        Assert.Contains($"href=\"/budget/regel/{id}\"", html);
+    }
 
     private void Change(long id, decimal amount, DateOnly from) => Store.ChangeAmount(
         id, new AmountVersion(amount, Rhythm.Monthly, from), "Premie", User);
