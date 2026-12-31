@@ -14,6 +14,10 @@
 <p class="muted"><a href="/transacties/vragen/lijst">@(open == 1 ? "1 question left" : $"{open} questions left")</a></p>
 }
 </div>
+@if (Model.ReturnTo is null && Model.Questions.Count + Model.Differences.Count > 0)
+{
+<div class="tools"><a class="button plain" href="/transacties/vragen/lijst">All in a list</a></div>
+}
 @if (Model.ReturnTo is { } back)
 {
 <div class="tools"><a class="button plain" href="@back">Back to the proposals</a></div>

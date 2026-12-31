@@ -783,3 +783,29 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
 .files p.file { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .files p.file strong { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .files .why { font-weight: 600; }
+
+/* Many questions at once */
+.person { display: inline-block; padding: 1px 9px; margin-right: 8px; border-radius: 99px; font-size: .75rem; font-weight: 650; line-height: 1.6; color: var(--ground); background: var(--muted); }
+.txf { margin: 0 0 20px; } .txf input[type="search"] { width: 100%; max-width: none; min-height: 44px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.txf .chip { flex: none; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 99px; text-decoration: none; font-size: .9375rem; }
+.txf .chip.on { background: var(--action); color: var(--on-action); border-color: var(--action); }
+@media (max-width: 44rem) { .txf .chips { flex-wrap: nowrap; overflow-x: auto; } .txf .chip { white-space: nowrap; min-height: 44px; } }
+.mqh { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; color: var(--muted); font-size: .9375rem; border-bottom: 2px solid var(--rule-strong); } .mqh label { display: flex; align-items: center; gap: 14px; }
+.mq { display: grid; grid-template-columns: 20px minmax(0, 1fr) 7.5rem 8rem 3rem; gap: 0 16px; align-items: center; min-height: 46px; padding: 4px 12px; border-bottom: 1px solid var(--rule); cursor: pointer; } .mq:hover { background: var(--band); } .mq:has(input:checked) { background: var(--band); box-shadow: inset 4px 0 0 var(--bill); }
+.mq input, .mqh input, .many input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--bill); }
+.mq .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mq .nm small { margin-left: 8px; font-weight: 400; font-size: .8125rem; color: var(--muted); } .mq .cnt { color: var(--muted); font-size: .9375rem; } .open1 { font-size: .875rem; color: var(--muted); }
+.many .wrap { gap: 2px 24px; } .many .put { order: 3; flex: 1 0 100%; } .many p { flex: none; margin: 0; max-width: none; } .put { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .many .also { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.many .find { position: relative; flex: 1 1 16rem; } .many .find input { width: 100%; min-height: 44px; max-width: none; }
+.hits { position: absolute; right: 0; bottom: calc(100% + 8px); left: 0; display: grid; max-height: 22rem; overflow-y: auto; padding: 6px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--ground); box-shadow: 0 8px 28px rgb(0 0 0 / .35); }
+.hit { display: flex; align-items: baseline; justify-content: flex-start; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .hit small { margin-left: 8px; font-weight: 400; color: var(--muted); } .hit.on, .hit:hover { background: var(--band); }
+@media (max-width: 44rem) {
+  .mq { grid-template-columns: 20px minmax(0, 1fr) auto; padding: 8px 4px 8px 12px; gap: 0 12px; } .mq .nm small, .put > span { display: none; } .mq .cnt { grid-column: 2; grid-row: 2; } .mq .open1, .mqh > span { display: none; }
+  .put > button { flex: 1 1 auto; padding-inline: 10px; font-size: .9375rem; } .many .find { flex: 1 0 100%; order: -1; } .many .also { min-height: 36px; }
+}
+.mq { scroll-margin: 10rem 0 16rem; user-select: none; } .mq .n { text-align: right; font-variant-numeric: tabular-nums; }
+.allbelow[hidden], .savebar.many [hidden], .hits[hidden] { display: none; }
+.best { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 44rem) { .best { flex: 2 1 auto; } .best button { flex: 1 1 auto; padding-inline: 10px; font-size: .9375rem; } }
+.put select { flex: 1 1 16rem; min-width: 0; }
+.hits p { margin: 0; padding: 10px 12px; } .hits p a { display: inline-flex; align-items: center; min-height: 44px; }

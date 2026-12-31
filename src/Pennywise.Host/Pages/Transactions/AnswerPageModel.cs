@@ -107,9 +107,7 @@ public abstract class AnswerPageModel(
         return Fits.For(question, Words.Lines, earlier, Thought(question), Words.Naming);
     }
 
-    protected static bool ByItself(Question question) =>
-        question.Conditions is not null
-        && (question.Payments.Count > 1 || !string.IsNullOrWhiteSpace(question.Latest.Transaction.CreditorId));
+    protected static bool ByItself(Question question) => ManyAnswers.Repeats(question);
 
     public virtual string NoRule => "This payment has nothing to make a rule from. Pennywise asks again next time.";
 
