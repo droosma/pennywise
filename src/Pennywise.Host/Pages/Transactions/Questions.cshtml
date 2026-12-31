@@ -55,7 +55,7 @@ else if (Model.Notice is { } notice)
 {
 <div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
 }
-@if (Model.Higher is { } higher)
+@if (Model.ReturnTo is null && Model.Higher is { } higher)
 {
 <section class="card higher">
 <p><strong>@higher.Ask</strong></p>
@@ -116,7 +116,8 @@ var words = Model.PairWords;
 <partial name="_PaidFor" model="(Model.Words.Naming, active.Question)" />
 @if (active.Change is null && active.Question.Latest.Transaction.Amount < 0 && Model.OwnAccountNumber(active.Question) is null)
 {
-<p class="links"><a href="/transacties/rekening/@active.Question.Latest.Id?terug=%2Ftransacties%2Fvragen">There is more in this bill</a></p>
+var from = Model.ReturnTo is { } list ? $"/transacties/vragen?vraag={active.Question.Latest.Id}&terug={Uri.EscapeDataString(list)}" : "/transacties/vragen";
+<p class="links"><a href="/transacties/rekening/@active.Question.Latest.Id?terug=@Uri.EscapeDataString(from)">There is more in this bill</a></p>
 }
 @{
     var latest = active.Question.Latest;
