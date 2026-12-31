@@ -193,7 +193,7 @@ public sealed class LinesModel(ScenarioStore store, BudgetStore budget, SavedNot
 
         var costs = ScenarioCosts.In(Month, lines, cuts);
         var saved = scenario.Cuts.Select(cut => cut.LineId).ToHashSet();
-        var shown = costs.Select((cost, index) => (Cost: cost, View: new ChoiceLine(index, cost.Line.Id, Name(cost.Line),
+        var shown = costs.Select((cost, index) => (Cost: cost, View: new ChoiceLine(index, cost.Line.Id, BudgetForms.Named(cost.Line),
             How(cost.Line, saved.Count > 0 && !saved.Contains(cost.Line.Id)), Monthly.Of(cost.Now, cost.Then), form[index]))).ToList();
 
         Total = Monthly.Sum(costs);
@@ -227,8 +227,6 @@ public sealed class LinesModel(ScenarioStore store, BudgetStore budget, SavedNot
 
         return string.Join(" · ", parts);
     }
-
-    private static string Name(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
 
     private static string Key(BudgetLine line) => $"{line.Owner}/{line.Group}";
 

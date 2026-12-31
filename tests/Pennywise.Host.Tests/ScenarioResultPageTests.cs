@@ -176,6 +176,25 @@ public sealed partial class ScenarioResultPageTests : IDisposable
         Assert.Contains("1 month longer", cuts);
     }
 
+    [Fact]
+    public async Task A_cut_of_a_personal_line_says_whose_it_is()
+    {
+        var browser = await SignedIn();
+        var joint = Add("Hobby", "Club", 100m);
+        var own = Budget.AddLine(new NewLine("Sam", "Hobby", "Club", null, LineKind.Bill,
+            new AmountVersion(50m, Rhythm.Monthly, null)), User);
+        var id = Scenario(1000m, 0m);
+        Store.Save(Stored(id) with
+        {
+            Cuts = [new Cut(joint, CutKind.Stops, null, January), new Cut(own, CutKind.Stops, null, January)],
+        }, User);
+
+        var page = await Page(browser, id);
+
+        Assert.Contains($"#line-{own}\">Club</a><small><bdi>Sam</bdi></small>", page);
+        Assert.Contains($"#line-{joint}\">Club</a></span>", page);
+    }
+
     [Theory]
     [InlineData(100000, "does not run out either way")]
     [InlineData(10000, "no longer runs out")]

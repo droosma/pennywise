@@ -286,6 +286,34 @@ public sealed class ScenarioPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Making_changing_copying_and_removing_a_scenario_leaves_the_Excel_file_alone()
+    {
+        var browser = await WithIncomes();
+        var rent = Budget.AddLine(new NewLine("joint", "Home", "Rent", null, LineKind.Bill,
+            new AmountVersion(900m, Rhythm.Monthly, null)), User);
+        var follower = _host.Services.GetRequiredService<ExcelFollower>();
+        await follower.StopAsync(CancellationToken.None);
+        var written = follower.State.LastSuccess;
+        var file = File.ReadAllBytes(follower.FilePath);
+
+        await TemporaryHost.Submit(browser, "/scenarios", "/scenarios", ("name", "Job loss"), ("start", "2027-01"));
+        var id = Assert.Single(Store.All()).Id;
+        await Post(browser, id,
+            [.. Fields(("Kim", "Income", "2027-01", "", "2000,00"), ("Sam", "Income", "2027-01", "2027-03", "3000,00"))]);
+        await TemporaryHost.Submit(browser, $"/scenarios/{id}/kosten", $"/scenarios/{id}/kosten",
+            ("rows[0].Line", $"{rent}"), ("rows[0].Kind", "Stops"), ("rows[0].From", "2027-01"));
+        await browser.GetStringAsync($"/scenarios/{id}/uitkomst");
+        await Copy(browser, id);
+        await TemporaryHost.Submit(browser, $"/scenarios?weg={id}", "/scenarios?handler=Remove", ("id", $"{id}"));
+        await follower.StopAsync(CancellationToken.None);
+
+        Assert.NotNull(written);
+        Assert.Single(Assert.Single(Store.All()).Cuts);
+        Assert.Equal(written, follower.State.LastSuccess);
+        Assert.Equal(file, File.ReadAllBytes(follower.FilePath));
+    }
+
+    [Fact]
     public async Task A_second_copy_gets_a_number()
     {
         var browser = await WithIncomes();

@@ -296,8 +296,6 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         return $"{From(from, null)}. A planned change takes over on {Dutch.Date(first)} for {And(names)}";
     }
 
-    private static string Named(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
-
     private static string And(IReadOnlyList<string> names) =>
         names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 
