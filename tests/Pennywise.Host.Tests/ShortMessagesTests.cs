@@ -57,7 +57,8 @@ public sealed class ShortMessagesTests : IDisposable
                 _ => "Transactions",
             })}").Replace("{id:long?}", "");
             var response = await browser.GetAsync($"/{path}");
-            Assert.True((int)response.StatusCode < 500, $"{path}: {response.StatusCode}");
+            var expected = route == "transacties/naam" ? HttpStatusCode.Redirect : HttpStatusCode.OK;
+            Assert.True(response.StatusCode == expected, $"{path}: {response.StatusCode}");
         }
 
         var start = await Get(browser, "/");
@@ -69,6 +70,17 @@ public sealed class ShortMessagesTests : IDisposable
             Assert.Contains(name, start);
         Assert.Contains("The deposit goes up from 1 January", start);
         Assert.Contains("Why: 3 bills in", start);
+    }
+
+    [Fact]
+    public async Task The_rules_for_messages_apply_to_every_screen_width()
+    {
+        var css = await _host.CreateBrowser().GetStringAsync("/app.css");
+
+        var before = css[..css.IndexOf("/* Messages:", StringComparison.Ordinal)];
+
+        Assert.Equal(before.Count(character => character == '{'), before.Count(character => character == '}'));
+        Assert.Equal(css.Count(character => character == '{'), css.Count(character => character == '}'));
     }
 
     [Fact]
@@ -93,6 +105,17 @@ public sealed class ShortMessagesTests : IDisposable
         Assert.Contains($"Saved: {Budget.Lines().Count} amounts from 1 January 2027", page);
         Assert.Contains("<bdi>Kim</bdi>", page);
         Assert.Contains("<bdi>Sam</bdi>", page);
+    }
+
+    [Fact]
+    public void A_long_message_behind_more_messages_is_found()
+    {
+        const string shown = "<p class=\"notice\">A</p><p class=\"warning\">B</p><div class=\"saved\">C</div>";
+
+        Assert.Empty(ShortMessages.Problems(
+            $"{shown}<details class=\"more-messages\"><summary>1 more message</summary><p class=\"news\">D</p></details>"));
+        Assert.StartsWith("3 sentences", Assert.Single(ShortMessages.Problems(
+            $"{shown}<details class=\"more-messages\"><summary>1 more message</summary><section class=\"news\"><p>One. Two. Three.</p></section></details>")));
     }
 
     [Theory]

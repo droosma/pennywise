@@ -319,6 +319,36 @@ public sealed class RowEditTests : IDisposable
     }
 
     [Fact]
+    public async Task Three_lines_saved_at_once_are_counted_and_named()
+    {
+        var browser = await SignedIn();
+        var (water, power, gas) = (Add("Water", null, 20), Add("Power", null, 20), Add("Gas", null, 20));
+
+        var response = await Save(browser, water, ("Amount", "25"), ("Also", $"{power},{gas}"));
+        var message = Message(await Page(browser, response.Headers.Location!.ToString()));
+
+        Assert.StartsWith("Saved: 3 lines", message);
+        Assert.Contains("Which 3 lines Water Power Gas", message);
+    }
+
+    [Fact]
+    public async Task The_lines_with_a_planned_change_are_listed_when_there_are_three()
+    {
+        var browser = await SignedIn();
+        var (water, power, gas, heat) =
+            (Add("Water", null, 20), Add("Power", null, 20), Add("Gas", null, 20), Add("Heat", null, 20));
+        foreach (var id in new[] { water, power, gas })
+            Store.ChangeAmount(id, new AmountVersion(30, Rhythm.Monthly, January.AddMonths(3)), null, User);
+
+        var response = await Save(browser, heat, ("Amount", "25"), ("Also", $"{water},{power},{gas}"));
+        var message = Message(await Page(browser, response.Headers.Location!.ToString()));
+
+        Assert.Contains("A planned change takes over on 1 April 2027 for 3 lines", message);
+        Assert.Contains("Which 4 lines Water Power Gas Heat", message);
+        Assert.Contains("Planned for 3 lines Water Power Gas", message);
+    }
+
+    [Fact]
     public async Task An_amount_saved_on_the_page_of_the_line_can_be_undone()
     {
         var browser = await SignedIn();

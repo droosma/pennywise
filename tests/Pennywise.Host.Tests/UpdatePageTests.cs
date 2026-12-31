@@ -252,6 +252,21 @@ public sealed class UpdatePageTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_amounts_that_can_be_read_in_two_ways_are_each_in_a_row()
+    {
+        var browser = await SignedIn();
+        var rent = Add("Rent", 1000);
+        var food = Add("Food", 500);
+
+        var page = await Follow(browser, await Save(browser, ($"a{rent}", "1.100"), ($"a{food}", "1.234")));
+
+        var message = Message(page);
+        Assert.Contains("Check 2 amounts that you typed Typed Saved as", message);
+        Assert.Contains("Rent 1.100 € 1.100,00", message);
+        Assert.Contains("Food 1.234 € 1.234,00", message);
+    }
+
+    [Fact]
     public async Task After_Undo_the_budget_of_the_open_tab_stays_the_main_one()
     {
         var browser = await SignedIn();

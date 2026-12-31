@@ -190,6 +190,27 @@ public sealed class ThroughJointPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_deposits_that_are_too_low_are_counted_and_listed_by_person()
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: true);
+        var glasses = Budget.AddLine(new NewLine("Kim", "Care", "Glasses", null, LineKind.Bill,
+            new AmountVersion(40m, Rhythm.Monthly, null), true), User);
+        foreach (var (person, number, amount) in new[] { ("Sam", "NL00TEST0000000001", 1500m), ("Kim", "NL00TEST0000000002", 1501m) })
+            Transactions.Place(Import(amount, person, number), new Placement.Deposit(person, new(2026, 12, 1)),
+                new PlacedBy.Person(User));
+
+        var page = await Get(browser, "/budget/inleg");
+
+        Assert.Contains("<h3>2 times a deposit is too low</h3>", page);
+        Assert.Contains("<summary>For which lines</summary>", page);
+        Assert.Contains("<bdi>Kim, December 2026</bdi></span><span class=\"n\">€ 39,00</span>", page);
+        Assert.Contains("<bdi>Sam, December 2026</bdi></span><span class=\"n\">€ 25,00</span>", page);
+        Assert.Contains($"<a href=\"/budget/regel/{glasses}\"><bdi>Glasses</bdi></a>", page);
+        Assert.Contains($"<a href=\"/budget/regel/{bicycle}\"><bdi>Bicycle insurance</bdi></a>", page);
+    }
+
+    [Fact]
     public async Task Without_incomes_the_page_still_says_that_the_total_is_not_divided()
     {
         var browser = await SignedIn();
