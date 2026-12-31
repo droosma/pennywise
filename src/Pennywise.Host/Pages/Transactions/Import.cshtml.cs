@@ -85,8 +85,8 @@ public sealed class ImportModel(
         Result = importer.Import(rows, Path.GetFileName(file.FileName), userId);
         Guessed = guesses.Read().Guesses.Count;
         var waiting = open.Payments();
-        var groups = together.Read().ToSettle;
-        var grouped = groups.SelectMany(group => group.Others.Prepend(group.Payment)).Select(payment => payment.Id).ToHashSet();
+        var groups = together.Read();
+        var grouped = groups.Payments.ToHashSet();
         var ready = proposed.For(Questions.Group(waiting)).Values.Count(proposed.Ready);
         var rest = Questions.Group(waiting.Where(payment => !grouped.Contains(payment.Id)));
         Next = new NextSteps(Guessed, groups.Count, proposed.ModelName is null ? null : ready,

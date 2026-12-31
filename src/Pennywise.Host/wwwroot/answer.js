@@ -22,6 +22,8 @@
         for (const r of rows) if (box(r).name === target.name && box(r).value === target.value) box(r).checked = target.checked;
       }
       if (row && target.checked) {
+        const deposit = r => r.classList.contains('deposit');
+        for (const r of rows) if (deposit(r) !== deposit(row)) box(r).checked = false;
         for (const c of chips) c.checked = false;
         form.querySelector('select[name=Account]').value = '';
         form.querySelector('input[name=Reason]').value = '';

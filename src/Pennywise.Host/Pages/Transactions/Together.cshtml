@@ -9,7 +9,7 @@
 }
 <div class="sheet">
 <div class="head"><div><h1>What belongs together</h1>
-@if (list.ToSettle.Count > 0)
+@if (list.Count > 0)
 {
 <p class="muted">Remove the tick where it is wrong. Those come back as a question.</p>
 }
@@ -37,7 +37,7 @@
 </div>
 </section>
 }
-@if (list.ToSettle.Count == 0)
+@if (list.Count == 0)
 {
 <section class="card">
 <p>There is nothing to put together. <a href="/transacties/vragen">Go to the questions</a></p>
@@ -46,6 +46,33 @@
 else
 {
 <form id="together" method="post">
+@if (list.Deposits.Count > 0)
+{
+<h2>Deposits</h2>
+<table class="pick together"><thead><tr><th><span aria-hidden="true">Right</span></th><th>Payments</th><th class="n">It means</th></tr></thead><tbody>
+@foreach (var person in list.Deposits)
+{
+    var sentence = Pennywise.Host.Pages.Transactions.TogetherModel.Sentence(person);
+<tr>
+<td><input type="hidden" name="shown" value="@person.Key"><input type="checkbox" name="ticked" value="@person.Key" checked="@Model.Ticked(person)" aria-label="@sentence: deposits"></td>
+<td><bdi>@sentence</bdi>
+<details class="behind">
+<summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(person.Deposits.Count)</summary>
+<ul>
+@foreach (var deposit in person.Deposits)
+{
+    <li>@Dutch.Date(deposit.Payment.Transaction.Date) · <span class="n">@Dutch.Euro(deposit.Payment.Transaction.Amount)</span> for @Dutch.MonthYear(deposit.Month) <bdi>@Model.Words.Who(deposit.Payment)</bdi></li>
+}
+</ul>
+</details>
+</td>
+<td class="n">Deposit</td>
+</tr>
+}
+</tbody></table>
+}
+@if (list.ToSettle.Count > 0)
+{
 <table class="pick together"><thead><tr><th><span aria-hidden="true">Right</span></th><th>Payments</th><th class="n">It means</th></tr></thead><tbody>
 @foreach (var together in list.ToSettle)
 {
@@ -64,6 +91,7 @@ else
 </tr>
 }
 </tbody></table>
+}
 </form>
 }
 @if (list.Bills.Count > 0)
@@ -87,10 +115,10 @@ else
 </div>
 
 @section Savebar {
-@if (Model.List.ToSettle.Count > 0)
+@if (Model.List.Count > 0)
 {
-var payments = Model.List.ToSettle.Sum(together => together.Others.Count + 1);
-<div class="savebar"><div class="wrap"><p><strong>@Pennywise.Host.Pages.Transactions.TogetherModel.Groups(Model.List.ToSettle.Count), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments) in this list.</strong> <span class="muted">You can undo this.</span></p><button form="together">These belong together</button></div></div>
+var payments = Model.List.Payments.Count();
+<div class="savebar"><div class="wrap"><p><strong>@Pennywise.Host.Pages.Transactions.TogetherModel.Groups(Model.List.Count), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments) in this list.</strong> <span class="muted">You can undo this.</span></p><button form="together">These belong together</button></div></div>
 }
 }
 

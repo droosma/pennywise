@@ -25,6 +25,7 @@ builder.Services.AddSingleton<SavedAnswers>();
 builder.AddSignIn(folder);
 builder.Services.AddSingleton<TransactionStore>();
 builder.Services.AddSingleton<SettlementStore>();
+builder.Services.AddSingleton<DepositReader>();
 builder.Services.AddSingleton<TogetherProposals>();
 builder.Services.AddSingleton<SavedSettlements>();
 builder.Services.AddSingleton<RuleStore>();

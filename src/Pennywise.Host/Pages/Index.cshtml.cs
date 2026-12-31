@@ -12,7 +12,7 @@ public sealed record ToCome(
 [ExpiredForm]
 public sealed class IndexModel(
     BalanceStore balances, BudgetStore budget, TransactionStore transactions, OpenQuestions questions, SavedNotices notices,
-    ReserveReader reserves, SettlementStore settlements, BankNames names,
+    ReserveReader reserves, SettlementStore settlements, BankNames names, DepositReader deposits, TogetherProposals proposals,
     TimeProvider time) : PageModel
 {
     private ReserveBook? _book;
@@ -25,6 +25,8 @@ public sealed class IndexModel(
     public string? Typed { get; private set; }
     public string? Error { get; private set; }
     public IReadOnlyList<ToCome> StillToCome { get; private set; } = [];
+    public IReadOnlyList<DepositCell> LateDeposits { get; private set; } = [];
+    public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
 
     public void OnGet(string? melding, string? fout)
     {
@@ -77,8 +79,30 @@ public sealed class IndexModel(
             .ToList();
     }
 
+    private void ReadDeposits()
+    {
+        var paid = deposits.Paid();
+        if (paid.Count == 0)
+            return;
+
+        var today = BudgetForms.Today(time);
+        var shares = deposits.Shares();
+        var known = paid.Select(deposit => deposit.Person).ToHashSet();
+        var waiting = proposals.Read().Deposits
+            .SelectMany(person => person.Deposits)
+            .Select(deposit => (deposit.Person, deposit.Month))
+            .ToHashSet();
+        var month = new DateOnly(today.Year, today.Month, 1);
+        LateDeposits = DepositLedger.Year(today.Year, paid, shares, today)
+            .Where(cell => cell.Month == month && cell.Late && known.Contains(cell.Person)
+                && !waiting.Contains((cell.Person, cell.Month)))
+            .ToList();
+        Orders = DepositLedger.StandingOrders(paid, shares, today);
+    }
+
     private void Load()
     {
+        ReadDeposits();
         ReadStillToCome();
         var lines = budget.Lines();
         if (lines.Count == 0 || BillsAccount() is not { } account)

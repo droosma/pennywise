@@ -20,6 +20,7 @@
     const string ThroughJointHeading = "Personal, paid through joint";
     var fromJoint = host.Words.Accounts.Any(account =>
         account.Id == question.Latest.AccountId && account.Kind is AccountKind.Joint or AccountKind.Bills);
+    var deposit = splitting ? null : host.DepositFor(question);
 }
 <form id="@(card.Unsaved ? "pending" : "answer")" class="answer" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
 @if (host.Seen is { } seen)
@@ -75,9 +76,13 @@ else
 {
 <h2>Which cost does this pay back?</h2>
 }
-@if (fits.Count > 0)
+@if (fits.Count > 0 || deposit?.Fit is not null)
 {
 <h2>Fits best</h2>
+@if (deposit?.Fit is { } depositor)
+{
+<label class="option deposit" data-name="Monthly deposit of @depositor"><input type="checkbox" name="Other" value="@(Answer.Deposit + depositor)" checked="@answer.Other.Contains(Answer.Deposit + depositor)"><span>Monthly deposit of <bdi>@depositor</bdi><small class="where muted">@deposit.Why</small></span><span class="n"></span></label>
+}
 @foreach (var fit in fits)
 {
     var choice = choices.FirstOrDefault(choice => choice.LineIds.SequenceEqual(fit.LineIds));
@@ -98,6 +103,10 @@ else
 @if (offer is not null && latest.Amount < 0)
 {
     Chip(Answer.PaidFor, "Paid for somebody");
+}
+@foreach (var person in deposit?.Persons.Where(person => person != deposit.Fit) ?? [])
+{
+    Chip(Answer.Deposit + person, $"Monthly deposit of {person}");
 }
 </div>
 @if (offer is not null && latest.Amount < 0)

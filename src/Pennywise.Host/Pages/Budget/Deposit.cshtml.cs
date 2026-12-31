@@ -8,7 +8,9 @@ public sealed record FullReserve(long LineId, string Name, decimal PerMonth);
 
 public sealed record MissingCosts(string Person, DateOnly Month, decimal Amount, IReadOnlyList<OwnCostLine> Lines);
 
-public sealed class DepositModel(BudgetStore store, ReserveReader reserves, TimeProvider time) : PageModel
+public sealed class DepositModel(
+    BudgetStore store, ReserveReader reserves, DepositReader deposits, TogetherProposals proposals, TimeProvider time)
+    : PageModel
 {
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
@@ -17,8 +19,15 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
     public IReadOnlyList<FullReserve> FullNext { get; private set; } = [];
     public IReadOnlyList<string> Unsaid { get; private set; } = [];
     public IReadOnlyList<MissingCosts> Missing { get; private set; } = [];
+    public int Year { get; private set; }
+    public IReadOnlyList<int> Years { get; private set; } = [];
+    public IReadOnlyList<DepositCell> Cells { get; private set; } = [];
+    public IReadOnlyList<DepositTotal> Totals { get; private set; } = [];
+    public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
+    public IReadOnlySet<(string Person, DateOnly Month)> Waiting { get; private set; } =
+        new HashSet<(string, DateOnly)>();
 
-    public void OnGet()
+    public void OnGet(int? jaar)
     {
         var lines = store.Lines();
         var incomes = store.Incomes();
@@ -37,6 +46,7 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
             .SelectMany(month => month.Own.Select(costs => Short(month, costs, book.Payments)))
             .OfType<MissingCosts>()
             .ToList();
+        ReadCameIn(jaar);
 
         var next = Outlook.Next.Month;
         var added = book.Added(lines, next);
@@ -65,5 +75,20 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
         var should = month.Should(costs.Owner);
         var lines = costs.Missing(cameIn, should);
         return lines.Count == 0 ? null : new MissingCosts(costs.Owner, month.Month, should - cameIn, lines);
+    }
+
+    private void ReadCameIn(int? asked)
+    {
+        var paid = deposits.Paid();
+        var shares = deposits.Shares();
+        Years = paid.Select(deposit => deposit.Month.Year).Append(Today.Year).Distinct().Order().ToList();
+        Year = asked is { } year && Years.Contains(year) ? year : Today.Year;
+        Cells = DepositLedger.Year(Year, paid, shares, Today);
+        Totals = DepositLedger.Totals(Cells);
+        Orders = DepositLedger.StandingOrders(paid, shares, Today);
+        Waiting = proposals.Read().Deposits
+            .SelectMany(person => person.Deposits)
+            .Select(deposit => (deposit.Person, deposit.Month))
+            .ToHashSet();
     }
 }

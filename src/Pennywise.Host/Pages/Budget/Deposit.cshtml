@@ -2,6 +2,7 @@
 @using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Budget
+@using Pennywise.Core
 @model DepositModel
 @{
     ViewData["Title"] = "Deposit";
@@ -12,6 +13,10 @@
 }
 <div class="sheet">
 <p class="links"><a href="/budget">Back to the budget</a></p>
+@foreach (var order in Model.Orders)
+{
+<p class="notice"><partial name="_StandingOrder" model="order" /></p>
+}
 @if (Model.Empty)
 {
 <section class="card">
@@ -110,6 +115,54 @@ else
 <p class="notice">There is no income yet, so the total is not divided. <a href="/budget/inkomen">Enter the incomes</a></p>
 }
 <section>
+<h2>Deposits of @Model.Year</h2>
+@if (Model.Years.Count > 1)
+{
+<p class="links">@foreach (var year in Model.Years)
+{
+<a href="/budget/inleg?jaar=@year" aria-current="@(year == Model.Year ? "page" : null)">@year</a>
+}</p>
+}
+@if (Model.Cells.Count == 0)
+{
+<p class="muted">No deposit is placed for this year. Import a bank file of the joint account: <a href="/transacties/samen">what belongs together</a> and <a href="/transacties/vragen">the questions</a> say which payments are deposits.</p>
+}
+else
+{
+<div class="ledger came">
+<div class="r cap"><span class="name">Person</span><span class="n">Should be</span><span class="n">Came in</span><span class="n">Difference</span></div>
+@foreach (var month in Model.Cells.GroupBy(cell => cell.Month))
+{
+<h3><a href="/budget?van=joint&amp;datum=@BudgetForms.Input(month.Key)">@Dutch.MonthYear(month.Key)</a></h3>
+@foreach (var cell in month)
+{
+@if (cell.Paid.Count > 0)
+{
+<details>
+<summary class="r">@{ Row(cell); }</summary>
+<ul>
+@foreach (var deposit in cell.Paid)
+{
+<li><a href="/transacties/anders/@deposit.Payment.Id">@Dutch.Date(deposit.Payment.Transaction.Date)</a> · @Dutch.Euro(deposit.Payment.Transaction.Amount) <bdi>@PlacementWords.Who(deposit.Payment.Transaction)</bdi></li>
+}
+</ul>
+</details>
+}
+else
+{
+<div class="r">@{ Row(cell); }</div>
+}
+}
+}
+<h3>Total of @Model.Year</h3>
+@foreach (var total in Model.Totals)
+{
+<div class="r sum"><span class="name"><bdi>@total.Person</bdi></span><span class="n">@Dutch.Amount(total.Should)</span><span class="n">@Dutch.Amount(total.Came)</span><span class="n">@(total.Differs ? Dutch.MoreOrLess(total.Difference) : "")</span></div>
+}
+</div>
+}
+</section>
+<section>
 <h2>What changes in @nextName</h2>
 @if (next.Reasons.Count > 0)
 {
@@ -147,3 +200,22 @@ else
 }
 }
 </div>
+
+@{
+    void Row(DepositCell cell)
+    {
+<span class="name"><bdi>@cell.Person</bdi></span><span class="n">@Dutch.Amount(cell.Should)</span><span class="n">@Dutch.Amount(cell.Came)</span>
+@if (cell.Came == 0 && Model.Waiting.Contains((cell.Person, cell.Month)))
+{
+<span class="n"><a href="/transacties/samen">waiting for your tick</a></span>
+}
+else if (cell.Late)
+{
+<span class="n late">not received yet</span>
+}
+else
+{
+<span class="n">@(cell.Differs ? Dutch.MoreOrLess(cell.Difference) : "")</span>
+}
+    }
+}
