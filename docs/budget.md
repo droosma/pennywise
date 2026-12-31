@@ -88,7 +88,7 @@ In the budget, a line with a calculation shows `calculated`, and its row shows `
 `Meters` on the budget page (`/budget/meters`) keeps meters, each with a name and a unit, and their readings with a date.
 
 - Type a reading in one line: the meter, the number and the date, which is today unless you change it.
-- A reading that is lower than the last one asks `New meter, or a mistake?`. A new meter counts from 0. When you replace a meter, first type the last reading of the old one, with the day before.
+- A reading that is lower than the last one asks `New meter, or a mistake?`. A new meter counts from 0. When you replace a meter, first type the last reading of the old one, with the day before. When the app has no reading of the old meter, tick `New meter, it started at 0` at the first reading of the new one. Do this also before you import a history with a replaced meter.
 - Of two readings on one day, the last one counts. Both are kept. To correct a reading, type it again with the same date.
 - `Import a CSV file` takes the columns `date;meter;reading`, with the meters added first. The same file twice changes nothing. A file with a wrong line saves nothing.
 - `Rows that a meter counts` connects a usage row of a saved calculation to a meter, or to one meter less another. The units must be the same. A row that you rename loses its meter.

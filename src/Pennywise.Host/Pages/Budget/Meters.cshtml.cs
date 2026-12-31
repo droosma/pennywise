@@ -23,7 +23,12 @@ public sealed class LinkInput
     public long? Minus { get; set; }
 }
 
-public sealed record UsageRow(BudgetLine Line, string Block, string Name, string? Unit, MeterLink? Link);
+public sealed record UsageRow(BudgetLine Line, string Block, string Name, string? Unit, MeterLink? Link)
+{
+    public long? Meter { get; init; } = Link?.MeterId;
+
+    public long? Minus { get; init; } = Link?.MinusMeterId;
+}
 
 public sealed record ShownReading(Reading Reading, bool Replaced);
 
@@ -132,6 +137,7 @@ public sealed class MetersModel(BudgetStore budget, MeterStore store, SavedNotic
         Load();
         var meters = Shown.ToDictionary(shown => shown.Meter.Id, shown => shown.Meter);
         var changes = new List<(UsageRow Row, long? Meter, long? Minus)>();
+        var chosen = Rows.ToList();
         foreach (var input in rows)
         {
             var row = Rows.FirstOrDefault(other =>
@@ -139,6 +145,7 @@ public sealed class MetersModel(BudgetStore budget, MeterStore store, SavedNotic
             if (row is null || !Fits(input.Meter, row) || !Fits(input.Minus, row))
                 return BadRequest();
 
+            chosen[chosen.IndexOf(row)] = row with { Meter = input.Meter, Minus = input.Minus };
             if (input.Minus is not null && input.Meter is null)
                 Errors.Add($"{row.Block}, {row.Name}: choose the first meter too.");
             else if (input.Minus is not null && input.Minus == input.Meter)
@@ -148,7 +155,10 @@ public sealed class MetersModel(BudgetStore budget, MeterStore store, SavedNotic
         }
 
         if (Errors.Count > 0)
+        {
+            Rows = chosen;
             return Page();
+        }
 
         foreach (var (row, meter, minus) in changes)
             store.Connect(row.Line.Id, row.Block, row.Name, meter, minus);
@@ -199,7 +209,7 @@ public sealed class MetersModel(BudgetStore budget, MeterStore store, SavedNotic
             var (row, _) = meter.LastOrDefault(pair => pair.Reading == fall.Later || pair.Reading == fall.Earlier);
             var at = row ?? meter.First().Row;
             problems.Add(new RowError(at.Line,
-                $"Line {at.Line}: {at.Meter} goes down on {Dutch.Date(fall.Later.Date)}. For a new meter, type it by hand first."));
+                $"Line {at.Line}: {at.Meter} goes down on {Dutch.Date(fall.Later.Date)}. For a new meter, type its first reading and tick “New meter”."));
         }
 
         if (problems.Count > 0)
