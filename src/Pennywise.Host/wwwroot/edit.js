@@ -158,12 +158,14 @@
       const every = Number(value('Every')) * (value('Unit') === 'years' ? 12 : 1);
       const monthly = value('Unit') === 'weeks' || every <= 1 || add.elements.Kind.value !== 'Bill';
       add.querySelector('[data-month]').hidden = monthly;
-      if (monthly) add.elements.Month.value = '';
       preview.hidden = !group || !name || year === null;
       preview.textContent = preview.hidden ? '' : `${[group, name, value('Part')].filter(Boolean).join(' > ')}, ${euro(year).replace('€ ', '€\u00a0')} per year`;
     };
     add.addEventListener('input', show);
     add.addEventListener('change', show);
+    add.addEventListener('submit', () => {
+      if (add.querySelector('[data-month]').hidden) add.elements.Month.value = '';
+    });
     show();
   }
 }

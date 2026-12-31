@@ -100,7 +100,11 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
 
         var takesMonth = line.Kind == LineKind.Bill && !errors.ContainsKey("Every") && rhythm.Months > 1;
-        var pot = ReadPot(line, form, takesMonth, errors);
+        var readable = !errors.ContainsKey("Amount") && !errors.ContainsKey("Every") && !errors.ContainsKey("From");
+        var asSaved = readable && from <= Today
+            ? AmountUpdate.Apply([line], [new NewAmount(line.Id, new AmountVersion(amount, rhythm, from))]).Single()
+            : line;
+        var pot = ReadPot(line, form, takesMonth, errors, asSaved);
         if (errors.Count > 0)
         {
             Show(line, form, errors, []);
@@ -164,7 +168,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
 
         OpenGroups.UnionWith(form.Open);
         var errors = new Dictionary<string, string>();
-        var pot = ReadPot(line, form, Float.NeedsDueMonth(line, Today), errors);
+        var pot = ReadPot(line, form, Float.NeedsDueMonth(line, Today), errors, line);
         if (errors.Count > 0)
         {
             var from = DefaultFrom(line);
@@ -291,7 +295,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         new(line.Id, form, offers, errors, messages, open, Date, Calculated.Contains(line.Id), Months.Of(line),
             PotFields.TakesSetAside(line, Today) ? Book.SetAsideOf(line, Today) : null, open ? _focus : null);
 
-    private PotSettings? ReadPot(BudgetLine line, RowForm form, bool takesMonth, Dictionary<string, string> errors)
+    private PotSettings? ReadPot(BudgetLine line, RowForm form, bool takesMonth, Dictionary<string, string> errors,
+        BudgetLine asSaved)
     {
         var months = new Dictionary<long, int?>();
         if (PotFields.MonthChanged(form.Month, form.OpenedMonth))
@@ -299,7 +304,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             var month = PotFields.Month(form.Month, errors);
             if (!errors.ContainsKey("Month"))
             {
-                if (month is not null && !takesMonth)
+                if (month is not null && !takesMonth && !errors.ContainsKey("Every"))
                     errors["Month"] = PotFields.MonthRefused;
                 else
                     months[line.Id] = month;
@@ -308,8 +313,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
 
         var starts = new Dictionary<long, ReserveStart>();
         if (PotFields.TakesSetAside(line, Today)
-            && PotFields.Start(form.SetAside, form.OpenedSetAside, form.Confirmed, Book.SetAsideOf(line, Today), Today, errors)
-                is { } start)
+            && PotFields.Start(form.SetAside, form.OpenedSetAside, form.Confirmed,
+                Book.SetAsideOf(line, Today) with { FullYear = Reserves.FullYear(asSaved, Today) }, Today, errors) is { } start)
             starts[line.Id] = start;
 
         return months.Count == 0 && starts.Count == 0 ? null : new PotSettings(null, starts, months);
