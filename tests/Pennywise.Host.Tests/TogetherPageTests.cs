@@ -390,24 +390,6 @@ public sealed class TogetherPageTests : IDisposable
     }
 
     [Fact]
-    public async Task Money_from_savings_is_proposed_from_that_account()
-    {
-        var browser = await SignedIn();
-        Store.AddAccount(Savings, "Holiday", AccountKind.Pot, "joint");
-        await Import(browser, Out("01-03-2026", "640,00", 1, "Holiday park"),
-            Row("01-03-2026", "Bijschrijvingen", "640,00", Savings, "Household"));
-
-        var listed = await Get(browser);
-
-        Assert.Contains("<h2>Paid from your savings</h2>", listed);
-        var ask = Assert.Single(TogetherForms.Asks(listed));
-        Assert.Equal("Holiday park € 640,00, paid with money from Holiday € 640,00 on the same day", ask.Label);
-        Assert.Contains(": paid from Holiday</p>", await TogetherForms.Yes(browser, ask));
-        Assert.Empty(Store.Unplaced());
-        Assert.Contains(Store.Payments().SelectMany(payment => payment.Parts), part => part.Reason == "Paid from Holiday");
-    }
-
-    [Fact]
     public async Task Names_with_HTML_are_shown_as_text()
     {
         var browser = await SignedIn();

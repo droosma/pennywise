@@ -17,8 +17,12 @@ public static class Fits
     public const string PaysPart = "pays a part of this cost";
 
     private const int Most = 4;
+    private const int MostMoved = 3;
     private const int ShortestWord = 4;
+    private const int ShortestName = 3;
     private const decimal Off = 0.02m;
+
+    private static readonly string[] Joining = ["and", "for", "the", "van", "voor", "het"];
 
     public static IReadOnlyList<LineChoice> Choices(IReadOnlyList<BudgetLine> lines, DateOnly date)
     {
@@ -37,6 +41,60 @@ public static class Fits
         return choices;
     }
 
+    public static IReadOnlyList<Fit> Moved(
+        Question question, string account, IReadOnlyList<BudgetLine> lines, IReadOnlyList<PlacedExample> earlier,
+        Naming naming)
+    {
+        var latest = question.Latest.Transaction;
+        var asked = question.ForModel(naming);
+        var choices = Choices(lines, latest.Date);
+        var found = new List<Fit>();
+        var last = earlier.FirstOrDefault(example => SameParty(latest, asked.Holder, example));
+        var party = $"{naming.Of(latest).Title} {latest.CounterName}";
+
+        if (latest.Amount < 0)
+        {
+            AddLast();
+            foreach (var name in new[] { party, account })
+            {
+                var said = NamesIn(name);
+                foreach (var choice in choices.Where(choice => NamesIn($"{choice.Words} {choice.Group}").Overlaps(said)))
+                    Add(found, choices, choice.LineIds, NameFits, 2);
+            }
+
+            AddKind(LineKind.Saving, "saved for", 3);
+            AddSameAmount(found, choices, latest.Amount, 4);
+        }
+        else
+        {
+            var costs = lines.Where(line => LineCosts.IsCost(line.Kind)).Select(line => line.Id).ToHashSet();
+            var said = WordsOf($"{latest.Description} {party}");
+            foreach (var choice in choices.Where(choice =>
+                choice.LineIds.All(costs.Contains) && WordsOf($"{choice.Words} {choice.Group}").Overlaps(said)))
+            {
+                Add(found, choices, choice.LineIds, PaysPart, 1);
+            }
+
+            AddLast();
+            AddKind(LineKind.Refund, "money that comes back", 3);
+        }
+
+        return found.Take(MostMoved).ToList();
+
+        void AddLast()
+        {
+            if (last is { Kind: ProposalKind.Lines })
+                Add(found, choices, last.LineIds, LastTime, 1);
+        }
+
+        void AddKind(LineKind kind, string why, int order)
+        {
+            var ids = lines.Where(line => line.Kind == kind).Select(line => line.Id).ToHashSet();
+            foreach (var choice in choices.Where(choice => choice.LineIds.All(ids.Contains)))
+                Add(found, choices, choice.LineIds, why, order);
+        }
+    }
+
     public static IReadOnlyList<Fit> For(
         Question question, IReadOnlyList<BudgetLine> lines, IReadOnlyList<PlacedExample> earlier, Proposal? proposal,
         Naming naming)
@@ -47,10 +105,10 @@ public static class Fits
         var found = new List<Fit>();
 
         if (earlier.FirstOrDefault(example => SameParty(latest, asked.Holder, example)) is { Kind: ProposalKind.Lines } last)
-            Add(last.LineIds, LastTime, 1);
+            Add(found, choices, last.LineIds, LastTime, 1);
 
         if (proposal is { Kind: ProposalKind.Lines })
-            Add(proposal.LineIds, Guess, 2);
+            Add(found, choices, proposal.LineIds, Guess, 2);
 
         var said = WordsOf(latest.Description);
         var named = choices.Where(choice => WordsOf(choice.Words).Overlaps(said)).ToList();
@@ -58,41 +116,46 @@ public static class Fits
         {
             var costs = lines.Where(line => LineCosts.IsCost(line.Kind)).Select(line => line.Id).ToHashSet();
             foreach (var choice in named.Where(choice => choice.LineIds.All(costs.Contains)))
-                Add(choice.LineIds, PaysPart, 3);
+                Add(found, choices, choice.LineIds, PaysPart, 3);
         }
 
-        var paid = Math.Abs(latest.Amount);
+        AddSameAmount(found, choices, latest.Amount, 3);
+        foreach (var choice in named)
+            Add(found, choices, choice.LineIds, NameFits, 4);
+
+        return found.Take(Most).ToList();
+    }
+
+    private static void AddSameAmount(List<Fit> found, IReadOnlyList<LineChoice> choices, decimal amount, int order)
+    {
+        var paid = Math.Abs(amount);
         foreach (var choice in choices
             .Where(choice => choice.Amount is { Amount: not 0m } version
                 && Math.Abs(paid - Math.Abs(version.Amount)) <= Math.Abs(version.Amount) * Off)
             .OrderBy(choice => Math.Abs(paid - Math.Abs(choice.Amount!.Amount))))
         {
-            Add(choice.LineIds, SameAmount, 3);
+            Add(found, choices, choice.LineIds, SameAmount, order);
         }
+    }
 
-        foreach (var choice in named)
-            Add(choice.LineIds, NameFits, 4);
+    private static void Add(
+        List<Fit> found, IReadOnlyList<LineChoice> choices, IReadOnlyList<long> ids, string why, int order)
+    {
+        var wanted = ids.ToHashSet();
+        if (wanted.Count == 0 || found.Any(fit => wanted.SetEquals(fit.LineIds)))
+            return;
 
-        return found.Take(Most).ToList();
-
-        void Add(IReadOnlyList<long> ids, string why, int order)
+        if (choices.FirstOrDefault(choice => wanted.SetEquals(choice.LineIds)) is { } whole)
         {
-            var wanted = ids.ToHashSet();
-            if (wanted.Count == 0 || found.Any(fit => wanted.SetEquals(fit.LineIds)))
-                return;
-
-            if (choices.FirstOrDefault(choice => wanted.SetEquals(choice.LineIds)) is { } whole)
-            {
-                found.Add(new Fit(whole.LineIds, whole.Name, why, order));
-                return;
-            }
-
-            var singles = ids.Distinct()
-                .Select(id => choices.FirstOrDefault(choice => choice.LineIds.Count == 1 && choice.LineIds[0] == id))
-                .ToList();
-            if (singles.All(choice => choice is not null))
-                found.Add(new Fit(ids, string.Join(" and ", singles.Select(choice => choice!.Name)), why, order));
+            found.Add(new Fit(whole.LineIds, whole.Name, why, order));
+            return;
         }
+
+        var singles = ids.Distinct()
+            .Select(id => choices.FirstOrDefault(choice => choice.LineIds.Count == 1 && choice.LineIds[0] == id))
+            .ToList();
+        if (singles.All(choice => choice is not null))
+            found.Add(new Fit(ids, string.Join(" and ", singles.Select(choice => choice!.Name)), why, order));
     }
 
     private static LineChoice Choice(List<BudgetLine> parts, string name, string words, DateOnly date)
@@ -121,7 +184,10 @@ public static class Fits
                 || string.Equals(payment.CounterName, example.BankName, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static HashSet<string> WordsOf(string text)
+    private static HashSet<string> NamesIn(string text) =>
+        WordsOf(text, ShortestName).Except(Joining).ToHashSet();
+
+    private static HashSet<string> WordsOf(string text, int shortest = ShortestWord)
     {
         var plain = new StringBuilder();
         foreach (var letter in text.Normalize(NormalizationForm.FormD))
@@ -131,7 +197,7 @@ public static class Fits
         }
 
         return plain.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(word => word.Length >= ShortestWord)
+            .Where(word => word.Length >= shortest)
             .ToHashSet();
     }
 }

@@ -4,6 +4,8 @@ public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, D
 {
     public decimal OwnCosts => Paid - CameBack;
 
+    public LineKind Kind { get; init; }
+
     public static bool IsCost(LineKind kind) => kind != LineKind.Refund;
 
     public static LineCosts? Of(PaymentList list, BudgetLine line, DateOnly? from, DateOnly? until, DateOnly today)
@@ -19,7 +21,7 @@ public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, D
 
         return new LineCosts(
             -amounts.Where(amount => amount < 0).Sum(), amounts.Where(amount => amount > 0).Sum(),
-            BudgetOver(line, start, end), start, end);
+            BudgetOver(line, start, end), start, end) { Kind = line.Kind };
     }
 
     private static DateOnly FirstOfMonth(DateOnly date) => new(date.Year, date.Month, 1);

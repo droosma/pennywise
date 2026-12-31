@@ -5,13 +5,27 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Transactions;
 
+public sealed record LineButton(string Value, string Name, string Where, string Find);
+
+public sealed record WhatFor(
+    IReadOnlyList<LineButton> Best, IReadOnlyList<LineButton> All, IReadOnlyList<string> Deposits, bool? Always);
+
 [ExpiredForm]
 public sealed class TogetherModel(
     TogetherProposals proposals, SettlementStore settlements, TransactionStore store, OpenQuestions open,
     ProposalStore thoughts, TogetherVisits visits, SavedNotices notices,
-    BankNames names) : PageModel
+    BankNames names, BudgetStore budget, RuleStore rules, Users users, DepositReader deposits,
+    Importer importer) : PageModel
 {
+    private const string LinesChoice = "lines:";
+    private const string DepositChoice = "deposit:";
+    private const string OutsideChoice = "outside";
+
     private HashSet<long> _unplaced = [];
+
+    private HashSet<long> _said = [];
+
+    private PlacementWords _lines = null!;
 
     private IReadOnlySet<string> _declined = new HashSet<string>();
 
@@ -27,7 +41,7 @@ public sealed class TogetherModel(
 
     public (string Guess, string Message)? Refused { get; private set; }
 
-    public bool Open(Guess guess, long payment) => Visit.Open(guess, payment, _unplaced, _declined);
+    public bool Open(Guess guess, long payment) => Visit.Open(guess, payment, _unplaced, _declined, _said);
 
     public IReadOnlyList<long> Open(Guess guess) =>
         guess.Payments.Select(payment => payment.Id).Where(id => Open(guess, id)).ToList();
@@ -56,6 +70,7 @@ public sealed class TogetherModel(
     {
         if (visits.Find(visit) is not { } found
             || found.Guesses.FirstOrDefault(guess => guess.Key == item) is not { } guess
+            || guess.Moved is not null
             || answer is not ("yes" or "no"))
             return Old();
 
@@ -100,6 +115,154 @@ public sealed class TogetherModel(
         }
     }
 
+    public WhatFor AskFor(Moved moved)
+    {
+        var question = QuestionOf(moved);
+        var latest = question.Latest.Transaction;
+        var earlier = Core.Questions.Examples(
+            store.Payments().Where(payment => payment.Id != moved.Payment.Id).ToList(), _lines.Naming);
+        var choices = Fits.Choices(_lines.Lines, latest.Date);
+        var best = Fits.Moved(question, Words.Accounts(moved), _lines.Lines, earlier, _lines.Naming)
+            .Select(fit =>
+            {
+                var first = _lines.Lines.First(line => line.Id == fit.LineIds[0]);
+                return Button(fit.LineIds, fit.Name, first.Group, first.Owner);
+            })
+            .ToList();
+        return new WhatFor(
+            best,
+            choices.Select(choice => Button(choice.LineIds, choice.Name, choice.Group, choice.Owner)).ToList(),
+            DepositsFor(moved),
+            question.Conditions is null ? null : ByItself(question));
+    }
+
+    public IActionResult OnPostFor(string? visit, string? item, string? choice, bool always)
+    {
+        if (visits.Find(visit) is not { } found
+            || found.Guesses.FirstOrDefault(guess => guess.Key == item) is not { Moved: { } moved } guess
+            || choice is null)
+            return Old();
+
+        lock (found)
+        {
+            Visit = found;
+            Words = new TogetherWords(store.Accounts(), names.Read());
+            Look();
+            if (Open(guess, moved.Payment.Id))
+            {
+                try
+                {
+                    if (Say(guess, moved, choice, always) is not { } answer)
+                        return Old();
+
+                    found.Answers.Add(answer);
+                }
+                catch (InvalidOperationException refused)
+                {
+                    found.Refused = (guess.Key, refused.Message);
+                    return Back(visit!, Anchor(found, guess, null));
+                }
+                catch (ArgumentException)
+                {
+                    return Old();
+                }
+            }
+
+            Look();
+            return Back(visit!, Next(found, guess, null));
+        }
+    }
+
+    private static Question QuestionOf(Moved moved) => Core.Questions.Group(
+        [new OpenPayment(moved.Payment.Id, moved.Payment.AccountId, moved.Payment.Transaction)])[0];
+
+    private static bool ByItself(Question question) =>
+        !string.IsNullOrWhiteSpace(question.Latest.Transaction.CreditorId);
+
+    private LineButton Button(IReadOnlyList<long> ids, string name, string group, string owner)
+    {
+        var where = owner == BudgetView.Joint ? group : $"{group} · {AccountForm.Label(AccountForm.Owners(users), owner)}";
+        return new LineButton(LinesChoice + string.Join(',', ids), name, where, $"{name} {group}");
+    }
+
+    private IReadOnlyList<string> DepositsFor(Moved moved)
+    {
+        var joint = store.Accounts()
+            .Any(account => account.Id == moved.Payment.AccountId && account.Kind == AccountKind.Joint);
+        if (!joint || moved.Payment.Transaction.Amount <= 0 || deposits.Persons() is not { Count: > 0 } persons)
+            return [];
+
+        var fits = deposits.Payers()(moved.Payment.Transaction).Where(persons.Contains).ToList();
+        return fits.Count > 0 ? fits : persons;
+    }
+
+    private GroupAnswer? Say(Guess guess, Moved moved, string choice, bool always)
+    {
+        var payment = moved.Payment.Transaction;
+        var question = QuestionOf(moved);
+        RuleTarget target;
+        Placement? placement;
+        AmountRange? amounts = null;
+        string meaning;
+        if (choice.StartsWith(LinesChoice, StringComparison.Ordinal))
+        {
+            var ids = choice[LinesChoice.Length..].Split(',')
+                .Select(id => long.TryParse(id, out var line) ? line : 0)
+                .ToList();
+            if (Rules.Running(ids, _lines.Lines, payment.Date) is not { } chosen || chosen.Count != ids.Count)
+                return null;
+
+            target = new RuleTarget.Lines(chosen.Select(line => line.Id).ToList());
+            placement = new Placement.OnLines(Split.ByBudget(payment.Amount, chosen, payment.Date));
+            meaning = string.Join(" and ", chosen.Select(line => _lines.Line(line.Id)));
+        }
+        else if (choice.StartsWith(DepositChoice, StringComparison.Ordinal))
+        {
+            var person = choice[DepositChoice.Length..];
+            if (!DepositsFor(moved).Contains(person))
+                return null;
+
+            target = new RuleTarget.Deposit(person);
+            placement = new Placement.Deposit(person, DepositMatch.MonthOf(payment.Date, payment.Description));
+            amounts = new AmountRange(
+                Math.Floor(payment.Amount * 90) / 100, Math.Ceiling(payment.Amount * 110) / 100);
+            meaning = $"monthly deposit of {person}";
+        }
+        else if (choice == OutsideChoice)
+        {
+            var reason = Words.Outside(moved);
+            target = new RuleTarget.Outside(reason);
+            placement = moved.Earlier ? null : new Placement.Outside(reason);
+            meaning = "not in the budget";
+        }
+        else
+        {
+            return null;
+        }
+
+        var rule = always && question.Conditions is { } conditions
+            ? conditions with { Target = target, Amounts = amounts }
+            : null;
+        if (store.SayWhatFor(moved, placement, rule, CurrentUser.From(User)!.Id) is not { } said)
+            throw new InvalidOperationException("This payment is answered already. Nothing is changed.");
+
+        thoughts.Forget(Core.Questions.Key(question));
+        if (rule is not null)
+        {
+            importer.PlaceUnplaced();
+            meaning += rules.All().Any(known => Rules.SameConditions(known, rule))
+                ? ". From now on this is done by itself"
+                : "";
+        }
+
+        return new GroupAnswer(
+            Guid.NewGuid().ToString("N"), guess.Key, true, [moved.Payment.Id], [], [], [])
+        {
+            SaidFor = said,
+            Meaning = meaning,
+        };
+    }
+
     public IActionResult OnPostUndo(string? visit, string? answer, long? month)
     {
         if (visits.Find(visit) is not { } found)
@@ -111,6 +274,18 @@ public sealed class TogetherModel(
                 return Old();
 
             var guess = found.Guesses.Single(guess => guess.Key == given.Guess);
+            if (given.SaidFor is { } said)
+            {
+                if (!store.TakeBack(said))
+                {
+                    found.Refused = (guess.Key, "Not undone: somebody changed this payment after it. Nothing is changed.");
+                    return Back(visit!, Anchor(found, guess, null));
+                }
+
+                found.Answers.Remove(given);
+                return Back(visit!, Anchor(found, guess, null));
+            }
+
             if (month is { } asked && !given.Payments.Contains(asked))
                 return Back(visit!, Anchor(found, guess, asked));
 
@@ -186,6 +361,8 @@ public sealed class TogetherModel(
     {
         _unplaced = store.Unplaced().Select(payment => payment.Id).ToHashSet();
         _declined = settlements.Declined();
+        _said = store.Linked().Select(link => link.PaymentId).ToHashSet();
+        _lines = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
     }
 
     private string Next(TogetherVisit visit, Guess answered, long? month)

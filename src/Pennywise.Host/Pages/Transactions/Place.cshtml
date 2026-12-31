@@ -43,6 +43,10 @@
 <tr><td class="what">Not placed yet</td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
 </tbody></table>
+@if (Model.PaidWith is { } paidWith)
+{
+<p>@paidWith</p>
+}
 @if (Model.Words.AboveLines(Model.Payment) is { } above)
 {
 <p>@above</p>
