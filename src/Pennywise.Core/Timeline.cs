@@ -4,18 +4,25 @@ public sealed record Lane(long AccountId, bool Wide);
 
 public sealed record TimelinePayment(long Id, long AccountId, DateOnly Date, decimal Amount, long? OtherAccountId);
 
-public sealed record TimelineItem(long PaymentId, int Lane, DateOnly Date, decimal Amount, long? OtherAccountId);
+public sealed record TimelineItem(long PaymentId, int Lane, DateOnly Date, decimal Amount, long? OtherAccountId)
+{
+    public IReadOnlyList<long> PaymentIds { get; init; } = [PaymentId];
+}
 
 public sealed record TimelineLeg(int Lane, decimal Amount, DateOnly Date, IReadOnlyList<long> PaymentIds);
 
 public abstract record TimelineRow(DateOnly Date)
 {
     public abstract IEnumerable<long> PaymentIds { get; }
+
+    public abstract long LastDrawn { get; }
 }
 
 public sealed record PaymentsRow(DateOnly Date, IReadOnlyList<TimelineItem> Items) : TimelineRow(Date)
 {
-    public override IEnumerable<long> PaymentIds => Items.Select(item => item.PaymentId);
+    public override IEnumerable<long> PaymentIds => Items.SelectMany(item => item.PaymentIds);
+
+    public override long LastDrawn => Items[^1].PaymentId;
 }
 
 public sealed record MovesRow(DateOnly Date, int From, IReadOnlyList<TimelineLeg> Legs) : TimelineRow(Date)
@@ -23,6 +30,8 @@ public sealed record MovesRow(DateOnly Date, int From, IReadOnlyList<TimelineLeg
     public decimal Total => Legs.Sum(leg => leg.Amount);
 
     public override IEnumerable<long> PaymentIds => Legs.SelectMany(leg => leg.PaymentIds);
+
+    public override long LastDrawn => Legs[^1].PaymentIds[0];
 }
 
 public sealed record Timeline(IReadOnlyList<TimelineRow> Rows, IReadOnlyList<long> LeftOut)
@@ -73,9 +82,9 @@ public sealed record Timeline(IReadOnlyList<TimelineRow> Rows, IReadOnlyList<lon
             if (from is { } a && to is { } b)
                 moves.Add((move, a, b));
             else if (from is { } only)
-                items.AddRange(Stubs(move, only, -move.Amount, move.To));
+                items.Add(Stub(move, move.Ids[0], only, -move.Amount, move.To));
             else if (to is { } reached)
-                items.AddRange(Stubs(move, reached, move.Amount, move.From));
+                items.Add(Stub(move, move.Ids[^1], reached, move.Amount, move.From));
             else
                 leftOut.AddRange(move.Ids);
         }
@@ -117,8 +126,8 @@ public sealed record Timeline(IReadOnlyList<TimelineRow> Rows, IReadOnlyList<lon
 
     private static DateOnly Month(DateOnly date) => new(date.Year, date.Month, 1);
 
-    private static IEnumerable<TimelineItem> Stubs(Move move, int lane, decimal amount, long other) =>
-        [new TimelineItem(move.Ids[0], lane, move.Date, amount, other)];
+    private static TimelineItem Stub(Move move, long shown, int lane, decimal amount, long other) =>
+        new(shown, lane, move.Date, amount, other) { PaymentIds = move.Ids };
 
     private static IEnumerable<Move> Paired(IEnumerable<TimelinePayment> moved)
     {
@@ -198,7 +207,7 @@ public sealed record Timeline(IReadOnlyList<TimelineRow> Rows, IReadOnlyList<lon
             if (move is null || holder is null)
                 continue;
 
-            var item = holder.Items.First(item => item.PaymentId == link.PaymentId);
+            var item = holder.Items.First(item => item.PaymentIds.Contains(link.PaymentId));
             var left = holder.Items.Where(other => other != item).ToList();
             var at = rows.IndexOf(holder);
             if (left.Count == 0)

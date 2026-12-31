@@ -66,7 +66,8 @@ public sealed class TimelineModel(
         (Open, Focus) = (open, rij);
 
         var today = BudgetForms.Today(time);
-        var payments = Filter.LineId is null && Filter.LineIds is null ? Transactions.Payments() : counted.Read();
+        var stored = Transactions.Payments();
+        var payments = Filter.LineId is null && Filter.LineIds is null ? stored : counted.Read();
         Empty = payments.Count == 0;
         var list = PaymentList.Of(payments, Filter, Words.Naming, AllLines);
         _listed = list.Rows.ToDictionary(row => row.Payment.Id);
@@ -101,7 +102,7 @@ public sealed class TimelineModel(
 
         var histories = Drawing.Lanes
             .Select(lane => (
-                History: AccountHistory.Of(lane.Account, Accounts, payments, files.GetValueOrDefault(lane.Account.Id) ?? []),
+                History: AccountHistory.Of(lane.Account, Accounts, stored, files.GetValueOrDefault(lane.Account.Id) ?? []),
                 Typed: (IReadOnlyList<Balance>)balances.All(lane.Account.Id)))
             .ToList();
         Months = Drawn.Select(row => row.NewMonth).OfType<DateOnly>().Distinct().ToDictionary(month => month, month =>
