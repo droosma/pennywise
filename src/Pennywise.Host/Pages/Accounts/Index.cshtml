@@ -69,7 +69,7 @@ else
 <summary><span class="nm">@account.Name<small>@row.Role</small></span><span class="n was">@Dutch.Amount(year.Start!.Amount)</span><span class="n now">@Dutch.Amount(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span></summary>
 <div class="txmore">
 <p>@BalanceWords.Counted(now)</p>
-<p>@BalanceWords.Counted(year.Start!, "1 January is counted")</p>
+<p>@BalanceWords.Counted(year.Start!, $"{Dutch.Euro(year.Start!.Amount)} on 1 January is counted")</p>
 @foreach (var said in BalanceWords.Statement(year.Coverage))
 {
 <p>@said</p>

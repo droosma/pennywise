@@ -16,12 +16,13 @@ public static class BalanceWords
             ];
 
         List<string> words = [];
-        if (coverage is { Cover: StatementCover.Part, Stated: { } stated })
+        if (coverage is { Short: true, Stated: { } stated })
             words.Add($"The statement of this account does not cover the whole period: it runs from {Dutch.Date(stated.First)} " +
                 $"to {Dutch.Date(stated.Last)}. Outside it Pennywise counts the transfers that the other statements show, " +
                 $"so {NotInIt}.");
         words.AddRange(coverage.Gaps.Select(gap =>
-            $"The statement has no payments from {Dutch.Date(gap.First)} to {Dutch.Date(gap.Last)}."));
+            $"The statement has no payments from {Dutch.Date(gap.First)} to {Dutch.Date(gap.Last)}. In that time " +
+            $"Pennywise counts the transfers that the other statements show, so {NotInIt}."));
 
         return words;
     }
