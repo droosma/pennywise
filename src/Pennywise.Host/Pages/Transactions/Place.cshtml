@@ -27,7 +27,7 @@
 <partial name="_PaidFor" model="(Model.Words.Naming, Model.Question)" />
 @{
     await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, Model.Payment.Id, row,
-        $"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}"));
+        $"/transacties/anders/{Model.Payment.Id}?{(Model.Active is { Split.Count: > 0 } ? "split=true&" : "")}terug={Uri.EscapeDataString(Model.Back)}"));
 }
 <table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
