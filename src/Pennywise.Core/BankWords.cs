@@ -182,7 +182,7 @@ public static partial class BankWords
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex NamePart();
 
-    [GeneratedRegex("^(?:hr|dhr|mw|mevr|mevrouw|mr|mrs|en|eo|cj)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("^(?:hr|dhr|mw|mevr|mevrouw|mr|mrs|en|eo|of|cj)$", RegexOptions.IgnoreCase)]
     private static partial Regex Address();
 
     [GeneratedRegex(@"\b(?:vvd|vervaldatum|vervaldag)\b\.?\s*:?\s*(?<date>\d{1,2}[-/.]\d{1,2}[-/.]\d{4})",
@@ -203,7 +203,7 @@ public static partial class BankWords
 
     [GeneratedRegex(
         @"\b(?:(?:betalings|machtigings)?kenmerk|(?:factuur|klant|verzamel|polis|relatie|machtigings) ?(?:nr|nummer)|" +
-        @"machtiging|mandaat|incassant|referentie)\b\.?(?: ?(?:id|nr|nummer)\b\.?)? ?:? ?(?:[^\s\d]*\d\S*(?: |$))*",
+        @"machtiging|mandaat|incassant|referentie)(?:id|nr|nummer)?\b\.?(?: ?(?:id|nr|nummer)\b\.?)? ?:? ?(?:[^\s\d]*\d\S*(?: |$))*",
         RegexOptions.IgnoreCase)]
     private static partial Regex Labelled();
 }
