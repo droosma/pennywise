@@ -79,6 +79,8 @@ public sealed class TransactionStore(Database database)
         if (account is null || (long)history.ExecuteScalar()! != 0)
             return false;
 
+        SettlementStore.TakeApartAll(connection, transaction,
+            "SELECT transaction_id FROM allocation WHERE other_account_id = $id", ("$id", id));
         Execute(connection, transaction, "DELETE FROM allocation WHERE transaction_id IN " +
             "(SELECT transaction_id FROM allocation WHERE other_account_id = $id)", ("$id", id));
         Execute(connection, transaction, "DELETE FROM rule WHERE other_account_id = $id", ("$id", id));
