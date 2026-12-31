@@ -159,7 +159,7 @@ else
             .Where(line => (group is null || Same(line.Group, group)) && Same(line.Name, name))
             .Select(line => line.Part).OfType<string>()).Distinct();
         var known = System.Text.Json.JsonSerializer.Serialize(lines.Select(line => new[] { line.Group, line.Name, line.Part }));
-<form class="add" method="post" action="/budget/regel" data-add data-lines="@known" data-persons="@System.Text.Json.JsonSerializer.Serialize(Model.Persons)">
+<form class="addline" method="post" action="/budget/regel" data-add data-lines="@known" data-persons="@System.Text.Json.JsonSerializer.Serialize(Model.Persons)">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
 <input type="hidden" name="Back" value="@form.Back">

@@ -118,19 +118,19 @@ input.n { font-weight: 650; }
 .rawtext { margin-top: 6px; grid-column: 1 / -1; font-size: .875rem; color: var(--muted); } .rawtext summary { cursor: pointer; min-height: 32px; } .rawtext code { overflow-wrap: anywhere; }
 
 /* The form for a new budget line */
-.add { display: grid; gap: 14px; max-width: 40rem; }
-.add label { display: grid; gap: 2px; font-weight: 600; }
-.add label small { font-size: .875rem; font-weight: 400; color: var(--muted); }
-.add textarea { max-width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font: inherit; color: var(--ink); background: var(--ground); }
-.add .pair { display: flex; flex-wrap: wrap; gap: 12px; }
-.add .pair > * { flex: 1 1 10rem; }
-.add fieldset { margin: 0; padding: 0; border: 0; }
-.add legend { padding: 0; font-weight: 600; }
-.add label.option { gap: 0 8px; font-weight: 400; }
-.add summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
-.add .error { margin: -8px 0 0; font-weight: 600; color: var(--trouble); }
-.add .preview { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--band); font-weight: 650; overflow-wrap: anywhere; }
-.add button { justify-self: start; }
+.addline { display: grid; gap: 14px; max-width: 40rem; }
+.addline label { display: grid; gap: 2px; font-weight: 600; }
+.addline label small { font-size: .875rem; font-weight: 400; color: var(--muted); }
+.addline textarea { max-width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font: inherit; color: var(--ink); background: var(--ground); }
+.addline .pair { display: flex; flex-wrap: wrap; gap: 12px; }
+.addline .pair > * { flex: 1 1 10rem; }
+.addline fieldset { margin: 0; padding: 0; border: 0; }
+.addline legend { padding: 0; font-weight: 600; }
+.addline label.option { gap: 0 8px; font-weight: 400; }
+.addline summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
+.addline .error { margin: -8px 0 0; font-weight: 600; color: var(--trouble); }
+.addline .preview { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--band); font-weight: 650; overflow-wrap: anywhere; }
+.addline button { justify-self: start; }
 .ledger summary[id] { scroll-margin-top: 14rem; }
 .ledger .addto { margin: 0; padding: 0 12px 0 33px; overflow-wrap: anywhere; }
 .ledger .addto a { display: inline-flex; align-items: center; min-height: 44px; }
