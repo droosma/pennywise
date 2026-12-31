@@ -681,7 +681,6 @@ button:disabled { opacity: .4; cursor: default; }
 }
 
 /* two payments that belong together: one small question each, nothing is chosen beforehand */
-.pairs + .question { margin-top: 28px; }
 .pairs { margin: 26px 0 0; } .pairs h2 { margin: 0; } .pairs > p { margin: 0 0 8px; }
 .pairs ul { list-style: none; margin: 0; padding: 0; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; gap: 6px 32px; align-items: center; padding: 12px 0; border-top: 1px solid var(--rule); }
@@ -726,3 +725,4 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
 .news .why a { text-decoration: none; }
 .news .why a:hover, .news .why a.person { text-decoration: underline; }
 .news h3 a { display: inline-block; padding-block: 4px; }
+.pairs.above { margin: 0 0 28px; } .pairs.above .pair { grid-template-columns: minmax(0, 1fr); } .pairs.above .yn { justify-content: flex-start; }
