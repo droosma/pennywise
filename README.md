@@ -10,7 +10,9 @@ Your data stays on your own machine, in files that you can open without the app.
 
 Pennywise is in development. See [DESIGN.md](DESIGN.md) for the plan.
 
-The start page shows the bills account as a pot: the balance that you type, the bills that are coming, what is reserved for emergencies, the buffer and what has no purpose yet. [docs/pot.md](docs/pot.md) explains it.
+The start page shows the bills account as a pot: the balance that you type, the bills that are coming, what is reserved for emergencies, the buffer and what has no purpose yet. It also looks 12 months ahead and warns when the coming year does not fit, and it says what can make a number wrong. [docs/pot.md](docs/pot.md) explains it.
+
+<img src="site/assets/pot.png" alt="The start page of Pennywise on a phone, with made-up data: a balance of € 4.000, bills of € 1.415, reserves of € 955, a buffer of € 250 and € 1.380 with no purpose yet" width="320">
 
 For the budget, you can:
 
@@ -100,7 +102,7 @@ Pennywise makes these copies in the folder `copies`:
 | `<date>-daily.db` | One each day that Pennywise runs | The last 14 |
 | `<date>-before-<number>.db` | Before an update changes an existing database. `<number>` is the first new migration | The last 5 |
 
-If a daily copy fails, the start page says `De kopie is niet gelukt`. If the copy before an update fails, Pennywise does not start and does not change the database.
+If a daily copy fails, the start page says `The copy did not work`. If the copy before an update fails, Pennywise does not start and does not change the database.
 
 The copies are on the same machine, so they do not replace a backup.
 
