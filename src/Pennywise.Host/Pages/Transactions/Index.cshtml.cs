@@ -94,8 +94,8 @@ public sealed class IndexModel(
             Costs = LineCosts.Of(List, chosen, from, until, BudgetForms.Today(time));
         Pages = Math.Max(1, (List.Rows.Count + PageSize - 1) / PageSize);
         var at = List.Rows.Select((row, index) => (row.Payment.Id, index)).FirstOrDefault(found => found.Id == rij);
-        Number = int.TryParse(pagina, out var page) ? Math.Clamp(page, 1, Pages)
-            : at.Id != 0 ? (at.index / PageSize) + 1
+        Number = at.Id != 0 ? (at.index / PageSize) + 1
+            : int.TryParse(pagina, out var page) ? Math.Clamp(page, 1, Pages)
             : 1;
         Chips = ChipsFor(open.Count());
         Rows = new PaymentRows(
@@ -104,6 +104,8 @@ public sealed class IndexModel(
         {
             WithTransfers = Filter.Kind == PaymentKind.OwnAccounts || Filter.AccountId is not null,
             HiddenLine = Filter.LineId,
+            HiddenPerson = _owners.FirstOrDefault(known => known.Value == Filter.Owner).Label,
+            HiddenKind = Filter.Kind,
             Open = rij,
             Notice = Notice,
         };

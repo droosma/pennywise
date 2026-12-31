@@ -12,6 +12,10 @@ public sealed record PaymentRows(
 
     public long? HiddenLine { get; init; }
 
+    public string? HiddenPerson { get; init; }
+
+    public PaymentKind? HiddenKind { get; init; }
+
     public long? Open { get; init; }
 
     public Notice? Notice { get; init; }
@@ -25,6 +29,12 @@ public sealed record PaymentRows(
     public IReadOnlyDictionary<DateOnly, MonthTotal> Months => List.Months(WithTransfers).ToDictionary(total => total.Month);
 
     public RowShown Show(ListedPayment row)
+    {
+        var shown = Describe(row);
+        return shown.Person == HiddenPerson ? shown with { Person = null } : shown;
+    }
+
+    private RowShown Describe(ListedPayment row)
     {
         var parts = row.Parts;
         var payment = row.Payment.Transaction;
@@ -40,7 +50,7 @@ public sealed record PaymentRows(
         if (parts.All(part => part.OtherAccountId is not null))
         {
             var others = parts.Select(part => Words.Account(part.OtherAccountId!.Value)).Distinct();
-            return new RowShown("move", "moved between own accounts", null, string.Join(", ", others), "");
+            return new RowShown("move", HiddenKind == PaymentKind.OwnAccounts ? note : "moved between own accounts", null, string.Join(", ", others), "");
         }
 
         if (parts is [{ DepositPerson: { } person } deposit])
@@ -49,7 +59,7 @@ public sealed record PaymentRows(
         if (parts.All(part => part is { LineId: null, OtherAccountId: null, DepositPerson: null, Unknown: false }))
         {
             var reason = parts[0].Reason ?? "settled";
-            return new RowShown("out", note, null, "Not in the budget", reason);
+            return new RowShown("out", note, null, HiddenKind == PaymentKind.NotInTheBudget ? "" : "Not in the budget", reason);
         }
 
         var state = parts.Any(part => part.Unknown) ? "todo" : "";
