@@ -42,7 +42,7 @@ public sealed class SettlementStore(Database database)
 
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
-        var (amount, placed) = Seen(connection, transaction, paymentId);
+        var (amount, placed, _) = Seen(connection, transaction, paymentId);
         if (amount >= 0)
             throw new InvalidOperationException("Only money that went out can be paid for somebody.");
         if (placed is not null)
@@ -61,7 +61,7 @@ public sealed class SettlementStore(Database database)
         return Advances(connection, transaction).Where(advance => !Settlements.Closes(advance.Amount, advance.Back)).ToList();
     }
 
-    internal static void TakeApart(SqliteConnection connection, SqliteTransaction transaction, long groupId)
+    private static void TakeApart(SqliteConnection connection, SqliteTransaction transaction, long groupId)
     {
         using var unplace = Command(connection, transaction,
             "DELETE FROM allocation WHERE settlement_id IN " +
@@ -71,6 +71,23 @@ public sealed class SettlementStore(Database database)
         delete.ExecuteNonQuery();
     }
 
+    internal static void TakeApartAll(SqliteConnection connection, SqliteTransaction transaction, string payments,
+        params (string Name, object? Value)[] parameters)
+    {
+        var groups = new List<long>();
+        using (var command = Command(connection, transaction,
+            $"SELECT settlement_id FROM allocation WHERE settlement_id IS NOT NULL AND transaction_id IN ({payments}) " +
+            $"UNION SELECT settlement_id FROM settlement_member WHERE transaction_id IN ({payments})", parameters))
+        {
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                groups.Add(reader.GetInt64(0));
+        }
+
+        foreach (var group in groups)
+            TakeApart(connection, transaction, group);
+    }
+
     private static void Settle(SqliteConnection connection, SqliteTransaction transaction, Together group, string userId)
     {
         var account = group.With is PaidWith.FromPot or PaidWith.FromBills
@@ -78,6 +95,7 @@ public sealed class SettlementStore(Database database)
                 ?? throw new ArgumentException("Money from an own account needs that account.", nameof(group))
             : null;
         var placing = new List<(long Id, bool Transfer)>();
+        var recognised = new List<long>();
         foreach (var member in group.Others.Prepend(group.Payment))
         {
             var transfer = account is not null
@@ -85,9 +103,17 @@ public sealed class SettlementStore(Database database)
             if (group.With == PaidWith.FromBills && !transfer)
                 continue;
 
-            var (_, placed) = Seen(connection, transaction, member.Id);
+            var (_, placed, settled) = Seen(connection, transaction, member.Id);
             if (placed == true && (account is null || transfer))
+            {
+                if (settled is null)
+                    recognised.Add(member.Id);
+                else if (group.With != PaidWith.FromBills || settled != (nameof(PaidWith.FromBills), group.Payment.Id))
+                    throw new InvalidOperationException(PlacedAlready);
+
                 continue;
+            }
+
             if (placed is not null)
                 throw new InvalidOperationException(PlacedAlready);
 
@@ -99,6 +125,10 @@ public sealed class SettlementStore(Database database)
 
         var id = Add(connection, transaction, group.With.ToString(), group.Payment.Id, group.Difference, group.Person,
             null, userId);
+        foreach (var memberId in recognised)
+            Insert(connection, transaction,
+                "INSERT INTO settlement_member(transaction_id, settlement_id) VALUES ($id, $settlement)",
+                ("$id", memberId), ("$settlement", id));
         foreach (var (memberId, transfer) in placing)
         {
             Placement placement = account is null ? new Placement.Settled(id)
@@ -118,7 +148,7 @@ public sealed class SettlementStore(Database database)
         var came = 0m;
         foreach (var repayment in repayments)
         {
-            var (amount, placed) = Seen(connection, transaction, repayment.Id);
+            var (amount, placed, _) = Seen(connection, transaction, repayment.Id);
             if (amount <= 0)
                 throw new InvalidOperationException("Nothing is settled: only money that came in pays an advance back.");
             if (placed is not null)
@@ -146,15 +176,19 @@ public sealed class SettlementStore(Database database)
             ("$kind", kind), ("$payment", paymentId), ("$difference", Cents(difference)), ("$person", person),
             ("$advance", advanceId), ("$user", userId));
 
-    private static (decimal Amount, bool? AsTransfer) Seen(SqliteConnection connection, SqliteTransaction transaction,
-        long transactionId)
+    private static (decimal Amount, bool? AsTransfer, (string Kind, long PaymentId)? SettledIn) Seen(
+        SqliteConnection connection, SqliteTransaction transaction, long transactionId)
     {
         using var command = Command(connection, transaction,
-            "SELECT t.cents, a.transaction_id, a.other_account_id FROM bank_transaction t " +
-            "LEFT JOIN allocation a ON a.transaction_id = t.id WHERE t.id = $id LIMIT 1", ("$id", transactionId));
+            "SELECT t.cents, a.transaction_id, a.other_account_id, s.kind, s.payment_id FROM bank_transaction t " +
+            "LEFT JOIN allocation a ON a.transaction_id = t.id " +
+            "LEFT JOIN settlement_member m ON m.transaction_id = t.id " +
+            "LEFT JOIN settlement s ON s.id = coalesce(a.settlement_id, m.settlement_id) " +
+            "WHERE t.id = $id LIMIT 1", ("$id", transactionId));
         using var reader = command.ExecuteReader();
         return reader.Read()
-            ? (Euros(reader.GetInt64(0)), reader.IsDBNull(1) ? null : !reader.IsDBNull(2))
+            ? (Euros(reader.GetInt64(0)), reader.IsDBNull(1) ? null : !reader.IsDBNull(2),
+                reader.IsDBNull(3) ? null : (reader.GetString(3), reader.GetInt64(4)))
             : throw new ArgumentException($"There is no transaction {transactionId}.", nameof(transactionId));
     }
 

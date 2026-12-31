@@ -10,6 +10,12 @@ CREATE TABLE settlement(
     CHECK ((kind = 'PaidFor') <= (person IS NOT NULL AND advance_id IS NULL))
 );
 
+CREATE TABLE settlement_member(
+    transaction_id INTEGER PRIMARY KEY REFERENCES bank_transaction(id),
+    settlement_id  INTEGER NOT NULL REFERENCES settlement(id) ON DELETE CASCADE
+);
+CREATE INDEX settlement_member_settlement ON settlement_member(settlement_id);
+
 CREATE TABLE allocation_new(
     id               INTEGER PRIMARY KEY,
     transaction_id   INTEGER NOT NULL REFERENCES bank_transaction(id),
