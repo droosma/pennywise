@@ -313,6 +313,56 @@ public sealed class BalancePageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_1_January_that_is_counted_with_transfers_says_so_in_the_row()
+    {
+        var browser = await SignedIn();
+        Balances.Add(new Balance(_savings, new(2025, 12, 24), 300, User));
+        Balances.Add(new Balance(_savings, Today, 500, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<small class=\"said\">1 January: transfers only since 24 December 2025</small>", page);
+    }
+
+    [Fact]
+    public async Task A_note_about_the_statement_does_not_hide_that_an_amount_is_counted_with_transfers()
+    {
+        var browser = await SignedIn();
+        Import((new(2025, 3, 1), 10m), (new(2026, 6, 30), 10m));
+        Balances.Add(new Balance(_joint, Today, 1000, User));
+
+        var page = await Get(browser, $"{Page}?jaar=2025");
+
+        Assert.Contains("<small class=\"said\">payments from 1 March, in part transfers only, counted back from " +
+            "31 December 2026</small>", page);
+    }
+
+    [Fact]
+    public async Task A_statement_with_a_gap_inside_the_year_names_it_in_the_row()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 1, 2), 10m), (new(2026, 3, 1), 10m));
+        Import((new(2026, 9, 1), 10m), (new(2026, 12, 31), 10m));
+        Balances.Add(new Balance(_joint, Today, 1000, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<small class=\"said\">no payments from 1 March to 1 September</small>", page);
+    }
+
+    [Fact]
+    public async Task A_past_year_with_only_a_balance_of_today_says_it_is_counted_back_with_transfers()
+    {
+        var browser = await SignedIn();
+        Import((new(2025, 6, 1), 10m));
+        Balances.Add(new Balance(_savings, Today, 500, User));
+
+        var page = await Get(browser, $"{Page}?jaar=2025");
+
+        Assert.Contains("<small class=\"said\">transfers only, counted back from 31 December 2026</small>", page);
+    }
+
+    [Fact]
     public async Task A_bank_that_cannot_be_imported_gets_no_import_link()
     {
         var browser = await SignedIn();
