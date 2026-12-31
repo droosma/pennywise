@@ -4,6 +4,8 @@ public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, D
 {
     public decimal OwnCosts => Paid - CameBack;
 
+    public decimal? PutAside { get; init; }
+
     public LineKind Kind { get; init; }
 
     public static bool IsCost(LineKind kind) => kind != LineKind.Refund;
@@ -13,7 +15,9 @@ public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, D
         if (!IsCost(line.Kind))
             return null;
 
-        var amounts = list.Rows.SelectMany(row => row.Parts).Where(part => part.LineId == line.Id)
+        var parts = list.Rows.SelectMany(row => row.Parts).Where(part => part.LineId == line.Id).ToList();
+        var aside = line.Kind == LineKind.Saving ? parts.Where(part => part.OtherAccountId is not null).ToList() : [];
+        var amounts = parts.Where(part => line.Kind != LineKind.Saving || part.OtherAccountId is null)
             .Select(part => part.Amount).ToList();
         var dates = list.Rows.Select(row => row.Payment.Transaction.Date).Append(today).ToList();
         var start = from ?? FirstOfMonth(dates.Min());
@@ -21,7 +25,11 @@ public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, D
 
         return new LineCosts(
             -amounts.Where(amount => amount < 0).Sum(), amounts.Where(amount => amount > 0).Sum(),
-            BudgetOver(line, start, end), start, end) { Kind = line.Kind };
+            BudgetOver(line, start, end), start, end)
+        {
+            Kind = line.Kind,
+            PutAside = aside.Count > 0 ? -aside.Sum(part => part.Amount) : null,
+        };
     }
 
     private static DateOnly FirstOfMonth(DateOnly date) => new(date.Year, date.Month, 1);

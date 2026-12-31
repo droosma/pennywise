@@ -35,6 +35,9 @@ public sealed class Importer(TransactionStore transactions, RuleStore rules, Bud
             placed.Add(stored.Id, placement);
         }
 
+        foreach (var (id, placement) in transactions.PlaceForAccounts(lines))
+            placed.Add(id, placement);
+
         return placed;
     }
 

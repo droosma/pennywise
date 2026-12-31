@@ -3,7 +3,10 @@ using Pennywise.Data;
 
 namespace Pennywise.Host;
 
-public sealed class OpenQuestions(TransactionStore transactions, TogetherProposals together, OpenProposals proposed)
+public sealed record HeldPayments(Account Account, IReadOnlyList<long> LineIds, IReadOnlyList<Payment> Payments);
+
+public sealed class OpenQuestions(
+    TransactionStore transactions, TogetherProposals together, OpenProposals proposed, BalanceStore balances)
 {
     public IReadOnlyList<OpenPayment> Unplaced() =>
         transactions.Unplaced()
@@ -13,7 +16,21 @@ public sealed class OpenQuestions(TransactionStore transactions, TogetherProposa
     public IReadOnlyList<OpenPayment> Payments()
     {
         var elsewhere = together.Read().Payments.ToHashSet();
+        elsewhere.UnionWith(AccountPurposes.Held(transactions.Payments(), transactions.Purposes()));
         return Unplaced().Where(payment => !elsewhere.Contains(payment.Id)).ToList();
+    }
+
+    public IReadOnlyList<HeldPayments> Held()
+    {
+        var accounts = transactions.Accounts();
+        var payments = transactions.Payments();
+        return transactions.Purposes()
+            .Where(purpose => purpose is { LineIds.Count: > 0, Shops: ShopsAnswer.Unanswered })
+            .Select(purpose => new HeldPayments(
+                accounts.Single(account => account.Id == purpose.AccountId), purpose.LineIds,
+                AccountPurposes.Open(payments, purpose.AccountId)))
+            .Where(held => held.Payments.Count > 0)
+            .ToList();
     }
 
     public IReadOnlyList<Question> Questions()
@@ -25,9 +42,24 @@ public sealed class OpenQuestions(TransactionStore transactions, TogetherProposa
 
     public int Ready() => proposed.For(Core.Questions.Group(Payments())).Values.Count(proposed.Ready);
 
-    public IReadOnlyList<Question> ForModel() => proposed.Askable(Core.Questions.Group(Payments()));
+    public IReadOnlyList<Question> ForModel()
+    {
+        var quiet = WithoutModel();
+        return proposed.Askable(Core.Questions.Group(Payments()))
+            .Where(question => !question.Payments.Any(payment => quiet.Contains(payment.AccountId)))
+            .ToList();
+    }
 
     public IReadOnlyList<Payment> Examples() => proposed.Sendable(transactions.Payments());
 
-    public int Count() => Questions().Count + Bills.Differences(transactions.Payments()).Count;
+    public int Count() => Questions().Count + Held().Count + Bills.Differences(transactions.Payments()).Count;
+
+    private HashSet<long> WithoutModel()
+    {
+        var purposes = transactions.Purposes();
+        return purposes.Where(purpose => purpose.LineIds.Count > 0).Select(purpose => purpose.AccountId)
+            .Concat(AccountPurposes.ToAsk(transactions.Payments(), transactions.Accounts(), purposes, balances.BillsAccount)
+                .Select(account => account.Id))
+            .ToHashSet();
+    }
 }

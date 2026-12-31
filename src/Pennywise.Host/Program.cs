@@ -35,6 +35,8 @@ builder.Services.AddSingleton<BalanceStore>();
 builder.Services.AddSingleton<Importer>();
 builder.Services.AddSingleton<OpenQuestions>();
 builder.Services.AddSingleton<ReserveReader>();
+builder.Services.AddSingleton<LinePayments>();
+builder.Services.AddSingleton<AccountUndos>();
 builder.Services.AddSingleton<OwnAccountGuesses>();
 builder.Services.AddSingleton<BankNames>();
 var modelProblem = builder.AddModel();

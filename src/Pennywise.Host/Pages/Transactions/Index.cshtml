@@ -65,7 +65,7 @@ else
 {
 <div class="row"><span class="name">@counted</span><strong>Total @Dutch.Euro(Model.List.Total)</strong></div>
 }
-else if (costs.CameBack == 0)
+else if (costs.CameBack == 0 && costs.PutAside is null)
 {
 <div class="row"><span class="name">@counted</span><strong>Paid @Dutch.Euro(costs.Paid)</strong></div>
 }

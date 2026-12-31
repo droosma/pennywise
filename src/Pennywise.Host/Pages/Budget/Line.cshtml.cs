@@ -31,7 +31,7 @@ public sealed class LineForm
 [ExpiredForm]
 public sealed class LineModel(
     BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices,
-    TimeProvider time) : PageModel
+    TransactionStore transactions, BalanceStore balances, TimeProvider time) : PageModel
 {
     private ReserveBook? _book;
     private IReadOnlyList<BudgetLine> _lines = [];
@@ -40,6 +40,7 @@ public sealed class LineModel(
 
     public BudgetLine? Line { get; private set; }
     public LineCosts? Costs { get; private set; }
+    public IReadOnlyList<string> PaidThrough { get; private set; } = [];
     public LineForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
     public object? Notice { get; private set; }
@@ -587,6 +588,7 @@ public sealed class LineModel(
         History = BudgetForms.History(changes.Where(change => id is not null && change.LineId == id), users, time);
         _changes = changes;
         Costs = Line is null ? null : CostsOf(Line);
+        PaidThrough = Line is null ? [] : AccountsOf(Line);
         return id is null || Line is not null;
     }
 
@@ -594,6 +596,20 @@ public sealed class LineModel(
     {
         var paid = PaymentList.Of(Book.Payments, new PaymentFilter(line.Id));
         return paid.Rows.Count == 0 ? null : LineCosts.Of(paid, line, null, null, Today(time));
+    }
+
+    private List<string> AccountsOf(BudgetLine line)
+    {
+        var accounts = transactions.Accounts();
+        return transactions.Purposes()
+            .Where(purpose => purpose.LineIds.Contains(line.Id))
+            .Select(purpose => accounts.Single(account => account.Id == purpose.AccountId))
+            .Where(account => AccountPurposes.CanHaveOne(account, balances.BillsAccount))
+            .Select(account => AccountPurposes.OwnFrom(Book.Payments, account.Id) is { } from
+                ? $"Paid through {account.Name}. Its transfers from the joint account count here until {Dutch.Date(from.AddDays(-1))}; " +
+                    $"from {Dutch.Date(from)} the payments of its statement count."
+                : $"Paid through {account.Name}. Its transfers from the joint account count here.")
+            .ToList();
     }
 
     private IReadOnlyList<Change> _changes = [];

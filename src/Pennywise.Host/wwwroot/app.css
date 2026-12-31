@@ -486,6 +486,15 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 .other .mine > summary { display: inline-flex; list-style: none; }
 .other .mine > summary::-webkit-details-marker { display: none; }
 .other .form { margin-top: 12px; }
+.ledger .edit details.purpose { border: 0; }
+.ledger .edit details.purpose > summary { display: inline-flex; min-height: 44px; list-style: none; margin-bottom: 8px; background: none; }
+.ledger .edit details.purpose form.lines, .card form.lines { display: grid; padding: 0; }
+.card form.lines label.option { display: grid; margin: 0; font-weight: 400; }
+.card form.lines fieldset, .ledger form.lines fieldset { margin: 0; padding: 0; border: 0; }
+form.lines legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+form.lines summary { justify-content: flex-start; gap: 8px; }
+#shops summary { text-decoration: underline; }
+#shops > form { margin-top: 20px; }
 @media (max-width: 44rem) {
   .ledger.accounts { --cols: minmax(0, 1fr) auto; }
   .ledger.accounts .r > :nth-child(n) { display: block; }

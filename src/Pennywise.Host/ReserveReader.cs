@@ -12,10 +12,10 @@ public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next)
             .SequenceEqual(Next.Own.Select(costs => (costs.Owner, costs.PerMonth)));
 }
 
-public sealed class ReserveReader(BalanceStore balances, TransactionStore transactions)
+public sealed class ReserveReader(BalanceStore balances, LinePayments payments)
 {
     public ReserveBook Read() =>
-        new(transactions.Payments(), balances.ReserveHistory(), balances.BillsAccount is not null);
+        new(payments.Read(), balances.ReserveHistory(), balances.BillsAccount is not null);
 }
 
 public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, ReserveStart> history, bool unsaidIsFull)

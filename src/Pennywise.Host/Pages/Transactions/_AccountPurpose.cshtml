@@ -1,0 +1,21 @@
+@using Pennywise.Host.Pages.Transactions
+@model PurposeForm
+<form class="form lines" method="post" action="/transacties/rekeningen?handler=Purpose">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@Model.Account.Id">
+<fieldset>
+<legend>Budget lines that @Model.Account.Name pays</legend>
+@foreach (var line in Model.Fitting)
+{
+<label class="option"><input type="checkbox" name="lines" value="@line.Id" checked="@line.Chosen"><span>@line.Name</span></label>
+}
+<details>
+<summary>Another line</summary>
+@foreach (var line in Model.Other)
+{
+<label class="option"><input type="checkbox" name="lines" value="@line.Id" checked="@line.Chosen"><span>@line.Name</span></label>
+}
+</details>
+</fieldset>
+<p class="tools"><button class="plain">Show what changes</button> <button class="plain" name="saving" value="true">Only for saving</button></p>
+</form>

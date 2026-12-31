@@ -61,6 +61,7 @@ public sealed class ProposalWorker : BackgroundService
         _settlements = settlements;
         budget.Written += Wake;
         settlements.Released += Wake;
+        transactions.PurposeChanged += Wake;
         importer.FileImported += Wake;
         Wake();
     }
@@ -71,6 +72,7 @@ public sealed class ProposalWorker : BackgroundService
     {
         _budget.Written -= Wake;
         _settlements.Released -= Wake;
+        _transactions.PurposeChanged -= Wake;
         _importer.FileImported -= Wake;
         base.Dispose();
     }

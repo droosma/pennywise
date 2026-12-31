@@ -5,7 +5,8 @@
 @model AccountsModel
 @{
     ViewData["Title"] = "Own accounts";
-    var open = Model.RefusedForm is not null || Model.Removing is not null || Model.Asked is not null;
+    var open = Model.RefusedForm is not null || Model.Removing is not null || Model.Asked is not null
+        || Model.Shown is not null || Model.Held.Count > 0;
 }
 <div class="sheet">
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
@@ -18,6 +19,84 @@
 <section class="card" role="alert">
 <p><strong>@message</strong></p>
 </section>
+}
+@if (Model.UndoKey is { } undoKey)
+{
+<form class="tools" method="post" action="/transacties/rekeningen?handler=Undo">
+@Html.AntiForgeryToken()
+<input type="hidden" name="key" value="@undoKey">
+<button class="plain">Undo</button>
+</form>
+}
+@if (Model.Look is { } look)
+{
+    await Html.RenderPartialAsync("_AccountShops", (look, Model.Naming));
+}
+else
+{
+@if (Model.Shown is { } preview)
+{
+<section class="card" id="preview">
+<h2>What changes for @preview.Account.Name</h2>
+@foreach (var line in preview.Text)
+{
+<p>@line</p>
+}
+@if (preview.Counting.Count > 0)
+{
+<details><summary>Show @(preview.Counting.Count == 1 ? "the transfer" : "the transfers")</summary>
+@await Html.PartialAsync("_PaymentLinks", (Model.Naming, preview.Counting))
+</details>
+}
+<form method="post" action="/transacties/rekeningen?handler=Purpose">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@preview.Account.Id">
+<input type="hidden" name="confirmed" value="true">
+@foreach (var id in preview.LineIds)
+{
+<input type="hidden" name="lines" value="@id">
+}
+<p class="tools"><button>Yes, count them</button> <a class="button plain" href="/transacties/rekeningen">No</a></p>
+</form>
+</section>
+}
+@foreach (var held in Model.Held)
+{
+var count = held.Payments.Count;
+<section class="card" id="held-@held.Account.Id">
+<h2>Payments of @held.Account.Name</h2>
+@if (held.LineIds.Count == 1)
+{
+<p><strong>@OwnAccountsModel.Count(count, "payment") of @held.Account.Name @(count == 1 ? "is" : "are") not placed yet. Put @(count == 1 ? "it" : "them all") on @Model.Lines(held.LineIds)?</strong></p>
+}
+else
+{
+<p><strong>@OwnAccountsModel.Count(count, "payment") of @held.Account.Name @(count == 1 ? "is" : "are") not placed yet. It is for @Model.Lines(held.LineIds), so say for each shop which line it is.</strong></p>
+}
+<form method="post" action="/transacties/rekeningen?handler=Shops">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@held.Account.Id">
+<p class="tools">
+@if (held.LineIds.Count == 1)
+{
+<button name="answer" value="all">Yes, all</button>
+}
+<button class="plain" name="answer" value="no">No</button>
+<a class="button plain" href="/transacties/rekeningen?look=@held.Account.Id">Look at them first</a></p>
+</form>
+</section>
+}
+@if (Model.Shown is null)
+{
+@foreach (var asked in Model.ToAsk)
+{
+<section class="card" id="for-@asked.Form.Account.Id">
+<h2>@asked.Form.Account.Name</h2>
+<p><strong>What is this account for?</strong></p>
+<p class="muted">It gets money every month: @AccountWords.Transfers(asked.Counting.Count(payment => payment.Transaction.Amount < 0)) so far.</p>
+@await Html.PartialAsync("_AccountPurpose", asked.Form)
+</section>
+}
 }
 @if (Model.Accounts.Count == 0)
 {
@@ -35,6 +114,10 @@ else
 <summary class="r"><span class="name"><bdi>@account.Name</bdi></span><span class="n">@OwnAccounts.LastFour(account.Number)</span><span>@AccountForm.Label(AccountForm.Kinds, account.Kind.ToString())@(known.IsBills && account.Kind != AccountKind.Bills ? " · money for bills" : "")</span><span>@AccountForm.Label(Model.Owners, account.Owner)</span></summary>
 <div class="open">
 <p class="muted">Number @account.Number</p>
+@foreach (var line in known.Purpose)
+{
+<p>@line</p>
+}
 <form id="@form" class="form" method="post" action="/transacties/rekeningen?handler=Change">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@account.Id">
@@ -78,6 +161,23 @@ else if (Model.Removing == account.Id)
 else
 {
 <p class="links"><a href="/transacties/rekeningen?remove=@account.Id#account-@account.Id">This is not my account</a></p>
+}
+@if (Model.CanHaveLine(account) && Model.ToAsk.All(asked => asked.Form.Account.Id != account.Id))
+{
+var purpose = Model.PurposeOf(account);
+<details class="purpose">
+<summary class="button plain">@(purpose is null ? "What is this account for?" : purpose.LineIds.Count == 0 ? "Only for saving. Change" : "Change what it is for")</summary>
+@await Html.PartialAsync("_AccountPurpose", Model.FormFor(account))
+@if (purpose is not null)
+{
+<form method="post" action="/transacties/rekeningen?handler=Purpose">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@account.Id">
+<input type="hidden" name="remove" value="true">
+<p><button class="plain">Take the answer away</button></p>
+</form>
+}
+</details>
 }
 </div>
 </details>
@@ -179,6 +279,7 @@ else
 </form>
 <p><a href="/transacties/inlezen">Import a file</a></p>
 </section>
+}
 </div>
 
 @section Savebar {

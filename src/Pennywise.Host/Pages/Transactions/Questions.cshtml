@@ -40,6 +40,13 @@
 <p><a href="/transacties/samen">@(Model.Together == 1 ? "1 group of payments belongs" : $"{Model.Together} groups of payments belong") together</a></p>
 </section>
 }
+@foreach (var held in Model.Held)
+{
+var count = held.Payments.Count;
+<section class="card">
+<p><a href="/transacties/rekeningen#held-@held.Account.Id">@OwnAccountsModel.Count(count, "payment") of @held.Account.Name @(count == 1 ? "waits" : "wait") for one answer</a></p>
+</section>
+}
 <partial name="_ModelState" />
 @if (Model.Ready > 0)
 {
@@ -136,7 +143,7 @@ var from = Model.ReturnTo is { } list ? $"/transacties/vragen?vraag={active.Ques
 @{ await Html.RenderPartialAsync("_AnswerForm", ((AnswerPageModel)Model, active)); }
 </section>
 }
-else if (Model.Questions.Count == 0 && Model.Differences.Count == 0)
+else if (Model.Questions.Count == 0 && Model.Differences.Count == 0 && Model.Held.Count == 0)
 {
 <section class="card">
 <p>There are no open questions. <a href="/transacties/inlezen">Import a file</a></p>

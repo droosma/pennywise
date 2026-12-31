@@ -6,15 +6,19 @@
         ? $"{Dutch.Euro(-costs.OwnCosts)} more came back than was paid"
         : Dutch.Euro(costs.OwnCosts);
 }
+@if (costs.PutAside is { } aside)
+{
+<div class="row"><span>Put aside</span>@Amount(Dutch.Euro(aside))</div>
+}
 <div class="row"><span>@(costs.Kind == Pennywise.Core.LineKind.Saving ? "Used" : "Paid")</span>@Amount(Dutch.Euro(costs.Paid))</div>
 @if (costs.CameBack != 0)
 {
 <div class="row"><span>Came back</span>@Amount(Dutch.Euro(costs.CameBack))</div>
 <div class="row"><span>Own costs</span>@Amount(own)</div>
-@if (Model.ShowBudget)
+}
+@if (Model.ShowBudget && (costs.CameBack != 0 || costs.PutAside is not null))
 {
 <div class="row"><span class="when">Budget <small class="muted">@Dutch.Date(costs.From) up to and including @Dutch.Date(costs.Until)</small></span><strong><a href="/budget/regel/@Model.LineId">@Dutch.Euro(costs.Budget)</a></strong></div>
-}
 }
 
 @functions {

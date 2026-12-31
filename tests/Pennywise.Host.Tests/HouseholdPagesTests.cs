@@ -266,9 +266,9 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
         Assert.Equal(55, lines.Count);
         Assert.Equal(3, lines.Select(line => line.Owner).Distinct().Count());
         Assert.Equal(14, lines.Select(line => (line.Owner, line.Group)).Distinct().Count());
-        Assert.Equal(5, transactions.Accounts().Count);
-        Assert.Equal(400, transactions.Payments().Count);
-        Assert.Equal(20, services.GetRequiredService<OpenQuestions>().Count());
+        Assert.Equal(6, transactions.Accounts().Count);
+        Assert.Equal(472, transactions.Payments().Count);
+        Assert.Equal(21, services.GetRequiredService<OpenQuestions>().Count());
         Assert.Equal(12, services.GetRequiredService<TogetherProposals>().Read().Count);
         Assert.Equal(6, services.GetRequiredService<OpenQuestions>().Ready());
         Assert.Equal(24, transactions.Payments().Count(payment => payment.Parts is [{ DepositPerson: not null }]));

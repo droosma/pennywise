@@ -22,6 +22,8 @@ public static class Fits
     private const int ShortestName = 3;
     private const decimal Off = 0.02m;
 
+    private static readonly string[] AccountNames = ["account", "savings", "pot", "rekening", "spaarrekening"];
+
     private static readonly string[] Joining = ["and", "for", "the", "van", "voor", "het"];
 
     public static IReadOnlyList<LineChoice> Choices(IReadOnlyList<BudgetLine> lines, DateOnly date)
@@ -39,6 +41,12 @@ public static class Fits
         }
 
         return choices;
+    }
+
+    public static IReadOnlyList<BudgetLine> NamedAfter(IReadOnlyList<BudgetLine> lines, string account)
+    {
+        var said = NamesIn(account).Except(AccountNames).ToHashSet();
+        return lines.Where(line => NamesIn($"{line.Name} {line.Part} {line.Group}").Overlaps(said)).ToList();
     }
 
     public static IReadOnlyList<Fit> Moved(

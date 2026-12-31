@@ -32,7 +32,8 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     public string Account(long accountId) => Accounts.Single(account => account.Id == accountId).Name;
 
     public string Belongs(PlacedPart part) =>
-        part.LineId is { } line ? Line(line)
+        part is { LineId: { } counted, OtherAccountId: { } from } ? $"{Line(counted)}, transfer with {Account(from)}"
+        : part.LineId is { } line ? Line(line)
         : part.OtherAccountId is { } account ? $"Transfer, own account {Account(account)}"
         : part.Unknown ? "Unknown, not divided yet"
         : part.DepositPerson is { } person ? $"Deposit of {person} for {Month(part.DepositMonth!.Value)}"

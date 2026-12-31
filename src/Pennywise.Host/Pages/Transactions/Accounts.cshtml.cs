@@ -6,14 +6,15 @@ using Pennywise.Data;
 namespace Pennywise.Host.Pages.Transactions;
 
 public sealed record KnownAccount(
-    Account Account, AccountForm Form, bool IsBills, string? Kept, IReadOnlyList<Payment> Transfers, int Rules);
+    Account Account, AccountForm Form, bool IsBills, string? Kept, IReadOnlyList<Payment> Transfers, int Rules,
+    IReadOnlyList<string> Purpose);
 
 public sealed record OtherAccount(OwnAccountGuess Guess, AccountForm Form, IReadOnlyList<Payment> Payments);
 
 [ExpiredForm]
-public sealed class AccountsModel(
+public sealed partial class AccountsModel(
     TransactionStore store, BalanceStore balances, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    BankNames names) : PageModel
+    BankNames names, BudgetStore budget, OpenQuestions open, AccountUndos undos) : PageModel
 {
     public const string JointQuestion = "Does the money for bills wait on the joint account?";
 
@@ -45,9 +46,11 @@ public sealed class AccountsModel(
 
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
 
-    public void OnGet(string? fout, string? melding, long? remove)
+    public void OnGet(string? fout, string? melding, long? remove, long? look, string? undo)
     {
         Notice = notices.Find(melding);
+        UndoKey = undos.Find(undo) is null ? null : undo;
+        LookAt(look);
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";
         Removing = remove;
@@ -168,6 +171,7 @@ public sealed class AccountsModel(
         var payments = store.Payments();
         var all = rules.All();
         var bills = balances.BillsAccount;
+        ReadPurposes(accounts, payments);
         Accounts = accounts
             .Select(account => new KnownAccount(
                 account,
@@ -187,7 +191,8 @@ public sealed class AccountsModel(
                         ? "A balance was typed for it, so it cannot be removed."
                         : null,
                 TransfersTo(payments, account.Id),
-                RulesTo(all, account.Id)))
+                RulesTo(all, account.Id),
+                PurposeLines(account, payments)))
             .ToList();
 
         var stored = payments

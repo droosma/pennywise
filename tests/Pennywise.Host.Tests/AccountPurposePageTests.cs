@@ -1,0 +1,399 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed partial class AccountPurposePageTests : IDisposable
+{
+    private const string Listed = "22222222-2222-2222-2222-222222222222";
+    private const string Page = "/transacties/rekeningen";
+    private const string Joint = "NL00TEST0123456789";
+    private const string Food = "1000001";
+    private const string User = "aad:test:sam";
+
+    private readonly TemporaryHost _host = new();
+    private int _references;
+    private long _joint;
+    private long _food;
+
+    public AccountPurposePageTests() => _host.Settings["Auth:AllowedUsers:0"] = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+
+    public void Dispose() => _host.Dispose();
+
+    private TransactionStore Store => _host.Services.GetRequiredService<TransactionStore>();
+
+    private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
+
+    private Importer Importer => _host.Services.GetRequiredService<Importer>();
+
+    [Fact]
+    public async Task Twelve_transfers_count_on_the_line_after_the_page_showed_what_changes()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+
+        var asked = await Read(browser, Page);
+        var preview = await Answer(browser, ("lines", $"{line}"));
+
+        Assert.Contains("What is this account for?", asked);
+        Assert.Contains("12 transfers, together € 6.000,00, will count on Food.", preview);
+        Assert.Empty(Store.Purposes());
+
+        var saved = await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        Assert.Contains("12 transfers, together € 6.000,00, count on Food.", saved);
+        Assert.Contains(">Undo</button>", saved);
+        Assert.DoesNotContain("What is this account for?</strong>", saved);
+        Assert.Equal(6000m, Spent(line));
+        Assert.All(Enumerable.Range(1, 12), month => Assert.Equal(500m, Spent(line, month)));
+        var page = await Read(browser, $"/budget/regel/{line}");
+        Assert.Matches("<span>Paid</span><strong><a[^>]*>€ 6.000,00<", page);
+        Assert.Contains("Paid through Food account.", page);
+        var march = await Read(browser, $"/transacties?regel={line}&van=2026-03-01&tot=2026-03-31");
+        Assert.Contains("1 payment on", march);
+        Assert.Contains("€ 500,00", march);
+    }
+
+    [Fact]
+    public async Task Money_that_comes_back_lowers_the_line_and_taking_the_answer_away_restores_all()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        Import(Row(Joint, 6, 20, 40m, Food, "Food account"));
+        var before = Numbers();
+
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        Assert.Equal(5960m, Spent(line));
+        Assert.Matches("<span>Own costs</span><strong><a[^>]*>€ 5.960,00<", await Read(browser, $"/budget/regel/{line}"));
+
+        await Answer(browser, ("remove", "true"));
+
+        Assert.Equal(0m, Spent(line));
+        Assert.Equal(before, Numbers());
+        Assert.Empty(Store.Purposes());
+    }
+
+    [Fact]
+    public async Task A_saving_line_shows_put_aside_and_used_as_two_numbers()
+    {
+        var browser = await Start();
+        var line = Line("Food", LineKind.Saving);
+        TransferTwelveMonths(50m);
+        Import(Row(Food, 12, 28, -88m, "NL00TEST0900000001", "Made Up Shop"));
+        Store.Answer(
+            [(Store.Unplaced().Single().Id, new Placement.OnLines([(line, -88m)]))], null, User);
+        Store.SetPurpose(_food, new AccountPurpose(_food, [line]), User);
+        Import(Row(Joint, 12, 1, 50m, Food, "Food account"));
+
+        var page = await Read(browser, $"/budget/regel/{line}");
+
+        Assert.Matches("<span>Used</span><strong><a[^>]*>€ 88,00<", page);
+        Assert.Matches("<span>Put aside</span><strong><a[^>]*>€ 550,00<", page);
+    }
+
+    [Fact]
+    public async Task A_payment_with_money_moved_back_counts_as_used_and_is_not_taken_from_put_aside()
+    {
+        var browser = await Start();
+        var line = Line("Food", LineKind.Saving);
+        TransferTwelveMonths(50m);
+        Store.SetPurpose(_food, new AccountPurpose(_food, [line]), User);
+        Import(
+            Row(Joint, 12, 20, -88m, "NL00TEST0900000001", "Made Up Shop"),
+            Row(Joint, 12, 21, 88m, Food, "Food account"));
+        var payments = Store.Payments();
+        var shop = payments.Single(payment => payment.Transaction.CounterName == "Made Up Shop");
+        var back = payments.Single(payment => payment.Transaction.Amount == 88m);
+        Assert.NotNull(Store.SayWhatFor(
+            new Moved(new StoredTransaction(shop.Id, shop.AccountId, shop.Transaction),
+                [(new StoredTransaction(back.Id, back.AccountId, back.Transaction), _food)]),
+            new Placement.OnLines([(line, -88m)]), null, User));
+
+        var page = await Read(browser, $"/budget/regel/{line}");
+
+        Assert.Matches("<span>Used</span><strong><a[^>]*>€ 88,00<", page);
+        Assert.Matches("<span>Put aside</span><strong><a[^>]*>€ 600,00<", page);
+    }
+
+    [Fact]
+    public async Task From_the_first_date_of_a_statement_the_payments_count_and_no_month_counts_both()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        Import(Enumerable.Range(7, 6)
+            .Select(month => Row(Food, month, 1, -450m, "NL00TEST0900000001", "Made Up Shop")).ToArray());
+
+        var preview = await Answer(browser, ("lines", $"{line}"));
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        await Shops(browser, "all");
+
+        Assert.Contains("6 transfers, together € 3.000,00, will count on Food.", preview);
+        Assert.Contains("Food account has its own statement from 1 July 2026.", preview);
+        Assert.All(Enumerable.Range(1, 6), month => Assert.Equal(500m, Spent(line, month)));
+        Assert.All(Enumerable.Range(7, 6), month => Assert.Equal(450m, Spent(line, month)));
+        Assert.Contains("from 1 July 2026 the payments of its statement count", await Read(browser, $"/budget/regel/{line}"));
+    }
+
+    [Fact]
+    public async Task Only_for_saving_changes_nothing_and_the_question_does_not_come_back()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        var before = Numbers();
+
+        var saved = await Answer(browser, ("saving", "true"));
+        var again = await Read(browser, Page);
+
+        Assert.Contains("Food account is only for saving. Nothing changes in the budget.", saved);
+        Assert.DoesNotContain("What is this account for?</strong>", again);
+        Assert.Equal(before, Numbers());
+        Assert.Equal(0m, Spent(line));
+    }
+
+    [Fact]
+    public async Task Undo_of_the_answer_asks_the_question_again()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        var saved = await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Contains("Undone: the answer for Food account is as it was before.", undone);
+        Assert.Contains("What is this account for?", undone);
+        Assert.Equal(0m, Spent(line));
+    }
+
+    [Fact]
+    public async Task An_answer_without_a_line_saves_nothing_and_says_what_to_do()
+    {
+        var browser = await Start();
+        Line("Food");
+        TransferTwelveMonths(500m);
+
+        var refused = await Answer(browser);
+
+        Assert.Contains("Choose a budget line for Food account, or Only for saving. Nothing is saved.", refused);
+        Assert.Empty(Store.Purposes());
+    }
+
+    [Fact]
+    public async Task All_open_payments_go_to_the_line_with_one_answer_and_later_files_follow()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        TransferTwelveMonths(500m);
+        ImportShops(300, 40);
+
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var asked = await Read(browser, Page);
+        var questions = await Read(browser, "/transacties/vragen");
+
+        Assert.Contains("300 payments of Food account are not placed yet. Put them all on Food?", asked);
+        Assert.Contains("300 payments of Food account wait for one answer", questions);
+        Assert.Empty(_host.Services.GetRequiredService<OpenQuestions>().Questions());
+        Assert.Equal(300, Store.Unplaced().Count);
+
+        var looked = await Read(browser, $"{Page}?look={_food}");
+        var shops = Regex.Matches(looked, "<bdi>(Made Up Shop [a-zA-Z]+)</bdi>").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(40, shops.Count);
+        Assert.Equal("Made Up Shop bn", shops[0]);
+
+        var other = Store.Unplaced().First(row => row.Transaction.CounterName == "Made Up Shop bn");
+        await Shop(browser, other.Id, "another", ("another", $"{household}"));
+        var all = await Shops(browser, "all");
+
+        Assert.Contains("are on Food. Later payments of Food account go there by themselves.", all);
+        Assert.Empty(Store.Unplaced());
+        var onHousehold = Store.Payments().Count(payment => payment.Parts.Any(part => part.LineId == household));
+        Assert.Equal(7, onHousehold);
+
+        Import(
+            Row(Food, 12, 28, -10m, "", "Made Up Shop aa"),
+            Row(Food, 12, 28, -11m, "", "Made Up Shop bn"),
+            Row(Food, 12, 29, 4m, "", "Made Up Shop aa"));
+
+        Assert.Empty(Store.Unplaced());
+        var later = Store.Payments().TakeLast(3).Select(payment => (payment.Transaction.Amount, payment.Parts.Single().LineId))
+            .OrderBy(payment => payment.Amount).ToList();
+        Assert.Equal([(-11m, household), (-10m, line), (4m, line)], later);
+
+        var undone = await Undo(browser, all);
+
+        Assert.Contains("Undone: Pennywise asks again about the payments of Food account.", undone);
+        Assert.Equal(295, Store.Unplaced().Count);
+        Assert.All(Store.Payments().Where(payment => payment.Parts.Any(part => part.LineId == household)),
+            payment => Assert.Equal("Made Up Shop bn", payment.Transaction.CounterName));
+    }
+
+    [Fact]
+    public async Task A_refund_of_a_shop_lowers_the_line_and_transfers_count_nowhere_from_the_statement_on()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        Import(
+            Row(Food, 1, 1, -100m, "", "Made Up Shop"),
+            Row(Food, 1, 2, 15m, "", "Made Up Shop"));
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        await Shops(browser, "all");
+
+        Assert.Equal(85m, Spent(line));
+    }
+
+    [Fact]
+    public async Task No_makes_the_payments_ordinary_questions_and_places_nothing()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(6, 3);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        var saved = await Shops(browser, "no");
+        Import(Row(Food, 12, 28, -10m, "", "Made Up Shop aa"));
+
+        Assert.Contains("nothing of Food account is placed by itself", saved);
+        Assert.Equal(7, Store.Unplaced().Count);
+        Assert.NotEmpty(_host.Services.GetRequiredService<OpenQuestions>().Questions());
+    }
+
+    [Fact]
+    public async Task With_two_lines_the_page_asks_for_each_shop()
+    {
+        var browser = await Start();
+        var food = Line("Food");
+        var household = Line("Household goods");
+        TransferTwelveMonths(500m);
+        ImportShops(4, 2);
+        await Answer(browser, ("lines", $"{food}"), ("lines", $"{household}"), ("confirmed", "true"));
+
+        var asked = await Read(browser, Page);
+        var refused = await Shops(browser, "all");
+        var first = Store.Unplaced().First();
+        await Shop(browser, first.Id, $"line:{household}");
+
+        Assert.Contains("so say for each shop which line it is.", asked);
+        Assert.DoesNotContain("Yes, all", asked);
+        Assert.Contains("Nothing is saved.", refused);
+        Assert.Equal(2, Store.Unplaced().Count);
+
+        Import(Row(Food, 12, 28, -10m, "", first.Transaction.CounterName));
+
+        Assert.Equal(household, Store.Payments()[^1].Parts.Single().LineId);
+    }
+
+    [Fact]
+    public async Task The_model_is_not_asked_about_an_account_before_the_answer_or_when_it_has_a_line()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        ImportShops(2, 2);
+        var open = _host.Services.GetRequiredService<OpenQuestions>();
+
+        Assert.Empty(open.ForModel());
+
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        await Shops(browser, "no");
+
+        Assert.Empty(open.ForModel());
+
+        await Answer(browser, ("saving", "true"));
+
+        Assert.Equal(2, open.ForModel().Count);
+    }
+
+    [Fact]
+    public async Task A_later_payment_after_the_line_stopped_is_a_question()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        await Shops(browser, "all");
+        Budget.StopLine(line, new DateOnly(2026, 6, 1), User, null, Budget.Changes().Max(change => change.Id));
+
+        Import(Row(Food, 7, 1, -10m, "", "Made Up Shop aa"));
+
+        Assert.Single(Store.Unplaced());
+        Assert.Single(_host.Services.GetRequiredService<OpenQuestions>().Questions());
+    }
+
+    private decimal Spent(long line, int? month = null) => _host.Services.GetRequiredService<LinePayments>().Read()
+        .Where(payment => month is null || payment.Transaction.Date.Month == month)
+        .SelectMany(payment => payment.Parts)
+        .Where(part => part.LineId == line)
+        .Sum(part => -part.Amount);
+
+    private List<string> Numbers() => _host.Services.GetRequiredService<LinePayments>().Read()
+        .Select(payment => $"{payment.Id} {string.Join(';', payment.Parts)}")
+        .ToList();
+
+    private long Line(string name, LineKind kind = LineKind.Bill) => Budget.AddLine(
+        new NewLine("joint", "Household", name, null, kind, new AmountVersion(500m, Rhythm.Monthly, null)), User);
+
+    private BankTransaction Row(string account, int month, int day, decimal amount, string counter, string name) => new(
+        account, $"R{++_references}", new DateOnly(2026, month, day), amount, counter, name, "Overboeking", "made up", null, null);
+
+    private void Import(params BankTransaction[] rows) => Importer.Import(rows, "knab.csv", User);
+
+    private void TransferTwelveMonths(decimal amount) => Import(Enumerable.Range(1, 12)
+        .Select(month => Row(Joint, month, 1, -amount, Food, "Food account"))
+        .ToArray());
+
+    private void ImportShops(int payments, int shops) => Import(Enumerable.Range(0, payments)
+        .Select(index => Row(Food, 1 + index % 12, 2 + index % 20, -(1m + index % shops), "",
+            $"Made Up Shop {(char)('a' + index % shops / 26)}{(char)('a' + index % shops % 26)}"))
+        .ToArray());
+
+    private async Task<HttpClient> Start()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+        _joint = Store.AddAccount(Joint, "Joint account", AccountKind.Joint, "joint");
+        _food = Store.AddAccount(Food, "Food account", AccountKind.Pot, "joint");
+        return browser;
+    }
+
+    private Task<string> Answer(HttpClient browser, params (string Name, string Value)[] fields) =>
+        Post(browser, Page, "Purpose", [("id", $"{_food}"), .. fields]);
+
+    private Task<string> Shops(HttpClient browser, string answer) =>
+        Post(browser, Page, "Shops", [("id", $"{_food}"), ("answer", answer)]);
+
+    private Task<string> Shop(HttpClient browser, long payment, string choice, params (string Name, string Value)[] fields) =>
+        Post(browser, Page, "Shop", [("id", $"{_food}"), ("payment", $"{payment}"), ("choice", choice), .. fields]);
+
+    private Task<string> Undo(HttpClient browser, string saved) =>
+        Post(browser, Page, "Undo", [("key", UndoKey().Match(saved).Groups[1].Value)]);
+
+    private static async Task<string> Post(
+        HttpClient browser, string page, string handler, (string Name, string Value)[] fields)
+    {
+        var response = await TemporaryHost.Submit(browser, page, $"{page}?handler={handler}", fields);
+        return response.StatusCode == HttpStatusCode.Redirect
+            ? await Read(browser, response.Headers.Location!.OriginalString)
+            : WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<string> Read(HttpClient browser, string page)
+    {
+        var response = await browser.GetAsync(page);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    [GeneratedRegex("name=\"key\" value=\"([0-9a-f]+)\"")]
+    private static partial Regex UndoKey();
+}
