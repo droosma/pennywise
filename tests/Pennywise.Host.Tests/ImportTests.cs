@@ -191,7 +191,7 @@ public sealed partial class ImportTests : IDisposable
             [.. Account("Lasten", "Bills"), ("accounts[1].Number", second), ("accounts[1].Name", "Tweede"),
                 ("accounts[1].Kind", "Bills"), ("accounts[1].Owner", "joint")]));
 
-        Assert.Contains("Only one account can be the bills account. Nothing is saved yet.", page);
+        Assert.Contains("Only one account can have the kind Savings for bills. Nothing is saved yet.", page);
         Assert.Empty(Store.Accounts());
     }
 
@@ -204,7 +204,7 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "10,00")),
             Account("Lasten", "Bills")));
 
-        Assert.Contains("Lasten is now the bills account, not Oud.", page);
+        Assert.Contains("Lasten is now used for this, not Oud.", page);
         var stored = Store.Accounts().Single(account => account.Number == Bills).Id;
         Assert.Equal(stored, _host.Services.GetRequiredService<BalanceStore>().BillsAccount);
     }

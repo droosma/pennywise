@@ -19,11 +19,11 @@ The look of the app, with example pages: [docs/design](docs/design/README.md).
 
 | Word | Meaning |
 |---|---|
-| Joint account | Both partners pay in every month. Monthly bills are paid from it |
-| Bills account | Holds money for bills that do not come every month |
-| Float | What must stay in the bills account for bills that are still to come |
-| No purpose yet | What is left in the bills account after the float, the reserves and the safety buffer. On the screen: `Nog geen bestemming` |
-| Pot | Savings with a goal, in an account of its own (**Decided:** not in the bills account) |
+| Joint account | Both partners pay in every month. All bills are paid from it |
+| Savings for bills | The savings account where the money for bills that do not come every month waits. It goes back to the joint account when such a bill comes |
+| Float | What must stay in the savings for bills, for bills that are still to come |
+| No purpose yet | What is left in the savings for bills after the float, the reserves and the safety buffer. On the screen: `Nog geen bestemming` |
+| Pot | Savings with a goal, in an account of its own (**Decided:** not in the savings for bills) |
 
 ## Budget
 
@@ -48,7 +48,7 @@ Each line has:
 
 ## What is in the pot
 
-**Decided.** The start page shows the bills account as a pot with its contents. The parts always add up to the balance:
+**Decided.** The start page shows the savings for bills as a pot with its contents. The parts always add up to the balance:
 
 1. the balance, as the title;
 2. **bills that are coming**: each bill by name, with what is there for it now, the full amount and the month;
@@ -84,11 +84,11 @@ A new monthly deposit counts from the first day of the next month. The app says 
 
 ### Forecast
 
-**Decided.** A 12-month forecast checks the result: with the normal monthly deposits, the bills account may never go below the safety buffer.
+**Decided.** A 12-month forecast checks the result: with the normal monthly deposits, the savings for bills may never go below the safety buffer.
 
 ### Monthly routine
 
-**Decided:** on a fixed day the app shows how much to move from the joint account to the bills account:
+**Decided:** on a fixed day the app shows how much to move from the joint account to the savings for bills:
 
     joint account − buffer − expected costs until the next deposit
 
@@ -108,7 +108,7 @@ When a non-monthly bill is paid from the joint account, the app shows how much t
 - a bill that is paid from one account while another account also gets money for it;
 - a reimbursement that is higher or lower than the cost it covers;
 - an expected payment that did not come, or came late;
-- a monthly move to the bills account that leaves too little for the bills still to come;
+- a monthly move to the savings for bills that leaves too little for the bills still to come;
 - an amount that changed since the budget was made.
 
 ## Scenarios
@@ -198,7 +198,7 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 |---|---|---|
 | a person, or somebody outside | an advance that is paid back | no: both payments are settled against each other |
 | a savings account or a pot | paid from that pot | no: it belongs to that pot |
-| the bills account | an ordinary bill, paid the ordinary way | **yes**: the payment keeps its budget line, and the other one is a transfer |
+| the savings for bills | an ordinary bill: the joint account pays it with money from there | **yes**: the payment keeps its budget line, and the other one is a transfer |
 
 - The app finds them by itself: one payment and one or two in the other direction, within 30 days, with the same sum or at most € 1 or 0,2% apart (never more than € 5), nearest in time first. Standing payments and direct debits are not looked at.
 - It only proposes, and nothing is chosen beforehand (changed 2026-12-31). Each group is one small question with `Yes` and `No`, saved at once, with `Undo`. This comes before the model: what is settled needs no question.

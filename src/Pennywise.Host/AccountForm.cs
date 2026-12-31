@@ -18,7 +18,7 @@ public sealed class AccountForm
     public static IReadOnlyList<(string Value, string Label)> Kinds { get; } =
     [
         (nameof(AccountKind.Joint), "Joint account"),
-        (nameof(AccountKind.Bills), "Bills account"),
+        (nameof(AccountKind.Bills), "Savings for bills"),
         (nameof(AccountKind.Pot), "Savings account"),
         (nameof(AccountKind.Personal), "Personal account"),
     ];
@@ -40,8 +40,8 @@ public sealed class AccountForm
 
     public static string? BillsChange(Account? before, Account? after) =>
         before is null || before.Id == after?.Id ? null
-        : after is null ? "Pennywise has no bills account now. Choose one under Own accounts."
-        : $"{after.Name} is now the bills account, not {before.Name}.";
+        : after is null ? "Pennywise does not know now where the money for bills waits. Choose an account under Own accounts."
+        : $"{after.Name} is now used for this, not {before.Name}.";
 
     public static string Money(OwnAccountGuess guess) => guess is { In: > 0, Out: > 0 }
         ? $"{Dutch.Euro(guess.In)} in, {Dutch.Euro(guess.Out)} out"

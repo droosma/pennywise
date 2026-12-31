@@ -19,7 +19,7 @@
 <input type="text" inputmode="decimal" name="Buffer" value="@form.Buffer" aria-invalid="@Invalid("Buffer")">
 </label>
 @{ Error("Buffer"); }
-<p class="hint">This amount always stays in the bills account. <a href="/transacties/rekeningen">Choose the bills account</a></p>
+<p class="hint">This amount always stays @(Model.WaitsOn is { } waits ? $"on {waits}" : "where the money for bills waits"). <a href="/transacties/rekeningen">Choose the account</a></p>
 <h2>Already set aside for reserves</h2>
 @if (Model.Reserves.Count == 0)
 {

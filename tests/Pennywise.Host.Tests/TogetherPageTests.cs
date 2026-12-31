@@ -359,7 +359,7 @@ public sealed class TogetherPageTests : IDisposable
         Assert.DoesNotContain("Belongs together", imported);
         var listed = await Read(await browser.GetAsync(Page));
         Assert.Contains("<details class=\"quiet\">", listed);
-        Assert.Contains("<summary>1 bill was paid from the bills account. Nothing to answer.</summary>", listed);
+        Assert.Contains("<summary>1 bill was paid with money from Bills. Nothing to answer.</summary>", listed);
         Assert.Single(Regex.Matches(listed, "<bdi>Insurer</bdi></span>"));
         Assert.DoesNotContain("name=\"answer\"", listed);
         Assert.Single(Store.Unplaced());
@@ -380,12 +380,12 @@ public sealed class TogetherPageTests : IDisposable
 
         var listed = await Get(browser);
 
-        Assert.Contains("<h2>Paid from the bills account</h2>", listed);
+        Assert.Contains("<h2>Paid with money from Bills</h2>", listed);
         Assert.Contains("Yes: the transfer is placed, and the bill still gets its budget line.", listed);
 
         var saved = await TogetherForms.Yes(browser, Assert.Single(TogetherForms.Asks(listed)));
 
-        Assert.Contains(": paid from Bills</p>", saved);
+        Assert.Contains(": paid with money from Bills</p>", saved);
         Assert.Equal("Insurer", Assert.Single(Store.Unplaced()).Transaction.CounterName);
     }
 

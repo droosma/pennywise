@@ -132,7 +132,7 @@ public sealed class OwnAccountsPageTests : IDisposable
             ("rows[1].Number", "1000002"), ("rows[1].Name", "Dieren"), ("rows[1].Kind", "Bills"),
             ("rows[1].Owner", "joint"), ("rows[1].Own", "true")));
 
-        Assert.Contains("Only one account can be the bills account.", page);
+        Assert.Contains("Only one account can have the kind Savings for bills.", page);
         Assert.Single(Store.Accounts());
     }
 
@@ -147,7 +147,7 @@ public sealed class OwnAccountsPageTests : IDisposable
             ("rows[0].Owner", "joint"), ("rows[0].Own", "true"));
         var saved = await Read(await browser.GetAsync(response.Headers.Location));
 
-        Assert.Contains("Sparen is now the bills account, not Lasten.", saved);
+        Assert.Contains("Sparen is now used for this, not Lasten.", saved);
         var stored = Store.Accounts().Single(account => account.Number == "1000001").Id;
         Assert.Equal(stored, _host.Services.GetRequiredService<BalanceStore>().BillsAccount);
     }

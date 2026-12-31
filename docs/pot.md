@@ -1,6 +1,6 @@
 # What is in the pot
 
-The start page shows the bills account. To see it, choose the bills account on the page `Own accounts` and make a budget.
+The joint account pays all bills. The money for bills that do not come every month waits in a savings account, and goes back to the joint account when such a bill comes. The start page shows that savings account. To see it, choose the account on the page `Own accounts` and make a budget.
 
 Type the balance of today on the start page. Pennywise keeps each balance that you type. Without a balance, the page shows what must stay in the account.
 
@@ -84,7 +84,7 @@ In the example, the lowest balance is € 3.175 in March, after the car insuranc
 A number can be wrong when Pennywise does not know enough. The part `Check this` then says why:
 
 - the balance is older than 14 days;
-- payments of the bills account are dated after the balance;
+- payments of this savings account are dated after the balance;
 - questions about payments are open;
 - a bill is late;
 - no payment and no month is known for a bill;

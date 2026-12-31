@@ -30,6 +30,7 @@ public sealed class IndexModel(
     public Notice? Notice { get; private set; }
     public IReadOnlyList<ReserveField> Reserves { get; private set; } = [];
     public IReadOnlyList<BillField> Bills { get; private set; } = [];
+    public string? WaitsOn => AccountForm.Bills(transactions, balances)?.Name;
 
     public void OnGet(string? melding, string? fout)
     {
