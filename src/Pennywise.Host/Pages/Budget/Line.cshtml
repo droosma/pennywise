@@ -163,7 +163,7 @@ else
 </form>
 </section>
 @await Html.PartialAsync("_History", Model.History)
-<p class="links"><a href="/budget/geschiedenis?regel=@line.Id">Amounts and difference per year of this line</a></p>
+<p class="links"><a href="/budget/geschiedenis?regel=@line.Id">What changed in the amount of this line</a></p>
 @if (Model.Rows is { List.Rows.Count: > 0 } rows)
 {
 <section id="payments">

@@ -290,7 +290,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Contains($"Stops from {Dutch.Date(stop)}", page);
         Assert.Contains($"Stop from {Dutch.Date(stop)} taken back", page);
         Assert.DoesNotContain("Keep this line after all", page);
-        Assert.Contains($"stop taken back, was {Dutch.Date(stop)}",
+        Assert.Contains("The amount of this line has not changed.",
             await Page(browser, $"/budget/geschiedenis?regel={id}"));
 
         var kept = $"{Seen(id)}";
@@ -654,7 +654,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Contains("Line added: € 10,00 per month", page);
         Assert.Contains("This also changes the past: use it to correct a mistake.", page);
         var history = await Page(browser, $"/budget/geschiedenis?regel={id}");
-        Assert.Contains("corrected. Kind: Saving → Reserve", history);
+        Assert.Contains("Water. Kind: Saving → Reserve. “Typed wrong”", history);
     }
 
     [Fact]

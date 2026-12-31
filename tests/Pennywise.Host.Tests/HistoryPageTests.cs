@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
 
@@ -13,135 +15,162 @@ public sealed partial class HistoryPageTests : IDisposable
 
     private readonly TemporaryHost _host = new();
 
-    public HistoryPageTests() => _host.Settings["Auth:AllowedUsers:0"] = User;
+    public HistoryPageTests()
+    {
+        _host.Settings["Auth:AllowedUsers:0"] = User;
+        _host.Time = new FakeTimeProvider(new DateTimeOffset(2035, 12, 31, 12, 0, 0, TimeSpan.Zero));
+    }
 
     public void Dispose() => _host.Dispose();
 
     [Fact]
-    public async Task Three_changes_of_one_line_are_newest_first_with_old_and_new_amount()
+    public async Task The_page_starts_with_the_difference_and_has_one_row_for_each_change()
     {
+        var water = Add("Water", 20);
+        var paper = Add("Krant", 30);
+        NextDay();
+        Change(water, 25, new(2036, 8, 1));
+        Change(water, 30, new(2037, 1, 1));
+        Store.StopLine(paper, new DateOnly(2036, 9, 1), User, "Cancelled");
+        Store.AddLine(new NewLine(BudgetView.Joint, "Wonen", "Pest control", null, LineKind.Bill,
+            new AmountVersion(180, Rhythm.Yearly, new DateOnly(2036, 3, 1))), User);
+        Clock.SetUtcNow(new DateTimeOffset(2036, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var browser = await SignedIn();
-        var id = Add("Inboedel", 20);
-        Change(id, 25, 2027);
-        Change(id, 30, 2028);
-
-        var rows = Rows(await Page(browser, $"/budget/geschiedenis?regel={id}"));
-
-        Assert.Equal(3, rows.Count);
-        Assert.Contains("Sam: amount changed", rows[0]);
-        Assert.Contains("<dt>Old amount</dt><dd>€ 25<small>,00</small> per month</dd>", rows[0]);
-        Assert.Contains("<dt>New amount</dt><dd>€ 30<small>,00</small> per month</dd>", rows[0]);
-        Assert.Contains("<dt>From</dt><dd>1 January 2028</dd>", rows[0]);
-        Assert.Contains("<dt>Difference per year</dt><dd>+€ 60<small>,00</small> (+20%)</dd>", rows[0]);
-        Assert.Contains("<dt>Note</dt><dd>Premie 2028</dd>", rows[0]);
-        Assert.Contains("<dt>Old amount</dt><dd>€ 20<small>,00</small> per month</dd>", rows[1]);
-        Assert.Contains("<dt>New amount</dt><dd>€ 25<small>,00</small> per month</dd>", rows[1]);
-        Assert.Contains("<dt>Difference per year</dt><dd>+€ 60<small>,00</small> (+25%)</dd>", rows[1]);
-        Assert.Contains("<dt>Old amount</dt><dd>none</dd>", rows[2]);
-        Assert.Contains("<dt>New amount</dt><dd>€ 20<small>,00</small> per month</dd>", rows[2]);
-        Assert.Contains("<dt>Difference per year</dt><dd>+€ 240<small>,00</small></dd>", rows[2]);
-        Assert.DoesNotContain("%", rows[2]);
-    }
-
-    [Fact]
-    public async Task A_calculated_amount_says_so_in_the_history()
-    {
-        var browser = await SignedIn();
-        var id = Add("Water", 20);
-        var calculation = new Calculation(
-            [new CalcRow("Water", "Supply", null, CalcKind.PerMonth, 25m, null, null, null, null)],
-            new Dictionary<string, decimal>());
-        Store.UseCalculation(id, calculation, Rhythm.Monthly, new DateOnly(2027, 1, 1), User);
-
-        var rows = Rows(await Page(browser, $"/budget/geschiedenis?regel={id}"));
-
-        Assert.Contains("Sam: calculated", rows[0]);
-        Assert.Contains("<dt>New amount</dt><dd>€ 25<small>,00</small> per month</dd>", rows[0]);
-    }
-
-    [Fact]
-    public async Task A_stopped_line_stays_with_the_amount_it_had_when_it_was_stopped()
-    {
-        var browser = await SignedIn();
-        var id = Add("Krant", 20);
-        Store.StopLine(id, new DateOnly(2027, 3, 1), User, "Opgezegd");
-        Change(id, 90, 2027);
-        Store.StopLine(id, new DateOnly(2027, 5, 1), User);
-
-        var rows = Rows(await Page(browser, "/budget/geschiedenis"));
-
-        Assert.Equal(4, rows.Count);
-        Assert.Contains("stop date moved, was 1 March 2027", rows[0]);
-        Assert.Contains("line stopped", rows[2]);
-        Assert.Contains("<dt>Old amount</dt><dd>€ 20<small>,00</small> per month</dd>", rows[2]);
-        Assert.Contains("<dt>New amount</dt><dd>none</dd>", rows[2]);
-        Assert.Contains("<dt>From</dt><dd>1 March 2027</dd>", rows[2]);
-        Assert.Contains("<dt>Difference per year</dt><dd>-€ 240<small>,00</small> (-100%)</dd>", rows[2]);
-        Assert.Contains("<dt>Note</dt><dd>Opgezegd</dd>", rows[2]);
-    }
-
-    [Fact]
-    public async Task Every_change_is_on_the_page_also_renames_and_incomes()
-    {
-        var browser = await SignedIn();
-        var id = Add("Water", 20);
-        Store.Rename(id, "Wonen", "Drinkwater", null, User);
-        Store.AddIncome(new Income("Robin", 3000, null), User);
-        Store.AddIncome(new Income("Robin", 3300, new DateOnly(2027, 3, 1)), User);
 
         var page = await Page(browser, "/budget/geschiedenis");
 
-        foreach (var change in Store.Changes())
-            Assert.Contains($"id=\"wijziging-{change.Id}\"", page);
+        Assert.Contains("<h1>What changed in the budget</h1>", page);
+        Assert.Contains("<b>− € 10<small>,00</small></b>", page);
+        Assert.Contains("€ 50<small>,00</small> at the start", page);
+        Assert.Contains("€ 40<small>,00</small> now", page);
         var rows = Rows(page);
-        Assert.Contains("Income of Robin", rows[0]);
-        Assert.Contains("<dt>Difference per year</dt><dd>+€ 3.600<small>,00</small> (+10%)</dd>", rows[0]);
-        Assert.Contains("name changed from Wonen / Water to Wonen / Drinkwater", rows[2]);
-        Assert.Contains($"<a href=\"/budget/geschiedenis?regel={id}\">Wonen / Drinkwater (Joint)</a>", rows[3]);
+        Assert.Equal(4, rows.Count);
+        Assert.Equal(["Krant", "Water", "Pest control", "Water"], rows.Select(Name));
+        Assert.Contains("<span class=\"n is\">stopped</span>", rows[0]);
+        Assert.Contains("“Cancelled”", rows[0]);
+        Assert.Contains($"Typed by Sam on 1 January 2036. “Premie” <a href=\"/budget/regel/{water}\">Open the line</a>", rows[1]);
+        Assert.Contains("<span class=\"n was\">new</span>", rows[2]);
+        Assert.Contains("€ 180<small>,00</small><i>a year</i>", rows[2]);
+        Assert.Matches("Together in 2036</span>[^\n]*\n?.*− € 10<small>,00</small>", page);
+        Assert.True(page.IndexOf("Coming in 2037", StringComparison.Ordinal) > page.IndexOf("Together in 2036", StringComparison.Ordinal));
+        Assert.DoesNotContain("another amount", page);
     }
 
     [Fact]
-    public async Task The_link_of_a_line_shows_only_that_line()
+    public async Task The_imported_lines_are_not_in_the_list_and_the_page_says_when_the_budget_started()
+    {
+        _host.Time = new FakeTimeProvider(new DateTimeOffset(2036, 6, 30, 12, 0, 0, TimeSpan.Zero));
+        var browser = await SignedIn();
+        Store.FillEmpty(
+            [new NewLine(BudgetView.Joint, "Wonen", "Water", null, LineKind.Bill, new AmountVersion(20, Rhythm.Monthly, null))],
+            [new Income("Robin", 3000, null)], User);
+
+        var page = await Page(browser, "/budget/geschiedenis");
+
+        Assert.Contains("Your budget started on 30 June 2036. A change of an amount shows here from then on.", page);
+        Assert.Empty(Rows(page));
+        Assert.DoesNotContain("another amount", page);
+    }
+
+    [Fact]
+    public async Task A_budget_that_started_halfway_the_year_counts_from_that_day()
+    {
+        _host.Time = new FakeTimeProvider(new DateTimeOffset(2036, 6, 30, 12, 0, 0, TimeSpan.Zero));
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        Change(water, 25, new(2036, 6, 30));
+
+        var page = await Page(browser, "/budget/geschiedenis");
+
+        Assert.Contains("In 2036, since 30 June, per month", page);
+        Assert.Contains("<b>+ € 5<small>,00</small></b>", page);
+    }
+
+    [Fact]
+    public async Task An_undone_change_is_not_shown()
     {
         var browser = await SignedIn();
         var water = Add("Water", 20);
-        Add("Krant", 30);
-        Store.AddIncome(new Income("Robin", 3000, null), User);
+        NextDay();
+        var changes = Store.ChangeAmounts([water], [], new AmountVersion(25, Rhythm.Monthly, new DateOnly(2036, 8, 1)), User,
+            Store.Changes().Max(change => change.Id));
+        Store.Undo(changes, User);
 
-        var page = await Page(browser, $"/budget/geschiedenis?regel={water}");
+        var page = await Page(browser, "/budget/geschiedenis");
 
-        Assert.Contains("Water", Assert.Single(Rows(page)));
-        Assert.DoesNotContain("Krant", page);
-        Assert.Contains($"href=\"/budget/geschiedenis?regel={water}\"", await Page(browser, $"/budget/regel/{water}"));
-        Assert.Contains("href=\"/budget/geschiedenis\"", await Page(browser, "/budget"));
+        Assert.Empty(Rows(page));
+        Assert.Contains("Your budget started on", page);
     }
 
     [Fact]
-    public async Task A_page_holds_fifty_rows_and_links_to_the_older_ones()
+    public async Task Changes_without_another_amount_are_behind_one_link_and_a_moved_line_is_in_both_budgets()
     {
         var browser = await SignedIn();
-        var id = Add("Water", 20);
-        for (var amount = 1; amount <= 50; amount++)
-            Change(id, amount, 2027);
+        var water = Add("Water", 20);
+        NextDay();
+        Store.Rename(water, "Wonen", "Drinkwater", null, User);
+        Store.CorrectLine(water, "Kim", LineKind.Bill, User, "Kim pays it", Store.Changes().Max(change => change.Id));
 
-        var first = await Page(browser, $"/budget/geschiedenis?regel={id}");
-        var second = await Page(browser, $"/budget/geschiedenis?regel={id}&pagina=2");
+        var joint = await Page(browser, "/budget/geschiedenis");
+        var kim = await Page(browser, "/budget/geschiedenis?van=Kim");
 
-        Assert.Equal(50, Rows(first).Count);
-        Assert.Contains($"href=\"/budget/geschiedenis?regel={id}&pagina=2\">Older</a>", first);
-        Assert.Contains("line added", Assert.Single(Rows(second)));
-        Assert.Contains($"href=\"/budget/geschiedenis?regel={id}&pagina=1\">Newer</a>", second);
+        Assert.Contains("<summary>1 change without another amount</summary>", joint);
+        Assert.Contains("Owner: Joint → Kim. “Kim pays it”", joint);
+        Assert.Contains("<summary>2 changes without another amount</summary>", kim);
+        Assert.Contains("Name: Wonen / Water → Wonen / Drinkwater", kim);
+    }
+
+    [Fact]
+    public async Task The_link_of_a_line_shows_only_that_line_without_the_total()
+    {
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        var paper = Add("Krant", 30);
+        NextDay();
+        Change(water, 25, new(2036, 8, 1));
+        Change(paper, 35, new(2036, 8, 1));
+
+        var page = await Page(browser, $"/budget/geschiedenis?regel={water}");
+
+        Assert.Equal("Water", Name(Assert.Single(Rows(page))));
+        Assert.DoesNotContain("Krant", page);
+        Assert.DoesNotContain("Together in", page);
+        Assert.DoesNotContain("at the start", page);
+        Assert.Contains($"href=\"/budget/geschiedenis?regel={water}\"", await Page(browser, $"/budget/regel/{water}"));
+        Assert.Contains("href=\"/budget/geschiedenis?van=joint\"", await Page(browser, "/budget"));
+    }
+
+    [Fact]
+    public async Task A_full_reserve_says_what_the_budget_counts_now()
+    {
+        var roof = Store.AddLine(new NewLine(BudgetView.Joint, "Wonen", "Roof", null, LineKind.Reserve,
+            new AmountVersion(1200, Rhythm.Yearly, null)), User);
+        NextDay();
+        Store.ChangeAmount(roof, new AmountVersion(2400, Rhythm.Yearly, new DateOnly(2036, 8, 1)), null, User);
+        var balances = _host.Services.GetRequiredService<BalanceStore>();
+        balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart> { [roof] = new(new DateOnly(2036, 10, 1), 2400m) },
+            new Dictionary<long, int?>()), balances.Revision);
+
+        Clock.SetUtcNow(new DateTimeOffset(2036, 12, 15, 12, 0, 0, TimeSpan.Zero));
+        var browser = await SignedIn();
+
+        var page = await Page(browser, "/budget/geschiedenis");
+
+        Assert.Contains("<b>+ € 100<small>,00</small></b>", page);
+        Assert.Contains("The budget counts € 0<small>,00</small> now.", page);
     }
 
     [Theory]
     [InlineData("regel=99", "There is no budget line “99”. You see all changes.")]
     [InlineData("regel=abc", "There is no budget line “abc”. You see all changes.")]
-    [InlineData("pagina=2", "There is no page “2”. You see the newest changes.")]
-    [InlineData("pagina=0", "There is no page “0”. You see the newest changes.")]
-    public async Task A_line_or_page_that_does_not_exist_says_so(string query, string warning)
+    [InlineData("van=Nobody", "There is no budget of “Nobody”. You see the joint budget.")]
+    [InlineData("jaar=1999", "There are no changes in “1999”. You see 2036.")]
+    public async Task A_line_budget_or_year_that_does_not_exist_says_so(string query, string warning)
     {
         var browser = await SignedIn();
-        Add("Water", 20);
+        var water = Add("Water", 20);
+        NextDay();
+        Change(water, 25, new(2036, 8, 1));
 
         var page = await Page(browser, $"/budget/geschiedenis?{query}");
 
@@ -150,11 +179,53 @@ public sealed partial class HistoryPageTests : IDisposable
     }
 
     [Fact]
-    public async Task Without_changes_the_page_says_so()
+    public async Task Without_a_budget_the_page_says_so()
     {
         var browser = await SignedIn();
 
-        Assert.Contains("Nothing has changed yet.", await Page(browser, "/budget/geschiedenis"));
+        Assert.Contains("There is no budget yet.", await Page(browser, "/budget/geschiedenis"));
+    }
+
+    [Fact]
+    public async Task The_rows_add_up_to_the_difference_for_each_budget_and_year_of_the_demo_household()
+    {
+        var today = new DateOnly(2036, 12, 15);
+        _host.Settings["Auth:FakeLogin:Enabled"] = "true";
+        Household.Fill(_host.Folder, today, "Development");
+        _host.Time = new FakeTimeProvider(new DateTimeOffset(today, new TimeOnly(12, 0), TimeSpan.Zero));
+        var browser = _host.CreateBrowser();
+        await TemporaryHost.Submit(browser, "/aanmelden", "/aanmelden", ("nep", ""));
+        var lines = Store.Lines();
+        var car = lines.First(line => line.Name == "Car insurance").Id;
+        var roof = lines.First(line => line.Kind == LineKind.Reserve && line.Owner == BudgetView.Joint).Id;
+        var gym = lines.First(line => line.Name == "Gym").Id;
+        Store.ChangeAmount(car, new AmountVersion(30, Rhythm.EveryWeeks(4), new DateOnly(2036, 3, 1)), null, User);
+        Store.ChangeAmount(car, new AmountVersion(17, Rhythm.EveryWeeks(1), new DateOnly(2037, 1, 1)), null, User);
+        Store.ChangeAmount(roof, new AmountVersion(999, Rhythm.Yearly, new DateOnly(2036, 4, 1)), null, User);
+        Store.StopLine(gym, new DateOnly(2036, 7, 1), User);
+        lines = Store.Lines();
+        var changes = Store.Changes();
+        var first = DateOnly.FromDateTime(changes.Min(change => change.At).UtcDateTime);
+        var added = changes.Where(change => change.Kind == ChangeKind.LineAdded).Select(change => change.LineId!.Value).ToHashSet();
+
+        foreach (var owner in BudgetView.Owners(lines, Store.Incomes()))
+        {
+            var history = BudgetChanges.Of(lines.Where(line => line.Owner == owner).ToList(), first, added);
+            foreach (var (year, end) in new[] { (2036, today), (2037, new DateOnly(2037, 12, 31)) })
+            {
+                var start = new DateOnly(year - 1, 12, 31);
+                var rows = BudgetChanges.Rows(
+                    history.Steps.Where(step => step.Date > start && step.Date <= end), _ => null);
+                var difference = BudgetView.Of(lines, [], owner, end).All.Total.PerMonth
+                    - BudgetView.Of(lines, [], owner, start).All.Total.PerMonth;
+                Assert.Equal(Math.Round(difference, 2), Math.Round(rows.Sum(row => row.PerYear) / 12, 2));
+            }
+
+            var page = await Page(browser, $"/budget/geschiedenis?van={Uri.EscapeDataString(owner)}");
+            var shown = history.PerYearOn(today) - history.PerYearBefore(new DateOnly(2036, 1, 1));
+            if (Rows(page).Count > 0)
+                Assert.Contains($"<b>{Dutch.Signed(shown / 12)}</b>", page);
+        }
     }
 
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();
@@ -162,8 +233,12 @@ public sealed partial class HistoryPageTests : IDisposable
     private long Add(string name, decimal amount) => Store.AddLine(
         new NewLine(BudgetView.Joint, "Wonen", name, null, LineKind.Bill, new AmountVersion(amount, Rhythm.Monthly, null)), User);
 
-    private void Change(long id, decimal amount, int year) => Store.ChangeAmount(
-        id, new AmountVersion(amount, Rhythm.Monthly, new DateOnly(year, 1, 1)), $"Premie {year}", User);
+    private void Change(long id, decimal amount, DateOnly from) => Store.ChangeAmount(
+        id, new AmountVersion(amount, Rhythm.Monthly, from), "Premie", User);
+
+    private FakeTimeProvider Clock => (FakeTimeProvider)_host.Time!;
+
+    private void NextDay() => Clock.Advance(TimeSpan.FromDays(1));
 
     private async Task<HttpClient> SignedIn()
     {
@@ -178,6 +253,8 @@ public sealed partial class HistoryPageTests : IDisposable
 
     private static List<string> Rows(string page) => Row().Matches(page).Select(match => match.Value).ToList();
 
-    [GeneratedRegex("<li class=\"card\" id=\"wijziging-[0-9]+\">.*?</li>", RegexOptions.Singleline)]
+    private static string Name(string row) => Regex.Match(row, "<span class=\"nm\">([^<]*)<small>").Groups[1].Value;
+
+    [GeneratedRegex("<details class=\"change\">.*?</details>", RegexOptions.Singleline)]
     private static partial Regex Row();
 }

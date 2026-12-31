@@ -65,8 +65,6 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
 
     private static readonly (string Page, string Rule, int Task)[] Broken =
     [
-        ("/budget/geschiedenis", TooHigh, 236),
-        ("/budget/geschiedenis", Repeats, 236),
         ("/transacties", TooHigh, 230),
         ("/transacties", Repeats, 230),
         ("/transacties/regels", TooHigh, 232),
@@ -102,6 +100,10 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
         Assert.True(wrong.Length == 0, wrong);
     }
 
+    [Fact]
+    public void The_history_of_the_budget_is_at_most_2000_pixels_high() =>
+        Assert.InRange(household.Pages[("/budget/geschiedenis", 1280)].Height, 1, 2000);
+
     [Theory]
     [InlineData(1280, 420)]
     [InlineData(390, 560)]
@@ -130,7 +132,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
     }
 
     [Fact]
-    public void The_list_of_broken_pages_only_gets_shorter() => Assert.True(Broken.Length <= 6);
+    public void The_list_of_broken_pages_only_gets_shorter() => Assert.True(Broken.Length <= 4);
 
     [Fact]
     public async Task A_page_with_the_same_link_25_times_fails()

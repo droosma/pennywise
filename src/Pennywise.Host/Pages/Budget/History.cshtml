@@ -1,72 +1,170 @@
 @page "/budget/geschiedenis"
+@using Pennywise.Core
+@using Pennywise.Host
 @using Pennywise.Host.Pages.Budget
 @model HistoryModel
+@inject ILogger<RowSum> Logger
 @{
-    ViewData["Title"] = "History";
-    var filter = Model.Line is { } chosen ? $"regel={chosen.Id}&" : "";
+    ViewData["Title"] = "What changed in the budget";
+    ViewData["OwnHead"] = true;
+    var budget = $"/budget?van={Uri.EscapeDataString(Model.Owner)}";
+    var others = Model.Others.Count == 1
+        ? "1 change without another amount"
+        : $"{Model.Others.Count} changes without another amount";
+}
+@functions {
+    static bool SameRhythm(AmountVersion? was, AmountVersion? now) => was is not null && now is not null && was.Rhythm == now.Rhythm;
+
+    static string Short(DateOnly date) => $"{date.Day} {Dutch.Month(date.Month)[..3]}";
+
+    static string Behind(Rhythm rhythm) => rhythm == Rhythm.Monthly ? ""
+        : rhythm == Rhythm.Yearly ? "a year"
+        : rhythm.Months > 0 ? $"per {rhythm.Months} months"
+        : Dutch.Rhythm(rhythm);
 }
 <div class="sheet">
-<p class="links"><a href="/budget">Back to the budget</a></p>
+<p class="links"><a href="@budget">Budget</a></p>
 @foreach (var warning in Model.Warnings)
 {
 <p class="notice" role="alert">@warning</p>
 }
+<div class="head"><div><h1>@ViewData["Title"]</h1></div></div>
 @if (Model.Line is { } line)
 {
-<p>Only the line @BudgetForms.Title(new(Group: line.Group, Name: line.Name, Part: line.Part)) (@IndexModel.Label(line.Owner)).</p>
-<p class="links"><a href="/budget/regel/@line.Id">Edit the line</a> <a href="/budget/geschiedenis">All changes</a></p>
+<p>Only the line @BudgetForms.Named(line) in @line.Group (@IndexModel.Label(line.Owner)).</p>
+<p class="links"><a href="/budget/regel/@line.Id">Edit the line</a> <a href="@Model.Address(line.Owner)">All changes</a></p>
 }
-@if (Model.Rows.Count == 0)
+else if (Model.Owners.Count > 1)
 {
-<p>Nothing has changed yet.</p>
-}
-else
+<nav class="chips" aria-label="Whose budget">
+@foreach (var owner in Model.Owners)
 {
-<p class="hint">@BudgetForms.Count(Model.Total, "change"), the newest first. Lines have the names of now.</p>
-<ol class="changes">
-@foreach (var row in Model.Rows)
-{
-<li class="card" id="wijziging-@row.Id">
-<h2><a href="@row.Url">@row.Subject</a></h2>
-<p>@row.When, @row.Who: @row.What</p>
-<dl>
-@if (row.Old is not null)
-{
-<div><dt>Old amount</dt><dd>@Pennywise.Host.Dutch.SmallCents(row.Old)</dd></div>
-}
-@if (row.New is not null)
-{
-<div><dt>New amount</dt><dd>@Pennywise.Host.Dutch.SmallCents(row.New)</dd></div>
-}
-@if (row.From is not null)
-{
-<div><dt>From</dt><dd>@row.From</dd></div>
-}
-@if (row.PerYear is not null)
-{
-<div><dt>Difference per year</dt><dd>@Pennywise.Host.Dutch.SmallCents(row.PerYear)</dd></div>
-}
-@if (row.Note is not null)
-{
-<div><dt>Note</dt><dd>@row.Note</dd></div>
-}
-</dl>
-</li>
-}
-</ol>
-}
-@if (Model.Pages > 1)
-{
-<nav class="links" aria-label="Pages">
-@if (Model.Number > 1)
-{
-<a href="/budget/geschiedenis?@(filter)pagina=@(Model.Number - 1)">Newer</a>
-}
-<span>Page @Model.Number of @Model.Pages</span>
-@if (Model.Number < Model.Pages)
-{
-<a href="/budget/geschiedenis?@(filter)pagina=@(Model.Number + 1)">Older</a>
+<a class="chip@(owner == Model.Owner ? " on" : "")" aria-current="@(owner == Model.Owner ? "page" : null)" href="@Model.Address(owner)">@IndexModel.Label(owner)</a>
 }
 </nav>
 }
+@if (Model.Years.Count == 0)
+{
+@if (Model.Line is not null)
+{
+<p class="nothing">The amount of this line has not changed.</p>
+}
+else if (Model.Started is { } started)
+{
+<p class="nothing">Your budget started on @Dutch.Date(started). A change of an amount shows here from then on.</p>
+}
+else
+{
+<p class="nothing">There is no budget yet.</p>
+}
+}
+else
+{
+<nav class="chips" aria-label="Year and order">
+@if (Model.Line is null)
+{
+@foreach (var year in Model.Years)
+{
+<a class="chip@(year == Model.Year ? " on" : "")" aria-current="@(year == Model.Year ? "true" : null)" href="@Model.Address(year: year)">@year</a>
+}
+}
+<a class="chip@(Model.BiggestFirst ? " on" : "")" aria-current="@(Model.BiggestFirst ? "true" : null)" href="@(Model.Line is { } one ? $"/budget/geschiedenis?regel={one.Id}{(Model.BiggestFirst ? "" : $"&volgorde={HistoryModel.Biggest}")}" : Model.Address(biggest: !Model.BiggestFirst))">Biggest first</a>
+</nav>
+@if (Model.Line is null)
+{
+<p class="delta">
+<span class="muted">In @Model.Year@(Model.Since is { } since ? $", since {since.Day} {Dutch.Month(since.Month)}" : ""), per month</span>
+<b>@Dutch.Signed(Model.Difference)</b>
+<span class="muted"><a href="@budget&amp;datum=@BudgetForms.Input(Model.StartDate)">@Dutch.Amount(Model.StartPerMonth) at the start</a>, <a href="@budget&amp;datum=@BudgetForms.Input(Model.EndDate)">@Dutch.Amount(Model.EndPerMonth) @(Model.EndDate == Model.Today ? "now" : "at the end")</a></span>
+</p>
+@if (Model.CountedPerMonth is { } counted)
+{
+<p class="hint muted">A reserve that is full is not set aside. <a href="@budget">The budget counts @Dutch.Amount(counted) now.</a></p>
+}
+}
+<div class="hist">
+<div class="h cap"><span class="day">From</span><span>Budget line</span><span class="n was">was</span><span class="n is">is</span><span class="n">per month</span></div>
+@foreach (var change in Model.Rows)
+{
+await Row(change);
+}
+@if (Model.Line is null)
+{
+<div class="h sum"><span></span><span>Together in @Model.Year</span><span class="was"></span><span class="is"></span><span class="n">@Dutch.Signed(Model.Difference)</span></div>
+}
+@foreach (var year in Model.Coming)
+{
+<h2>Coming in @year.Year</h2>
+@foreach (var change in year.Rows)
+{
+await Row(change);
+}
+}
 </div>
+@if (Model.Line is null && Model.Rows.Count > 0)
+{
+@await Html.PartialAsync("_RowSums", new List<RowSum> { new(Model.Rows.Count, [Math.Round(Model.Difference, 2, MidpointRounding.AwayFromZero) - Model.Rows.Sum(change => Math.Round(change.Row.PerMonth, 2, MidpointRounding.AwayFromZero))]) })
+}
+}
+@if (Model.Others.Count > 0)
+{
+<details class="others">
+<summary>@others</summary>
+<ul>
+@foreach (var other in Model.Others)
+{
+<li>@other.When, @other.Who: @other.Subject. @other.What@(other.Note is null ? "" : $". “{other.Note}”")</li>
+}
+</ul>
+</details>
+}
+</div>
+@{
+    async Task Row(ShownChange change)
+    {
+        var row = change.Row;
+        var many = change.Parts.Count > 1;
+        var name = many ? row.Line.Name : BudgetForms.Named(row.Line);
+        var group = many ? $"{row.Line.Group}, {change.Parts.Count} parts" : row.Line.Group;
+        var day = Model.Line is null ? Short(row.Date) : $"{Short(row.Date)} {row.Date.Year}";
+<details class="change">
+<summary class="h">
+<span class="day">@day</span>
+<span class="nm">@name<small>@group</small><small class="wi">@{ await Amount(row.Was, "new", !SameRhythm(row.Was, row.Is)); } → @{ await Amount(row.Is, "stopped"); }</small></span>
+<span class="n was">@{ await Amount(row.Was, "new"); }</span>
+<span class="n is">@{ await Amount(row.Is, "stopped"); }</span>
+<span class="n d">@Dutch.Signed(row.PerMonth)</span>
+</summary>
+@foreach (var part in change.Parts)
+{
+<div class="h part">
+@if (many)
+{
+<span></span>
+<span class="nm">@part.Step.Line.Part<small class="wi">@{ await Amount(part.Step.Was, "new", !SameRhythm(part.Step.Was, part.Step.Is)); } → @{ await Amount(part.Step.Is, "stopped"); }</small></span>
+<span class="n was">@{ await Amount(part.Step.Was, "new"); }</span>
+<span class="n is">@{ await Amount(part.Step.Is, "stopped"); }</span>
+<span class="n">@Dutch.Signed(part.Step.PerYear / 12)</span>
+}
+<span class="in muted">@if (part.Typed.Who is not null) {<text>Typed by @part.Typed.Who on @part.Typed.When. </text>}@if (part.Typed.Calculated) {<text>Calculated. </text>}@if (part.Typed.Note is not null) {<text>“@part.Typed.Note” </text>}<a href="/budget/regel/@part.Step.Line.Id">Open the line</a></span>
+</div>
+}
+</details>
+    }
+
+    async Task Amount(AmountVersion? amount, string none, bool rhythm = true)
+    {
+        if (amount is null)
+        {
+<text>@none</text>
+        }
+        else
+        {
+<text>@Dutch.Amount(amount.Amount)</text>
+            if (rhythm && Behind(amount.Rhythm) is { Length: > 0 } behind)
+            {
+<i>@behind</i>
+            }
+        }
+    }
+}

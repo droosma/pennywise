@@ -46,7 +46,7 @@
 {
 <a class="chip@(Model.Filtered ? " on" : "")" href="@Model.WithoutLink" aria-current="@(Model.Filtered ? "true" : null)">Without a month <b>@Model.Waiting.Count</b></a>
 }
-<a class="button plain" href="/budget/geschiedenis">History</a>
+<a class="button plain" href="/budget/geschiedenis?van=@Uri.EscapeDataString(Model.Owner)">History</a>
 <a class="button plain" href="/budget/inkomen">Incomes</a>
 <a class="button plain" href="/budget/meters">Meters</a>
 <a class="button plain" href="/budget/inleg">Deposit</a>
