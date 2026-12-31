@@ -292,7 +292,7 @@ public sealed class MetersModel(
     private RedirectResult Saved(string line, string? undo = null) =>
         Redirect($"/budget/meters?melding={notices.Add(new Notice([line]))}{(undo is null ? "" : $"&undo={undo}")}");
 
-    private List<ShownMeter> WithCosts(DateOnly today)
+    private List<ShownMeter> WithCosts()
     {
         var readings = store.Readings();
         var year = FirstOfNextMonth(time).Year;
@@ -347,7 +347,7 @@ public sealed class MetersModel(
                         link.LineId == line.Id && link.Block == row.Block && link.Row == row.Name)))
                 : [])
             .ToList();
-        Shown = WithCosts(today);
+        Shown = WithCosts();
         Units = Rows.Select(row => row.Unit).OfType<string>().Select(MeterWords.Unit).Append("m³").Append("kWh")
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }

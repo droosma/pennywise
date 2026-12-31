@@ -168,42 +168,39 @@ public sealed partial class AccountsModel
 
         var userId = CurrentUser.From(User)!.Id;
         var usual = held.LineIds is [var only] && only == line;
-        var answers = new List<(List<Payment> AsSaved, Pennywise.Data.MadeRule? Rule)>();
-        var done = new List<Shop>();
-        var count = 0;
-        foreach (var shop in shops)
-        {
-            var placements = shop.Payments
-                .Select(one => (one.Id, target is RuleTarget.Outside outside
-                    ? (Placement)new Placement.Outside(outside.Reason)
-                    : new Placement.OnLines([(line!.Value, one.Transaction.Amount)])))
-                .ToList();
-            var rule = usual ? null : AccountShops.RuleFor(
-                shop, target is RuleTarget.Outside ? new RuleTarget.Outside("Chosen for this shop") : target);
-            if (store.Answer(placements, rule, userId) is not { } answered)
-                continue;
-
-            var ids = placements.Select(placement => placement.Id).ToHashSet();
-            var made = answered.Rule?.Id;
-            answers.Add((store.Payments()
-                .Where(one => ids.Contains(one.Id) || (made is not null && one.Parts.Any(part => part.RuleId == made)))
-                .ToList(), answered.Rule));
-            done.Add(shop);
-            count += ids.Count;
-        }
-
-        if (answers.Count == 0)
+        var groups = shops
+            .Select(shop => (
+                Answers: (IReadOnlyList<(long TransactionId, Placement Placement)>)shop.Payments
+                    .Select(one => (one.Id, target is RuleTarget.Outside outside
+                        ? (Placement)new Placement.Outside(outside.Reason)
+                        : new Placement.OnLines([(line!.Value, one.Transaction.Amount)])))
+                    .ToList(),
+                Rule: usual ? null : AccountShops.RuleFor(
+                    shop, target is RuleTarget.Outside ? new RuleTarget.Outside("Chosen for this shop") : target)))
+            .ToList();
+        if (store.Answer(groups, userId) is not { } answered)
             return Refuse("These payments are already answered. Nothing is saved.", null);
 
         importer.PlaceUnplaced();
+        var saved = store.Payments();
+        var answers = groups.Zip(answered, (group, result) =>
+        {
+            var ids = group.Answers.Select(answer => answer.TransactionId).ToHashSet();
+            var made = result.Rule?.Id;
+            return (AsSaved: saved
+                .Where(one => ids.Contains(one.Id) || (made is not null && one.Parts.Any(part => part.RuleId == made)))
+                .ToList(), result.Rule);
+        }).ToList();
+        var count = groups.Sum(group => group.Answers.Count);
+
         var naming = names.Read();
-        var title = done.Count == 1 ? naming.Of(done[0].Latest.Transaction).Title : $"{done.Count} shops";
+        var title = shops.Count == 1 ? naming.Of(shops[0].Latest.Transaction).Title : $"{shops.Count} shops";
         var where = line is { } placed && target is RuleTarget.Lines
             ? $"on {AccountWords.Lines([placed], lines)}"
             : "not in the budget";
         List<string> said = [$"Saved: {OwnAccountsModel.Count(count, "payment")} of {title} {(count == 1 ? "is" : "are")} {where}."];
         if (answers.Any(answer => answer.Rule is not null))
-            said.Add($"A rule does the same for later payments of {(done.Count == 1 ? title : "each of these shops")}.");
+            said.Add($"A rule does the same for later payments of {(shops.Count == 1 ? title : "each of these shops")}.");
 
         return SavedWithUndo(said, () =>
         {

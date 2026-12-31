@@ -178,6 +178,56 @@ public sealed class MetersPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_cost_of_a_year_of_a_linked_meter_follows_its_usage_and_names_the_whole_line()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var used = Connected(line, (Today.AddYears(-1), 1000), (Today, 2250));
+        var other = Store.Add("Gas in the shed", "m³");
+
+        var page = await Read(browser, Page);
+
+        Assert.Equal("€ 1.500,00 for all of Power and gas", Cost(page, used));
+        Assert.Equal("", Cost(page, other));
+    }
+
+    [Fact]
+    public async Task The_cost_of_a_year_takes_the_usage_less_that_of_the_second_meter()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var used = Connected(line, (Today.AddYears(-1), 1000), (Today, 3000));
+        var back = Store.Add("Gas back", "m³");
+        Store.AddReadings([new Reading(back, Today.AddYears(-1), 100), new Reading(back, Today, 600)], User);
+        Store.Connect(line, "Gas", "Used", used, back);
+
+        var page = await Read(browser, Page);
+
+        Assert.Equal("€ 1.800,00 for all of Power and gas", Cost(page, used));
+        Assert.Equal("", Cost(page, back));
+    }
+
+    [Fact]
+    public async Task A_meter_with_too_few_readings_shows_no_cost_of_a_year()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var gas = Connected(line, (Today.AddDays(-30), 0), (Today, 90));
+
+        var page = await Read(browser, Page);
+
+        Assert.Equal("", Cost(page, gas));
+    }
+
+    private static string Cost(string page, long meter)
+    {
+        var row = Regex.Match(WebUtility.HtmlDecode(page),
+            $"id=\"meter-{meter}\">\\s*<summary>.*?<span class=\"n\">(.*?)</span></summary>", RegexOptions.Singleline);
+        Assert.True(row.Success);
+        return Regex.Replace(Regex.Replace(row.Groups[1].Value, "<small class=\"under\">", " "), "<[^>]+>", "").Trim();
+    }
+
+    [Fact]
     public async Task With_readings_that_stopped_long_ago_the_row_names_the_last_date()
     {
         var browser = await SignedIn();

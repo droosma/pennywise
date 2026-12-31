@@ -1034,7 +1034,6 @@ body:has(.savebar:not([hidden])) .outsave { display: none; }
 .counted p { margin: 0; } .counted p a { display: inline-flex; align-items: center; min-height: 44px; }
 .meterchoose { display: flex; flex-wrap: wrap; gap: 8px 16px; } .meterchoose select { width: 12rem; }
 .meterchoose label { display: flex; align-items: center; gap: 8px; }
-#rows ~ form { margin-bottom: 24px; }
 
 @media (max-width: 44rem) { .bal > summary .said { grid-column: 1 / -1; } .bal.noyear > summary .was { display: block; grid-column: 1 / -1; grid-row: 3; } }
 

@@ -100,7 +100,7 @@ var meter = Model.Shown.Single(shown => shown.Meter.Id == lower.MeterId).Meter;
 @foreach (var shown in Model.Shown)
 {
 <details class="meterrow" id="meter-@shown.Meter.Id">
-<summary><strong>@shown.Meter.Name</strong><span>@if (shown.Last is { } last) {@($"{Dutch.Number(last.Value)} {shown.Meter.Unit}")<small class="under">@Dutch.Date(last.Date)</small>}</span><span class="used">@shown.Usage</span><span class="n">@foreach (var cost in shown.Costs) {@Dutch.Amount(cost.PerYear)<small class="under">@cost.Line</small>}</span></summary>
+<summary><strong>@shown.Meter.Name</strong><span>@if (shown.Last is { } last) {@($"{Dutch.Number(last.Value)} {shown.Meter.Unit}")<small class="under">@Dutch.Date(last.Date)</small>}</span><span class="used">@shown.Usage</span><span class="n">@foreach (var cost in shown.Costs) {@Dutch.Amount(cost.PerYear)<small class="under">for all of @cost.Line</small>}</span></summary>
 <div class="readings">
 @if (shown.Readings.Count == 0)
 {

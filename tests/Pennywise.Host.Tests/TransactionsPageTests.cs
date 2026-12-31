@@ -919,6 +919,57 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Contains($"id=\"r{oldest}\" open", page);
     }
 
+    [Fact]
+    public async Task A_rule_row_says_in_short_where_the_payments_go()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        var glasses = Budget.AddLine(new NewLine("Kim", "Zorg", "Bril", null, LineKind.Bill,
+            new AmountVersion(30m, Rhythm.Monthly, null)), User);
+        Add("2026-01-01", -1m, "Made Up Shop");
+        var pot = Store.AddAccount("NL00TEST0000000002", "Holiday pot", AccountKind.Pot, "joint");
+        (RuleTarget Target, string Row)[] cases =
+        [
+            (new RuleTarget.Lines([water]), "Water Wonen"),
+            (new RuleTarget.Lines([glasses]), "Kim Bril Zorg"),
+            (new RuleTarget.Lines([water, sewer]), "Divided over 2 lines"),
+            (new RuleTarget.Transfer(pot), "Transfer Holiday pot"),
+            (new RuleTarget.Outside("A present"), "Not in the budget A present"),
+            (new RuleTarget.Deposit("Kim"), "Kim Monthly deposit"),
+            (new RuleTarget.Bill("made up"), "By what is in the bill"),
+        ];
+        var ids = cases.Select((one, index) =>
+            Rules.Add(new Rule(0, null, null, null, $"Made Up {(char)('a' + index)}", null, one.Target,
+                one.Target is RuleTarget.Deposit ? new AmountRange(1m, 2m) : null), User)).ToList();
+
+        var page = await Get(browser, RulesPage);
+
+        foreach (var (id, one) in ids.Zip(cases))
+        {
+            var row = Regex.Match(page, $"id=\"regel-{id}\".*?<span class=\"to\">(.*?)<span class=\"n\">",
+                RegexOptions.Singleline).Groups[1].Value;
+            Assert.Equal(one.Row, Text(row.Replace("><", "> <")).Trim());
+        }
+    }
+
+    [Fact]
+    public async Task A_rule_row_names_a_company_without_codes_and_otherwise_the_account()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var codes = Rules.Add(new Rule(0, null, null, "MNDT-1", "Termijn MNDT-1", null,
+            new RuleTarget.Lines([water])), User);
+        var account = Rules.Add(new Rule(0, Shop, null, null, null, null, new RuleTarget.Lines([water])), User);
+
+        var page = await Get(browser, RulesPage);
+
+        Assert.Contains("<span class=\"nm\">‘Termijn’</span>", Regex.Match(page, $"id=\"regel-{codes}\".*?</summary>",
+            RegexOptions.Singleline).Value);
+        Assert.Contains($"<span class=\"nm\">{Shop}</span>", Regex.Match(page, $"id=\"regel-{account}\".*?</summary>",
+            RegexOptions.Singleline).Value);
+    }
+
     private long AddLine(string name) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
         new NewLine("joint", "Wonen", name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.EveryMonths(12), null)),
         User);

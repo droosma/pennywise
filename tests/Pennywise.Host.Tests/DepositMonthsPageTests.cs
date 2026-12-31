@@ -391,6 +391,16 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
+    public void Late_deposits_of_two_months_are_named_per_month()
+    {
+        DepositCell Cell(string person, int month) => new(person, new(2026, month, 1), 600, [], new(2026, 12, 31));
+
+        var message = PageMessages.Late([Cell("Kim", 12), Cell("Kim", 11), Cell("Robin", 12)]);
+
+        Assert.Equal("Not received yet: Kim, November; Kim and Robin, December", message.Title);
+    }
+
+    [Fact]
     public async Task A_question_offers_the_monthly_deposit_first_and_learns_whose_account_it_is()
     {
         var browser = await SignedIn();
