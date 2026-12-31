@@ -15,7 +15,6 @@ public sealed partial class SaveBarTests : IDisposable
     private const string ImportPage = "/transacties/inlezen";
     private const string QuestionsPage = "/transacties/vragen";
     private const string AccountsPage = "/transacties/rekeningen";
-    private const string SettingsPage = "/instellingen";
 
     private const string File =
         "Rekeningnummer;Transactiedatum;Valutacode;CreditDebet;Bedrag;Tegenrekeningnummer;Tegenrekeninghouder;" +
@@ -55,14 +54,16 @@ public sealed partial class SaveBarTests : IDisposable
     }
 
     [Fact]
-    public async Task Settings_that_are_not_saved_have_a_save_button_for_their_form()
+    public async Task A_buffer_that_is_not_saved_has_a_save_button_for_its_form()
     {
         var browser = await SignedIn();
 
-        var page = await Read(await TemporaryHost.Submit(browser, SettingsPage, SettingsPage,
-            ("Seen", "0"), ("Buffer", "much")));
+        Store.AddAccount(Bills, "Household", AccountKind.Bills, "joint");
 
-        AssertNotSaved(page, "settings");
+        var page = await Read(await TemporaryHost.Submit(browser, AccountsPage, $"{AccountsPage}?handler=Buffer",
+            ("seen", "0"), ("buffer", "much")));
+
+        AssertNotSaved(page, "stays");
     }
 
     [Fact]
@@ -93,7 +94,7 @@ public sealed partial class SaveBarTests : IDisposable
         var browser = await SignedIn();
         await ImportedWithTwoLines(browser);
 
-        foreach (var url in new[] { SettingsPage, AccountsPage, ImportPage })
+        foreach (var url in new[] { "/budget", AccountsPage, ImportPage })
         {
             var page = await Read(await browser.GetAsync(url));
 

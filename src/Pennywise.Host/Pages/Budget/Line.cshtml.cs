@@ -25,6 +25,7 @@ public sealed class LineForm
     public string? CorrectNote { get; set; }
     public string? Confirmed { get; set; }
     public string? Back { get; set; }
+    public string? Month { get; set; }
     public long Seen { get; set; }
 }
 
@@ -337,11 +338,19 @@ public sealed class LineModel(
                     : $"{taken.Name}, {taken.Part} is already in {taken.Group}. Fill in somebody or something else.";
         }
 
+        var month = PotFields.Month(Form.Month, Errors);
+        if (month is not null && (kind != LineKind.Bill || version.Rhythm.Months <= 1))
+            Errors["Month"] = PotFields.MonthRefused;
+
         if (Errors.Count > 0)
             return Page();
 
         var id = store.AddLine(new NewLine(owner, group, name, part, kind, version, Form.ThroughJoint), UserId,
             Clean(Form.Note), Form.Seen);
+        if (month is not null)
+            balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?> { [id] = month }),
+                balances.Revision);
+
         return Added(id, version);
     }
 

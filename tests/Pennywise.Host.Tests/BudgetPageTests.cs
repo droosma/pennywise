@@ -33,9 +33,9 @@ public sealed class BudgetPageTests : IDisposable
         var all = lines.Sum(line => line.PerYear(today));
         Assert.Matches($"<span class=\"name\">Wonen</span><svg.*?</svg>{Regex.Escape(Sums(Dutch.Euro(home / 12), Dutch.Euro(home)))}</summary>", WithoutSpaceAroundTags(page));
         Assert.Contains(Total(Dutch.Euro(all / 12), Dutch.Euro(all)), WithoutSpaceAroundTags(page));
-        Assert.Contains("<span class=\"how\">every 4 weeks, € 28,00</span>", page);
-        Assert.Contains("<span class=\"how\"></span>", page);
-        Assert.Contains("<span class=\"how\">every 3 months, € 90,00</span>", page);
+        Assert.Contains("<span class=\"how\">every 4 weeks</span>", page);
+        Assert.Contains("<span class=\"how\">every month</span>", page);
+        Assert.Contains("<span class=\"how\"><span class=\"ask1\"><label>in which month?", page);
         Assert.Contains("aria-current=\"page\">Budget</a>", page);
         Assert.Contains("3 lines, as of today.", page);
         Assert.DoesNotContain("not that of today", page);
@@ -131,9 +131,9 @@ public sealed class BudgetPageTests : IDisposable
 
         Assert.Contains(
             "<div class=\"r line\"><span class=\"name\">Hypotheek</span><span></span>" + Sums("€ 1.010,00", "€ 12.120,00") + "</div>"
-            + Line(1, "Rente", "", "€ 600,00", "€ 7.200,00")
-            + Line(2, "Aflossing", "", "€ 400,00", "€ 4.800,00")
-            + Line(3, "Other", "", "€ 10,00", "€ 120,00"),
+            + Line(1, "Rente", "every month", "€ 600,00", "€ 7.200,00")
+            + Line(2, "Aflossing", "every month", "€ 400,00", "€ 4.800,00")
+            + Line(3, "Other", "every month", "€ 10,00", "€ 120,00"),
             page);
     }
 
@@ -146,7 +146,7 @@ public sealed class BudgetPageTests : IDisposable
 
         var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
 
-        Assert.Contains(Line(2, "Aangifte", "once a year · refund", "-€ 10,00", "-€ 120,00", "leaf"), page);
+        Assert.Contains(Line(2, "Aangifte", "every year · refund", "-€ 10,00", "-€ 120,00", "leaf"), page);
         Assert.Contains(Total("€ 40,00", "€ 480,00"), page);
     }
 

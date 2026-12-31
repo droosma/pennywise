@@ -8,7 +8,8 @@ using static Pennywise.Host.BudgetForms;
 namespace Pennywise.Host.Pages.Budget;
 
 public sealed record UpdateRow(long Id, string Name, AmountVersion? Now, string Value, AmountVersion Was, int Times, int Over,
-    string How, string? Error, IReadOnlyList<long> Twins, string? Part, bool Reserve);
+    string How, string? Error, IReadOnlyList<long> Twins, string? Part, bool Reserve, BillMonth? Bill, string? Month,
+    string? OpenedMonth);
 
 public sealed record UpdateGroup(string Name, IReadOnlyList<UpdateRow> Rows);
 
@@ -18,11 +19,15 @@ public sealed record UpdateBudget(string Owner, IReadOnlyList<UpdateGroup> Group
 [ExpiredForm]
 [RequestFormLimits(ValueCountLimit = 20_000)]
 public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users users, SavedNotices notices,
-    TimeProvider time) : PageModel
+    BalanceStore balances, PotUndos potUndos, TimeProvider time) : PageModel
 {
     private const string Address = "/budget/bijwerken";
 
     private ReserveBook? _book;
+    private BillMonths? _billMonths;
+    private readonly Dictionary<long, int?> _months = [];
+    private readonly Dictionary<long, (string Text, string? Error)> _typedMonths = [];
+    private BillMonths BillMonths => _billMonths ??= new BillMonths(balances.DueMonths(), Book.Payments, Today(time));
     private ReserveBook Book => _book ??= reserves.Read();
 
     private IReadOnlyList<BudgetLine> _lines = [];
@@ -38,6 +43,8 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
     public List<string> Messages { get; } = [];
     public int ChangedCount { get; private set; }
     public int Unreadable { get; private set; }
+    public int MonthCount => _months.Count;
+    public long PotSeen { get; private set; }
     public long? Focus { get; private set; }
     public object? Notice { get; private set; }
 
@@ -48,6 +55,7 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
         From = Input(Shown);
         Tab = van is not null && _owners.Contains(van) ? van : BudgetView.Joint;
         Notice = fout == "verlopen" ? Host.Notice.Expired : null;
+        PotSeen = balances.Revision;
         Build(Shown, [], []);
     }
 
@@ -62,13 +70,17 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
         var (changes, from, blocked) = Review();
         if (blocked)
             return Page();
-        if (changes.Count == 0)
+        if (changes.Count == 0 && _months.Count == 0)
             return Back(Tab, ChangeNotice.Unchanged());
 
-        IReadOnlyList<long> made;
+        IReadOnlyList<long> made = [];
+        PotChange? saved = null;
         try
         {
-            made = store.ChangeEach(changes, UserId, long.Parse(Request.Form["Seen"].ToString(), CultureInfo.InvariantCulture));
+            if (changes.Count > 0)
+                made = store.ChangeEach(changes, UserId, long.Parse(Request.Form["Seen"].ToString(), CultureInfo.InvariantCulture));
+            if (_months.Count > 0)
+                saved = balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart>(), _months), PotSeen);
         }
         catch (ChangedMeanwhileException)
         {
@@ -81,19 +93,38 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
             .Select(change => (change, Typed: Request.Form[$"a{change.LineId}"].ToString()))
             .Where(pair => Dutch.OtherReading(pair.Typed) is { } other && other != pair.change.Version.Amount)
             .Select(pair => (Line: Named(Line(pair.change.LineId)), Typed: pair.Typed.Trim(), Saved: pair.change.Version.Amount));
-        return Back(Tab, Message("Saved", changes.Select(change => change.LineId).ToList(), from, _lines, made, readings));
+        var pot = saved is null ? null : potUndos.Add(saved);
+        if (changes.Count == 0)
+            return Back(Tab, new ChangeNotice($"Saved: {BudgetForms.Count(saved!.DueMonths.Count, "month")}", null, null,
+                saved.DueMonths.Count == 1 ? $"{Named(Line(saved.DueMonths.Keys.Single()))}: {PotFields.Said(saved, Line)}" : "",
+                null, null, null, new UndoAction($"{Address}?handler=Undo&van={Uri.EscapeDataString(Tab)}&pot={pot}", [], [])));
+
+        var also = saved is null ? "" : $"{BudgetForms.Count(saved.DueMonths.Count, "month")} saved too.";
+        return Back(Tab, Message("Saved", changes.Select(change => change.LineId).ToList(), from, _lines, made, readings, pot, also));
     }
 
-    public IActionResult OnPostUndo(string? van)
+    public IActionResult OnPostUndo(string? van, string? pot)
     {
         Load();
+        var owner = van is not null && _owners.Contains(van) ? van : BudgetView.Joint;
+        var potChange = potUndos.Find(pot);
+        if (pot is not null && (potChange is null || !balances.Stands(potChange)))
+            return Back(owner, Notice.Refused(["This was changed after that save, or the page is too old. Nothing is undone."]));
+
         var ids = Request.Form["change"].Select(text => long.TryParse(text, out var id) ? id : 0).ToList();
         var made = store.Changes().Where(change => ids.Contains(change.Id)).ToList();
+        if (potChange is not null && ids.Count == 0)
+        {
+            balances.Revert(potChange);
+            potUndos.Remove(pot!);
+            return Back(owner, new ChangeNotice(
+                $"Undone: {BudgetForms.Count(potChange.DueMonths.Count, "month")}", null, null, "", null, null, null));
+        }
+
         if (made.Count == 0 || made.Count != ids.Count
             || made.Any(change => change is not { Kind: ChangeKind.AmountChanged, LineId: not null, Old: not null }))
             return BadRequest();
 
-        var owner = van is not null && _owners.Contains(van) ? van : BudgetView.Joint;
         IReadOnlyList<long> undone;
         try
         {
@@ -106,6 +137,12 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
             var last = History(changed)[0];
             return Back(owner, Host.Notice.Refused(
                 [$"{last.Who} changed {Named(Line(changed))} after this save. Nothing is undone.", $"{last.What}."]));
+        }
+
+        if (potChange is not null)
+        {
+            balances.Revert(potChange);
+            potUndos.Remove(pot!);
         }
 
         var lines = made.Select(change => change.LineId!.Value).ToList();
@@ -181,7 +218,9 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
             kept[id] = (text, current, error);
         }
 
-        var blocked = FromError is not null || Messages.Count > 0 || kept.Values.Any(value => value.Error is not null);
+        ReadMonths(form);
+        var blocked = FromError is not null || Messages.Count > 0 || kept.Values.Any(value => value.Error is not null)
+            || _typedMonths.Values.Any(value => value.Error is not null);
         Build(from, kept, changes);
         if (FromError is null)
         {
@@ -190,6 +229,34 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
         }
 
         return (changes, from, blocked);
+    }
+
+    private void ReadMonths(IFormCollection form)
+    {
+        var today = Today(time);
+        PotSeen = long.TryParse(form["PotSeen"], out var seen) ? seen : 0;
+        foreach (var line in _lines.Where(line => Float.NeedsDueMonth(line, today)))
+        {
+            if (!form.ContainsKey($"m{line.Id}"))
+                continue;
+
+            var text = form[$"m{line.Id}"].ToString();
+            if (!PotFields.MonthChanged(text, form[$"o{line.Id}"]))
+                continue;
+
+            var errors = new Dictionary<string, string>();
+            var month = PotFields.Month(text, errors);
+            _typedMonths[line.Id] = (text, errors.GetValueOrDefault("Month"));
+            if (errors.Count == 0)
+                _months[line.Id] = month;
+        }
+
+        if (_months.Count > 0 && PotSeen != balances.Revision)
+        {
+            Messages.Add("A month or a set aside amount was changed while you were busy. Nothing is saved.");
+            Messages.Add("Check what is shown and save again.");
+            PotSeen = balances.Revision;
+        }
     }
 
     private void Build(DateOnly date, Dictionary<long, (string Text, AmountVersion Was, string? Error)> kept,
@@ -217,8 +284,11 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
             var how = Dutch.Rhythm(was.Rhythm) + (line.Kind == LineKind.Refund ? " · refund" : "") + (reserve ? " · reserve" : "");
             if (addedBefore.TryGetValue(line.Id, out var counted) && counted == 0m && current is not null)
                 how += holding.Contains(line.Id) ? " · full, does not count" : " · does not count this month";
+            var bill = current is null ? null : BillMonths.Of(line);
+            var opened = bill?.Typed?.ToString(CultureInfo.InvariantCulture) ?? "";
+            var typed = _typedMonths.TryGetValue(line.Id, out var month);
             return new UpdateRow(line.Id, Named(line), line.On(today), entry.Text ?? Input(was.Amount), was, times, over, how,
-                entry.Error, twins, line.Part, reserve);
+                entry.Error ?? month.Error, twins, line.Part, reserve, bill, typed ? month.Text : opened, opened);
         }
 
         UpdateBudget Budget(string owner)
@@ -277,7 +347,8 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
     public static long Cents(decimal amount) => (long)(amount * 100);
 
     private ChangeNotice Message(string verb, IReadOnlyList<long> ids, DateOnly from, IReadOnlyList<BudgetLine> before,
-        IReadOnlyList<long> changes, IEnumerable<(string Line, string Typed, decimal Saved)> more)
+        IReadOnlyList<long> changes, IEnumerable<(string Line, string Typed, decimal Saved)> more, string? pot = null,
+        string also = "")
     {
         var after = store.Lines();
         var owners = ids.Select(id => Line(id).Owner).Distinct().ToList();
@@ -320,8 +391,10 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
                 $"Check {readings.Count} amounts that you typed", ["Typed", "Saved as"]));
         return new ChangeNotice($"{verb}: {BudgetForms.Count(ids.Count, "amount")} from {Dutch.Date(from)}", null, null,
             string.Join(" ", said), Total(main), ChangeNotice.See(main, from), null,
-            new UndoAction($"{Address}?handler=Undo&van={Uri.EscapeDataString(main)}", changes, []))
+            new UndoAction($"{Address}?handler=Undo&van={Uri.EscapeDataString(main)}" + (pot is null ? "" : $"&pot={pot}"),
+                changes, []))
         {
+            Also = also,
             Rows = rows,
         };
     }

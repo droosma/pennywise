@@ -6,11 +6,15 @@ using static Pennywise.Data.Sql;
 namespace Pennywise.Data;
 
 public sealed record PotSettings(
-    decimal Buffer,
+    decimal? Buffer,
     IReadOnlyDictionary<long, ReserveStart> ReserveStarts,
     IReadOnlyDictionary<long, int?> DueMonths);
 
 public sealed record TypedBalance(long Id, Balance Balance, DateTimeOffset EnteredAt);
+
+public sealed record PotChange(
+    IReadOnlyDictionary<long, (ReserveStart Saved, ReserveStart? Before)> ReserveStarts,
+    IReadOnlyDictionary<long, (int? Saved, int? Before)> DueMonths);
 
 public sealed class BalanceStore(Database database)
 {
@@ -115,36 +119,101 @@ public sealed class BalanceStore(Database database)
         return months;
     }
 
-    public void Save(PotSettings settings, long seen)
+    public PotChange Save(PotSettings settings, long seen)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
-        using (var revision = Command(connection, transaction, "SELECT COALESCE(MAX(revision), 0) FROM pot_setting"))
+        if (Revised(connection, transaction) != seen)
+            throw new ChangedMeanwhileException();
+
+        var starts = settings.ReserveStarts.ToDictionary(
+            start => start.Key, start => (start.Value, StartOn(connection, transaction, start.Key, start.Value.Date)));
+        var months = settings.DueMonths.ToDictionary(
+            month => month.Key, month => (month.Value, Month(connection, transaction, month.Key)));
+        Execute(connection, transaction,
+            "INSERT INTO pot_setting(id, buffer_cents, revision) VALUES (1, COALESCE($buffer, $default), $revision) " +
+            "ON CONFLICT(id) DO UPDATE SET buffer_cents = COALESCE($buffer, buffer_cents), revision = $revision",
+            ("$buffer", settings.Buffer is { } buffer ? Cents(buffer) : null), ("$default", Cents(DefaultBuffer)),
+            ("$revision", seen + 1));
+        foreach (var (line, start) in settings.ReserveStarts)
+            PutStart(connection, transaction, line, start);
+        foreach (var (line, month) in settings.DueMonths)
+            PutMonth(connection, transaction, line, month);
+
+        transaction.Commit();
+        Written?.Invoke();
+        return new PotChange(starts, months);
+    }
+
+    public bool Stands(PotChange change)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        return Stands(connection, transaction, change);
+    }
+
+    public void Revert(PotChange change)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        if (!Stands(connection, transaction, change))
+            throw new ChangedMeanwhileException();
+
+        Execute(connection, transaction, "UPDATE pot_setting SET revision = revision + 1");
+        foreach (var (line, (saved, before)) in change.ReserveStarts)
         {
-            if ((long)revision.ExecuteScalar()! != seen)
-                throw new ChangedMeanwhileException();
+            if (before is null)
+                Execute(connection, transaction, "DELETE FROM reserve_start WHERE line_id = $line AND date = $date",
+                    ("$line", line), ("$date", Text(saved.Date)));
+            else
+                PutStart(connection, transaction, line, before);
         }
 
-        Execute(connection, transaction,
-            "INSERT INTO pot_setting(id, buffer_cents, revision) VALUES (1, $buffer, $revision) " +
-            "ON CONFLICT(id) DO UPDATE SET buffer_cents = $buffer, revision = $revision",
-            ("$buffer", Cents(settings.Buffer)), ("$revision", seen + 1));
-        foreach (var (line, start) in settings.ReserveStarts)
-            Execute(connection, transaction,
-                "INSERT INTO reserve_start(line_id, date, cents) VALUES ($line, $date, $cents) " +
-                "ON CONFLICT(line_id, date) DO UPDATE SET cents = $cents",
-                ("$line", line), ("$date", Text(start.Date)), ("$cents", Cents(start.Amount)));
-        foreach (var (line, month) in settings.DueMonths)
-            Execute(connection, transaction,
-                month is null
-                    ? "DELETE FROM due_month WHERE line_id = $line"
-                    : "INSERT INTO due_month(line_id, month) VALUES ($line, $month) " +
-                      "ON CONFLICT(line_id) DO UPDATE SET month = $month",
-                ("$line", line), ("$month", month));
+        foreach (var (line, (_, before)) in change.DueMonths)
+            PutMonth(connection, transaction, line, before);
 
         transaction.Commit();
         Written?.Invoke();
     }
+
+    private static bool Stands(SqliteConnection connection, SqliteTransaction transaction, PotChange change) =>
+        change.ReserveStarts.All(start =>
+            StartOn(connection, transaction, start.Key, start.Value.Saved.Date) == start.Value.Saved)
+        && change.DueMonths.All(month => Month(connection, transaction, month.Key) == month.Value.Saved);
+
+    private static long Revised(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = Command(connection, transaction, "SELECT COALESCE(MAX(revision), 0) FROM pot_setting");
+        return (long)command.ExecuteScalar()!;
+    }
+
+    private static ReserveStart? StartOn(SqliteConnection connection, SqliteTransaction transaction, long line, DateOnly date)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT cents FROM reserve_start WHERE line_id = $line AND date = $date", ("$line", line), ("$date", Text(date)));
+        return command.ExecuteScalar() is long cents ? new ReserveStart(date, Euros(cents)) : null;
+    }
+
+    private static int? Month(SqliteConnection connection, SqliteTransaction transaction, long line)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT month FROM due_month WHERE line_id = $line", ("$line", line));
+        return command.ExecuteScalar() is long month ? (int)month : null;
+    }
+
+    private static void PutStart(SqliteConnection connection, SqliteTransaction transaction, long line, ReserveStart start) =>
+        Execute(connection, transaction,
+            "INSERT INTO reserve_start(line_id, date, cents) VALUES ($line, $date, $cents) " +
+            "ON CONFLICT(line_id, date) DO UPDATE SET cents = $cents",
+            ("$line", line), ("$date", Text(start.Date)), ("$cents", Cents(start.Amount)));
+
+    private static void PutMonth(SqliteConnection connection, SqliteTransaction transaction, long line, int? month) =>
+        Execute(connection, transaction,
+            month is null
+                ? "DELETE FROM due_month WHERE line_id = $line"
+                : "INSERT INTO due_month(line_id, month) VALUES ($line, $month) " +
+                  "ON CONFLICT(line_id) DO UPDATE SET month = $month",
+            ("$line", line), ("$month", month));
 
     private object? Scalar(string sql, params (string Name, object? Value)[] parameters)
     {

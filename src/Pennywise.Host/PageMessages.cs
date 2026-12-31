@@ -32,7 +32,7 @@ public static class PageMessages
         Link: new NoticeLink("See the deposits", Deposits),
         Tone: "trouble");
 
-    public static PageMessage SetAside(IReadOnlyList<string> reserves) => new(
+    public static PageMessage SetAside(IReadOnlyList<string> reserves, string url) => new(
         reserves.Count == 1
             ? $"What is already set aside for {reserves[0]}?"
             : $"What is already set aside for {reserves.Count} reserves?",
@@ -42,7 +42,7 @@ public static class PageMessages
             Note: reserves.Count == 1
                 ? "It counts as full before the first payment."
                 : "They count as full before the first payment."),
-        Link: new NoticeLink("Fill in", "/instellingen"),
+        Link: new NoticeLink("Fill in", url),
         Tone: "ask",
         Button: true);
 }

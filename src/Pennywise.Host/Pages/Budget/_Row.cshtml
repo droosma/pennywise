@@ -5,8 +5,10 @@
 @{
     var form = Model.Form;
     var errors = Model.Errors;
-    var wrong = new[] { "Amount", "Every", "From", "Also" }.FirstOrDefault(errors.ContainsKey);
-    var focus = wrong ?? (Model.Open ? "Amount" : null);
+    var wrong = new[] { "Amount", "Every", "From", "Month", "SetAside", "Also" }.FirstOrDefault(errors.ContainsKey);
+    var focus = wrong ?? (!Model.Open ? null
+        : Model.Focus == "setaside" && Model.Held is not null ? "SetAside"
+        : "Amount");
     var parts = Model.Offers.Where(offer => offer.OtherPart).ToList();
     var others = Model.Offers.Where(offer => !offer.OtherPart).ToList();
 }
@@ -21,6 +23,16 @@
 <p>@message</p>
 }
 </div>
+}
+@if (Model.Bill is not null || Model.Held is not null)
+{
+<form method="post" action="@ViewData["PotAction"]">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Line" value="@Model.Id">
+@{ await MonthField(); }
+@{ SetAsideField(); }
+<button>Save</button>
+</form>
 }
 <a class="button plain" href="/budget/regel/@Model.Id/berekening">Open the calculation</a>
 <a class="more" href="/budget/regel/@Model.Id">Name, group, stop, history</a>
@@ -48,7 +60,9 @@ else
 <option value="@BudgetForms.Weeks" selected="@(form.Unit == BudgetForms.Weeks)">weeks</option>
 <option value="@BudgetForms.Years" selected="@(form.Unit == BudgetForms.Years)">years</option>
 </select></label>
+@{ await MonthField(); }
 <label>From<input type="date" name="From" value="@form.From" aria-invalid="@(errors.ContainsKey("From") ? "true" : null)" autofocus="@(focus == "From")">@{ Error("From"); }</label>
+@{ SetAsideField(); }
 @foreach (var offer in parts)
 {
 <label class="also">@{ Tick(offer, focus == "Also"); } Same for @offer.Line.Part, now also @Dutch.Euro(Model.Now(offer))</label>
@@ -74,6 +88,55 @@ else if (others.Count > 0)
 }
 
 @functions {
+    async Task MonthField()
+    {
+        if (Model.Bill is not { } bill)
+        {
+            return;
+        }
+
+        var none = bill.Typed is null && bill.Next is { } next ? $"{Dutch.Month(next.Month)}, as paid"
+            : bill.Typed is null ? "choose"
+            : "not typed";
+<input type="hidden" name="OpenedMonth" value="@Model.Form.OpenedMonth">
+<input type="hidden" name="PotSeen" value="@Model.Form.PotSeen">
+<label>In<select name="Month" aria-label="Month in which it comes" aria-invalid="@(Model.Errors.ContainsKey("Month") ? "true" : null)">
+<option value="">@none</option>
+@for (var month = 1; month <= 12; month++)
+{
+<option value="@month" selected="@(Model.Form.Month == month.ToString())">@Dutch.Month(month)</option>
+}
+</select>@{ Error("Month"); }</label>
+    }
+
+    void SetAsideField()
+    {
+        if (Model.Held is not { } held)
+        {
+            return;
+        }
+
+        var wrong = Model.Errors.ContainsKey("SetAside");
+<div class="aside">
+<input type="hidden" name="OpenedSetAside" value="@Model.Form.OpenedSetAside">
+@if (Model.Bill is null)
+{
+<input type="hidden" name="PotSeen" value="@Model.Form.PotSeen">
+}
+<label>Set aside now <input class="n" name="SetAside" inputmode="decimal" autocomplete="off" value="@Model.Form.SetAside" aria-invalid="@(wrong ? "true" : null)" autofocus="@(Model.Open && (wrong || Model.Focus == "setaside"))"></label>
+<span>of @Dutch.Euro(held.FullYear)</span>
+@if (held.Known is null)
+{
+<label class="tick"><input type="checkbox" name="Confirmed" value="true" checked="@Model.Form.Confirmed"> This is right</label>
+}
+else
+{
+<span class="muted">Entered on @Dutch.Date(held.Known.Date)</span>
+}
+@{ Error("SetAside"); }
+</div>
+    }
+
     void Error(string field)
     {
         if (Model.Errors.TryGetValue(field, out var message))

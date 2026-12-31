@@ -1,17 +1,22 @@
 @using Pennywise.Core
+@using Pennywise.Host
 @using Pennywise.Host.Pages.Budget
 @model BudgetRow
 @{
-    var groups = Model.Rows.OrderByDescending(group => group.Total.PerYear).ToList();
+    var budget = ViewData["Rows"] as IndexModel;
+    var filtered = budget?.Filtered == true;
+    var groups = Model.Rows.OrderByDescending(group => group.Total.PerYear)
+        .Where(group => !filtered || Waits(group))
+        .ToList();
     var largest = groups.Select(group => group.Total.PerYear).DefaultIfEmpty().Max();
 }
-<div class="ledger">
+<div class="ledger@(budget is null ? "" : " when")">
 <div class="r cap"><span>Group</span><span></span><span class="n">per month</span><span class="n">per year</span></div>
 @foreach (var group in groups)
 {
-<details data-group="@group.Name" open="@((ViewData["Rows"] as IndexModel)?.OpenGroups.Contains(group.Name!) == true)">
+<details data-group="@group.Name" open="@(filtered || budget?.OpenGroups.Contains(group.Name!) == true)">
 <summary class="r" id="@(ViewData["Rows"] is IndexModel ? LineModel.GroupAnchor(group.Name!) : null)"><span class="name">@group.Name</span>@{ Bar(group.Total.PerYear, largest); Sums(group.Total); }</summary>
-@foreach (var row in group.Rows)
+@foreach (var row in group.Rows.Where(row => !filtered || Waits(row)))
 {
     if (row.Rows.Count == 0)
     {
@@ -20,22 +25,28 @@
     }
 
 <div class="r line"><span class="name">@row.Name</span><span></span>@{ Sums(row.Total); }</div>
-    foreach (var part in row.Rows)
+    foreach (var part in row.Rows.Where(part => !filtered || Waits(part)))
     {
         await Line(part, "part");
     }
 
 }
-@if (ViewData["Rows"] is IndexModel budget)
+@if (budget is not null)
     {
 <p class="addto"><a href="/budget/regel?groep=@Uri.EscapeDataString(group.Name!)&amp;van=@Uri.EscapeDataString(budget.Owner)">Add to @group.Name</a></p>
     }
 </details>
 }
+@if (!filtered)
+{
 <div class="r sum"><span class="name">Total</span><span></span>@{ Sums(Model.Total); }</div>
+}
 </div>
-
 @functions {
+    bool Waits(BudgetRow row) => row.LineId is { } id
+        ? (ViewData["Rows"] as IndexModel)!.Waiting.Contains(id)
+        : row.Rows.Any(Waits);
+
     void Sums(Amounts amounts)
     {
 <span class="n">@Dutch.Amount(amounts.PerMonth)</span><span class="n">@Dutch.Amount(amounts.PerYear)</span>
@@ -59,27 +70,46 @@
         {
             var edit = rows.Row(id);
 <details class="edit" id="regel-@id" open="@edit.Open">
-<summary class="r @level"><span class="name">@name</span><span class="how">@{ Explain(row); }</span>@{ Sums(row.Total); }</summary>
-@await Html.PartialAsync("_Row", edit, new ViewDataDictionary(ViewData) { ["Action"] = rows.Action(id) })
+<summary class="r @level"><span class="name">@name</span><span class="how">@{ await Explain(row); }</span>@{ Sums(row.Total); }</summary>
+@await Html.PartialAsync("_Row", edit, new ViewDataDictionary(ViewData) { ["Action"] = rows.Action(id), ["PotAction"] = rows.PotAction(id) })
 </details>
         }
         else
         {
-<div class="r @level"><span class="name">@name</span><span class="how">@{ Explain(row); }</span>@{ Sums(row.Total); }</div>
+<div class="r @level"><span class="name">@name</span><span class="how">@{ await Explain(row); }</span>@{ Sums(row.Total); }</div>
         }
     }
 
-    void Explain(BudgetRow row)
+    async Task Explain(BudgetRow row)
     {
-        var how = How(row);
-        @how
-        if (ViewData["Rows"] is IndexModel page && row.LineId is { } id && page.Calculated.Contains(id))
+        var budget = ViewData["Rows"] as IndexModel;
+        var bill = budget is not null && row.LineId is { } id ? budget.Month(id) : null;
+        if (bill?.Asks == true && !row.Full)
         {
-            @(how.Length > 0 ? " · " : "")<a href="/budget/regel/@id/berekening">calculated</a>
+            var line = row.LineId!.Value;
+<span class="ask1"><label>in which month? <select form="month-@line" name="Month" aria-label="In which month does @budget!.NameOf(line) come?" data-month>
+<option value="">choose</option>
+@for (var month = 1; month <= 12; month++)
+{
+<option value="@month">@Dutch.Month(month)</option>
+}
+</select></label> <button form="month-@line" class="plain" data-set>Set</button></span>
+            return;
+        }
+
+        var how = How(row, bill);
+        @how
+        if (budget is not null && row.LineId is { } known && budget.Calculated.Contains(known))
+        {
+            @(how.Length > 0 ? " · " : "")<a href="/budget/regel/@known/berekening">calculated</a>
+        }
+        if (bill is { Typed: { } typed, Other: { } other })
+        {
+<span class="other">Paid in @Dutch.Month(other) two years in a row. <input type="hidden" form="other-@row.LineId" name="OpenedMonth" value="@typed"><button form="other-@row.LineId" class="plain" name="Month" value="@other">Use @Dutch.Month(other)</button></span>
         }
     }
 
-    string How(BudgetRow row)
+    string How(BudgetRow row, BillMonth? bill)
     {
         var version = row.Version!;
         if (row.Full)
@@ -90,14 +120,12 @@
             return $"{Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)} · reserve · {why}";
         }
 
-        var often = (version.Rhythm.Months, version.Rhythm.Weeks) switch
+        var often = PotFields.When(version.Rhythm, bill);
+        return row.Kind switch
         {
-            (1, _) => null,
-            (12, _) => "once a year",
-            (0, 1) => $"every week, {Dutch.Euro(version.Amount)}",
-            _ => $"{Dutch.Rhythm(version.Rhythm)}, {Dutch.Euro(version.Amount)}",
+            LineKind.Bill => often,
+            LineKind.Reserve => $"{often}, for emergencies",
+            var kind => $"{often} · {LineModel.KindLabel(kind!.Value).ToLowerInvariant()}",
         };
-        var kind = row.Kind == LineKind.Bill ? null : LineModel.KindLabel(row.Kind!.Value).ToLowerInvariant();
-        return string.Join(" · ", new[] { often, kind }.Where(text => text is not null));
     }
 }

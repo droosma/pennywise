@@ -253,14 +253,14 @@ public sealed class BrowserDropTests : IDisposable
     [Fact]
     public async Task A_file_that_is_dropped_on_another_page_does_not_leave_the_app()
     {
-        await using var chrome = await SignedIn("/instellingen");
+        await using var chrome = await SignedIn("/transacties/regels");
         await chrome.Evaluate("addEventListener('dragover', e => window.taken = `${e.defaultPrevented} ${e.dataTransfer.dropEffect}`)");
 
         await chrome.Drop(5, 300, Write("a.csv", Csv("A1")));
         await chrome.WaitFor("window.taken !== undefined");
 
         Assert.Equal("true none", await chrome.Evaluate("window.taken"));
-        Assert.Equal($"{_address}/instellingen", await chrome.Evaluate("location.href"));
+        Assert.Equal($"{_address}/transacties/regels", await chrome.Evaluate("location.href"));
         Assert.Empty(Store.Unplaced());
     }
 

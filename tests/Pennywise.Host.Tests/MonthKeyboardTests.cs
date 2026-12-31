@@ -1,0 +1,59 @@
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class MonthKeyboardTests : IDisposable
+{
+    private const string User = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
+
+    private readonly TemporaryHost _host = new();
+    private readonly string _address;
+    private readonly long _line;
+
+    public MonthKeyboardTests()
+    {
+        _host.Settings["Auth:FakeLogin:Enabled"] = "true";
+        _host.Settings["Auth:AllowedUsers:0"] = User;
+        _host.UseKestrel(0);
+        _host.StartServer();
+        var address = _host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        _address = $"http://localhost:{new Uri(address).Port}";
+        _line = _host.Services.GetRequiredService<BudgetStore>().AddLine(new NewLine("joint", "Gifts", "Birthday of Bo", null,
+            LineKind.Bill, new AmountVersion(75m, Rhythm.Yearly, null)), User);
+    }
+
+    public void Dispose() => _host.Dispose();
+
+    [Fact]
+    public async Task With_the_keyboard_a_month_is_saved_only_after_Enter()
+    {
+        await using var chrome = await Chrome.Start();
+        await chrome.Send("Page.navigate", new { url = $"{_address}/aanmelden?returnUrl=/budget%3Fwithout%3Dmonth" });
+        await chrome.WaitFor("document.readyState === 'complete' && document.querySelector('button[name=nep]') !== null");
+        await chrome.Evaluate("document.querySelector('button[name=nep]').click()");
+        await chrome.WaitFor("document.readyState === 'complete' && document.querySelector('select[data-month]') !== null");
+        await chrome.Evaluate("document.querySelector('select[data-month]').focus()");
+
+        await Press(chrome, "ArrowDown", 40);
+
+        Assert.Empty(Months());
+        Assert.Equal("false", await chrome.Evaluate("document.querySelector('[data-set]').hidden"));
+
+        await Press(chrome, "Enter", 13);
+        await chrome.WaitFor("document.querySelector('.saved') !== null");
+
+        Assert.Equal(1, Months()[_line]);
+    }
+
+    private IReadOnlyDictionary<long, int> Months() => _host.Services.GetRequiredService<BalanceStore>().DueMonths();
+
+    private static async Task Press(Chrome chrome, string key, int code)
+    {
+        foreach (var type in new[] { "rawKeyDown", "keyUp" })
+            await chrome.Send("Input.dispatchKeyEvent", new { type, key, code = key, windowsVirtualKeyCode = code });
+    }
+}

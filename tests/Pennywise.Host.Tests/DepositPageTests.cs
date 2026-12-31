@@ -408,11 +408,11 @@ public sealed class DepositPageTests : IDisposable
             await _host.SignIn(browser, Listed);
 
             var excel = await ExcelReserve();
-            var settings = await Get(browser, "/instellingen");
+            var row = await Get(browser, $"/budget?regel={pests}");
             var page = await Get(browser, "/budget/inleg");
 
             Assert.Equal((perMonth, held), (Math.Round(excel.PerMonth, 2), excel.Held));
-            Assert.Contains($"name=\"Reserves[{pests}]\" value=\"{prefill}\"", settings);
+            Assert.Contains($"name=\"SetAside\" inputmode=\"decimal\" autocomplete=\"off\" value=\"{prefill}\"", row);
             Assert.Contains($"datum=2027-{month:00}-15\">€ {total}</small></a>", page);
         }
     }

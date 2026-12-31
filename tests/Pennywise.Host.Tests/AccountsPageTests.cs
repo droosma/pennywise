@@ -49,7 +49,7 @@ public sealed class AccountsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task The_stored_bills_account_is_chosen_in_the_list_and_not_in_the_settings()
+    public async Task The_stored_bills_account_is_chosen_in_the_list_and_stays_when_the_buffer_is_saved()
     {
         var browser = await SignedIn();
         Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
@@ -57,13 +57,11 @@ public sealed class AccountsPageTests : IDisposable
         Store.ChooseBillsAccount(joint);
 
         var page = await Read(await browser.GetAsync(Page));
-        var settings = await Read(await browser.GetAsync("/instellingen"));
-        await TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "300"));
+        await Send(browser, "Buffer", ("seen", "0"), ("buffer", "300"));
 
         Assert.Contains($"<option value=\"{joint}\" selected=\"selected\">", page);
         Assert.Contains(OnePlace, page);
         Assert.Contains("Joint account · money for bills", page);
-        Assert.DoesNotContain("BillsAccount", settings);
         Assert.Equal((300m, joint), (Balances.Buffer, Balances.BillsAccount));
     }
 
@@ -403,13 +401,12 @@ public sealed class AccountsPageTests : IDisposable
         var before = await Read(await browser.GetAsync("/"));
         await Send(browser, "Bills", ("bills", $"{savings}"));
         var after = await Read(await browser.GetAsync("/"));
-        var settings = await Read(await browser.GetAsync("/instellingen"));
         var accounts = await Read(await browser.GetAsync(Page));
 
         Assert.Contains("Where does the money for your yearly bills wait?", before);
         Assert.Contains("<h1>Bills savings</h1>", after);
         Assert.Contains("Must stay in this account: <strong>€ 490,00</strong>", after);
-        Assert.Contains("This amount always stays on Bills savings.", settings);
+        Assert.Contains("<label>Always stays here", accounts);
         Assert.Contains("<h2>Where does the money for bills wait?</h2>", accounts);
         Assert.DoesNotContain(OnePlace, accounts);
     }

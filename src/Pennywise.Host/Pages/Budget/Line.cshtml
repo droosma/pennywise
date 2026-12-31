@@ -189,7 +189,7 @@ else
         : "/budget";
 
     bool Focus(string field) =>
-        new[] { "Name", "Part", "Amount", "Every", "From", "Kind", "Group", "Owner", "ThroughJoint", "Note" }
+        new[] { "Name", "Part", "Amount", "Every", "Month", "From", "Kind", "Group", "Owner", "ThroughJoint", "Note" }
             .FirstOrDefault(Model.Errors.ContainsKey) == field;
 
     static bool Same(string? one, string? other) => string.Equals(one, other?.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -247,6 +247,17 @@ else
 </label>
 </div>
 @{ Error("Every"); }
+<label data-month>In which month does it come?
+<small>Only for a bill that comes less than once a month.</small>
+<select name="Month" aria-invalid="@Invalid("Month")" autofocus="@Focus("Month")">
+<option value="">Not known</option>
+@for (var month = 1; month <= 12; month++)
+{
+<option value="@month" selected="@(form.Month == month.ToString())">@Pennywise.Host.Dutch.Month(month)</option>
+}
+</select>
+</label>
+@{ Error("Month"); }
 <label>Counts from
 <input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")" autofocus="@Focus("From")">
 </label>

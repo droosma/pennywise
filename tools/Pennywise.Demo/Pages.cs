@@ -12,6 +12,7 @@ public static class Pages
         var payments = new TransactionStore(database).Payments();
         var store = new TransactionStore(database);
         var spending = store.Purposes()[0];
+        var reserve = lines.First(line => line.Kind == LineKind.Reserve && line.Owner == BudgetView.Joint).Id;
         var car = lines.Single(line => line.Name == "Car costs").Id;
         var line = lines.First(line => line.Name == "Internet and TV").Id;
         var scenario = new ScenarioStore(database, TimeProvider.System).All()[0].Id;
@@ -40,6 +41,7 @@ public static class Pages
             "/transacties",
             "/transacties/inlezen",
             "/transacties/rekeningen",
+            "/transacties/rekeningen?stays=true",
             $"/transacties/rekeningen?look={spending.AccountId}",
             "/transacties/eigen-rekeningen",
             "/transacties/regels",
@@ -56,7 +58,8 @@ public static class Pages
             $"/scenarios/{scenario}",
             $"/scenarios/{scenario}/kosten",
             $"/scenarios/{scenario}/uitkomst",
-            "/instellingen",
+            "/budget?without=month",
+            $"/budget?regel={reserve}",
             "/instellingen/toegang",
             "/aanmelden",
             "/Error",

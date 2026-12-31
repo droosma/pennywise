@@ -5,10 +5,12 @@ const { typed, lines, persons } = JSON.parse(fs.readFileSync(0, 'utf8'));
 const elements = Object.fromEntries(Object.entries(typed).map(([name, value]) => [name, { value }]));
 const preview = { hidden: true, textContent: '' };
 const offered = {};
+const month = { hidden: false };
+elements.Month ??= { value: '' };
 const form = {
   dataset: { lines, persons },
   elements,
-  querySelector: () => preview,
+  querySelector: selector => selector === '[data-month]' ? month : preview,
   addEventListener() {},
 };
 vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), {

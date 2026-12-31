@@ -20,6 +20,7 @@ public sealed class DepositModel(
     public IReadOnlyList<string> Persons { get; private set; } = [];
     public IReadOnlyList<FullReserve> FullNext { get; private set; } = [];
     public IReadOnlyList<string> Unsaid { get; private set; } = [];
+    public string? SetAsideLink { get; private set; }
     public IReadOnlyList<MissingCosts> Missing { get; private set; } = [];
     public int Year { get; private set; }
     public IReadOnlyList<int> Years { get; private set; } = [];
@@ -59,13 +60,14 @@ public sealed class DepositModel(
             .ToList();
 
         var starts = book.Starts;
-        Unsaid = !book.UnsaidIsFull
+        var unsaid = !book.UnsaidIsFull
             ? []
             : lines
                 .Where(line => added.TryGetValue(line.Id, out var perMonth) && perMonth == 0m && !starts.ContainsKey(line.Id))
-                .Select(line => line.Title)
-                .Order(StringComparer.Ordinal)
+                .OrderBy(line => line.Title, StringComparer.Ordinal)
                 .ToList();
+        Unsaid = unsaid.Select(line => line.Title).ToList();
+        SetAsideLink = unsaid.Count == 0 ? null : IndexModel.RowLink(unsaid[0], setAside: true);
     }
 
     private static MissingCosts? Short(DepositMonth month, OwnCosts costs, IReadOnlyList<Payment> payments)

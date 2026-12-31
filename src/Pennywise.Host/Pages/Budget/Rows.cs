@@ -13,10 +13,17 @@ public sealed class RowForm
     public long[] Offered { get; set; } = [];
     public long[] Also { get; set; } = [];
     public string[] Open { get; set; } = [];
+    public string? Month { get; set; }
+    public string? OpenedMonth { get; set; }
+    public string? SetAside { get; set; }
+    public string? OpenedSetAside { get; set; }
+    public bool Confirmed { get; set; }
+    public long PotSeen { get; set; }
 }
 
 public sealed record Row(long Id, RowForm Form, IReadOnlyList<Offer> Offers, IReadOnlyDictionary<string, string> Errors,
-    IReadOnlyList<string> Messages, bool Open, DateOnly Shown, bool Calculated = false)
+    IReadOnlyList<string> Messages, bool Open, DateOnly Shown, bool Calculated = false, BillMonth? Bill = null,
+    SetAside? Held = null, string? Focus = null)
 {
     public decimal Now(Offer offer) => (offer.Line.On(Shown) ?? offer.Now).Amount;
 }

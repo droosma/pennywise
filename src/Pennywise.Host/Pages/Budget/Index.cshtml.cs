@@ -8,16 +8,25 @@ using static Pennywise.Host.BudgetForms;
 namespace Pennywise.Host.Pages.Budget;
 
 [ExpiredForm]
-public sealed class IndexModel(BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices, TimeProvider time) : PageModel
+public sealed class IndexModel(BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices, TimeProvider time,
+    BalanceStore balances, PotUndos potUndos) : PageModel
 {
+    public const string WithoutMonth = "month";
+
     private IReadOnlyList<BudgetLine> _lines = [];
     private IReadOnlyList<string> _persons = [];
     private IReadOnlyDictionary<(long, long), bool> _together = new Dictionary<(long, long), bool>();
     private Row? _opened;
     private string? _date;
     private ReserveBook? _book;
+    private BillMonths? _months;
+    private long _potSeen;
+    private string? _focus;
+    private bool _without;
 
     private ReserveBook Book => _book ??= reserves.Read();
+
+    private BillMonths Months => _months ??= new BillMonths(balances.DueMonths(), Book.Payments, Today);
 
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
@@ -31,10 +40,14 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     public IReadOnlySet<long> Holding { get; private set; } = new HashSet<long>();
     public HashSet<string> OpenGroups { get; } = [];
     public IReadOnlySet<long> Calculated { get; private set; } = new HashSet<long>();
+    public IReadOnlySet<long> Waiting { get; private set; } = new HashSet<long>();
+    public bool Filtered => _without && Waiting.Count > 0;
 
     public void OnGet(string? datum, string? van, string? melding, string? fout, long? regel, string? bedrag,
-        string? vanaf, string[] open)
+        string? vanaf, string[] open, string? without, string? field)
     {
+        _without = without == WithoutMonth;
+        _focus = field;
         Load(datum, van);
         Notice = fout == "verlopen" ? Host.Notice.Expired : (object?)notices.FindChange(melding) ?? notices.Find(melding);
         OpenGroups.UnionWith(open);
@@ -49,8 +62,9 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
     }
 
-    public IActionResult OnPost(string? datum, string? van, RowForm form)
+    public IActionResult OnPost(string? datum, string? van, RowForm form, string? without)
     {
+        _without = without == WithoutMonth;
         Load(datum, van);
         if (_lines.SingleOrDefault(other => other.Id == form.Line) is not { } line)
             return Missing();
@@ -85,6 +99,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
                     + "Nothing is saved.";
         }
 
+        var takesMonth = line.Kind == LineKind.Bill && !errors.ContainsKey("Every") && rhythm.Months > 1;
+        var pot = ReadPot(line, form, takesMonth, errors);
         if (errors.Count > 0)
         {
             Show(line, form, errors, []);
@@ -93,8 +109,11 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
 
         var version = new AmountVersion(amount, rhythm, from);
         var old = line.On(from)!;
-        if ((old.Amount, old.Rhythm) == (amount, rhythm))
-            return Back(line, form.Open, notices.Add(ChangeNotice.Unchanged()));
+        var sameAmount = (old.Amount, old.Rhythm) == (amount, rhythm);
+        if (pot is not null && form.PotSeen != _potSeen)
+            return PotConflict(line);
+        if (sameAmount)
+            return pot is null ? Back(line, form.Open, notices.Add(ChangeNotice.Unchanged())) : SavePot(line, form, pot);
 
         var ids = ticked.Prepend(line.Id).ToList();
         var leftOut = offers.Select(offer => offer.Line.Id).Where(id => form.Offered.Contains(id) && !ids.Contains(id)).ToList();
@@ -109,6 +128,17 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             return Conflict(line, exception.LineId ?? line.Id, form);
         }
 
+        PotChange? saved = null;
+        var missed = "";
+        try
+        {
+            saved = pot is null ? null : balances.Save(pot, form.PotSeen);
+        }
+        catch (ChangedMeanwhileException)
+        {
+            missed = ". The month and the set aside amount were changed meanwhile and are not saved";
+        }
+
         var after = store.Lines();
         var other = Dutch.OtherReading(form.Amount!) is { } reading && reading != amount
             ? new NoticeLink($"I meant {Dutch.Euro(reading)}", Address(line.Owner, null,
@@ -116,17 +146,67 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             : null;
         var notice = new ChangeNotice($"Saved: {Names(ids)}", AmountText.Of(old), AmountText.Of(version),
             When(ids, after, from), Total(line.Owner, _lines, after, from),
-            ChangeNotice.See(line.Owner, from), other, UndoOf(line, _date, form.Open, changes))
+            ChangeNotice.See(line.Owner, from), other,
+            UndoOf(line, _date, form.Open, changes, saved is null ? null : potUndos.Add(saved)))
         {
+            Also = saved is null ? missed : PotFields.Said(saved, Line),
             Rows = ChangedRows(ids, after, from),
         };
         return Back(line, form.Open, notices.Add(notice));
     }
 
-    public IActionResult OnPostUndo(string? datum, string? van, long[] change, string[] open)
+    public IActionResult OnPostPot(string? datum, string? van, RowForm form, string? without)
     {
+        _without = without == WithoutMonth;
+        Load(datum, van);
+        if (_lines.SingleOrDefault(other => other.Id == form.Line) is not { } line)
+            return Missing();
+
+        OpenGroups.UnionWith(form.Open);
+        var errors = new Dictionary<string, string>();
+        var pot = ReadPot(line, form, Float.NeedsDueMonth(line, Today), errors);
+        if (errors.Count > 0)
+        {
+            var from = DefaultFrom(line);
+            var shown = Stored(line, from);
+            (shown.Month, shown.SetAside, shown.Confirmed) = (form.Month, form.SetAside, form.Confirmed);
+            Show(line, shown, errors, []);
+            return Page();
+        }
+
+        if (pot is null)
+            return Back(line, form.Open, notices.Add(ChangeNotice.Unchanged()));
+
+        return form.PotSeen != _potSeen ? PotConflict(line) : SavePot(line, form, pot);
+    }
+
+    public IActionResult OnPostUndo(string? datum, string? van, long[] change, string[] open, string? pot, string? without)
+    {
+        _without = without == WithoutMonth;
         Load(datum, van);
         OpenGroups.UnionWith(open);
+        PotChange? potChange = null;
+        if (pot is not null)
+        {
+            potChange = potUndos.Find(pot);
+            var potLine = potChange?.DueMonths.Keys.Concat(potChange.ReserveStarts.Keys)
+                .Select(id => _lines.SingleOrDefault(other => other.Id == id))
+                .FirstOrDefault();
+            if (potChange is null || potLine is null || !balances.Stands(potChange))
+            {
+                Notice = Notice.Refused(["This was changed after that save, or the page is too old. Nothing is undone."]);
+                return Page();
+            }
+
+            if (change.Length == 0)
+            {
+                balances.Revert(potChange);
+                potUndos.Remove(pot);
+                return Back(potLine, open, notices.Add(new ChangeNotice(
+                    $"Undone: {Named(potLine)}", null, null, "", null, null, null)));
+            }
+        }
+
         var made = store.Changes().Where(entry => change.Contains(entry.Id)).ToList();
         var ids = made.Select(entry => entry.LineId).OfType<long>().Distinct().ToList();
         if (ids.Count == 0 || made.Count != change.Length
@@ -153,6 +233,12 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             return Page();
         }
 
+        if (potChange is not null)
+        {
+            balances.Revert(potChange);
+            potUndos.Remove(pot!);
+        }
+
         var (old, now) = (made[0].Old!, made[0].New!);
         var from = now.From!.Value;
         var after = store.Lines();
@@ -175,10 +261,90 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         var line = _lines.Single(other => other.Id == id);
         var from = DefaultFrom(line);
         var form = Stored(line, from);
-        return new Row(id, form, Offers(id, from), new Dictionary<string, string>(), [], false, Date, Calculated.Contains(id));
+        return Filled(line, form, Offers(id, from), new Dictionary<string, string>(), [], false);
     }
 
-    public string Action(long id) => Address(Owner, _date) + $"#regel-{id}";
+    public BillMonth? Month(long id) => Months.Of(_lines.Single(line => line.Id == id));
+
+    public string Action(long id) => Kept(Address(Owner, _date)) + $"#regel-{id}";
+
+    public string PotAction(long id) => Kept(Address(Owner, _date, ("handler", "Pot"))) + $"#regel-{id}";
+
+    public long PotSeen => _potSeen;
+
+    public string NameOf(long id) => BudgetForms.Named(_lines.Single(line => line.Id == id));
+
+    public string WithoutLink => Filtered
+        ? Address(Owner, _date)
+        : Address(Owner, _date, ("without", WithoutMonth));
+
+    public static string RowLink(BudgetLine line, bool setAside) => setAside
+        ? Address(line.Owner, null, ("regel", $"{line.Id}"), ("field", "setaside")) + $"#regel-{line.Id}"
+        : Address(line.Owner, null, ("open", line.Group)) + $"#regel-{line.Id}";
+
+    private string Kept(string address) => _without ? $"{address}&without={WithoutMonth}" : address;
+
+    private BudgetLine Line(long id) => _lines.Single(line => line.Id == id);
+
+    private Row Filled(BudgetLine line, RowForm form, IReadOnlyList<Offer> offers, IReadOnlyDictionary<string, string> errors,
+        IReadOnlyList<string> messages, bool open) =>
+        new(line.Id, form, offers, errors, messages, open, Date, Calculated.Contains(line.Id), Months.Of(line),
+            PotFields.TakesSetAside(line, Today) ? Book.SetAsideOf(line, Today) : null, open ? _focus : null);
+
+    private PotSettings? ReadPot(BudgetLine line, RowForm form, bool takesMonth, Dictionary<string, string> errors)
+    {
+        var months = new Dictionary<long, int?>();
+        if (PotFields.MonthChanged(form.Month, form.OpenedMonth))
+        {
+            var month = PotFields.Month(form.Month, errors);
+            if (!errors.ContainsKey("Month"))
+            {
+                if (month is not null && !takesMonth)
+                    errors["Month"] = PotFields.MonthRefused;
+                else
+                    months[line.Id] = month;
+            }
+        }
+
+        var starts = new Dictionary<long, ReserveStart>();
+        if (PotFields.TakesSetAside(line, Today)
+            && PotFields.Start(form.SetAside, form.OpenedSetAside, form.Confirmed, Book.SetAsideOf(line, Today), Today, errors)
+                is { } start)
+            starts[line.Id] = start;
+
+        return months.Count == 0 && starts.Count == 0 ? null : new PotSettings(null, starts, months);
+    }
+
+    private IActionResult SavePot(BudgetLine line, RowForm form, PotSettings pot)
+    {
+        PotChange saved;
+        try
+        {
+            saved = balances.Save(pot, form.PotSeen);
+        }
+        catch (ChangedMeanwhileException)
+        {
+            return PotConflict(line);
+        }
+
+        var notice = new ChangeNotice($"Saved: {Named(line)}", null, null, PotFields.Said(saved, Line), null, null, null,
+            UndoOf(line, _date, form.Open, [], potUndos.Add(saved)));
+        return Back(line, form.Open, notices.Add(notice));
+    }
+
+    private PageResult PotConflict(BudgetLine line)
+    {
+        ModelState.Clear();
+        _potSeen = balances.Revision;
+        _book = null;
+        _months = null;
+        Show(line, Stored(line, DefaultFrom(line)), new Dictionary<string, string>(),
+        [
+            "A month or a set aside amount was changed while you were busy. Nothing is saved.",
+            "You now see what is saved. Enter your change again.",
+        ]);
+        return Page();
+    }
 
     public static string Label(string owner) => owner == BudgetView.Joint ? "Joint" : owner;
 
@@ -210,12 +376,16 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
                 Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
         }
 
+        _potSeen = balances.Revision;
         View = BudgetView.Of(_lines, incomes, Owner, Date, Book.Added(_lines, Date));
         Holding = Book.Holding(_lines, Date);
         var calculated = new HashSet<long>(store.CalculatedLines(Date));
         calculated.UnionWith(store.CalculatedLines(DateOnly.MaxValue));
         Calculated = calculated;
         Lines = _lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
+        Waiting = _lines.Where(line => line.Owner == Owner && line.On(Date) is not null && Months.Of(line)?.Asks == true)
+            .Select(line => line.Id)
+            .ToHashSet();
     }
 
     private void Show(BudgetLine line, RowForm form, IReadOnlyDictionary<string, string> errors, IReadOnlyList<string> messages)
@@ -232,7 +402,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
 
         form.Seen = LastChange();
-        _opened = new Row(line.Id, form, offers, errors, messages, true, Date, Calculated.Contains(line.Id));
+        _opened = Filled(line, form, offers, errors, messages, true);
         OpenGroups.Add(line.Group);
     }
 
@@ -257,10 +427,13 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     {
         var version = line.IgnoringStop(from)!;
         var (every, unit) = BudgetForms.Every(version.Rhythm);
+        var month = Months.Of(line)?.Typed?.ToString(CultureInfo.InvariantCulture);
+        var held = PotFields.TakesSetAside(line, Today) ? Input(Book.SetAsideOf(line, Today).Held) : null;
         return new RowForm
         {
             Line = line.Id, Amount = Input(version.Amount), Every = every, Unit = unit, From = Input(from),
-            Seen = LastChange(),
+            Seen = LastChange(), Month = month, OpenedMonth = month, SetAside = held, OpenedSetAside = held,
+            PotSeen = _potSeen,
         };
     }
 
@@ -344,16 +517,20 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date) =>
         ChangeNotice.TotalOf(owner, before, after, date, store.Incomes(), Book);
 
-    public static UndoAction UndoOf(BudgetLine line, string? date, string[] open, IReadOnlyList<long> changes)
+    public static UndoAction UndoOf(BudgetLine line, string? date, string[] open, IReadOnlyList<long> changes,
+        string? pot = null)
     {
         var groups = open.Append(line.Group).Distinct().ToList();
-        return new UndoAction(Address(line.Owner, date, ("handler", "Undo")) + $"#regel-{line.Id}", changes, groups);
+        var parameters = new List<(string, string)> { ("handler", "Undo") };
+        if (pot is not null)
+            parameters.Add(("pot", pot));
+        return new UndoAction(Address(line.Owner, date, [.. parameters]) + $"#regel-{line.Id}", changes, groups);
     }
 
     private RedirectResult Back(BudgetLine line, string[] open, string message)
     {
         var parameters = open.Append(line.Group).Distinct().Select(group => ("open", group)).Append(("melding", message));
-        return Redirect(Address(line.Owner, _date, parameters.ToArray()) + $"#regel-{line.Id}");
+        return Redirect(Kept(Address(line.Owner, _date, parameters.ToArray())) + $"#regel-{line.Id}");
     }
 
     private static string Address(string owner, string? date, params (string Name, string Value)[] more)

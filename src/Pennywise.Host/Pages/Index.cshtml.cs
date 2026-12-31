@@ -17,6 +17,7 @@ public sealed class IndexModel(
     TimeProvider time) : PageModel
 {
     private ReserveBook? _book;
+    private IReadOnlyList<BudgetLine> _lines = [];
 
     public ReserveBook Book => _book ??= reserves.Read();
     public PotContents? Pot { get; private set; }
@@ -26,6 +27,17 @@ public sealed class IndexModel(
     public IReadOnlyList<ToCome> StillToCome { get; private set; } = [];
     public IReadOnlyList<DepositCell> LateDeposits { get; private set; } = [];
     public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
+
+    public string? MonthLink(IReadOnlyList<FloatLine> unknown)
+    {
+        var today = BudgetForms.Today(time);
+        var line = unknown.Select(bill => _lines.Single(line => line.Id == bill.LineId))
+            .FirstOrDefault(line => Float.NeedsDueMonth(line, today));
+        return line is null ? null : Pennywise.Host.Pages.Budget.IndexModel.RowLink(line, setAside: false);
+    }
+
+    public string SetAsideLink(long lineId) =>
+        Pennywise.Host.Pages.Budget.IndexModel.RowLink(_lines.Single(line => line.Id == lineId), setAside: true);
 
     public void OnGet(string? melding, string? fout)
     {
@@ -82,7 +94,7 @@ public sealed class IndexModel(
     {
         ReadDeposits();
         ReadStillToCome();
-        var lines = budget.Lines();
+        var lines = _lines = budget.Lines();
         if (lines.Count == 0 || BillsAccount() is not { } account)
             return;
 
