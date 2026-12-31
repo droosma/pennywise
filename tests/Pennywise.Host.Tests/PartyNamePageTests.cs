@@ -173,6 +173,7 @@ public sealed partial class BankWordsPageTests
         var page = await Get(browser, "/transacties/rekeningen");
 
         Assert.Equal(2, Count(page, "<strong>Insurance package</strong>"));
+        Assert.Contains("<strong><bdi>Insurance package</bdi></strong>", page);
     }
 
     [Fact]
@@ -236,6 +237,20 @@ public sealed partial class BankWordsPageTests
 
         Assert.Contains("Money you pay to Insurance package, under the same mandate as ‘Zorgpremie’", page);
         Assert.Contains("Money you pay to Insurance package, under the same mandate as ‘Autoverzekering’", page);
+    }
+
+    [Fact]
+    public async Task A_rule_on_a_creditor_id_without_a_mandate_shows_the_given_name()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Debit("R1", "Premie"));
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, null, Creditor, null, null, false, new RuleTarget.Outside("gift")), "aad:test:sam");
+
+        await Name(browser, FirstId(), "Insurance package");
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/regels"));
+
+        Assert.Contains("Money you pay to Insurance package", page);
     }
 
     [Fact]
