@@ -48,10 +48,10 @@ else
 @if (file.Problem is { } problem)
 {
 <p class="why">@problem</p>
-    if (file.Accounts.Count > 0)
-    {
+}
+@if (file.Status == "Not saved" && file.Accounts.Count > 0)
+{
 <p class="muted">File: <bdi>@file.FileName</bdi></p>
-    }
 }
 @if (file.Errors.Count > 0)
 {

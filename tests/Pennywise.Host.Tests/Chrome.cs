@@ -89,6 +89,13 @@ public sealed class Chrome : IAsyncDisposable
         }
     }
 
+    public async Task Choose(string selector, params string[] files)
+    {
+        var root = (int)(await Send("DOM.getDocument"))["root"]!["nodeId"]!;
+        var node = (int)(await Send("DOM.querySelector", new { nodeId = root, selector }))["nodeId"]!;
+        await Send("DOM.setFileInputFiles", new { nodeId = node, files });
+    }
+
     public async ValueTask DisposeAsync()
     {
         _socket.Dispose();
