@@ -234,19 +234,33 @@ public static partial class BankWords
     [GeneratedRegex(@"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z]{4})?(?: ?\d){7,26}(?![A-Za-z0-9])")]
     private static partial Regex Iban();
 
-    [GeneratedRegex(
-        @"(?:\b(?:(?:(?<!\b(?:kijk|zie)\s+)voor\s+)?(?:meer|more)\s+(?:info(?:rmatie|rmation)?|uitleg)|info(?:rmatie)?|" +
-        @"zie(?:\s+ook)?|kijk(?:\s+ook)?|ga\s+naar)\b(?:\s+(?:op|via|at|on|naar)\b)?\s*:?\s*)*" +
-        @"(?:(?:(?<![\p{L}\p{Nd}])(?:h ?t ?t ?p(?: ?s)?\s*:?\s*/\s*/\s*(?:w ?w ?w\s*\.\s*)?|w ?w ?w\s*\.\s*)" +
-        @"\S*?(?:(?:\s*\.\s*|\s+)(?:nl|com|eu|org|net)\b(?:/\S*?)?)?)|" +
-        @"(?<![\p{L}\p{Nd}@._-])(?:[a-z0-9-]{2,}(?:\.[a-z0-9-]+)*\.(?:nl|com|eu|org|net|be|info)(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
-        @"[a-z0-9-]{2,} ?\. ?(?:nl|com|eu|org|net|be|info)/\S*?)|" +
+    private const string Domain = @"(?:nl|com|eu|org|net|be|info|uk|fr|io|biz|app|shop|online|ch|lu|dk|(?-i:de|DE|nu|NU))";
+
+    private const string Start =
+        @"(?<![\p{L}\p{Nd}])(?:h ?t ?t ?p(?: ?s)?\s*:?\s*/\s*/\s*(?:w ?w ?w\s*\.\s*)?|w ?w ?w\s*\.\s*)";
+
+    private const string Bare = @"(?<![\p{L}\p{Nd}@._-])[a-z0-9-]{2,}";
+
+    private const string WebHost =
+        @"(?:" + Start + @"\S*?(?:(?:\s*\.\s*" + Domain + @"|\s+(?:nl|com|eu|org|net))\b(?:/\S*?)?)?|" +
+        Bare + @"(?:\.[a-z0-9-]+)*\." + Domain + @"(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
+        Bare + @" \.(?:nl|com)(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
+        Bare + @" ?\. ?" + Domain + @"/\S*?|" +
         @"\b(?:https?|www)\b)" +
-        @"(?=[.,;:!?)]*(?:\s|$))",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        @"(?=[.,;:!?)]*(?:\s|$))";
+
+    private const string Lead =
+        @"(?:\b(?:kijk|zie|ga\s+naar|bezoek|visit|(?:voor|for)\s+(?:meer|more)|" +
+        @"(?:meer|more)\s+(?:info(?:rmatie|rmation)?|uitleg))\b[^.!?]*?|\binfo(?:rmatie)?\b\s*:?\s*)";
+
+    private const string Tail =
+        @"(?:\s+(?:voor|for)\s+(?:(?:meer|more|alle|uw|de)\s+)?" +
+        @"(?:info(?:rmatie|rmation)?|uitleg|details|voorwaarden|verbruik)\b(?:\s+over\b[^.!?]*(?=[.!?]))?)?";
+
+    [GeneratedRegex(Lead + "?" + WebHost + Tail, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WebAddress();
 
-    [GeneratedRegex(@"\b(?:kijk|zie)\s+voor\b.*?(?:[.!?](?=\s|$)|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:kijk|zie)\s+voor\b.*?[.!?](?=\s|$)", RegexOptions.IgnoreCase)]
     private static partial Regex Pointer();
 
     [GeneratedRegex(@"\(\s*\)")]
