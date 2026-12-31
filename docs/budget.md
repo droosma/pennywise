@@ -102,7 +102,7 @@ The last choice goes before this table. Lines that changed together are ticked, 
 
 ## Deposit
 
-`Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too.
+`Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too. The same change in two parts of a line, or for two persons, is one reason with the sum. It names the parts, or their number from three. The name of a reason with parts opens the budget at that line.
 
 For a person with a line that is [paid through the joint account](#paid-through-the-joint-account), the page shows the `Share` and `Your own costs in joint bills` with the lines. When deposits of a month are placed and the amount of such a line is missing, the page names the line.
 
