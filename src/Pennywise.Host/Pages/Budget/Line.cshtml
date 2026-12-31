@@ -11,7 +11,7 @@
 <div class="sheet">
 <p class="links"><a href="@Back()">Back to the budget</a>@if (line is not null)
 {
-<a href="/transacties?regel=@line.Id">Payments of this line</a>
+<a href="/transacties?regel=@line.Id">Payments of this line</a><a href="/budget/regel/@line.Id/berekening">How is this calculated?</a>
 }</p>
 @await Html.PartialAsync("_Notice", Model.Notice)
 @if (Model.Errors.Count > 0)
@@ -23,6 +23,10 @@
 <div class="total">
 @await Html.PartialAsync("/Pages/Shared/_Costs.cshtml", new Pennywise.Host.CostsShown(costs, line!.Id, $"/transacties?regel={line.Id}", true))
 </div>
+}
+@if (Model.Unfollowed)
+{
+<p class="notice">This line no longer follows its calculation: the amount was typed by hand.</p>
 }
 @if (line?.StoppedFrom is { } stopped)
 {

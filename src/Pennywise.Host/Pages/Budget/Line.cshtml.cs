@@ -50,6 +50,8 @@ public sealed class LineModel(
     public IReadOnlyList<BudgetLine> Lines => _lines;
     public string? AskOwner { get; private set; }
     public int Payments { get; private set; }
+    public bool Unfollowed => Line is { } line && store.LastCalculationOf(line.Id) is Core.Calculation
+        && !store.CalculatedLines(DateOnly.MaxValue).Contains(line.Id);
 
     public static string KindLabel(LineKind kind) => kind switch
     {
@@ -374,13 +376,8 @@ public sealed class LineModel(
     private static List<BudgetLine> Replaced(IReadOnlyList<BudgetLine> lines, BudgetLine before) =>
         lines.Select(line => line.Id == before.Id ? before : line).ToList();
 
-    private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date)
-    {
-        var incomes = store.Incomes();
-        var total = BudgetView.Of(after, incomes, owner, date, Book.Added(after, date)).All.Total.PerMonth;
-        var earlier = BudgetView.Of(before, incomes, owner, date, Book.Added(before, date)).All.Total.PerMonth;
-        return new TotalText(IndexModel.Label(owner), total, total - earlier);
-    }
+    private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date) =>
+        ChangeNotice.TotalOf(owner, before, after, date, store.Incomes(), Book);
 
     private NoticeLink? OtherReading(long id, decimal saved, DateOnly from) =>
         Dutch.OtherReading(Form.Amount!) is { } other && other != saved

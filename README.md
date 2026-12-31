@@ -21,6 +21,8 @@ For the budget, you can:
 - see for each month what each person should deposit and what came in, and when a standing order has to change;
 - fill an empty budget once from an Excel file;
 - change amounts from a date, and see the budget of any date;
+- calculate the amount for power and gas, water or a car from prices and usage;
+- calculate the amount for power and gas, water or a car from prices and usage;
 - see every change, with who made it and when;
 - go on without the app, with an Excel file that follows every change.
 

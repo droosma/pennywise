@@ -23,6 +23,8 @@
   <ItemGroup>
     <None Include="add-page.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="update-page.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="calc-page.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Pennywise.Host\wwwroot\calc.js" Link="calc.js" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\Pennywise.Host\wwwroot\edit.js" Link="edit.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

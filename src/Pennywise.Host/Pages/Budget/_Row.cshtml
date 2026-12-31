@@ -10,6 +10,24 @@
     var parts = Model.Offers.Where(offer => offer.OtherPart).ToList();
     var others = Model.Offers.Where(offer => !offer.OtherPart).ToList();
 }
+@if (Model.Calculated)
+{
+<div class="opened">
+@if (Model.Messages.Count > 0)
+{
+<div class="told" role="alert">
+@foreach (var message in Model.Messages)
+{
+<p>@message</p>
+}
+</div>
+}
+<a class="button plain" href="/budget/regel/@Model.Id/berekening">Open the calculation</a>
+<a class="more" href="/budget/regel/@Model.Id">Name, group, stop, history</a>
+</div>
+}
+else
+{
 <form method="post" action="@ViewData["Action"]">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Line" value="@Model.Id">
@@ -53,6 +71,7 @@ else if (others.Count > 0)
 <button>Save</button>
 <a class="more" href="/budget/regel/@Model.Id">Name, group, stop, history</a>
 </form>
+}
 
 @functions {
     void Error(string field)

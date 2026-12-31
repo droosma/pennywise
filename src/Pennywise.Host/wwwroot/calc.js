@@ -1,0 +1,106 @@
+{
+  const typed = /^(-)?\s*(?:([1-9]\d{0,2}(?:\.\d{3}){1,2}|\d{1,9})(?:,(\d{1,5}))?|(\d{1,9})\.(\d{1,5}))$/;
+  const read = (text, below) => {
+    const clean = (text ?? '').replace(/€/g, '').trim();
+    if (!clean) return null;
+    const m = typed.exec(clean);
+    if (!m) return NaN;
+    const decimals = m[3] ?? m[5] ?? '';
+    const top = BigInt((m[2] ?? m[4]).replace(/\./g, '') + decimals) * (m[1] ? -1n : 1n);
+    return !below && top < 0n ? NaN : [top, 10n ** BigInt(decimals.length)];
+  };
+  const gcd = (a, b) => b ? gcd(b, a % b) : a < 0n ? -a : a;
+  const make = (n, d) => {
+    if (d < 0n) [n, d] = [-n, -d];
+    const by = gcd(n, d) || 1n;
+    return [n / by, d / by];
+  };
+  const plus = (a, b) => make(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
+  const times = (a, b) => make(a[0] * b[0], a[1] * b[1]);
+  const over = (a, b) => make(a[0] * b[1], a[1] * b[0]);
+  const whole = n => [BigInt(n), 1n];
+  const euro = ([n, d]) => {
+    const cents = ((n < 0n ? -n : n) * 200n + d) / (d * 2n);
+    const units = String(cents / 100n).replace(/\B(?=(\d{3})+$)/g, '.');
+    return (n < 0n && cents ? '-' : '') + '€ ' + units + '<small>,' + String(cents % 100n).padStart(2, '0') + '</small>';
+  };
+
+  const form = document.querySelector('form[data-calc]');
+  if (form) {
+    const date = document.querySelector('input[name=From]');
+    const rows = [...document.querySelectorAll('[data-row]')];
+    const shares = [...document.querySelectorAll('[data-shared-name]')];
+    const show = (element, html) => { element.innerHTML = html; };
+    const update = () => {
+      const year = Number(/^(\d{4})-/.exec(date.value)?.[1] ?? form.dataset.year);
+      const days = whole(year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 366 : 365);
+      const shared = Object.fromEntries(shares.map(input => [input.dataset.sharedName, read(input.value, false)]));
+      const sums = {}, incomplete = new Set();
+      let total = whole(0), complete = rows.length > 0;
+      for (const input of shares) {
+        const value = shared[input.dataset.sharedName];
+        if (Number.isNaN(value)) complete = false;
+      }
+      for (const row of rows) {
+        const { kind, block, unit } = row.dataset;
+        const name = row.dataset.shared;
+        const field = key => row.querySelector('[data-f=' + key + ']');
+        const counted = kind === 'Usage' || kind === 'Distance' || kind === 'Wear';
+        const price = read(field('price').value, true);
+        const quantity = !counted ? null : name ? shared[name] : read(field('quantity')?.value, true);
+        const per = kind === 'Distance' || kind === 'Wear' ? read(field('per').value, false) : null;
+        let words = null, result = null;
+        if ([price, quantity, per].some(Number.isNaN)) words = 'not a number';
+        else if (kind === 'Percent' && incomplete.has(block)) words = 'row above';
+        else if (price === null) words = 'no price';
+        else if (counted && quantity === null) words = name ? 'no ' + name.toLowerCase() : 'no amount';
+        else if ((kind === 'Distance' || kind === 'Wear') && (per === null || per[0] === 0n))
+          words = kind === 'Wear' ? 'no lifetime' : 'no ' + unit + ' per litre';
+        else {
+          const above = sums[block]?.value ?? whole(0);
+          result = kind === 'PerDay' ? times(price, days)
+            : kind === 'PerMonth' ? times(price, whole(12))
+            : kind === 'PerYear' ? price
+            : kind === 'Usage' ? times(quantity, price)
+            : kind === 'Percent' ? over(times(above, price), whole(100))
+            : over(times(quantity, price), per);
+        }
+        const sum = sums[block] ??= { value: whole(0), complete: true };
+        if (result) {
+          sum.value = plus(sum.value, result);
+          total = plus(total, result);
+          show(row.querySelector('[data-result]'), euro(result));
+        } else {
+          sum.complete = complete = false;
+          incomplete.add(block);
+          const marked = document.createElement('span');
+          marked.className = 'short';
+          marked.textContent = words;
+          row.querySelector('[data-result]').replaceChildren(marked);
+        }
+      }
+      for (const element of document.querySelectorAll('[data-sub]')) {
+        const sum = sums[element.dataset.sub];
+        show(element, sum?.complete ? euro(sum.value) : '–');
+      }
+      show(document.querySelector('[data-year-total]'), complete ? euro(total) : '–');
+      show(document.querySelector('[data-month-total]'), complete ? euro(over(total, whole(12))) : '–');
+    };
+    const changed = e => {
+      if (e.target.name?.startsWith('New.')) return;
+      if (e.target.matches?.('[data-name]')) {
+        e.target.closest('[data-row]').querySelector('[data-title]').textContent = e.target.value;
+      }
+      e.target.removeAttribute?.('aria-invalid');
+      document.querySelector('[data-state]').hidden = false;
+      update();
+    };
+    document.querySelector('a[href="#add"]')?.addEventListener('click', () => {
+      document.querySelector('details.addrow').open = true;
+    });
+    form.addEventListener('input', changed);
+    date.addEventListener('input', changed);
+    document.querySelector('[data-calculate]').hidden = true;
+    update();
+  }
+}

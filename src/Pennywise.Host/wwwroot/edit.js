@@ -8,7 +8,7 @@
   const euro = c => (c < 0n ? '-' : '') + '€ ' + String(abs(c) / 100n).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(abs(c) % 100n).padStart(2, '0');
   const ready = line => {
     const field = line.querySelector('[autofocus]') || line.querySelector('input[name=Amount]');
-    field.focus(); field.select?.();
+    field?.focus(); field?.select?.();
   };
   document.addEventListener('toggle', e => {
     if (e.target.open && e.target.matches?.('.edit')) ready(e.target);

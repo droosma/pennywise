@@ -23,7 +23,7 @@ public class TemplatesTests
                 var counted = row.Kind is CalcKind.Usage or CalcKind.Distance or CalcKind.Wear;
                 Assert.Equal(counted, !string.IsNullOrEmpty(row.Unit));
                 Assert.True(counted || row.SharedName is null);
-                Assert.Equal((0m, null, null), (row.Price, row.Quantity, row.PerUnit));
+                Assert.Equal((null, null, null), (row.Price, row.Quantity, row.PerUnit));
             });
         });
     }
@@ -37,10 +37,14 @@ public class TemplatesTests
         Assert.Empty(Templates.Empty().Rows);
     }
 
+    [Fact]
+    public void The_choices_are_in_the_order_of_their_files() =>
+        Assert.Equal(["Power and gas", "Water", "Car per kilometre", "Own rows"], Templates.All().Select(template => template.Name));
+
     [Theory]
-    [InlineData(false, 0, null)]
+    [InlineData(false, null, null)]
     [InlineData(true, 300, 60000)]
-    public void A_kept_template_holds_prices_only_when_asked(bool withPrices, int price, int? perUnit)
+    public void A_kept_template_holds_prices_only_when_asked(bool withPrices, int? price, int? perUnit)
     {
         var row = new CalcRow("Driving", "Tyres", "winter", CalcKind.Wear, 300m, 5000m, "km", 60000m, null);
 

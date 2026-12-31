@@ -30,6 +30,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     public int Lines { get; private set; }
     public IReadOnlySet<long> Holding { get; private set; } = new HashSet<long>();
     public HashSet<string> OpenGroups { get; } = [];
+    public IReadOnlySet<long> Calculated { get; private set; } = new HashSet<long>();
 
     public void OnGet(string? datum, string? van, string? melding, string? fout, long? regel, string? bedrag,
         string? vanaf, string[] open)
@@ -168,7 +169,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         var line = _lines.Single(other => other.Id == id);
         var from = DefaultFrom(line);
         var form = Stored(line, from);
-        return new Row(id, form, Offers(id, from), new Dictionary<string, string>(), [], false, Date);
+        return new Row(id, form, Offers(id, from), new Dictionary<string, string>(), [], false, Date, Calculated.Contains(id));
     }
 
     public string Action(long id) => Address(Owner, _date) + $"#regel-{id}";
@@ -205,6 +206,9 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
 
         View = BudgetView.Of(_lines, incomes, Owner, Date, Book.Added(_lines, Date));
         Holding = Book.Holding(_lines, Date);
+        var calculated = new HashSet<long>(store.CalculatedLines(Date));
+        calculated.UnionWith(store.CalculatedLines(DateOnly.MaxValue));
+        Calculated = calculated;
         Lines = _lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
     }
 
@@ -222,7 +226,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
 
         form.Seen = LastChange();
-        _opened = new Row(line.Id, form, offers, errors, messages, true, Date);
+        _opened = new Row(line.Id, form, offers, errors, messages, true, Date, Calculated.Contains(line.Id));
         OpenGroups.Add(line.Group);
     }
 
@@ -299,13 +303,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private static string And(IReadOnlyList<string> names) =>
         names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 
-    private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date)
-    {
-        var incomes = store.Incomes();
-        var total = BudgetView.Of(after, incomes, owner, date, Book.Added(after, date)).All.Total.PerMonth;
-        var earlier = BudgetView.Of(before, incomes, owner, date, Book.Added(before, date)).All.Total.PerMonth;
-        return new TotalText(Label(owner), total, total - earlier);
-    }
+    private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date) =>
+        ChangeNotice.TotalOf(owner, before, after, date, store.Incomes(), Book);
 
     public static UndoAction UndoOf(BudgetLine line, string? date, string[] open, IReadOnlyList<long> changes)
     {

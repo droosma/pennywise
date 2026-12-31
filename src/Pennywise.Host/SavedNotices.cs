@@ -29,6 +29,14 @@ public sealed record ChangeNotice(
 {
     public static ChangeNotice Unchanged(string note = "") => new("Saved. Nothing changed.", null, null, note, null, null, null);
 
+    public static TotalText TotalOf(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after,
+        DateOnly date, IReadOnlyList<Income> incomes, ReserveBook book)
+    {
+        var total = BudgetView.Of(after, incomes, owner, date, book.Added(after, date)).All.Total.PerMonth;
+        var earlier = BudgetView.Of(before, incomes, owner, date, book.Added(before, date)).All.Total.PerMonth;
+        return new TotalText(Pages.Budget.IndexModel.Label(owner), total, total - earlier);
+    }
+
     public static NoticeLink See(string owner, DateOnly date) => new(
         $"See {Dutch.MonthYear(date)}",
         $"/budget?van={Uri.EscapeDataString(owner)}&datum={BudgetForms.Input(date)}");
