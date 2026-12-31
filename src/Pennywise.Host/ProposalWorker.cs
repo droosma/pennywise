@@ -133,7 +133,7 @@ public sealed class ProposalWorker : BackgroundService
 
         var offered = PaymentPrompt.Offered(lines, today);
         var naming = _names.Read();
-        var examples = Questions.Examples(_transactions.Payments(), naming);
+        var examples = Questions.Examples(_open.Examples(), naming);
         _done = 0;
         if (_awaySince is null)
             _state = new ModelState.Working(0, todo.Count);

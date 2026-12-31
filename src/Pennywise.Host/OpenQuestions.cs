@@ -27,5 +27,7 @@ public sealed class OpenQuestions(TransactionStore transactions, TogetherProposa
 
     public IReadOnlyList<Question> ForModel() => proposed.Askable(Core.Questions.Group(Payments()));
 
+    public IReadOnlyList<Payment> Examples() => proposed.Sendable(transactions.Payments());
+
     public int Count() => Questions().Count + Bills.OpenQuestions(transactions.Payments());
 }

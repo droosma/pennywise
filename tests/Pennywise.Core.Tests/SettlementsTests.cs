@@ -215,6 +215,8 @@ public sealed class SettlementsTests
     [InlineData("Noor Voorbeeld", "Deel van Voorbeeld Winkel", "Noor Voorbeeld")]
     [InlineData("Noor Voorbeeld", "Etentje met Sam", "Noor Voorbeeld")]
     [InlineData("S. Anders", "Etentje", "S. Anders")]
+    [InlineData("TESTBANK", "van K.S. Voorbeeld", "K.S. Voorbeeld")]
+    [InlineData("TESTBANK", "van Mw K.J. Voorbeeld", "Kim")]
     public void The_person_is_never_a_bank(string sender, string description, string? person)
     {
         var found = Assert.Single(Suggest(

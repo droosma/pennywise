@@ -98,6 +98,10 @@ public sealed class DepositFindTests
     [InlineData("H. Voorbeeld en/of S. Voorbeeld", "Hanna,Sam")]
     [InlineData("H.A. e/o S. Voorbeeld", "Hanna,Sam")]
     [InlineData("H. Voorbeeld en Zonen", "")]
+    [InlineData("Hr H A en S Voorbeeld", "Hanna,Sam")]
+    [InlineData("Hanna Voorbeeld en S. Voorbeeld", "Hanna,Sam")]
+    [InlineData("H. Voorbeeld en Sam Voorbeeld", "Hanna,Sam")]
+    [InlineData("S. en Hanna Voorbeeld", "Hanna,Sam")]
     public void A_name_of_a_couple_gives_each_person_that_fits(string holder, string persons)
     {
         var payers = DepositFind.Payers(Payment(1, new DateOnly(2026, 12, 2), 600, holder, Kim).Transaction, [],
