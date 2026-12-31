@@ -63,6 +63,18 @@ Example: [question.html](question.html). Before, every question had the same lis
 6. **The whole row is the button.** What is chosen is a filled row with a check mark, not only a small box.
 7. What is chosen is repeated in the bar at the bottom, beside the button.
 
+## Rules for guesses of the app
+
+Example: [together.html](together.html). The first version had a tick at every group, all on, and one button for everything. The payments of a group were there twice: in a sentence and in a list. The owner did not feel in control.
+
+1. **Nothing is chosen beforehand.** A guess is a question with `Yes` and `No`, of the same weight.
+2. **Each answer is saved at once** and stays in its place as one muted line with `Undo`. There is no button that saves everything.
+3. **Show the payments, not a sentence about them:** one row for each payment with the name, the date and the amount with its sign, below each other.
+4. **What `Yes` does is said once**, below the heading of the kind.
+5. A series, such as twelve deposits, can be answered at once (`Yes, all 12`) and for each month.
+6. What needs no answer is one closed line at the end.
+7. The text of the bank and the reason of the model are behind one click. The reason is in the language of the screen.
+
 ## Rules for messages
 
 Example: [saved.html](saved.html). The first version of the message after saving had five sentences and nine amounts for a change of € 1,25.
