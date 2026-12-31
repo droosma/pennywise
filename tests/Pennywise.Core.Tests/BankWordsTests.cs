@@ -47,6 +47,19 @@ public sealed class BankWordsTests
         Assert.Equal(string.Join(' ', Enumerable.Repeat("verzekering", 6)), read.Line);
     }
 
+    [Theory]
+    [InlineData(12)]
+    [InlineData(6)]
+    public void A_long_line_keeps_the_whole_due_date(int repeats)
+    {
+        var words = string.Join(' ', Enumerable.Repeat("verzekering", repeats));
+        var payment = DirectDebit("Voorbeeld Water", $"{words} Vvd. 01-12-2026");
+        var line = $"Verzekering {string.Join(' ', Enumerable.Repeat("verzekering", 4))}, due 1 December";
+
+        Assert.Equal(line, BankWords.Of(payment, null, Household).Line);
+        Assert.Equal(line, BankWords.ShortWords(payment));
+    }
+
     [Fact]
     public void A_long_creditor_id_stays_whole_in_the_title()
     {

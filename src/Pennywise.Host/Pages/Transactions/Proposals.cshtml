@@ -43,7 +43,7 @@ else
 <ul>
 @foreach (var payment in question.Payments)
 {
-    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @BankWords.Cut(BankWords.Words(payment.Transaction), BankWords.LongestLine)<partial name="_BankSays" model="payment.Transaction" /></li>
+    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
 </details></td>

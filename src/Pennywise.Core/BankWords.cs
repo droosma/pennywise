@@ -48,7 +48,7 @@ public static partial class BankWords
         if (rest.Equals(shown, StringComparison.OrdinalIgnoreCase))
             rest = "";
 
-        return new Readable(shown, Cut(Joined(rest, due), LongestLine), payment.Description);
+        return new Readable(shown, Short(rest, due), payment.Description);
     }
 
     public static string Words(BankTransaction payment)
@@ -57,9 +57,19 @@ public static partial class BankWords
         return Joined(words, due);
     }
 
+    public static string ShortWords(BankTransaction payment)
+    {
+        var (words, due) = Read(payment);
+        return Short(words, due);
+    }
+
     public static string WordsWithoutDue(BankTransaction payment) => Read(payment).Words;
 
-    public static string Words(string text) => Joined(Read(text, []).Words, Read(text, []).Due);
+    public static string Words(string text, BankTransaction? example)
+    {
+        var (words, due) = Read(text, example is null ? [] : Codes(example));
+        return Joined(words, due);
+    }
 
     public static string? PartyKey(BankTransaction payment)
     {
@@ -117,7 +127,9 @@ public static partial class BankWords
             .ToList();
 
     private static (string Words, string Due) Read(BankTransaction payment) =>
-        Read(payment.Description, [payment.Mandate, payment.Reference, payment.CreditorId]);
+        Read(payment.Description, Codes(payment));
+
+    private static string?[] Codes(BankTransaction payment) => [payment.Mandate, payment.Reference, payment.CreditorId];
 
     private static (string Words, string Due) Read(string text, IReadOnlyList<string?> codes)
     {
@@ -158,6 +170,12 @@ public static partial class BankWords
 
     private static string Joined(string words, string due) =>
         string.Join(", ", new[] { words, due }.Where(part => part.Length > 0));
+
+    private static string Short(string words, string due)
+    {
+        var room = due.Length > 0 ? LongestLine - due.Length - 2 : LongestLine;
+        return Joined(Cut(words, room), due);
+    }
 
     private static string Spaced(string text) => Spaces().Replace(text, " ").Trim();
 

@@ -50,7 +50,11 @@ else
 <ul>
 @foreach (var payment in line.Payments)
 {
-    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @BankWords.Cut(BankWords.Words(payment.Transaction), BankWords.LongestLine)<partial name="_BankSays" model="payment.Transaction" /></li>
+    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @if (Model.Naming.GivenTo(payment.Transaction) is { } given)
+{
+<strong>@given</strong>
+}
+@BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
 </details>

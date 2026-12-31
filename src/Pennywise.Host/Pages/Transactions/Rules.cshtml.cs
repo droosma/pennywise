@@ -77,5 +77,7 @@ public sealed class RulesModel(
     private static BankTransaction? Example(Rule rule, IReadOnlyList<Payment> payments) =>
         payments
             .Select(payment => payment.Transaction)
-            .LastOrDefault(row => string.Equals(row.CreditorId, rule.CreditorId, StringComparison.OrdinalIgnoreCase));
+            .LastOrDefault(row => rule.TextContains is null
+                ? string.Equals(row.CreditorId, rule.CreditorId, StringComparison.OrdinalIgnoreCase)
+                : Core.Rules.Match(row, [], [rule]) is not null);
 }

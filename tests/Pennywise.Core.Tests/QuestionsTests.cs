@@ -55,6 +55,17 @@ public sealed class QuestionsTests
         }
     }
 
+    [Fact]
+    public void The_model_never_gets_the_account_number_of_the_other_party()
+    {
+        var transaction = new BankTransaction("NL00TEST0123456789", "T1", new DateOnly(2026, 12, 1), -20m,
+            "NL00TEST0000000002", "", "Overschrijving", "1000001", null, null);
+
+        var asked = Assert.Single(Questions.Group([new OpenPayment(1, 1, transaction)])).ForModel(Naming.None);
+
+        Assert.Equal("Unknown party", asked.Holder);
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(-1, 2)]

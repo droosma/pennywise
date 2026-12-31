@@ -58,14 +58,14 @@ public sealed partial class BankWordsPageTests : IDisposable
         var asked = await Get(browser, "/transacties/vragen");
         Assert.Contains("<h2>Diverse verzekeringen</h2>", asked);
         Assert.Contains("due 1 December", asked);
-        Assert.Contains("from Diverse verzekeringen", asked);
+        Assert.Contains("to Diverse verzekeringen", asked);
 
         var saved = await Call(browser, "/transacties/vragen", id, "Insurance package", "/transacties/vragen");
 
         var after = await Get(browser, saved);
         Assert.Contains("Saved: this company is now called Insurance package, on every payment.", after);
         Assert.Contains("<h2>Insurance package</h2>", after);
-        Assert.Contains("money you pay from Insurance package", after);
+        Assert.Contains("money you pay to Insurance package", after);
         Assert.DoesNotContain($"creditor ID {Creditor}", after);
 
         await Import(browser, Row("R2", "Premie", "NL00TEST0000000009"));
@@ -91,7 +91,35 @@ public sealed partial class BankWordsPageTests : IDisposable
 
         var page = await Get(browser, "/transacties/regels");
 
-        Assert.Contains("Money you pay from Diverse verzekeringen, on the same account", page);
+        Assert.Contains("Money you pay to Diverse verzekeringen, on the same account", page);
+    }
+
+    [Theory]
+    [InlineData("Premie MND-TEST-001", "with ‘Premie’ in the name or description")]
+    [InlineData("MND-TEST-001", "with the same text in the name or description")]
+    public async Task A_rule_on_a_text_does_not_show_the_mandate_number(string text, string sentence)
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", "Premie MND-TEST-001"));
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, null, null, null, text, false, new RuleTarget.Outside("gift")), "aad:test:sam");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/regels"));
+
+        Assert.Contains(sentence, page);
+        Assert.DoesNotContain("mnd-test-001", BankSays().Replace(page, ""), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_given_name_is_also_on_the_page_of_own_accounts()
+    {
+        var browser = await SignedIn();
+        await Import(browser, $"{Bills};01-12-2026;EUR;Afschrijvingen;20,00;{Company};Sam Voorbeeld;Overschrijving;Vakantie;;;R1");
+        Store.NameParty($"account:{Company}", "Holiday savings");
+
+        var page = await Get(browser, $"/transacties/eigen-rekeningen?number={Company}");
+
+        Assert.Contains("<strong>Holiday savings</strong>", page);
     }
 
     [Fact]

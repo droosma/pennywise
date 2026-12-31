@@ -12,7 +12,7 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
     public decimal Total => Payments.Sum(payment => payment.Transaction.Amount);
 
     public PaymentGroup ForModel(Naming naming) => new(
-        naming.Of(Latest.Transaction).Title,
+        Holder(naming),
         Latest.Transaction.Amount > 0,
         Latest.Transaction.Method,
         Payments.Count,
@@ -20,6 +20,12 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
         Payments.Select(payment => payment.Transaction.Date.Month).ToList(),
         Payments.Select(payment => BankWords.Words(payment.Transaction)).ToList(),
         Latest.Transaction.CreditorId);
+
+    private string Holder(Naming naming)
+    {
+        var title = naming.Of(Latest.Transaction).Title;
+        return title == Latest.Transaction.CounterAccount ? "Unknown party" : title;
+    }
 }
 
 public static class Questions
