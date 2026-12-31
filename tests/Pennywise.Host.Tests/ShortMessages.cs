@@ -49,7 +49,8 @@ public static partial class ShortMessages
     {
         if (element.Classes.Intersect(Marks).Any() || Roles.Contains(element.Role))
         {
-            messages.Add(element);
+            if (Paragraphs(element).Any())
+                messages.Add(element);
             return;
         }
 
