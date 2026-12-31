@@ -299,7 +299,7 @@ public sealed class LineModel(
         }
 
         if (newAmount)
-            return Changed(line, version, change!.Value);
+            return Changed(line, version, change!.Value, marked ? Mark(through) : "");
 
         return renamed ? Renamed(line, group, name, part, marked ? Mark(through) : "") : Marked(line, through);
     }
@@ -326,7 +326,7 @@ public sealed class LineModel(
         $"/budget?van={Uri.EscapeDataString(owner)}&open={Uri.EscapeDataString(group)}"
         + (message is null ? "" : $"&melding={message}") + $"#{anchor}";
 
-    private RedirectResult Changed(BudgetLine before, AmountVersion version, long change)
+    private RedirectResult Changed(BudgetLine before, AmountVersion version, long change, string mark)
     {
         var lines = store.Lines();
         var after = lines.Single(line => line.Id == before.Id);
@@ -334,7 +334,7 @@ public sealed class LineModel(
         var old = before.IgnoringStop(from);
         return Redirected(before.Id, new ChangeNotice(
             $"Saved: {Named(after.Name, after.Part)}", old is null ? null : AmountText.Of(old), AmountText.Of(version),
-            From(from, after.NextChangeAfter(from)), Total(after.Owner, Replaced(lines, before), lines, from),
+            Sentences(From(from, after.NextChangeAfter(from)), mark), Total(after.Owner, Replaced(lines, before), lines, from),
             ChangeNotice.See(after.Owner, from), OtherReading(before.Id, version.Amount, from),
             before.On(from) is null ? null : IndexModel.UndoOf(after, null, [], [change])));
     }
@@ -344,9 +344,11 @@ public sealed class LineModel(
         var (old, now) = (Named(before.Name, before.Part), Named(name, part));
         var what = old == now ? $"Saved: {now} is now in the group {group}" : $"Saved: {old} is now called {now}";
         var moved = old != now && group != before.Group ? $"In the group {group} now" : "";
-        var when = string.Join(". ", new[] { moved, mark }.Where(text => text.Length > 0));
-        return Redirected(before.Id, new ChangeNotice(what, null, null, when, null, null, null));
+        return Redirected(before.Id, new ChangeNotice(what, null, null, Sentences(moved, mark), null, null, null));
     }
+
+    private static string Sentences(params string[] texts) =>
+        string.Join(". ", texts.Where(text => text.Length > 0));
 
     private static string Mark(bool through) =>
         through ? "Now paid through the joint account" : "No longer paid through the joint account";
