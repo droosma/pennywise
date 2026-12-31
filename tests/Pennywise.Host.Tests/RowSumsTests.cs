@@ -41,14 +41,26 @@ public sealed class RowSumsTests : IDisposable
         Assert.Equal(fault, _host.Log.Any(entry => entry.Level == LogLevel.Error && entry.Message.Contains("more than rounding")));
     }
 
+    [Fact]
+    public async Task The_logged_fault_names_the_page_and_each_wrong_sum()
+    {
+        var sums = new[] { new RowSum(2, [0.03m, 0.36m]), new RowSum(3, [0.01m, 0m]), new RowSum(4, [-0.05m]) };
+
+        await Render(sums, "/budget");
+
+        Assert.Equal(
+            "Rows differ from their total by more than rounding on /budget: 2 rows, differences 0.03 and 0.36; 4 rows, differences -0.05",
+            Assert.Single(_host.Log, entry => entry.Level == LogLevel.Error).Message);
+    }
+
     private static BudgetRow Row(decimal amount, params BudgetRow[] rows) =>
         new(null, new Amounts(amount, amount), rows, null, null);
 
-    private async Task<string> Render(IReadOnlyList<RowSum> sums)
+    private async Task<string> Render(IReadOnlyList<RowSum> sums, string path = "")
     {
         using var scope = _host.Services.CreateScope();
         var services = scope.ServiceProvider;
-        var context = new ActionContext(new DefaultHttpContext { RequestServices = services }, new RouteData(), new PageActionDescriptor());
+        var context = new ActionContext(new DefaultHttpContext { RequestServices = services, Request = { Path = path } }, new RouteData(), new PageActionDescriptor());
         var view = services.GetRequiredService<IRazorViewEngine>().GetView(null, "/Pages/Shared/_RowSums.cshtml", false).View!;
         var data = new ViewDataDictionary<IReadOnlyList<RowSum>>(new EmptyModelMetadataProvider(), new ModelStateDictionary())
         {

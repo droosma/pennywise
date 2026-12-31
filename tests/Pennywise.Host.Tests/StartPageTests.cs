@@ -70,6 +70,23 @@ public sealed class StartPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Rows_that_do_not_add_up_get_one_line_on_the_check_page_for_all_owners_together()
+    {
+        var browser = await SignedIn();
+
+        var check = await Check(browser, SheetWithRows(
+            ["Gezamenlijk", "Home", "Power", "", "Rekening", 100, "", "jaar"],
+            ["Gezamenlijk", "Home", "Water", "", "Rekening", 100, "", "jaar"],
+            ["Gezamenlijk", "Home", "Gas", "", "Rekening", 100, "", "jaar"],
+            ["Kim", "Home", "Power", "", "Rekening", 100, "", "jaar"],
+            ["Kim", "Home", "Water", "", "Rekening", 100, "", "jaar"],
+            ["Kim", "Home", "Gas", "", "Rekening", 100, "", "jaar"]));
+
+        Assert.Single(Regex.Matches(check, "Rows are rounded to the cent, the total is exact\\."));
+        Assert.DoesNotContain("Rounding difference", check);
+    }
+
+    [Fact]
     public async Task A_sheet_with_one_wrong_row_saves_nothing_and_names_the_row()
     {
         var browser = await SignedIn();
@@ -208,14 +225,17 @@ public sealed class StartPageTests : IDisposable
     private static IEnumerable<string> Names(int owners) =>
         Enumerable.Range(1, owners - 1).Select(number => $"Person {number}").Prepend("Joint");
 
-    private static byte[] SheetWithOwners(int owners)
+    private static byte[] SheetWithOwners(int owners) => SheetWithRows(Enumerable.Range(0, owners)
+        .Select(index => new object[] { index == 0 ? "Gezamenlijk" : $"Person {index}", "Home", "Power", "", "Rekening", 10, "", "maand" })
+        .ToArray());
+
+    private static byte[] SheetWithRows(params object[][] rows)
     {
         using var workbook = new XLWorkbook(new MemoryStream(StartSheet.Template()));
-        for (var index = 0; index < owners; index++)
+        for (var index = 0; index < rows.Length; index++)
         {
-            object[] row = [index == 0 ? "Gezamenlijk" : $"Person {index}", "Home", "Power", "", "Rekening", 10, "", "maand"];
-            for (var column = 0; column < row.Length; column++)
-                workbook.Worksheet("Budget").Cell(index + 2, column + 1).Value = XLCellValue.FromObject(row[column]);
+            for (var column = 0; column < rows[index].Length; column++)
+                workbook.Worksheet("Budget").Cell(index + 2, column + 1).Value = XLCellValue.FromObject(rows[index][column]);
         }
 
         using var stream = new MemoryStream();

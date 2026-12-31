@@ -3,7 +3,8 @@
 @inject ILogger<RowSum> Logger
 @if (Model.Where(sum => sum.Wrong).ToList() is { Count: > 0 } wrong)
 {
-    Logger.LogError("Rows differ from their total by more than rounding, in {Count} sums", wrong.Count);
+    Logger.LogError("Rows differ from their total by more than rounding on {Path}: {Sums}", Context.Request.Path.Value,
+        string.Join("; ", wrong.Select(sum => FormattableString.Invariant($"{sum.Rows} rows, differences {string.Join(" and ", sum.Differences)}"))));
 <p class="notice error" role="alert">The rows do not add up to the total. This is more than rounding: it is a fault in Pennywise.</p>
 }
 else if (Model.Any(sum => sum.Rounded))
