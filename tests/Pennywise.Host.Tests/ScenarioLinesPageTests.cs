@@ -183,6 +183,68 @@ public sealed partial class ScenarioLinesPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_line_that_stops_by_the_end_of_the_start_month_is_left_out_and_keeps_its_choice()
+    {
+        var browser = await SignedIn();
+        var rent = Add("Home", "Rent", 900m);
+        var gym = Add("Hobby", "Gym", 40m);
+        var club = Add("Hobby", "Club", 30m);
+        var id = Store.Add("Job loss", January, User);
+        await Post(browser, id, Fields((rent, "MustStay", "", "2027-01"), (gym, "Stops", "", "2027-01"), (club, "MustStay", "", "2027-01")));
+        Budget.StopLine(gym, new DateOnly(2027, 1, 31), User);
+        Budget.StopLine(club, new DateOnly(2027, 2, 1), User);
+
+        var page = await Read(await browser.GetAsync($"/scenarios/{id}/kosten"));
+        var response = await Post(browser, id, Fields((rent, "Stops", "", "2027-01"), (club, "MustStay", "", "2027-01")));
+
+        Assert.DoesNotContain($"id=\"line-{gym}\"", page);
+        Assert.Contains("<small>stops 1 February 2027</small>", Line(page, club));
+        Assert.Equal(["€ 930,00", "€ 930,00", "€ 0,00"], Total(page));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(new Cut(gym, CutKind.Stops, null, January), Scenario(id).Cuts.Single(cut => cut.LineId == gym));
+    }
+
+    [Fact]
+    public async Task Amounts_that_do_not_add_up_in_cents_show_the_rounding_difference()
+    {
+        var browser = await SignedIn();
+        var home = new[] { AddYearly("Home", "Insurance"), AddYearly("Home", "Tax"), AddYearly("Home", "Service") };
+        AddYearly("Hobby", "Club");
+        AddYearly("Travel", "Pass");
+        var id = Store.Add("Job loss", January, User);
+
+        var page = await Read(await browser.GetAsync($"/scenarios/{id}/kosten"));
+
+        Assert.All(home, line => Assert.Equal(["€ 8,33", "€ 8,33", "€ 0,00"], Amounts(Line(page, line))));
+        Assert.Equal(["€ 25,00", "€ 25,00", "€ 0,00"], Group(page, "joint/Home"));
+        var inGroup = Between(Between(page, "data-group=\"joint/Home\"", "</details>"), "Rounding difference", "</div>");
+        Assert.Equal(["€ 0,01", "€ 0,01", "€ 0,00"], Amounts(inGroup));
+        Assert.Equal(["€ 8,33", "€ 8,33", "€ 0,00"], Group(page, "joint/Hobby"));
+        Assert.Equal(["€ 8,33", "€ 8,33", "€ 0,00"], Group(page, "joint/Travel"));
+        var underTotal = Between(page[page.LastIndexOf("</details>", StringComparison.Ordinal)..], "Rounding difference", "</div>");
+        Assert.Equal(["€ 0,01", "€ 0,01", "€ 0,00"], Amounts(underTotal));
+        Assert.Equal(["€ 41,67", "€ 41,67", "€ 0,00"], Total(page));
+    }
+
+    [Fact]
+    public async Task A_start_month_moved_past_a_later_choice_shows_the_start_and_can_be_saved()
+    {
+        var browser = await SignedIn();
+        var rent = Add("Home", "Rent", 900m);
+        var id = Store.Add("Job loss", January, User);
+        await Post(browser, id, Fields((rent, "Stops", "", "2027-02")));
+        await TemporaryHost.Submit(browser, $"/scenarios/{id}", $"/scenarios/{id}",
+            ("Name", "Job loss"), ("Start", "2027-03"), ("Savings", "0"), ("Keep", "0"));
+
+        var page = await Read(await browser.GetAsync($"/scenarios/{id}/kosten"));
+        var response = await Post(browser, id, Fields((rent, "Stops", "", "2027-03")));
+
+        Assert.Contains("value=\"2027-03\"", Line(page, rent));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(new DateOnly(2027, 3, 1), Scenario(id).Cuts.Single().From);
+    }
+
+    [Fact]
     public async Task A_budget_of_many_lines_is_saved_in_one_time()
     {
         var browser = await SignedIn();
@@ -229,6 +291,9 @@ public sealed partial class ScenarioLinesPageTests : IDisposable
 
     private long Add(string group, string name, decimal amount, LineKind kind = LineKind.Bill, string owner = "joint") =>
         Budget.AddLine(new NewLine(owner, group, name, null, kind, new AmountVersion(amount, Rhythm.Monthly, null)), User);
+
+    private long AddYearly(string group, string name) => Budget.AddLine(
+        new NewLine("joint", group, name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.Yearly, null)), User);
 
     private Scenario Scenario(long id) => Store.All().Single(scenario => scenario.Id == id);
 
