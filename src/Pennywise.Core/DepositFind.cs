@@ -1,12 +1,12 @@
 namespace Pennywise.Core;
 
-public sealed record FoundDeposit(StoredTransaction Payment, string Person, DateOnly Month, bool NearShare);
+public sealed record FoundDeposit(StoredTransaction Payment, string Person, DateOnly Month, bool NearShare, bool OwnCost);
 
 public static class DepositFind
 {
     public static IReadOnlyList<FoundDeposit> Among(IReadOnlyList<StoredTransaction> all, IEnumerable<long> open,
         IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> known, IReadOnlyList<string> persons,
-        Func<DateOnly, IReadOnlyList<Share>> shares)
+        Func<DateOnly, IReadOnlyList<Share>> shares, Func<DateOnly, IReadOnlyList<OwnCosts>> ownCosts)
     {
         var wanted = open.ToHashSet();
         var ownNumbers = own.Select(account => Account.Normalize(account.Number)).ToHashSet();
@@ -20,14 +20,15 @@ public static class DepositFind
 
             var accounts = new[] { new PersonAccount(number, person) };
             var party = byParty[number].ToList();
-            if (DepositMatch.For(payment, party, own, accounts, shares) is not var (_, month))
+            if (DepositMatch.For(payment, party, own, accounts, shares, ownCosts) is not var (_, month))
                 continue;
 
             var sameMonth = party
                 .Where(other => DepositMatch.MonthOf(other.Transaction.Date, other.Transaction.Description) == month)
                 .ToList();
-            found.Add(new FoundDeposit(payment, person, month,
-                DepositMatch.For(payment, sameMonth, own, accounts, shares) is not null));
+            var nearShare = DepositMatch.For(payment, sameMonth, own, accounts, shares, _ => []) is not null;
+            found.Add(new FoundDeposit(payment, person, month, nearShare,
+                !nearShare && DepositMatch.For(payment, sameMonth, own, accounts, shares, ownCosts) is not null));
         }
 
         return found;

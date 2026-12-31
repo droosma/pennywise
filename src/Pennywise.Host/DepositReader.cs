@@ -13,18 +13,33 @@ public sealed class DepositReader(
         .Order(StringComparer.Ordinal)
         .ToList();
 
-    public Func<DateOnly, IReadOnlyList<Share>> Shares()
+    public Func<DateOnly, IReadOnlyList<Share>> Should()
+    {
+        var months = Months();
+        return month =>
+        {
+            var deposit = months(month);
+            return deposit.Shares
+                .Select(share => share with { PerMonth = deposit.Should(share.Owner) })
+                .Concat(deposit.Own
+                    .Where(costs => deposit.Shares.All(share => share.Owner != costs.Owner))
+                    .Select(costs => new Share(costs.Owner, 0, costs.PerMonth)))
+                .ToList();
+        };
+    }
+
+    private Func<DateOnly, DepositMonth> Months()
     {
         var lines = budget.Lines();
         var incomes = budget.Incomes();
         var book = reserves.Read();
-        var known = new Dictionary<DateOnly, IReadOnlyList<Share>>();
+        var known = new Dictionary<DateOnly, DepositMonth>();
         return month =>
         {
-            if (!known.TryGetValue(month, out var shares))
-                known[month] = shares = Deposits.For(month, lines, book.ForDeposit(lines, month), incomes).Shares;
+            if (!known.TryGetValue(month, out var deposit))
+                known[month] = deposit = Deposits.For(month, lines, book.ForDeposit(lines, month), incomes);
 
-            return shares;
+            return deposit;
         };
     }
 
@@ -35,9 +50,14 @@ public sealed class DepositReader(
                 new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))))
         .ToList();
 
-    public IReadOnlyList<FoundDeposit> Find(IEnumerable<long> open) => DepositFind.Among(
-        transactions.Payments()
-            .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))
-            .ToList(),
-        open, transactions.Accounts(), transactions.PersonAccounts(), Persons(), Shares());
+    public IReadOnlyList<FoundDeposit> Find(IEnumerable<long> open)
+    {
+        var months = Months();
+        return DepositFind.Among(
+            transactions.Payments()
+                .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))
+                .ToList(),
+            open, transactions.Accounts(), transactions.PersonAccounts(), Persons(),
+            month => months(month).Shares, month => months(month).Own);
+    }
 }

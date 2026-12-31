@@ -87,7 +87,7 @@ A page shows a payment with a title and one line below it. The title is the name
 
 ## Deposits
 
-A deposit is money of one person that comes in on the joint account, for one month. Pennywise finds it when the account of that person is known, or when the name of the other party holds the name of one person. The amount must be at most 10% from the share of that month, or the same amount must come three months in a row.
+A deposit is money of one person that comes in on the joint account, for one month. Pennywise finds it when the account of that person is known, or when the name of the other party holds the name of one person. The amount must be at most 10% from the share of that month, or the same amount must come three months in a row. A payment also counts when it fits the costs of the person that are [paid through the joint account](budget.md#paid-through-the-joint-account).
 
 After an import, `What belongs together` (`/transacties/samen`) has one row for each person, for example `Kim: 12 deposits, January to December`. Remove the tick where it is wrong. Those payments become questions, and Pennywise does not propose them again.
 

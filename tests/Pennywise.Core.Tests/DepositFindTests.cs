@@ -25,7 +25,7 @@ public sealed class DepositFindTests
         var payment = Payment(1, new DateOnly(2026, 12, 20), 1200, holder, number);
 
         var found = DepositFind.Among([payment], [1], Own, known ? [new PersonAccount(Kim, "Kim")] : [],
-            ["Kim", "Sam"], _ => [new Share("Kim", 1, 1200)]);
+            ["Kim", "Sam"], _ => [new Share("Kim", 1, 1200)], _ => []);
 
         Assert.Equal(person, found.SingleOrDefault()?.Person);
     }
@@ -39,9 +39,24 @@ public sealed class DepositFindTests
             .Select(month => Payment(month, new DateOnly(2026, month, 2), 1200, "Kim", Kim))
             .ToList();
 
-        var found = DepositFind.Among(payments, [12], Own, [], ["Kim"], _ => [new Share("Kim", 1, share)]);
+        var found = DepositFind.Among(payments, [12], Own, [], ["Kim"], _ => [new Share("Kim", 1, share)], _ => []);
 
         Assert.Equal((near, new DateOnly(2026, 12, 1)), (Assert.Single(found).NearShare, found[0].Month));
+    }
+
+    [Fact]
+    public void A_second_payment_for_an_own_cost_in_a_joint_bill_is_a_deposit()
+    {
+        StoredTransaction[] payments =
+        [
+            Payment(1, new DateOnly(2026, 12, 2), 1200, "Kim", Kim),
+            Payment(2, new DateOnly(2026, 12, 3), 30, "Kim", Kim),
+        ];
+        OwnCosts costs = new("Kim", 30, [new OwnCostLine(1, "Glasses", 30)]);
+
+        var found = DepositFind.Among(payments, [2], Own, [], ["Kim"], _ => [new Share("Kim", 1, 1200)], _ => [costs]);
+
+        Assert.Equal((false, true), (Assert.Single(found).NearShare, found[0].OwnCost));
     }
 
     private static StoredTransaction Payment(long id, DateOnly date, decimal amount, string holder, string number) =>

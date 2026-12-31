@@ -354,6 +354,70 @@ public sealed class DepositMonthsPageTests : IDisposable
         command.ExecuteNonQuery();
     }
 
+    [Fact]
+    public async Task Undoing_keeps_the_account_while_another_deposit_of_the_person_comes_from_it()
+    {
+        var browser = await SignedIn();
+        Import([Row(new(2026, 11, 2), 600, "K Voorbeeld", Kim)]);
+        var saved = await Answer(browser, ("ids", $"{Store.Unplaced().Single().Id}"), ("Other", "deposit:Kim"));
+        var key = Regex.Match(saved, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
+        Import([Row(new(2026, 12, 2), 600, "K Voorbeeld", Kim)]);
+        await Answer(browser, ("ids", $"{Store.Unplaced().Single().Id}"), ("Other", "deposit:Kim"));
+
+        await TemporaryHost.Submit(browser, Questions, $"{Questions}?handler=Undo", ("key", key));
+
+        Assert.Single(Store.Unplaced());
+        Assert.Equal([new PersonAccount(Kim, "Kim")], Store.PersonAccounts());
+    }
+
+    [Fact]
+    public async Task A_repayment_near_the_share_is_listed_as_a_repayment_and_not_as_a_deposit()
+    {
+        var browser = await SignedIn();
+        Import([Row(new(2026, 12, 1), -600, "Kim Voorbeeld", Kim)]);
+        _host.Services.GetRequiredService<SettlementStore>().PaidFor(Store.Unplaced().Single().Id, "Kim", User);
+        Import([Row(new(2026, 12, 2), 600, "Kim Voorbeeld", Kim)]);
+
+        var listed = await Get(browser, Together);
+
+        Assert.Contains("1 group, 2 payments in this list.", listed);
+        Assert.DoesNotContain("Kim: 1 deposit", listed);
+        Assert.DoesNotContain("value=\"deposits:", listed);
+    }
+
+    [Fact]
+    public async Task A_deposit_that_also_fits_an_outgoing_payment_is_listed_once()
+    {
+        var browser = await SignedIn();
+        Import(
+        [
+            Row(new(2026, 12, 1), -600, "Kim Voorbeeld", Kim),
+            Row(new(2026, 12, 2), 600, "Kim Voorbeeld", Kim),
+        ]);
+
+        var listed = await Get(browser, Together);
+
+        Assert.Contains("1 group, 1 payment in this list.", listed);
+        Assert.Contains("Kim: 1 deposit, December", listed);
+        Assert.StartsWith("deposits:Kim:", Assert.Single(Values(listed)));
+    }
+
+    [Fact]
+    public async Task The_own_costs_in_joint_bills_are_part_of_what_a_person_should_deposit()
+    {
+        var browser = await SignedIn();
+        Budget.AddLine(new NewLine("Kim", "Insurance", "Glasses", null, LineKind.Bill,
+            new AmountVersion(30, Rhythm.Monthly, null), true), User);
+        Import([Row(new(2026, 12, 2), 600, "Kim Voorbeeld", Kim), Row(new(2026, 12, 3), 30, "Kim Voorbeeld", Kim)]);
+        await PressAll(browser);
+
+        var page = await Get(browser, "/budget/inleg");
+
+        var cell = Between(Between(page, ">December 2026</a></h3>", "<h3>"), "<bdi>Kim</bdi>", "</summary>");
+        Assert.Equal(2, Regex.Matches(cell, "€ 630<small>,00</small>").Count);
+        Assert.DoesNotContain("change the standing order", page);
+    }
+
     private IEnumerable<BankTransaction> Year(string holder, string number, decimal amount) =>
         Enumerable.Range(1, 12).Select(month => Row(new DateOnly(2026, month, 1).AddDays(-4), amount, holder, number));
 

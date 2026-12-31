@@ -68,7 +68,8 @@ public static class DepositLedger
         {
             var last = person.Max(deposit => deposit.Month);
             var before = last.AddMonths(-1);
-            if (last >= FirstOf(today) && Came(last) < Of(last) - Named && Math.Abs(Came(before) - Of(before)) <= Named)
+            if (last >= FirstOf(today) && Came(last) < Of(last) - Named && Came(before) > 0
+                && Math.Abs(Came(before) - Of(before)) <= Named)
                 last = before;
 
             var amount = Came(last);

@@ -83,14 +83,14 @@ public sealed class DepositModel(
     {
         Naming = names.Read();
         var paid = deposits.Paid();
-        var shares = deposits.Shares();
+        var should = deposits.Should();
         var years = paid.Select(deposit => deposit.Month.Year).Append(Today.Year).ToList();
         Years = Enumerable.Range(years.Min(), years.Max() - years.Min() + 1).ToList();
         Year = asked is { } year && Years.Contains(year) ? year : Today.Year;
-        Cells = DepositLedger.Year(Year, paid, shares, Today);
+        Cells = DepositLedger.Year(Year, paid, should, Today);
         Totals = DepositLedger.Totals(Cells);
         var proposed = proposals.Read();
-        Orders = DepositLedger.StandingOrders(proposed.Arrived(paid), shares, Today);
+        Orders = DepositLedger.StandingOrders(proposed.Arrived(paid), should, Today);
         Waiting = proposed.Deposits
             .SelectMany(person => person.Deposits)
             .Select(deposit => (deposit.Person, deposit.Month))

@@ -115,6 +115,17 @@ public sealed class DepositLedgerTests
         Assert.Empty(orders);
     }
 
+    [Fact]
+    public void A_first_month_that_is_partly_in_is_not_compared_with_an_empty_month_before()
+    {
+        Func<DateOnly, IReadOnlyList<Share>> shares =
+            month => month >= new DateOnly(2026, 12, 1) ? [new Share("Kim", 1, 1200)] : [];
+
+        var order = Assert.Single(DepositLedger.StandingOrders([Paid(12, 600)], shares, Today));
+
+        Assert.Equal(new StandingOrder("Kim", new DateOnly(2027, 1, 1), 1200, 600), order);
+    }
+
     private static Func<DateOnly, IReadOnlyList<Share>> Always(decimal perMonth) => _ => [new Share("Kim", 1, perMonth)];
 
     private static PaidDeposit Paid(int month, decimal amount, string person = "Kim") => new(
