@@ -9,11 +9,16 @@ namespace Pennywise.Host.Pages.Budget;
 public sealed record EarlierCalculation(long Id, string Date, decimal Amount, string Rhythm, bool Opens, bool First,
     IReadOnlyList<string> Changes);
 
+public sealed record MeterProposal(string Words, string Address);
+
+public sealed record RowMeter(long MeterId, string Usage, bool Uncertain, MeterProposal? Proposal);
+
 public sealed record Totals(IReadOnlyList<decimal?> Results, decimal? PerYear, decimal? PerMonth);
 
 [ExpiredForm]
 public sealed class CalculationModel(
-    BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices, TimeProvider time) : PageModel
+    BudgetStore store, MeterStore meters, Users users, ReserveReader reserves, SavedNotices notices, TimeProvider time)
+    : PageModel
 {
     public const int MostRows = 80;
     public const string Kilometres = "Kilometres a year";
@@ -42,7 +47,9 @@ public sealed class CalculationModel(
     public List<string> Errors { get; } = [];
     public IReadOnlyList<EarlierCalculation> Earlier { get; private set; } = [];
 
-    public IActionResult OnGet(long id, string? template, long? earlier, string? melding, string? fout)
+    public IReadOnlyDictionary<int, RowMeter> RowMeters { get; private set; } = new Dictionary<int, RowMeter>();
+
+    public IActionResult OnGet(long id, string? template, long? earlier, string? melding, string? fout, int[] fill)
     {
         if (!Load(id, out var kept))
             return Missing();
@@ -71,6 +78,9 @@ public sealed class CalculationModel(
             Form.From = Input(DefaultFrom());
             Form.Seen = Seen();
             Work();
+            ReadMeters([]);
+            if (Opened is null && fill.Length > 0)
+                Fill(fill);
         }
 
         return Page();
@@ -111,7 +121,101 @@ public sealed class CalculationModel(
         form.TidyShared();
         Marked = what == "use";
         Work();
+        ReadMeters([]);
         return what == "use" ? Use() : Page();
+    }
+
+    private void Fill(int[] rows)
+    {
+        var filled = new List<int>();
+        foreach (var index in rows.Distinct())
+        {
+            if (!RowMeters.TryGetValue(index, out var meter) || meter.Proposal is null)
+                continue;
+
+            Form!.Rows[index].Quantity = Dutch.Number(MeterWords.Whole(Expected(index)!.PerYear!.Value));
+            filled.Add(index);
+        }
+
+        if (filled.Count == 0)
+            return;
+
+        Unsaved = true;
+        Work();
+        ReadMeters(filled);
+    }
+
+    private readonly Dictionary<int, MeterUsage> _expected = [];
+
+    private MeterUsage? Expected(int index) => _expected.GetValueOrDefault(index);
+
+    private void ReadMeters(IReadOnlyList<int> filled)
+    {
+        var links = meters.Links().Where(link => link.LineId == Line.Id).ToList();
+        if (links.Count == 0 || Form is null)
+            return;
+
+        var all = meters.All().ToDictionary(meter => meter.Id);
+        var readings = meters.Readings();
+        var today = Today(time);
+        var shown = new Dictionary<int, RowMeter>();
+        _expected.Clear();
+        for (var index = 0; index < Form.Rows.Count; index++)
+        {
+            var row = Read!.Calculation.Rows[index];
+            if (Form.Rows[index].Out || row.Kind != CalcKind.Usage
+                || links.FirstOrDefault(link => link.Block == row.Block && link.Row == row.Name) is not { } link
+                || !MeterWords.SameUnit(all[link.MeterId].Unit, row.Unit))
+                continue;
+
+            var meter = all[link.MeterId];
+            var minus = link.MinusMeterId is { } other ? all[other] : null;
+            var own = readings[meter.Id].ToList();
+            var less = minus is null ? null : readings[minus.Id].ToList();
+            var usage = Meters.Usage(own, less);
+            MeterProposal? proposal = null;
+            var uncertain = false;
+            if (usage is { PerYear: >= 0 } expected)
+            {
+                _expected[index] = expected;
+                uncertain = !expected.FullYear
+                    && Meters.Seasonal(row.Block, row.Name, meter.Name, minus?.Name ?? "");
+                var quantity = MeterWords.Whole(expected.PerYear!.Value);
+                if (Meters.Differs(quantity, row.Quantity) && quantity != row.Quantity)
+                {
+                    var more = DifferencePerMonth(index, quantity) is { } difference
+                        ? $": {Dutch.MoreOrLess(difference)} per month"
+                        : "";
+                    var fills = string.Concat(filled.Append(index).Select(number => $"&fill={number}"));
+                    proposal = new MeterProposal(
+                        $"At this rate it will be {MeterWords.Quantity(quantity, row.Unit!)}{more}",
+                        $"/budget/regel/{Line.Id}/berekening?{fills[1..]}");
+                }
+            }
+
+            shown[index] = new RowMeter(meter.Id,
+                MeterWords.Usage(own, less, row.Unit!, today), uncertain, proposal);
+        }
+
+        RowMeters = shown;
+    }
+
+    private decimal? DifferencePerMonth(int index, decimal quantity)
+    {
+        var now = Read!.Calculation;
+        var row = now.Rows[index];
+        if (row.Price is null || row.Quantity is null)
+            return null;
+
+        var then = now with { Rows = now.Rows.Select((other, at) => at == index ? other with { Quantity = quantity } : other).ToList() };
+        try
+        {
+            return (then.WithoutIncompleteRows().PerYear(Year) - now.WithoutIncompleteRows().PerYear(Year)) / 12;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
     }
 
     private static (string What, int Row) Command(string? command)
