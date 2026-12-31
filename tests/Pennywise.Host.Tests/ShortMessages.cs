@@ -18,12 +18,13 @@ public static partial class ShortMessages
     public static IReadOnlyList<string> Problems(string html)
     {
         var messages = new List<Element>();
-        Find(Parse(html), messages);
+        var later = new List<Element>();
+        Find(Parse(html), messages, later);
         var problems = new List<string>();
         if (messages.Count > MostMessages)
             problems.Add($"{messages.Count} messages on one page: {string.Join(" | ", messages.Select(Start))}");
 
-        foreach (var paragraph in messages.SelectMany(Paragraphs))
+        foreach (var paragraph in messages.Concat(later).SelectMany(Paragraphs))
         {
             var sentences = SentenceEnd().Split(paragraph);
             problems.AddRange(sentences.Where(sentence => sentence.Length > LongestSentence)
@@ -43,7 +44,7 @@ public static partial class ShortMessages
         return text[..Math.Min(text.Length, 60)];
     }
 
-    private static void Find(Element element, List<Element> messages)
+    private static void Find(Element element, List<Element> messages, List<Element> later)
     {
         if (element.Classes.Intersect(Marks).Any())
         {
@@ -51,8 +52,15 @@ public static partial class ShortMessages
             return;
         }
 
+        if (element.Classes.Contains("more-messages"))
+        {
+            foreach (var child in element.Children.OfType<Element>())
+                Find(child, later, later);
+            return;
+        }
+
         foreach (var child in Shown(element).OfType<Element>())
-            Find(child, messages);
+            Find(child, messages, later);
     }
 
     private static IEnumerable<object> Shown(Element element) => element.Name == "details" && !element.Open

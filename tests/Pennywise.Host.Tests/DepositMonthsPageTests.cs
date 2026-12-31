@@ -521,6 +521,31 @@ public sealed class DepositMonthsPageTests : IDisposable
         Assert.DoesNotContain("Change the standing order", page);
     }
 
+    [Fact]
+    public async Task Late_deposits_and_standing_orders_of_two_persons_are_said_in_rows()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600).Concat(Year("Robin Voorbeeld", Robin, 400))
+            .Where(row => row.Date.Month is 9 or 10));
+        await TogetherForms.YesToAll(browser);
+
+        var late = await Get(browser, "/");
+
+        Assert.Contains("<h3>2 deposits are not received yet</h3>", late);
+        Assert.Contains("<summary>Who and when: 2 deposits</summary>", late);
+        foreach (var person in new[] { "Kim", "Robin" })
+            Assert.Contains($"<bdi>{person}</bdi></span><span class=\"n\">December 2026</span>", late);
+
+        Budget.ChangeAmount(Budget.Lines().Single().Id, new AmountVersion(1100, Rhythm.Monthly, new(2027, 1, 1)), null, User);
+
+        foreach (var page in new[] { await Get(browser, "/"), await Get(browser, "/budget/inleg") })
+        {
+            Assert.Contains("<h3>Change 2 standing orders from January</h3>", page);
+            Assert.Contains("<bdi>Kim</bdi></span><span class=\"n\">€ 600,00</span><span class=\"n\">€ 660,00</span>", page);
+            Assert.Contains("<bdi>Robin</bdi></span><span class=\"n\">€ 400,00</span><span class=\"n\">€ 440,00</span>", page);
+        }
+    }
+
     private IEnumerable<BankTransaction> Year(string holder, string number, decimal amount) =>
         Enumerable.Range(1, 12).Select(month => Row(new DateOnly(2026, month, 1).AddDays(-4), amount, holder, number));
 

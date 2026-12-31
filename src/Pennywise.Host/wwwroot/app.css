@@ -753,6 +753,7 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
   .calc.inside { --cols: minmax(0, 1fr) 7.5rem 2.5rem; } .calc.inside .r > :nth-child(2) { display: none; } .calc.inside .r > .n, .calc.inside .r > .field { grid-column: 2; grid-row: 1; } .calc.inside .r > .drop { grid-column: 3; grid-row: 1; }
   .calc.inside .r > .differs:not([hidden]) { display: flex; grid-column: 1 / -1; }
   .calc.inside .r.add > .name, .calc.inside .r.diff > .name { grid-column: 1 / -1; grid-row: auto; }
+}
 /* Messages: rows behind a title, and at most three messages before the rest */
 .ledger.rows { --cols: minmax(0, 1fr); max-width: 40rem; }
 .ledger.rows-1 { --cols: minmax(0, 1fr) 9rem; }
