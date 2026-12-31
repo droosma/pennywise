@@ -30,19 +30,26 @@ public sealed class IngCsvTests
     {
         var english = Read(English, Row("20261202", "To Oranje spaarrekening A00000000", "25,00", "65,00", "Value date: 02/12/2026", ""),
             Row("20261201", "Voorbeeld Energie", "10,00", "90,00",
-                "Name: Voorbeeld Energie Description: Termijn IBAN: NL00TEST0000000012 Reference: 123 Mandate ID: M1 Creditor ID: NL00ZZZ000000000000 Value date: 01/12/2026"));
+                "Name: Voorbeeld Energie Description: Termijn IBAN: NL00TEST0000000012 Reference: 123 Mandate ID: M1 Creditor ID: NL00ZZZ000000000000 Value date: 01/12/2026"),
+            Row("20261201", "Bakkerij Voorbeeld ARNHEM", "5,00", "100,00",
+                "Card sequence no.: 001 01/12/2026 12:00 Term: AB1234 Value date: 01/12/2026", "", code: "BA"));
         var dutch = Read(Dutch, Row("20261202", "Naar Oranje spaarrekening A00000000", "25,00", "65,00", "Valutadatum: 02-12-2026", "", "Af"),
             Row("20261201", "Voorbeeld Energie", "10,00", "90,00",
-                "Naam: Voorbeeld Energie Omschrijving: Termijn IBAN: NL00TEST0000000012 Kenmerk: 123 Machtiging ID: M1 Incassant ID: NL00ZZZ000000000000 Valutadatum: 01-12-2026", side: "Af"));
+                "Naam: Voorbeeld Energie Omschrijving: Termijn IBAN: NL00TEST0000000012 Kenmerk: 123 Machtiging ID: M1 Incassant ID: NL00ZZZ000000000000 Valutadatum: 01-12-2026", side: "Af"),
+            Row("20261201", "Bakkerij Voorbeeld ARNHEM", "5,00", "100,00",
+                "Pasvolgnr: 001 01-12-2026 12:00 Term: AB1234 Valutadatum: 01-12-2026", "", "Af", "BA"));
 
         Assert.Empty(english.Errors);
         Assert.Empty(dutch.Errors);
         Assert.Equal(english.Transactions.Select(row => row with { CounterName = "" }),
             dutch.Transactions.Select(row => row with { CounterName = "" }));
         Assert.Equal(english.Balances, dutch.Balances);
-        Assert.Equal(-10m, english.Transactions[0].Amount);
-        Assert.Equal(new DateOnly(2026, 12, 1), english.Transactions[0].Date);
-        Assert.Equal(new StatementBalance(Own, new DateOnly(2026, 12, 2), 65m), Assert.Single(english.Balances));
+        Assert.Equal("", english.Transactions[0].Description);
+        Assert.Equal(-10m, english.Transactions[1].Amount);
+        Assert.Equal(new DateOnly(2026, 12, 1), english.Transactions[1].Date);
+        Assert.Equal(
+            [new StatementBalance(Own, new DateOnly(2026, 12, 1), 90m), new StatementBalance(Own, new DateOnly(2026, 12, 2), 65m)],
+            english.Balances);
     }
 
     [Fact]
@@ -107,6 +114,10 @@ public sealed class IngCsvTests
     [Theory]
     [InlineData("Supermarkt Voorbeeld 12 UTRECHT NLD", "Supermarkt Voorbeeld 12")]
     [InlineData("Bakkerij Voorbeeld ARNHEM", "Bakkerij Voorbeeld")]
+    [InlineData("Supermarkt Voorbeeld DEN HAAG NLD", "Supermarkt Voorbeeld")]
+    [InlineData("Supermarkt Voorbeeld CAPELLE AAN DEN IJSSEL NLD", "Supermarkt Voorbeeld")]
+    [InlineData("Tankstation ESSO UTRECHT", "Tankstation ESSO")]
+    [InlineData("Tankstation SHELL UTRECHT", "Tankstation SHELL")]
     public void The_place_is_left_out_of_the_name_of_a_shop(string name, string expected) =>
         Assert.Equal(expected, Only("Card no: 001", name, "", "BA").CounterName);
 
@@ -125,6 +136,14 @@ public sealed class IngCsvTests
         var read = Read(English.Replace("\"Notifications\";", ""));
 
         Assert.Equal("This is not a full export of ING. 1 column is missing.", Assert.Single(read.Errors).Message);
+    }
+
+    [Fact]
+    public void A_key_that_is_stored_as_a_whole_is_known()
+    {
+        var second = new IngKey("same", 2, 2, 91m);
+
+        Assert.True(second.KnownAmong([new IngKey("same", 1, 1, null), second]));
     }
 
     [Theory]

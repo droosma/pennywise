@@ -20,6 +20,10 @@ public static partial class IngCsv
         "Mutatiesoort", "Mededelingen", "Saldo na mutatie", "Tag",
     ];
 
+    private static readonly string[] FirstWordsOfPlaces = ["DEN", "DE", "'S", "SINT", "ST", "ST.", "OUD", "NIEUW"];
+
+    private static readonly string[] MiddleWordsOfPlaces = ["AAN", "BIJ", "OP", "VAN"];
+
     public static bool Reads(string accountNumber)
     {
         var number = Account.Normalize(accountNumber);
@@ -78,9 +82,9 @@ public static partial class IngCsv
         return new BankStatement(Keyed(rows), [], false)
         {
             Balances = !hasBalance ? [] : rows
-                .GroupBy(row => row.Payment.Account)
-                .Select(account => account.OrderBy(row => row.Payment.Date).Last())
-                .Select(newest => new StatementBalance(newest.Payment.Account, newest.Payment.Date, newest.Balance!.Value))
+                .GroupBy(row => (row.Payment.Account, row.Payment.Date))
+                .Select(day => day.Last())
+                .Select(last => new StatementBalance(last.Payment.Account, last.Payment.Date, last.Balance!.Value))
                 .ToList(),
         };
     }
@@ -174,13 +178,27 @@ public static partial class IngCsv
         var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         if (words is [.., "NLD" or "NL"] && words.Count > 2)
             words.RemoveRange(words.Count - 2, 2);
-        else if (name.Any(char.IsLower))
-        {
-            while (words.Count > 1 && words[^1].Count(char.IsLetter) > 2 && !words[^1].Any(char.IsLower))
-                words.RemoveAt(words.Count - 1);
-        }
+        else if (words.Count > 1 && name.Any(char.IsLower)
+            && words[^1].Count(char.IsLetter) > 2 && !words[^1].Any(char.IsLower))
+            words.RemoveAt(words.Count - 1);
+        else
+            return string.Join(' ', words);
 
+        RemoveStartOfPlace(words);
         return string.Join(' ', words);
+    }
+
+    private static void RemoveStartOfPlace(List<string> words)
+    {
+        while (words.Count > 1)
+        {
+            if (FirstWordsOfPlaces.Contains(words[^1]))
+                words.RemoveAt(words.Count - 1);
+            else if (words.Count > 2 && MiddleWordsOfPlaces.Contains(words[^1]))
+                words.RemoveRange(words.Count - 2, 2);
+            else
+                return;
+        }
     }
 
     private sealed record Said(string Description, IReadOnlyDictionary<string, string> Values)
@@ -219,7 +237,7 @@ public static partial class IngCsv
 
     [GeneratedRegex(@"(?<!\S)(?:(?<Name>Name|Naam)|(?<Description>Description|Omschrijving)|(?<IBAN>IBAN)|" +
         @"(?<Reference>Reference|Kenmerk)|(?<Mandate>Mandate ID|Machtiging ID)|(?<Creditor>Creditor ID|Incassant ID)|" +
-        @"(?<Time>Date/time|Datum/Tijd)|(?<ValueDate>Value date|Valutadatum)|(?<Card>Card no|Pasvolgnr)|(?<Term>Term)|" +
+        @"(?<Time>Date/time|Datum/Tijd)|(?<ValueDate>Value date|Valutadatum)|(?<Card>Card sequence no\.?|Card no|Pasvolgnr)|(?<Term>Term)|" +
         @"(?<OtherParty>Other party)):\s*")]
     private static partial Regex Label();
 

@@ -245,9 +245,12 @@ public sealed partial class TransactionStore(Database database)
                 }
             }
 
+            var newest = (balances ?? []).GroupBy(balance => balance.Account)
+                .ToDictionary(account => account.Key, account => account.Max(balance => balance.Date));
+            var inFile = transactions.CountBy(row => (row.Account, row.Date)).ToDictionary();
             foreach (var balance in balances ?? [])
                 KeepStatementBalance(connection, transaction, accounts[balance.Account], balance,
-                    transactions.Count(row => row.Account == balance.Account && row.Date == balance.Date), userId);
+                    inFile[(balance.Account, balance.Date)], balance.Date == newest[balance.Account], userId);
 
             return new ImportCounts(added, known, changed);
         });
@@ -901,8 +904,8 @@ public sealed partial class TransactionStore(Database database)
     private static List<IngKey> Keys(SqliteConnection connection, SqliteTransaction transaction, long account, IngKey key)
     {
         using var command = Command(connection, transaction,
-            "SELECT reference FROM bank_transaction WHERE account_id = $account AND reference LIKE $like",
-            ("$account", account), ("$like", key.SameContent + "%"));
+            "SELECT reference FROM bank_transaction WHERE account_id = $account AND reference >= $from AND reference < $before",
+            ("$account", account), ("$from", key.SameContentFrom), ("$before", key.SameContentBefore));
         using var reader = command.ExecuteReader();
         var keys = new List<IngKey>();
         while (reader.Read())
@@ -912,8 +915,18 @@ public sealed partial class TransactionStore(Database database)
     }
 
     private static void KeepStatementBalance(SqliteConnection connection, SqliteTransaction transaction, long account,
-        StatementBalance balance, int inFile, string userId)
+        StatementBalance balance, int inFile, bool newestDay, string userId)
     {
+        if (!newestDay)
+        {
+            using var taken = Command(connection, transaction,
+                "SELECT count(*) FROM balance WHERE account_id = $account AND date = $date AND from_statement = 1 " +
+                "AND id NOT IN (SELECT balance_id FROM balance_removed)",
+                ("$account", account), ("$date", Text(balance.Date)));
+            if ((long)taken.ExecuteScalar()! == 0)
+                return;
+        }
+
         using var stored = Command(connection, transaction,
             "SELECT count(*) FROM bank_transaction WHERE account_id = $account AND date = $date",
             ("$account", account), ("$date", Text(balance.Date)));

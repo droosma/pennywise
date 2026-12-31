@@ -62,6 +62,33 @@ public sealed class IngImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_later_file_corrects_the_balance_of_a_day_that_was_downloaded_in_part()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Own, "Own", AccountKind.Personal, "joint");
+
+        await Upload(browser, File(Row("20260630", "4,50", "95,50")));
+        await Upload(browser, July);
+
+        var balances = Balances.All(Store.Accounts().Single().Id);
+        Assert.Equal(
+            [(new DateOnly(2026, 6, 30), 95.5m), (new DateOnly(2026, 6, 30), 91m), (new DateOnly(2026, 7, 1), 90m)],
+            balances.Select(balance => (balance.Date, balance.Amount)));
+    }
+
+    [Fact]
+    public async Task A_file_with_a_part_of_a_stored_day_keeps_the_balance_of_the_whole_day()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Own, "Own", AccountKind.Personal, "joint");
+
+        await Upload(browser, June);
+        await Upload(browser, File(Row("20260630", "4,50", "95,50")));
+
+        Assert.Equal(91m, Assert.Single(Balances.All(Store.Accounts().Single().Id)).Amount);
+    }
+
+    [Fact]
     public async Task A_balance_that_does_not_follow_saves_nothing()
     {
         var browser = await SignedIn();

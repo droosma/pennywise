@@ -138,6 +138,17 @@ public sealed class OwnAccountsTests
         Assert.Equal("Eigen", OwnAccounts.Describe(rows, [], "nl00 test 0000 0000 07")!.Name);
     }
 
+    [Theory]
+    [InlineData("A00000000", true)]
+    [InlineData("A12345", false)]
+    [InlineData(Iban, false)]
+    public void A_savings_number_of_ING_is_offered_as_an_own_account(string number, bool offered)
+    {
+        var guesses = Suggest(Row(number, "Oranje spaarrekening", -25m, "holiday"));
+
+        Assert.Equal(offered ? [number] : [], guesses.Select(guess => guess.Number));
+    }
+
     private IReadOnlyList<OwnAccountGuess> Suggest(params StoredTransaction[] rows) => OwnAccounts.Suggest(rows, []);
 
     private StoredTransaction Row(string counter, string holder, decimal amount, string description)

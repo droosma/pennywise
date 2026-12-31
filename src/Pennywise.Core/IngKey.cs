@@ -10,7 +10,9 @@ public sealed record IngKey(string Content, int Nth, int NthWithBalance, decimal
     public string Reference => string.Create(System.Globalization.CultureInfo.InvariantCulture,
         $"{Prefix}:{Content}:{Nth}:{NthWithBalance}:{Balance:0.00}");
 
-    public string SameContent => $"{Prefix}:{Content}:";
+    public string SameContentFrom => $"{Prefix}:{Content}:";
+
+    public string SameContentBefore => $"{Prefix}:{Content};";
 
     public static string Hash(params string[] parts) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(parts)));
@@ -25,6 +27,7 @@ public sealed record IngKey(string Content, int Nth, int NthWithBalance, decimal
     public bool KnownAmong(IReadOnlyList<IngKey> stored) =>
         Balance is null
             ? stored.Count >= Nth
-            : stored.Count(other => other.Balance == Balance) >= NthWithBalance
+            : stored.Contains(this)
+                || stored.Count(other => other.Balance == Balance) >= NthWithBalance
                 || stored.Any(other => other.Balance is null && other.Nth == Nth);
 }
