@@ -202,8 +202,9 @@ public sealed partial class PotPageTests : IDisposable
 
         var page = await Get(browser);
 
-        Assert.Contains($"<a href=\"/transacties?regel={licence}\"><bdi>Licence</bdi></a> <small>month not known</small></span><span class=\"n\">€ 130,00</span>", page);
-        Assert.Contains($"<a href=\"/transacties?regel={permit}\"><bdi>Permit</bdi></a> <small>month not known</small></span><span class=\"n\">€ 50,00</span>", page);
+        Assert.Contains("<summary>Why: 2 bills</summary>", page);
+        Assert.Contains($"<a href=\"/transacties?regel={licence}\"><bdi>Licence</bdi></a> <small>month not known, in what must stay</small></span><span class=\"n\">€ 130,00</span>", page);
+        Assert.Contains($"<a href=\"/transacties?regel={permit}\"><bdi>Permit</bdi></a> <small>month not known, in what must stay</small></span><span class=\"n\">€ 50,00</span>", page);
     }
 
     [Fact]

@@ -12,14 +12,15 @@
 @if (lowest.Missing > 0)
 {
 var why = lowest.Bills.Select(bill => new NoticeRow(bill.Name, [Dutch.Euro(bill.Amount)], Url: $"/transacties?regel={bill.LineId}"))
-    .Concat(lowest.Unscheduled.Select(bill => new NoticeRow(bill.Name, [Dutch.Euro(bill.Amount)], "month not known", $"/transacties?regel={bill.LineId}")))
+    .Concat(lowest.Unscheduled.Select(bill => new NoticeRow(bill.Name, [Dutch.Euro(bill.Amount)], "month not known, in what must stay", $"/transacties?regel={bill.LineId}")))
     .Append(new NoticeRow("Balance then", [Dutch.Euro(lowest.Balance)]))
     .Append(new NoticeRow("Must stay", [Dutch.Euro(lowest.MustStay)]))
     .ToList();
-var count = lowest.Bills.Count;
+var count = lowest.Bills.Count + lowest.Unscheduled.Count;
+var when = lowest.Unscheduled.Count == 0 ? $" in {Dutch.Month(lowest.Month.Month)}" : "";
 <section class="news trouble">
 <h3>@Dutch.Euro(lowest.Missing) is missing in @Dutch.Month(lowest.Month.Month)</h3>
-<partial name="_Rows" model='new NoticeRows(why, count == 0 ? "Why" : $"Why: {BudgetForms.Count(count, "bill")} in {Dutch.Month(lowest.Month.Month)}")' />
+<partial name="_Rows" model='new NoticeRows(why, count == 0 ? "Why" : $"Why: {BudgetForms.Count(count, "bill")}{when}")' />
 </section>
 }
 else
