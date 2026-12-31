@@ -332,6 +332,19 @@ public sealed class RowEditTests : IDisposable
     }
 
     [Fact]
+    public async Task Three_parts_of_one_line_saved_at_once_are_counted_and_named()
+    {
+        var browser = await SignedIn();
+        var (car, home, travel) = (Add("Insurance", "car", 20), Add("Insurance", "home", 20), Add("Insurance", "travel", 20));
+
+        var response = await Save(browser, car, ("Amount", "25"), ("Also", $"{home},{travel}"));
+        var message = Message(await Page(browser, response.Headers.Location!.ToString()));
+
+        Assert.StartsWith("Saved: Insurance, 3 parts", message);
+        Assert.Contains("Which 3 parts car home travel", message);
+    }
+
+    [Fact]
     public async Task The_lines_with_a_planned_change_are_listed_when_there_are_three()
     {
         var browser = await SignedIn();

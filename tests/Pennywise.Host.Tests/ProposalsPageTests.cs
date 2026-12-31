@@ -235,6 +235,24 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Of_four_divided_bills_only_the_last_one_is_announced()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        var parties = Enumerable.Range(1, 4).ToList();
+        await Import(browser, [.. parties.Select(party => Row($"W{party}", "01-11-2026", "20,00", party))]);
+        foreach (var party in parties)
+            Propose(party, 95, water);
+
+        var returned = await Read(await browser.GetAsync(Page));
+        foreach (var party in parties)
+            (_, returned) = await DivideFromSomethingElse(browser, water, listed: returned);
+
+        Assert.Equal(4, Regex.Matches(returned, "✓</span> Saved: Made Up \\d is divided").Count);
+        Assert.Single(Regex.Matches(returned, "role=\"status\""));
+    }
+
+    [Fact]
     public async Task Dividing_one_of_several_bills_keeps_the_proposal_for_the_others()
     {
         var browser = await SignedIn();
@@ -609,9 +627,9 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     private async Task<(HttpResponseMessage Redirected, string Returned)> DivideFromSomethingElse(
-        HttpClient browser, long line, bool every = false)
+        HttpClient browser, long line, bool every = false, string? listed = null)
     {
-        var link = Else().Match(await Read(await browser.GetAsync(Page))).Groups["href"].Value;
+        var link = Else().Match(listed ?? await Read(await browser.GetAsync(Page))).Groups["href"].Value;
         var question = await Read(await browser.GetAsync(link));
         var parts = Regex.Match(question, "href=\"(?<href>[^\"]+)\">There is more in this bill</a>").Groups["href"].Value;
         var opened = await Read(await browser.GetAsync(parts));

@@ -546,6 +546,23 @@ public sealed class DepositMonthsPageTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Standing_orders_that_start_in_different_months_say_the_month_in_each_row()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600).Concat(Year("Robin Voorbeeld", Robin, 400).Take(10)));
+        await TogetherForms.YesToAll(browser);
+
+        Budget.ChangeAmount(Budget.Lines().Single().Id, new AmountVersion(1100, Rhythm.Monthly, new(2026, 11, 1)), null, User);
+
+        foreach (var page in new[] { await Get(browser, "/"), await Get(browser, "/budget/inleg") })
+        {
+            Assert.Contains("<h3>Change 2 standing orders</h3>", page);
+            Assert.Contains("<bdi>Kim</bdi> <small>from January</small></span><span class=\"n\">€ 600,00</span><span class=\"n\">€ 660,00</span>", page);
+            Assert.Contains("<bdi>Robin</bdi> <small>from November</small></span><span class=\"n\">€ 400,00</span><span class=\"n\">€ 440,00</span>", page);
+        }
+    }
+
     private IEnumerable<BankTransaction> Year(string holder, string number, decimal amount) =>
         Enumerable.Range(1, 12).Select(month => Row(new DateOnly(2026, month, 1).AddDays(-4), amount, holder, number));
 

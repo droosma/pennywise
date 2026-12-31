@@ -79,6 +79,7 @@ public sealed class ProposalsModel(
                         Look();
                     }
 
+                    visit.LastDivided = billed.Key;
                     if (current.ContainsKey(billed.Key))
                         Divided = (billed.Key, divided.Lines);
                     else
