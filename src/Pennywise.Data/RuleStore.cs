@@ -53,6 +53,10 @@ public sealed class RuleStore(Database database)
     {
         if (rule.Target is RuleTarget.Deposit != rule.Amounts is not null)
             throw new ArgumentException("A rule for a deposit, and only that, has an amount range.", nameof(rule));
+        if (rule.Target is RuleTarget.Deposit deposit)
+            TransactionStore.RequirePerson(deposit.Person, nameof(rule));
+        if (rule.Amounts is { } amounts && amounts.Lowest > amounts.Highest)
+            throw new ArgumentException("The lowest amount of a rule is not above the highest.", nameof(rule));
 
         var id = Insert(connection, transaction,
             "INSERT INTO rule(id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +

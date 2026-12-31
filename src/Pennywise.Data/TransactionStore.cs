@@ -559,7 +559,7 @@ public sealed class TransactionStore(Database database)
         return (null, null, null, amount);
     }
 
-    private static void RequirePerson(string person, string argument)
+    internal static void RequirePerson(string person, string argument)
     {
         if (string.IsNullOrWhiteSpace(person) || person == BudgetView.Joint)
             throw new ArgumentException("A deposit is of one person.", argument);

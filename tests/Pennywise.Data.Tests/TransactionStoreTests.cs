@@ -371,6 +371,44 @@ public sealed class TransactionStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => rules.Add(rule with { Amounts = null }, Sam));
     }
 
+    [Theory]
+    [InlineData("", 1080, 1320)]
+    [InlineData("joint", 1080, 1320)]
+    [InlineData("Kim", 1320, 1080)]
+    public void A_rule_for_a_deposit_without_one_person_or_a_possible_range_is_refused(string person, int lowest, int highest)
+    {
+        var rules = new RuleStore(_database);
+        var rule = new Rule(0, "NL00TEST0000000002", null, null, null, true, new RuleTarget.Deposit(person),
+            new AmountRange(lowest, highest));
+
+        Assert.Throws<ArgumentException>(() => rules.Add(rule, Sam));
+        Assert.Empty(rules.All());
+    }
+
+    [Fact]
+    public void Another_person_for_a_known_account_replaces_the_first_one()
+    {
+        _store.Import([Payment("T1", 1200m)], "one.csv", Sam);
+        _store.KeepPersonAccount("NL00TEST0000000002", "Kim", Sam);
+
+        _store.KeepPersonAccount("NL00TEST0000000002", "Noor", Sam);
+
+        Assert.Equal([new PersonAccount("NL00TEST0000000002", "Noor")], _store.PersonAccounts());
+        Assert.Equal(["NL00TEST0000000002"], _store.NotOwnAccounts());
+    }
+
+    [Fact]
+    public void An_account_that_was_answered_as_not_own_can_be_of_a_person()
+    {
+        _store.Import([Payment("T1", 1200m)], "one.csv", Sam);
+        _store.ConfirmOwnAccounts([], ["NL00TEST0000000002"], Sam);
+
+        _store.KeepPersonAccount("NL00TEST0000000002", "Kim", Sam);
+
+        Assert.Equal([new PersonAccount("NL00TEST0000000002", "Kim")], _store.PersonAccounts());
+        Assert.Equal(["NL00TEST0000000002"], _store.NotOwnAccounts());
+    }
+
     private static BankTransaction Payment(string reference, decimal amount) => new(
         Bills, reference, new DateOnly(2026, 12, 1), amount, "NL00TEST0000000002", "Voorbeeld Water", "Incasso",
         "Termijn december", null, null);
