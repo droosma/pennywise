@@ -17,6 +17,7 @@ public sealed class LineForm
     public string? Part { get; set; }
     public string? Owner { get; set; }
     public string? NewOwner { get; set; }
+    public bool ThroughJoint { get; set; }
     public string? From { get; set; }
     public string? Note { get; set; }
     public string? StopFrom { get; set; }
@@ -232,6 +233,8 @@ public sealed class LineModel(
         Form.NewOwner = null;
         var owner = ReadOwner(Form);
         var kind = ReadKind(Form.Kind);
+        if (Form.ThroughJoint && owner == BudgetView.Joint)
+            Errors["ThroughJoint"] = "Only a personal line can be paid through the joint account. Choose a person, or remove the tick.";
 
         if (!Errors.ContainsKey("Group") && !Errors.ContainsKey("Name"))
         {
@@ -246,7 +249,8 @@ public sealed class LineModel(
         if (Errors.Count > 0)
             return Page();
 
-        var id = store.AddLine(new NewLine(owner, group, name, part, kind, version), UserId, Clean(Form.Note), Form.Seen);
+        var id = store.AddLine(new NewLine(owner, group, name, part, kind, version, Form.ThroughJoint), UserId,
+            Clean(Form.Note), Form.Seen);
         return Added(id, version);
     }
 
@@ -274,7 +278,9 @@ public sealed class LineModel(
             return Page();
 
         var renamed = (group, name, part) != (line.Group, line.Name, line.Part);
-        if (!renamed && !newAmount)
+        var through = line.Owner != BudgetView.Joint && Form.ThroughJoint;
+        var marked = through != line.ThroughJoint;
+        if (!renamed && !newAmount && !marked)
         {
             Notice = ChangeNotice.Unchanged(Clean(Form.Note) is null ? "" : "The note is not kept.");
             return Page();
@@ -283,7 +289,8 @@ public sealed class LineModel(
         long? change;
         try
         {
-            change = store.ChangeLine(line.Id, group, name, part, newAmount ? version : null, Clean(Form.Note), UserId, Form.Seen);
+            change = store.ChangeLine(line.Id, group, name, part, newAmount ? version : null, Clean(Form.Note), UserId, Form.Seen,
+                through);
         }
         catch (ChangedMeanwhileException)
         {
@@ -291,7 +298,10 @@ public sealed class LineModel(
             return Conflict(Form);
         }
 
-        return newAmount ? Changed(line, version, change!.Value) : Renamed(line, group, name, part);
+        if (newAmount)
+            return Changed(line, version, change!.Value);
+
+        return renamed ? Renamed(line, group, name, part, marked ? Mark(through) : "") : Marked(line, through);
     }
 
     private RedirectResult Added(long id, AmountVersion version)
@@ -329,13 +339,20 @@ public sealed class LineModel(
             before.On(from) is null ? null : IndexModel.UndoOf(after, null, [], [change])));
     }
 
-    private RedirectResult Renamed(BudgetLine before, string group, string name, string? part)
+    private RedirectResult Renamed(BudgetLine before, string group, string name, string? part, string mark)
     {
         var (old, now) = (Named(before.Name, before.Part), Named(name, part));
         var what = old == now ? $"Saved: {now} is now in the group {group}" : $"Saved: {old} is now called {now}";
-        var when = old != now && group != before.Group ? $"In the group {group} now" : "";
+        var moved = old != now && group != before.Group ? $"In the group {group} now" : "";
+        var when = string.Join(". ", new[] { moved, mark }.Where(text => text.Length > 0));
         return Redirected(before.Id, new ChangeNotice(what, null, null, when, null, null, null));
     }
+
+    private static string Mark(bool through) =>
+        through ? "Now paid through the joint account" : "No longer paid through the joint account";
+
+    private RedirectResult Marked(BudgetLine before, bool through) => Redirected(before.Id, new ChangeNotice(
+        $"Saved: {Named(before.Name, before.Part)}", null, null, Mark(through), null, null, null));
 
     private RedirectResult Stopped(BudgetLine before, DateOnly stop)
     {
@@ -417,6 +434,11 @@ public sealed class LineModel(
         if (part != stored.Part)
             yield return part is null ? "You emptied the part." : $"You entered this part: “{part}”.";
 
+        if (stored.Owner != BudgetView.Joint && typed.ThroughJoint != stored.ThroughJoint)
+            yield return typed.ThroughJoint
+                ? "You ticked “Paid through the joint account”."
+                : "You removed the tick “Paid through the joint account”.";
+
         if ((Clean(typed.Every), typed.Unit) != (stored.Every, stored.Unit))
             yield return $"You entered this as “Every”: “{Clean(typed.Every)}”, with {UnitLabel(typed.Unit)} as the period.";
     }
@@ -468,7 +490,7 @@ public sealed class LineModel(
         return new LineForm
         {
             Amount = Input(version.Amount), Every = every, Unit = unit, Group = Line.Group, Name = Line.Name,
-            Part = Line.Part, Kind = Line.Kind.ToString(), Owner = Line.Owner, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
+            Part = Line.Part, Kind = Line.Kind.ToString(), Owner = Line.Owner, ThroughJoint = Line.ThroughJoint, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
         };
     }
 

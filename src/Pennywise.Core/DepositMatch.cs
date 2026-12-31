@@ -11,7 +11,8 @@ public static partial class DepositMatch
     private const decimal SameAmount = 0.01m;
 
     public static (string Person, DateOnly Month)? For(StoredTransaction payment, IReadOnlyList<StoredTransaction> sameParty,
-        IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares)
+        IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares,
+        Func<DateOnly, IReadOnlyList<OwnCosts>>? ownCosts = null)
     {
         var row = payment.Transaction;
         var number = Account.Normalize(row.CounterAccount);
@@ -39,8 +40,20 @@ public static partial class DepositMatch
         var everyMonth = new[] { -2, -1, 0 }
             .Any(start => Enumerable.Range(start, 3).All(offset => months.Contains(month.AddMonths(offset))));
 
+        var costs = ownCosts?.Invoke(month).FirstOrDefault(costs => costs.Owner == from.Person);
         var nearShare = share > 0 && (Within(row.Amount, share, NearShare) || Within(together, share, NearShare));
-        return nearShare || everyMonth ? (from.Person, month) : null;
+        return nearShare || everyMonth || costs is not null && OwnCost(costs) ? (from.Person, month) : null;
+
+        bool OwnCost(OwnCosts costs)
+        {
+            var total = share + costs.PerMonth;
+            var second = others.Any(other => other.Month == month
+                && (Within(other.Amount, share, NearShare) || Within(other.Amount, total, NearShare)));
+            return Within(row.Amount, total, NearShare) || Within(together, total, NearShare)
+                || costs.Lines.Any(line => Names(row.Description, line.Name))
+                || second && costs.Lines.Select(line => line.PerMonth).Append(costs.PerMonth)
+                    .Any(amount => Within(row.Amount, amount, NearShare));
+        }
 
         bool OnJoint(BankTransaction received) => own.Any(account => account.Kind == AccountKind.Joint
             && Account.Normalize(account.Number) == Account.Normalize(received.Account));
@@ -61,6 +74,9 @@ public static partial class DepositMatch
             .ThenByDescending(candidate => candidate)
             .First();
     }
+
+    private static bool Names(string description, string line) => Regex.IsMatch(description,
+        $@"(?<!\w){Regex.Escape(line)}(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static bool Within(decimal amount, decimal of, decimal fraction) => Math.Abs(amount - of) <= of * fraction;
 

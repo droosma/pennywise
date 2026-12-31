@@ -7,7 +7,9 @@ public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next)
 {
     public bool Differs => Now.Total != Next.Total
         || !Now.Shares.Select(share => (share.Owner, share.PerMonth))
-            .SequenceEqual(Next.Shares.Select(share => (share.Owner, share.PerMonth)));
+            .SequenceEqual(Next.Shares.Select(share => (share.Owner, share.PerMonth)))
+        || !Now.Own.Select(costs => (costs.Owner, costs.PerMonth))
+            .SequenceEqual(Next.Own.Select(costs => (costs.Owner, costs.PerMonth)));
 }
 
 public sealed class ReserveReader(BalanceStore balances, TransactionStore transactions)

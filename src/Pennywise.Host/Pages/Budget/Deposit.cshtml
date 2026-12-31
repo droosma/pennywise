@@ -1,4 +1,5 @@
 @page "/budget/inleg"
+@using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Budget
 @model DepositModel
@@ -26,8 +27,21 @@ else
 <div class="r cap"><span>Person</span><span class="n">@nowName</span><span class="n">@nextName</span></div>
 @foreach (var person in Model.Persons)
 {
+    var own = new[] { now, next }.Select(month => month.Own.FirstOrDefault(costs => costs.Owner == person)).ToList();
 <div class="r">
 <span class="name"><bdi>@person</bdi></span>
+@foreach (var month in new[] { now, next })
+{
+<span class="n">@if (month.Shares.Any(share => share.Owner == person) || month.Own.Any(costs => costs.Owner == person))
+{
+@Dutch.Amount(month.Should(person))
+}</span>
+}
+</div>
+if (own.Any(costs => costs is not null))
+{
+<div class="r muted">
+<span class="name leaf">Share</span>
 @foreach (var month in new[] { now, next })
 {
 <span class="n">@if (month.Shares.FirstOrDefault(share => share.Owner == person) is { } share)
@@ -36,13 +50,61 @@ else
 }</span>
 }
 </div>
+<div class="r muted">
+<span class="name leaf own">Your own costs in joint bills: @{
+    var named = own.OfType<OwnCosts>().SelectMany(costs => costs.Lines).DistinctBy(line => line.LineId).ToList();
 }
+@for (var index = 0; index < named.Count; index++)
+{
+<a href="/budget/regel/@named[index].LineId">@named[index].Name</a>@(index < named.Count - 1 ? ", " : "")
+}</span>
+@foreach (var costs in own)
+{
+<span class="n">@if (costs is not null)
+{
+@Dutch.Amount(costs.PerMonth)
+}</span>
+}
+</div>
+}
+}
+@if (now.Own.Count > 0 || next.Own.Count > 0)
+{
+<div class="r">
+<span class="name">Joint costs</span>
+<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Today)">@Dutch.Amount(now.Total)</a>
+<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(next.Month)">@Dutch.Amount(next.Total)</a>
+</div>
+<div class="r">
+<span class="name">Own costs in joint bills</span>
+<span class="n">@Dutch.Amount(now.Own.Sum(costs => costs.PerMonth))</span>
+<span class="n">@Dutch.Amount(next.Own.Sum(costs => costs.PerMonth))</span>
+</div>
+<div class="r sum">
+<span class="name">Total to deposit</span>
+<span class="n">@Dutch.Amount(now.Total + now.Own.Sum(costs => costs.PerMonth))</span>
+<span class="n">@Dutch.Amount(next.Total + next.Own.Sum(costs => costs.PerMonth))</span>
+</div>
+}
+else
+{
 <div class="r sum">
 <span class="name">Total</span>
 <a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Today)">@Dutch.Amount(now.Total)</a>
 <a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(next.Month)">@Dutch.Amount(next.Total)</a>
 </div>
+}
 </div>
+@foreach (var missing in Model.Missing)
+{
+<p class="notice"><bdi>@missing.Person</bdi>, @Dutch.Month(missing.Month.Month) @missing.Month.Year: @Dutch.Euro(missing.Amount) is missing for @{
+    var lines = missing.Lines;
+}
+@for (var index = 0; index < lines.Count; index++)
+{
+<a href="/budget/regel/@lines[index].LineId">@lines[index].Name</a>@(index < lines.Count - 1 ? ", " : ".")
+}</p>
+}
 @if (Model.Persons.Count == 0)
 {
 <p class="notice">There is no income yet, so the total is not divided. <a href="/budget/inkomen">Enter the incomes</a></p>

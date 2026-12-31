@@ -11,9 +11,11 @@ public sealed record YearlyChange(decimal Amount, decimal? Fraction)
 }
 
 public sealed record BudgetLine(long Id, string Owner, string Group, string Name, string? Part, LineKind Kind,
-    IReadOnlyList<AmountVersion> Versions, DateOnly? StoppedFrom)
+    IReadOnlyList<AmountVersion> Versions, DateOnly? StoppedFrom, bool ThroughJoint = false)
 {
     public string Title => Part is null ? Name : $"{Name} ({Part})";
+
+    public bool PaidFromJoint => Owner == BudgetView.Joint || ThroughJoint;
 
     public AmountVersion? On(DateOnly date) =>
         date >= StoppedFrom

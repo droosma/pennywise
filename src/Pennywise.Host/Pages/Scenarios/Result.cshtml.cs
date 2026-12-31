@@ -75,7 +75,9 @@ public sealed class ResultModel(ScenarioStore store, BudgetStore budget, Reserve
         var today = BudgetForms.Today(time);
         var lines = budget.Lines();
         var incomes = budget.Incomes();
-        var added = reserves.Read().Added(lines, today);
+        var added = reserves.Read().Added(lines, today)
+            .Where(pair => lines.Any(line => line.Id == pair.Key && line.Owner == BudgetView.Joint))
+            .ToDictionary();
         NoLines = lines.Count == 0;
         SetAside = added.Any(pair => lines.Any(line => line.Id == pair.Key && line.PerMonth(today) != pair.Value));
 

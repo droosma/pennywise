@@ -118,6 +118,10 @@ else
 <div>@Model.Words.Belongs(part): @Dutch.Euro(part.Amount)</div>
 }
 }
+@if (Model.Words.AboveLines(row.Payment) is { } above)
+{
+<small>@above</small>
+}
 @if (Model.PlacedBy(row) is var (text, link))
 {
 <small>@if (link is null) { @text } else { <a href="@link">@text</a> }</small>

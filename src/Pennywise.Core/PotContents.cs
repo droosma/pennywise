@@ -55,7 +55,7 @@ public static class Pots
     public static PotContents Contents(PotInput input, DateOnly today)
     {
         var lines = input.Lines
-            .Where(line => line.Owner == BudgetView.Joint && !(today >= line.StoppedFrom))
+            .Where(line => line.PaidFromJoint && !(today >= line.StoppedFrom))
             .ToList();
         var paid = input.Payments.SpentPerLine(today);
 

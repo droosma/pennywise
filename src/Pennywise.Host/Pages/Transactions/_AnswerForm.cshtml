@@ -17,6 +17,9 @@
     var covered = wholes.SelectMany(ids => ids).ToHashSet();
     var onTop = fits.Select(fit => string.Join(',', fit.LineIds)).ToHashSet();
     var offer = splitting ? null : host.OfferFor(question);
+    const string ThroughJointHeading = "Personal, paid through joint";
+    var fromJoint = host.Words.Accounts.Any(account =>
+        account.Id == question.Latest.AccountId && account.Kind == AccountKind.Joint);
 }
 <form id="@(card.Unsaved ? "pending" : "answer")" class="answer" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
 @if (host.Seen is { } seen)
@@ -79,7 +82,9 @@ else
 {
     var choice = choices.FirstOrDefault(choice => choice.LineIds.SequenceEqual(fit.LineIds));
     var first = host.Words.Lines.First(line => line.Id == fit.LineIds[0]);
-    Option(fit.LineIds, fit.Name, first.Group, $"{Where(first.Group, first.Owner)} · {host.Why(fit)}", choice?.Amount);
+    var through = fromJoint && (choice?.ThroughJoint ?? false);
+    var where = through ? $"{ThroughJointHeading} · {Where(first.Group, first.Owner)}" : Where(first.Group, first.Owner);
+    Option(fit.LineIds, fit.Name, first.Group, $"{where} · {host.Why(fit)}", choice?.Amount);
 }
 }
 <h2>Not in the budget</h2>
@@ -158,10 +163,11 @@ else
 {
 <label hidden><input class="find" type="text" placeholder="Type to find it, for example insurance" aria-label="Find a budget line" autocomplete="off"></label>
 <div class="lines">
-@foreach (var group in choices.GroupBy(choice => (choice.Owner, choice.Group)))
+@foreach (var group in choices
+    .GroupBy(choice => fromJoint && choice.ThroughJoint ? ("", ThroughJointHeading) : (choice.Owner, choice.Group)))
 {
 <details open="@group.Any(choice => choice.LineIds.All(answer.Lines.Contains) && !onTop.Contains(string.Join(',', choice.LineIds)))">
-<summary><span>@Where(group.Key.Group, group.Key.Owner)</span><span class="muted">@group.Count()</span></summary>
+<summary><span>@(group.Key.Item1.Length == 0 ? group.Key.Item2 : Where(group.Key.Item2, group.Key.Item1))</span><span class="muted">@group.Count()</span></summary>
 @foreach (var choice in group)
 {
     Option(choice.LineIds, choice.Name, choice.Group, Where(choice.Group, choice.Owner), choice.Amount, onTop.Contains(string.Join(',', choice.LineIds)));

@@ -137,7 +137,8 @@ public static class BudgetForms
         var (old, now) = (change.Old, change.New!);
         return change.Kind switch
         {
-            ChangeKind.LineAdded => $"Line added: {Money(now)}{Since(now)}",
+            ChangeKind.LineAdded =>
+                $"Line added: {Money(now)}{Since(now)}{(now.ThroughJoint == true ? ", paid through the joint account" : "")}",
             ChangeKind.AmountChanged => $"Amount: {(old is null ? "nothing" : Money(old))} → {Money(now)}{Since(now)}",
             ChangeKind.LineStopped => $"Stops from {Dutch.Date(now.From!.Value)}",
             ChangeKind.LineRenamed => $"Name: {Title(old!)} → {Title(now)}",
@@ -155,8 +156,12 @@ public static class BudgetForms
             parts.Add($"Kind: {LineModel.KindLabel(old.Kind!.Value)} → {LineModel.KindLabel(kind)}");
         if (now.Owner is { } owner)
             parts.Add($"Owner: {IndexModel.Label(old.Owner!)} → {IndexModel.Label(owner)}");
+        if (now.ThroughJoint is { } through)
+            parts.Add($"Paid through the joint account: {YesNo(old.ThroughJoint!.Value)} → {YesNo(through)}");
         return string.Join(". ", parts);
     }
+
+    private static string YesNo(bool value) => value ? "yes" : "no";
 
     public static string Money(ChangeValue value) => $"{Dutch.Euro(value.Amount!.Value)} {Dutch.Rhythm(value.Rhythm!.Value)}";
 

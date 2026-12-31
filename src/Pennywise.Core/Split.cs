@@ -19,6 +19,17 @@ public static class Split
         return Over(amount, ordered.Select(line => line.Id).ToList(), weights);
     }
 
+    public static decimal? AboveLines(decimal amount, IReadOnlyList<BudgetLine> lines, DateOnly date)
+    {
+        var versions = lines.Where(line => line.Kind != LineKind.Refund)
+            .Select(line => line.On(date))
+            .OfType<AmountVersion>()
+            .ToList();
+        return amount < 0m && versions.Count == lines.Count && versions.Select(version => version.Rhythm).Distinct().Count() == 1
+            ? -amount - versions.Sum(version => version.Amount)
+            : null;
+    }
+
     public static IReadOnlyList<(long LineId, decimal Amount)> InProportion(
         decimal amount, IReadOnlyList<(long LineId, decimal Amount)> example)
     {

@@ -6,6 +6,8 @@ namespace Pennywise.Host.Pages.Budget;
 
 public sealed record FullReserve(long LineId, string Name, decimal PerMonth);
 
+public sealed record MissingCosts(string Person, DateOnly Month, decimal Amount, IReadOnlyList<OwnCostLine> Lines);
+
 public sealed class DepositModel(BudgetStore store, ReserveReader reserves, TimeProvider time) : PageModel
 {
     public bool Empty { get; private set; }
@@ -14,6 +16,7 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
     public IReadOnlyList<string> Persons { get; private set; } = [];
     public IReadOnlyList<FullReserve> FullNext { get; private set; } = [];
     public IReadOnlyList<string> Unsaid { get; private set; } = [];
+    public IReadOnlyList<MissingCosts> Missing { get; private set; } = [];
 
     public void OnGet()
     {
@@ -25,8 +28,14 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
         Outlook = book.Outlook(lines, incomes, Today);
         Persons = Outlook.Now.Shares.Concat(Outlook.Next.Shares)
             .Select(share => share.Owner)
+            .Concat(Outlook.Now.Own.Concat(Outlook.Next.Own).Select(costs => costs.Owner))
             .Distinct()
             .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Missing = new[] { Outlook.Now, Outlook.Next }
+            .SelectMany(month => month.Own.Select(costs => Short(month, costs, book.Payments)))
+            .OfType<MissingCosts>()
             .ToList();
 
         var next = Outlook.Next.Month;
@@ -45,5 +54,16 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
                 .Select(line => line.Title)
                 .Order(StringComparer.Ordinal)
                 .ToList();
+    }
+
+    private static MissingCosts? Short(DepositMonth month, OwnCosts costs, IReadOnlyList<Payment> payments)
+    {
+        var cameIn = payments
+            .SelectMany(payment => payment.Parts)
+            .Where(part => part.DepositPerson == costs.Owner && part.DepositMonth == month.Month)
+            .Sum(part => part.Amount);
+        var should = month.Should(costs.Owner);
+        var lines = costs.Missing(cameIn, should);
+        return lines.Count == 0 ? null : new MissingCosts(costs.Owner, month.Month, should - cameIn, lines);
     }
 }

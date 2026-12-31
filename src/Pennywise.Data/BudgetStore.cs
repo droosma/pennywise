@@ -7,13 +7,14 @@ using static Pennywise.Data.Sql;
 
 namespace Pennywise.Data;
 
-public sealed record NewLine(string Owner, string Group, string Name, string? Part, LineKind Kind, AmountVersion Amount);
+public sealed record NewLine(string Owner, string Group, string Name, string? Part, LineKind Kind, AmountVersion Amount,
+    bool ThroughJoint = false);
 
 public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded, LineCorrected }
 
 public sealed record ChangeValue(
     string? Owner = null, string? Group = null, string? Name = null, string? Part = null,
-    decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null);
+    decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null, bool? ThroughJoint = null);
 
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
     ChangeValue? Old, ChangeValue? New, string? Note, bool Undone = false);
@@ -184,7 +185,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     }
 
     public long? ChangeLine(long lineId, string group, string name, string? part, AmountVersion? amount, string? note,
-        string userId, long seen)
+        string userId, long seen, bool? throughJoint = null)
     {
         long? change = null;
         Write((connection, transaction) =>
@@ -193,6 +194,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             var line = Line(connection, transaction, lineId);
             if ((line.Group, line.Name, line.Part) != (group, name, part))
                 Rename(connection, transaction, lineId, group, name, part, userId, note);
+            if (throughJoint is { } through && through != line.ThroughJoint)
+                MarkThroughJoint(connection, transaction, line, through, userId, note);
             if (amount is not null)
                 change = ChangeAmount(connection, transaction, lineId, amount, note, userId);
             return lineId;
@@ -210,11 +213,16 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             if (!newOwner && !newKind)
                 return lineId;
 
-            Insert(connection, transaction, "UPDATE budget_line SET owner = $owner, kind = $kind WHERE id = $id",
-                ("$owner", owner), ("$kind", kind.ToString()), ("$id", lineId));
+            var unmarked = line.ThroughJoint && owner == BudgetView.Joint;
+            Insert(connection, transaction,
+                "UPDATE budget_line SET owner = $owner, kind = $kind, through_joint = $through WHERE id = $id",
+                ("$owner", owner), ("$kind", kind.ToString()), ("$through", line.ThroughJoint && !unmarked ? 1 : 0),
+                ("$id", lineId));
             Record(connection, transaction, userId, ChangeKind.LineCorrected, lineId,
-                new ChangeValue(Owner: newOwner ? line.Owner : null, Kind: newKind ? line.Kind : null),
-                new ChangeValue(Owner: newOwner ? owner : null, Kind: newKind ? kind : null), note);
+                new ChangeValue(Owner: newOwner ? line.Owner : null, Kind: newKind ? line.Kind : null,
+                    ThroughJoint: unmarked ? true : null),
+                new ChangeValue(Owner: newOwner ? owner : null, Kind: newKind ? kind : null,
+                    ThroughJoint: unmarked ? false : null), note);
             return lineId;
         });
 
@@ -236,6 +244,22 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         Rename(connection, transaction, lineId, group, name, part, userId, null);
         return lineId;
     });
+
+    private void MarkThroughJoint(SqliteConnection connection, SqliteTransaction transaction, BudgetLine line, bool through,
+        string userId, string? note)
+    {
+        RequirePersonal(line.Owner, through);
+        Insert(connection, transaction, "UPDATE budget_line SET through_joint = $through WHERE id = $id",
+            ("$through", through ? 1 : 0), ("$id", line.Id));
+        Record(connection, transaction, userId, ChangeKind.LineCorrected, line.Id,
+            new ChangeValue(ThroughJoint: !through), new ChangeValue(ThroughJoint: through), note);
+    }
+
+    private static void RequirePersonal(string owner, bool through)
+    {
+        if (through && owner == BudgetView.Joint)
+            throw new ArgumentException("Only a personal line can be paid through the joint account.", nameof(through));
+    }
 
     private long ChangeAmount(SqliteConnection connection, SqliteTransaction transaction, long lineId, AmountVersion version,
         string? note, string userId)
@@ -279,8 +303,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         }
 
         return ReadLines(connection, transaction).FirstOrDefault(other => added.Contains(other.Id)
-            && (other.Owner, other.Group, other.Name, other.Part, other.Kind, other.Versions[0])
-                == (line.Owner, line.Group, line.Name, line.Part, line.Kind, line.Amount))?.Id;
+            && (other.Owner, other.Group, other.Name, other.Part, other.Kind, other.Versions[0], other.ThroughJoint)
+                == (line.Owner, line.Group, line.Name, line.Part, line.Kind, line.Amount, line.ThroughJoint))?.Id;
     }
 
     private static void CheckSeen(SqliteConnection connection, SqliteTransaction transaction, long lineId, long seen) =>
@@ -355,13 +379,19 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     private long InsertLine(SqliteConnection connection, SqliteTransaction transaction, NewLine line, string userId,
         string? note = null)
     {
+        RequirePersonal(line.Owner, line.ThroughJoint);
         var id = Insert(connection, transaction,
-            "INSERT INTO budget_line(owner, group_name, name, part, kind) VALUES ($owner, $group, $name, $part, $kind)",
+            "INSERT INTO budget_line(owner, group_name, name, part, kind, through_joint) " +
+            "VALUES ($owner, $group, $name, $part, $kind, $through)",
             ("$owner", line.Owner), ("$group", line.Group), ("$name", line.Name), ("$part", line.Part),
-            ("$kind", line.Kind.ToString()));
+            ("$kind", line.Kind.ToString()), ("$through", line.ThroughJoint ? 1 : 0));
         InsertVersion(connection, transaction, id, line.Amount);
         Record(connection, transaction, userId, ChangeKind.LineAdded, id, null,
-            Value(line.Amount) with { Owner = line.Owner, Group = line.Group, Name = line.Name, Part = line.Part }, note);
+            Value(line.Amount) with
+            {
+                Owner = line.Owner, Group = line.Group, Name = line.Name, Part = line.Part,
+                ThroughJoint = line.ThroughJoint ? true : null,
+            }, note);
         return id;
     }
 
@@ -393,7 +423,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     private static List<BudgetLine> ReadLines(SqliteConnection connection, SqliteTransaction? transaction)
     {
         using var command = Command(connection, transaction,
-            "SELECT l.id, l.owner, l.group_name, l.name, l.part, l.kind, l.stopped_from, v.cents, v.months, v.weeks, v.from_date " +
+            "SELECT l.id, l.owner, l.group_name, l.name, l.part, l.kind, l.stopped_from, v.cents, v.months, v.weeks, v.from_date, l.through_joint " +
             "FROM budget_line l JOIN amount_version v ON v.line_id = l.id " +
             "WHERE NOT EXISTS (SELECT 1 FROM amount_change a WHERE a.version_id = v.id AND a.undone_by IS NOT NULL) " +
             "ORDER BY l.id, v.id");
@@ -408,7 +438,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 versions = [];
                 lines.Add(new BudgetLine(id, reader.GetString(1), reader.GetString(2), reader.GetString(3),
                     reader.IsDBNull(4) ? null : reader.GetString(4), Enum.Parse<LineKind>(reader.GetString(5)),
-                    versions, Date(reader, 6)));
+                    versions, Date(reader, 6), reader.GetInt64(11) != 0));
             }
 
             versions.Add(new AmountVersion(Euros(reader.GetInt64(7)), ToRhythm(reader.GetInt32(8), reader.GetInt32(9)), Date(reader, 10)));
@@ -442,7 +472,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             ? null
             : JsonSerializer.Serialize(new StoredValue(value.Owner, value.Group, value.Name, value.Part,
                 value.Amount is { } amount ? Cents(amount) : null, value.Rhythm?.Months, value.Rhythm?.Weeks, value.From,
-                value.Kind?.ToString()), Json);
+                value.Kind?.ToString(), value.ThroughJoint), Json);
 
     private static ChangeValue Parse(string json)
     {
@@ -451,9 +481,11 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             stored.Cents is { } cents ? Euros(cents) : null,
             stored.Months is { } months && stored.Weeks is { } weeks ? ToRhythm(months, weeks) : null,
             stored.From,
-            stored.Kind is { } kind ? Enum.Parse<LineKind>(kind) : null);
+            stored.Kind is { } kind ? Enum.Parse<LineKind>(kind) : null,
+            stored.ThroughJoint);
     }
 
     private sealed record StoredValue(
-        string? Owner, string? Group, string? Name, string? Part, long? Cents, int? Months, int? Weeks, DateOnly? From, string? Kind);
+        string? Owner, string? Group, string? Name, string? Part, long? Cents, int? Months, int? Weeks, DateOnly? From, string? Kind,
+        bool? ThroughJoint);
 }

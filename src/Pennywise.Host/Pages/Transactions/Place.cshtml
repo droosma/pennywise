@@ -31,6 +31,10 @@
 <tr><td class="what">Not placed yet</td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
 </tbody></table>
+@if (Model.Words.AboveLines(Model.Payment) is { } above)
+{
+<p>@above</p>
+}
 @if (Model.Active is { Split.Count: 0 } && Model.Payment.Parts.Count > 1)
 {
 <p class="links"><a href="/transacties/anders/@(Model.Payment.Id)?split=true&terug=@Uri.EscapeDataString(Model.Back)">Change the split</a></p>

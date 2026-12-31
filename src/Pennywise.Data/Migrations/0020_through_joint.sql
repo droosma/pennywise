@@ -1,0 +1,1 @@
+ALTER TABLE budget_line ADD COLUMN through_joint INTEGER NOT NULL DEFAULT 0;
