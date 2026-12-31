@@ -31,7 +31,7 @@ public sealed class CalculationModel(
     public ReadCalculation? Read { get; private set; }
     public Totals? Sum { get; private set; }
     public bool Closed { get; private set; }
-    public bool Follows { get; private set; } = true;
+    public string? Unfollowed { get; private set; }
     public bool Unsaved { get; private set; }
     public bool Marked { get; private set; }
     public string? Opened { get; private set; }
@@ -335,8 +335,11 @@ public sealed class CalculationModel(
 
         Line = found;
         kept = store.CalculationsOf(id);
-        Follows = kept.Count == 0 || store.CalculatedLines(DateOnly.MaxValue).Contains(id);
-        Now = Line.On(Today(time)) is { } version
+        var today = Today(time);
+        Unfollowed = store.TypedSince(id) is { } typed
+            ? $"{NoLongerFollows(typed, today)} Use the calculation{(typed > today ? " from that date" : "")} to follow it again."
+            : null;
+        Now = Line.On(today) is { } version
             ? Math.Abs(BudgetLine.PerYear(Line.Kind, version)) / 12
             : null;
         Earlier = Compared(kept);

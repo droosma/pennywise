@@ -81,7 +81,7 @@ Select the name of a row to rename it, to move it up or down, or to take it away
 
 `Use in the budget` gives the line a new amount from the date in `Counts from`, in the rhythm of the line. It is refused when a number is missing, and the message names it. The calculation is kept with the amount. `Earlier calculations` lists them with what changed in price or usage, and opens each one as it was.
 
-In the budget, a line with a calculation shows `calculated`, and its row shows `Open the calculation` in place of the fields. You can still type an amount on the page of the line or in `Update all amounts`. Then the line says that it no longer follows its calculation.
+In the budget, a line with a calculation shows `calculated`, and its row shows `Open the calculation` in place of the fields. You can still type an amount on the page of the line or in `Update all amounts`. Then the line says that it no longer follows its calculation. When the typed amount counts from a later date, the message names that date.
 
 ## Change an amount in its row
 

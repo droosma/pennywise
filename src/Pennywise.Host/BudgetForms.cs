@@ -33,6 +33,10 @@ public static class BudgetForms
         return Today(time).Month >= 11 ? new DateOnly(Today(time).Year + 1, 1, 1) : next;
     }
 
+    public static string NoLongerFollows(DateOnly typed, DateOnly today) =>
+        (typed > today ? $"From {Dutch.Date(typed)} this line" : "This line") +
+        " no longer follows its calculation: the amount was typed by hand.";
+
     public static string Named(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
 
     public static (string Every, string Unit) Every(Rhythm rhythm) => rhythm switch

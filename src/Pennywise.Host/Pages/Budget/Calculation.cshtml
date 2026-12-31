@@ -35,9 +35,9 @@
 {
 <p class="notice">These details cannot be opened. They were made by another version of Pennywise. The amount of the line stays as it is.</p>
 }
-@if (!Model.Follows && !Model.Closed)
+@if (Model.Unfollowed is { } unfollowed && !Model.Closed)
 {
-<p class="notice">This line no longer follows its calculation: the amount was typed by hand. Use the calculation to follow it again.</p>
+<p class="notice">@unfollowed</p>
 }
 @if (Model.Opened is { } opened)
 {

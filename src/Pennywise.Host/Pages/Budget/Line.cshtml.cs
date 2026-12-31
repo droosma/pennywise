@@ -50,8 +50,10 @@ public sealed class LineModel(
     public IReadOnlyList<BudgetLine> Lines => _lines;
     public string? AskOwner { get; private set; }
     public int Payments { get; private set; }
-    public bool Unfollowed => Line is { } line && store.LastCalculationOf(line.Id) is Core.Calculation
-        && !store.CalculatedLines(DateOnly.MaxValue).Contains(line.Id);
+    public string? Unfollowed => Line is { } line && store.LastCalculationOf(line.Id) is Core.Calculation
+        && store.TypedSince(line.Id) is { } typed
+            ? NoLongerFollows(typed, Today(time))
+            : null;
 
     public static string KindLabel(LineKind kind) => kind switch
     {

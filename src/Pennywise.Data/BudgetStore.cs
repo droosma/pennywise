@@ -156,6 +156,27 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return lines;
     }
 
+    public DateOnly? TypedSince(long lineId)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT v.from_date, c.version_id FROM amount_version v " +
+            "LEFT JOIN calculation c ON c.version_id = v.id " +
+            "WHERE v.line_id = $line AND " + NotUndone + " ORDER BY v.from_date, v.id", ("$line", lineId));
+        using var reader = command.ExecuteReader();
+        var calculated = false;
+        DateOnly? since = null;
+        while (reader.Read())
+        {
+            if (!reader.IsDBNull(1))
+                (calculated, since) = (true, null);
+            else if (calculated)
+                since ??= Date(reader, 0);
+        }
+
+        return since;
+    }
+
     private ILineDetail? Detail(string sql, params (string Name, object? Value)[] parameters)
     {
         using var connection = database.Open();

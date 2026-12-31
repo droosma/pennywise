@@ -163,6 +163,68 @@ public sealed class CalculationPageTests : IDisposable
         Assert.Single(Line(id).Versions);
     }
 
+    [Theory]
+    [InlineData("Rows[0].Name", "", "Give each row of Water a name.")]
+    [InlineData("From", "", "Counts from: enter a valid date.")]
+    [InlineData("From", "2027-13-01", "Counts from: enter a valid date.")]
+    [InlineData("Rows[0].Price", "999.999.999", "These numbers are too large to add up.")]
+    public async Task Use_refuses_a_missing_name_a_bad_date_and_a_total_that_is_too_large(
+        string field, string value, string message)
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Filled(browser, id, "Water", Water);
+        fields[field] = value;
+
+        var page = await Html(await Post(browser, id, fields, "use"));
+
+        Assert.Contains("Nothing is saved.", page);
+        Assert.Contains($"<p>{message}</p>", page);
+        Assert.Equal(value, Parse(page)[field]);
+        Assert.Equal("1,50", Parse(page)["Rows[1].Price"]);
+        Assert.Single(Line(id).Versions);
+        Assert.Null(Store.LastCalculationOf(id));
+    }
+
+    [Fact]
+    public async Task Use_without_a_row_asks_for_one()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Fields(browser, Address(id, "Own rows"));
+        fields["From"] = "2027-07-01";
+        fields["New.Name"] = "Meter";
+
+        var page = await Html(await Post(browser, id, fields, "use"));
+
+        Assert.Contains("<p>Add a row first.</p>", page);
+        Assert.Equal(("2027-07-01", "Meter"), (Parse(page)["From"], Parse(page)["New.Name"]));
+        Assert.Single(Line(id).Versions);
+        Assert.Null(Store.LastCalculationOf(id));
+    }
+
+    [Fact]
+    public async Task Use_refuses_numbers_that_cannot_be_added_up()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Fields(browser, Address(id, "Own rows"));
+        for (var index = 0; index < 4; index++)
+        {
+            fields[$"Rows[{index}].Block"] = "Costs";
+            fields[$"Rows[{index}].Name"] = $"Row {index}";
+            fields[$"Rows[{index}].Kind"] = index == 0 ? "PerMonth" : "Percent";
+            fields[$"Rows[{index}].Price"] = "999.999.999";
+        }
+
+        var page = await Html(await Post(browser, id, fields, "use"));
+
+        Assert.Contains("<p>These numbers are too large to add up.</p>", page);
+        Assert.All(Enumerable.Range(0, 4), index => Assert.Equal("999.999.999", Parse(page)[$"Rows[{index}].Price"]));
+        Assert.Single(Line(id).Versions);
+        Assert.Null(Store.LastCalculationOf(id));
+    }
+
     [Fact]
     public async Task A_row_is_added_in_words_renamed_moved_and_taken_away_without_script()
     {
@@ -210,9 +272,34 @@ public sealed class CalculationPageTests : IDisposable
 
         Assert.DoesNotContain("calculated</a>", typed);
         Assert.Contains("name=\"Amount\"", typed);
-        const string says = "This line no longer follows its calculation";
-        Assert.Contains(says, await Page(browser, $"/budget/regel/{id}"));
-        Assert.Contains(says, await Page(browser, Address(id)));
+        const string says = "no longer follows its calculation: the amount was typed by hand.";
+        const string later = $"From 1 February 2027 this line {says}";
+        Assert.Contains(later, await Page(browser, $"/budget/regel/{id}"));
+        Assert.Contains($"{later} Use the calculation from that date to follow it again.",
+            await Page(browser, Address(id)));
+
+        _clock.Fixed = new DateTimeOffset(2027, 2, 1, 12, 0, 0, TimeSpan.Zero);
+
+        Assert.Contains($"This line {says}", await Page(browser, $"/budget/regel/{id}"));
+        Assert.Contains($"This line {says} Use the calculation to follow it again.", await Page(browser, Address(id)));
+    }
+
+    [Fact]
+    public async Task A_calculation_used_before_a_later_typed_amount_says_from_when_the_line_stops_following_it()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        Store.ChangeAmount(id, new AmountVersion(25, Rhythm.Monthly, new DateOnly(2027, 7, 1)), null, User);
+
+        var page = await Follow(browser, await Use(browser, id, "Water", Water));
+
+        Assert.Contains("From 1 July 2027 this line no longer follows its calculation", page);
+
+        var fields = await Fields(browser, Address(id));
+        fields["From"] = "2027-07-01";
+        var again = await Follow(browser, await Post(browser, id, fields, "use"));
+
+        Assert.DoesNotContain("no longer follows", again);
     }
 
     [Fact]
