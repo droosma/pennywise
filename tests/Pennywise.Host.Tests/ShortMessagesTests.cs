@@ -111,7 +111,7 @@ public sealed class ShortMessagesTests : IDisposable
         var fold = start.IndexOf("<details class=\"more-messages\">", StringComparison.Ordinal);
         var move = start.IndexOf("<h3>Can go to Bills account:", StringComparison.Ordinal);
         Assert.InRange(move, 0, fold);
-        Assert.Contains("<summary>4 more messages</summary>", start);
+        Assert.Contains("<summary>3 more messages</summary>", start);
     }
 
     [Fact]

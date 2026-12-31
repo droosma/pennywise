@@ -145,6 +145,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         var messages = found["messages"]!.GetValue<string>();
         Assert.StartsWith("Not received yet: ", messages);
         Assert.Contains("standing orders", messages);
+        Assert.Contains("Can go to ", messages);
         var top = found["top"]!.GetValue<double>();
         Assert.True(top <= 420, $"The money for bills starts at {top}");
     }
