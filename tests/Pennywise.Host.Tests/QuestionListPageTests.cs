@@ -363,6 +363,35 @@ public sealed partial class QuestionListPageTests : IDisposable
     }
 
     [Fact]
+    public async Task On_the_page_of_one_question_Enter_takes_the_line_with_that_name_before_a_line_of_a_group_with_it()
+    {
+        Serve();
+        AddLine("Energy and water", "Chimney sweep");
+        AddLine("Household", "Fresh water");
+        AddLine("Taxes", "Water board levy");
+        var water = AddLine("Utilities", "Water");
+        Import([.. Shop("Voorbeeld Loket", 1, 1)]);
+        await using var chrome = await Browse();
+        await Open_(chrome, "/transacties/vragen");
+        async Task<string> Marked(string text)
+        {
+            await chrome.Evaluate("(input => { input.focus(); input.select() })(document.querySelector('.chooser .find'))");
+            await chrome.Send("Input.insertText", new { text });
+            return await chrome.Evaluate("[...document.querySelectorAll('.pick1.at')].map(e => e.dataset.name).join('|')");
+        }
+
+        Assert.Equal("Chimney sweep", await Marked("energy"));
+        Assert.Equal("Water board levy", await Marked("water b"));
+        Assert.Equal("Fresh water", await Marked("fresh"));
+        Assert.Equal("", await Marked("zzz"));
+        Assert.Equal("Water", await Marked("water"));
+        await Press(chrome, "Enter");
+        await chrome.WaitFor("document.querySelector('form.answer') === null && document.readyState === 'complete'");
+
+        Assert.Equal(water, Assert.Single(Assert.Single(Store.Payments()).Parts).LineId);
+    }
+
+    [Fact]
     public async Task With_the_keyboard_only_a_question_is_ticked_and_saved()
     {
         Serve();
