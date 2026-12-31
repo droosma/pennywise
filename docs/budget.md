@@ -134,7 +134,7 @@ Pennywise writes the file 2 seconds after a change, when it starts, when it stop
 1. Copy `Pennywise.xlsx` to a new name. Work only in the copy, because Pennywise overwrites the original if it runs again.
 2. To change a line, change `Bedrag`, `Elke` or `Eenheid` on the sheet `Budget`. The totals and the shares follow.
 3. To stop a line, set its `Bedrag` to 0. A full reserve counts again when you make its `Bedrag` per year higher than what it held at the start of the month.
-4. To add a line, insert a row in its group and fill the columns. Copy the formulas of `Per maand` and `Per jaar` from another row. Make sure that the total of the group includes the new row.
+4. To add a line, insert a row in its group and fill the columns. Copy the formulas of `Per maand` and `Per jaar` from a row without a value in `Gereserveerd`. Make sure that the total of the group includes the new row.
 5. To change an income, change `Bedrag per maand` on the sheet `Inkomen`. To add a person, add a row on the sheet `Inkomen` and a row in the share list under the budget, and widen the formulas of that list.
 6. Look at the list `Wat later verandert` under the budget. These changes do not count in the totals. Make each one yourself on its date.
 

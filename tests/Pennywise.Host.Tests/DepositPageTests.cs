@@ -258,6 +258,52 @@ public sealed class DepositPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_reserve_that_changed_in_the_middle_of_a_month_follows_a_new_amount_in_the_excel_file()
+    {
+        await SignedIn();
+        var pests = Sample(setAside: 100, asOf: new(2026, 11, 30));
+        Budget.ChangeAmount(pests, new AmountVersion(400, Rhythm.Yearly, new(2026, 12, 15)), null, User);
+        var follower = _host.Services.GetRequiredService<ExcelFollower>();
+        await follower.StopAsync(CancellationToken.None);
+
+        using var workbook = new XLWorkbook(follower.FilePath);
+        var row = workbook.Worksheet("Budget").RowsUsed().Single(row => row.Cell(3).GetString() == "Pest control");
+        double PerMonthFor(double amount)
+        {
+            row.Cell(6).Value = amount;
+            workbook.RecalculateAllFormulas();
+            return Math.Round(row.Cell(9).Value.GetNumber(), 2);
+        }
+
+        Assert.Equal(
+            (16.67d, 58.33d, 0d, 16.67d),
+            (PerMonthFor(400), PerMonthFor(700), PerMonthFor(0), PerMonthFor(400)));
+    }
+
+    [Fact]
+    public async Task The_messages_of_the_line_page_have_the_total_with_a_full_reserve()
+    {
+        var browser = await SignedIn();
+        Sample(setAside: 200, asOf: new(2026, 11, 30));
+        var rent = Budget.Lines().Single(line => line.Name == "Rent").Id;
+        var address = $"/budget/regel/{rent}";
+
+        string Seen() => $"{Budget.Changes().Where(change => change.LineId == rent).Max(change => change.Id)}";
+
+        var changed = await TemporaryHost.Submit(browser, address, address,
+            ("Amount", "950"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Group", "Home"),
+            ("Name", "Rent"), ("Seen", Seen()));
+        var afterChange = await Get(browser, changed.Headers.Location!.ToString());
+        var corrected = await TemporaryHost.Submit(browser, address, $"{address}?handler=Correct",
+            ("Kind", nameof(LineKind.Bill)), ("Owner", "Sam"),
+            ("Seen", Seen()));
+        var afterCorrection = await Get(browser, corrected.Headers.Location!.ToString());
+
+        Assert.Contains("Joint: € 950<small>,00</small> per month", afterChange);
+        Assert.Contains("Per month: Joint € 0,00", afterCorrection);
+    }
+
+    [Fact]
     public async Task Without_a_budget_or_without_incomes_the_page_says_what_to_do()
     {
         var browser = await SignedIn();

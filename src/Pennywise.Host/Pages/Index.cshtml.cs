@@ -8,8 +8,11 @@ namespace Pennywise.Host.Pages;
 [ExpiredForm]
 public sealed class IndexModel(
     BalanceStore balances, BudgetStore budget, TransactionStore transactions, OpenQuestions questions, SavedNotices notices,
-    TimeProvider time) : PageModel
+    ReserveReader reserves, TimeProvider time) : PageModel
 {
+    private ReserveBook? _book;
+
+    public ReserveBook Book => _book ??= reserves.Read();
     public PotContents? Pot { get; private set; }
     public long AccountId { get; private set; }
     public Notice? Notice { get; private set; }
@@ -58,8 +61,8 @@ public sealed class IndexModel(
         if (lines.Count == 0 || BillsAccount() is not { } account)
             return;
 
-        var input = new PotInput(account, balances.Last(account.Id), balances.Buffer, lines, transactions.Payments(),
-            balances.DueMonths(), balances.ReserveStarts(), questions.Count());
+        var input = new PotInput(account, balances.Last(account.Id), balances.Buffer, lines, Book.Payments,
+            balances.DueMonths(), Book.Starts, questions.Count());
         AccountId = account.Id;
         Pot = Pots.Contents(input, BudgetForms.Today(time));
     }

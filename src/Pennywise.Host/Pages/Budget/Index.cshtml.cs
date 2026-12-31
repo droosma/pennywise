@@ -15,6 +15,9 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private IReadOnlyDictionary<(long, long), bool> _together = new Dictionary<(long, long), bool>();
     private Row? _opened;
     private string? _date;
+    private ReserveBook? _book;
+
+    private ReserveBook Book => _book ??= reserves.Read();
 
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
@@ -200,8 +203,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
                 Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
         }
 
-        View = BudgetView.Of(_lines, incomes, Owner, Date, reserves.Added(_lines, Date));
-        Holding = reserves.Holding(_lines, Date);
+        View = BudgetView.Of(_lines, incomes, Owner, Date, Book.Added(_lines, Date));
+        Holding = Book.Holding(_lines, Date);
         Lines = _lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
     }
 
@@ -301,8 +304,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date)
     {
         var incomes = store.Incomes();
-        var total = BudgetView.Of(after, incomes, owner, date, reserves.Added(after, date)).All.Total.PerMonth;
-        var earlier = BudgetView.Of(before, incomes, owner, date, reserves.Added(before, date)).All.Total.PerMonth;
+        var total = BudgetView.Of(after, incomes, owner, date, Book.Added(after, date)).All.Total.PerMonth;
+        var earlier = BudgetView.Of(before, incomes, owner, date, Book.Added(before, date)).All.Total.PerMonth;
         return new TotalText(Label(owner), total, total - earlier);
     }
 

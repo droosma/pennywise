@@ -6,7 +6,7 @@ namespace Pennywise.Host.Pages.Budget;
 
 public sealed record FullReserve(long LineId, string Name, decimal PerMonth);
 
-public sealed class DepositModel(BudgetStore store, BalanceStore balances, ReserveReader reserves, TimeProvider time) : PageModel
+public sealed class DepositModel(BudgetStore store, ReserveReader reserves, TimeProvider time) : PageModel
 {
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
@@ -21,7 +21,8 @@ public sealed class DepositModel(BudgetStore store, BalanceStore balances, Reser
         var incomes = store.Incomes();
         Today = BudgetForms.Today(time);
         Empty = lines.Count == 0;
-        Outlook = reserves.Outlook(lines, incomes, Today);
+        var book = reserves.Read();
+        Outlook = book.Outlook(lines, incomes, Today);
         Persons = Outlook.Now.Shares.Concat(Outlook.Next.Shares)
             .Select(share => share.Owner)
             .Distinct()
@@ -29,15 +30,15 @@ public sealed class DepositModel(BudgetStore store, BalanceStore balances, Reser
             .ToList();
 
         var next = Outlook.Next.Month;
-        var added = reserves.Added(lines, next);
+        var added = book.Added(lines, next);
         FullNext = lines
             .Where(line => added.TryGetValue(line.Id, out var perMonth) && perMonth == 0m)
             .Select(line => new FullReserve(line.Id, Title(line), line.PerMonth(next)))
             .OrderBy(reserve => reserve.Name, StringComparer.Ordinal)
             .ToList();
 
-        var starts = balances.ReserveStarts();
-        Unsaid = balances.BillsAccount is null
+        var starts = book.Starts;
+        Unsaid = !book.UnsaidIsFull
             ? []
             : lines
                 .Where(line => added.TryGetValue(line.Id, out var perMonth) && perMonth == 0m && !starts.ContainsKey(line.Id))

@@ -14,7 +14,6 @@
 @inject Pennywise.Data.BalanceStore Balances
 @inject Pennywise.Data.Users Users
 @inject Pennywise.Data.BudgetStore Budget
-@inject Pennywise.Host.ReserveReader Reserves
 @inject TimeProvider Time
 @{
     var me = Users.Find(Pennywise.Host.CurrentUser.From(User)!.Id);
@@ -24,8 +23,8 @@
     var lines = Budget.Lines();
     var today = BudgetForms.Today(Time);
     var incomes = Budget.Incomes();
-    var view = lines.Count == 0 ? null : BudgetView.Of(lines, incomes, BudgetView.Joint, today, Reserves.Added(lines, today));
-    var outlook = lines.Count == 0 ? null : Reserves.Outlook(lines, incomes, today);
+    var view = lines.Count == 0 ? null : BudgetView.Of(lines, incomes, BudgetView.Joint, today, Model.Book.Added(lines, today));
+    var outlook = lines.Count == 0 ? null : Model.Book.Outlook(lines, incomes, today);
 }
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (free.Count > 0)
