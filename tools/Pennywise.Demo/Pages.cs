@@ -42,6 +42,7 @@ public static class Pages
             $"/budget/inleg?jaar={year}",
             "/budget/start",
             "/transacties",
+            "/transacties/tijdlijn",
             "/transacties/inlezen",
             "/transacties/rekeningen",
             "/transacties/rekeningen?stays=true",

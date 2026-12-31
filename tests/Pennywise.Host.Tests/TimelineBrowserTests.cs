@@ -1,0 +1,157 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using Pennywise.Data;
+using Pennywise.Demo;
+
+namespace Pennywise.Host.Tests;
+
+[Collection(nameof(BrowserTests))]
+public sealed class TimelineBrowserTests : IAsyncLifetime
+{
+    private const string Page = "/transacties/tijdlijn";
+
+    private const string Collisions = """
+        (() => {
+          const texts = [...document.querySelectorAll('.tl .ev > b, .tl .ev > .n, .tl .ev > .tag, .tl .ev > u, .tl .end > .n, .tlmon .n, .tlmon h2, .tlrow > .dt time, .tlheads .cell bdi')]
+            .filter(e => e.checkVisibility())
+            .map(e => {
+              const range = document.createRange();
+              range.selectNodeContents(e);
+              const all = range.getBoundingClientRect(), box = e.getBoundingClientRect();
+              const clipped = getComputedStyle(e).overflow === 'hidden';
+              return { name: e.textContent.trim(), owner: e.closest('.ev, .end') ?? e,
+                left: clipped ? Math.max(all.left, box.left) : all.left, right: clipped ? Math.min(all.right, box.right) : all.right,
+                top: all.top + 3, bottom: all.bottom - 3 };
+            });
+          const found = [];
+          texts.forEach((a, i) => texts.slice(i + 1).forEach(b => {
+            if (a.owner !== b.owner && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+              found.push(`${a.name} overlaps ${b.name}`);
+          }));
+          const points = [...document.querySelectorAll('.tl .draw')].filter(e => e.checkVisibility()).flatMap(svg =>
+            [...svg.querySelectorAll('.tr path')].flatMap(path => {
+              const to = path.getScreenCTM();
+              return Array.from({ length: Math.ceil(path.getTotalLength() / 3) }, (_, i) =>
+                path.getPointAtLength(i * 3).matrixTransform(to));
+            }));
+          for (const t of texts)
+            if (points.some(p => p.x > t.left && p.x < t.right && p.y > t.top && p.y < t.bottom)) found.push(`a line goes through ${t.name}`);
+          return { found: [...new Set(found)].slice(0, 10), texts: texts.length, curves: points.length,
+            wide: document.documentElement.scrollWidth };
+        })()
+        """;
+
+    private readonly TemporaryHost _host = new();
+
+    private Browser _browser = null!;
+
+    private string _address = "";
+
+    public async Task InitializeAsync()
+    {
+        var today = new DateOnly(2026, 12, 15);
+        Household.Fill(_host.Folder, today, "Development");
+        _host.Time = new FakeTimeProvider(new DateTimeOffset(today, new TimeOnly(12, 0), TimeSpan.Zero));
+        _host.Settings["Auth:FakeLogin:Enabled"] = "true";
+        _host.UseKestrel(0);
+        _host.StartServer();
+        _address = _host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        _browser = await Browser.Start();
+        await _browser.SignIn(_address);
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _browser.DisposeAsync();
+        _host.Dispose();
+    }
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(390)]
+    public async Task No_text_overlaps_another_and_no_line_goes_through_a_text_for_the_whole_household(int width)
+    {
+        await _browser.Look(width, dark: false);
+        await _browser.Open($"{_address}{Page}?maanden=24");
+
+        var found = await _browser.Evaluate(Collisions);
+
+        Assert.Empty(found["found"]!.AsArray().Select(text => text!.GetValue<string>()));
+        Assert.True(found["texts"]!.GetValue<int>() > 1000);
+        Assert.True(found["curves"]!.GetValue<int>() > 1000);
+        Assert.Equal(width, found["wide"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task An_unknown_payment_is_answered_below_itself_and_the_timeline_stays_at_the_same_place()
+    {
+        await _browser.Look(1280, dark: false);
+        await _browser.Open(_address + Page);
+        var open = await Count("document.querySelectorAll('a.ask').length");
+
+        await OpenPanel(5);
+        await _browser.Press("Escape", 27);
+        Assert.Equal(0, await Count("document.querySelectorAll('.ans').length"));
+        await _browser.Press("ArrowDown", 40);
+        Assert.Equal(6, await Count("[...document.querySelectorAll('a.ask')].indexOf(document.activeElement)"));
+
+        await OpenPanel(12);
+        var before = await Count("Math.round(scrollY)");
+        Assert.True(before > 0);
+        await _browser.Evaluate("document.querySelector('.ans input[name=Always]').checked = false");
+        await _browser.Evaluate("document.querySelector('.ans .more-lines').click()");
+        await _browser.Navigate("document.querySelector('.ans .panel.on button.pick1[name=Pick]').click()");
+
+        await Task.Delay(300);
+        Assert.Equal(open - 1, await Count("document.querySelectorAll('a.ask').length"));
+        Assert.Equal(before, await Count("Math.round(scrollY)"));
+        Assert.Equal(1, await Count("document.querySelectorAll('.tlsaved button.undo').length"));
+        Assert.True((await _browser.Evaluate("location.pathname")).GetValue<string>() == Page);
+    }
+
+    [Fact]
+    public async Task The_search_of_the_panel_answers_with_Enter()
+    {
+        await _browser.Look(1280, dark: false);
+        await _browser.Open(_address + Page);
+        var store = _host.Services.GetRequiredService<TransactionStore>();
+        var open = store.Unplaced().Count;
+
+        await OpenPanel(0);
+        await _browser.Evaluate("""
+            (() => {
+              document.querySelector('.ans input[name=Always]').checked = false;
+              const find = document.querySelector('.ans .find');
+              find.value = 'Pet food';
+              find.dispatchEvent(new Event('input'));
+              find.focus();
+            })()
+            """);
+        await _browser.Press("Enter", 13, "\r", navigates: true);
+
+        Assert.Equal(open - 1, store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task Without_script_a_click_goes_to_the_question_and_back_to_the_timeline()
+    {
+        await _browser.Look(1280, dark: false);
+        await _browser.ScriptOff();
+        await _browser.Open(_address + Page);
+
+        await _browser.Navigate("document.querySelector('a.ask').click()");
+        Assert.StartsWith("/transacties/anders/", (await _browser.Evaluate("location.pathname")).GetValue<string>());
+        await _browser.Navigate("document.querySelector('.head .links a').click()");
+
+        Assert.Equal(Page, (await _browser.Evaluate("location.pathname")).GetValue<string>());
+    }
+
+    private async Task OpenPanel(int index)
+    {
+        await _browser.Evaluate($"(() => {{ const a = document.querySelectorAll('a.ask')[{index}]; a.focus(); a.click(); }})()");
+        for (var tries = 0; tries < 200 && await Count("document.querySelectorAll('.ans .chooser').length") == 0; tries++)
+            await Task.Delay(50);
+    }
+
+    private async Task<int> Count(string expression) => (await _browser.Evaluate(expression)).GetValue<int>();
+}

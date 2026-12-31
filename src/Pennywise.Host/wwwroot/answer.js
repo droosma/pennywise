@@ -1,7 +1,7 @@
 // A help on top of a form that works without it: tabs, find a budget line while typing, more lines at once, and see what is chosen. No data leaves the page.
 {
   const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  for (const chooser of document.querySelectorAll('.chooser')) {
+  window.bindChooser = chooser => {
     const tabs = [...chooser.querySelectorAll('.seg3 a')], panels = [...chooser.querySelectorAll('.panel')];
     const find = chooser.querySelector('.find'), none = chooser.querySelector('.none');
     const picks = [...chooser.querySelectorAll('.pick1')];
@@ -13,7 +13,7 @@
         for (const p of panels) p.classList.toggle('on', p.id === tab.hash.slice(1));
       });
     }
-    if (!find) continue;
+    if (!find) return;
     find.closest('label').hidden = false;
     const name = pick => plain(pick.querySelector(':scope > span').textContent).trim();
     // What Enter takes: a line with exactly this name, then a name that starts with it, then a name that has it, and only then a line whose person or group has it.
@@ -65,7 +65,8 @@
       find.dispatchEvent(new Event('input'));
     });
     if (find.dataset.focus) find.focus();
-  }
+  };
+  document.querySelectorAll('.chooser').forEach(window.bindChooser);
 }
 {
   const form = document.querySelector('form.answer');

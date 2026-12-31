@@ -1,0 +1,194 @@
+@page "/transacties/tijdlijn"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model TimelineModel
+@{
+    ViewData["Title"] = "Timeline";
+    ViewData["OwnHead"] = true;
+    var filter = Model.Filter;
+}
+<div class="sheet tlsheet">
+<div class="head"><div><h1>Transactions</h1></div>
+<p class="tools"><a class="button" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/regels">Rules</a><a class="button plain" href="/transacties/rekeningen">Accounts</a></p></div>
+@foreach (var warning in Model.Warnings)
+{
+<p class="notice" role="alert">@warning</p>
+}
+@if (Model.Empty)
+{
+<section class="card">
+<p>There are no payments yet. <a href="/transacties/inlezen">Import a file</a></p>
+</section>
+}
+else
+{
+<form class="txf" method="get" action="/transacties/tijdlijn">
+<button class="enter" tabindex="-1" aria-hidden="true" name="regel" value="@Model.ChosenLines">Show</button>
+<input type="search" name="zoek" value="@filter.Search" placeholder="Search a name, an amount or a budget line" aria-label="Search">
+<nav class="chips" aria-label="Show">
+<a class="chip" href="@Model.ListUrl">List</a>
+<a class="chip on" href="@Model.Here()" aria-current="true">Timeline</a>
+@foreach (var chip in Model.Chips)
+{
+<a class="chip@(chip.On ? " on" : "")" href="@chip.Url" aria-current="@(chip.On ? "true" : null)">@chip.Label@if (chip.Count is { } count) {<text> <b>@count</b></text>}</a>
+}
+</nav>
+<details class="filters" open="@(filter.LineId is not null || filter.LineIds is not null || filter.From is not null || filter.Until is not null)">
+<summary>More filters</summary>
+<details class="byline">
+<summary>Budget line: @(Model.ChosenName ?? "All budget lines")</summary>
+<p><button class="plain" name="regel" value="">All budget lines</button></p>
+@{ await Html.RenderPartialAsync("/Pages/Shared/_ChooseLine.cshtml", Model.Chooser()); }
+</details>
+<div class="filter">
+<label>From <input type="date" name="van" value="@(filter.From is { } from ? BudgetForms.Input(from) : "")"></label>
+<label>Up to and including <input type="date" name="tot" value="@(filter.Until is { } until ? BudgetForms.Input(until) : "")"></label>
+<button class="plain" name="regel" value="@Model.ChosenLines">Show</button>
+</div>
+</details>
+@if (filter.RuleId is { } rule)
+{
+<input type="hidden" name="door" value="@rule">
+}
+@if (filter.AccountId is { } account)
+{
+<input type="hidden" name="rekening" value="@account">
+}
+@if (Model.Toon is { } toon)
+{
+<input type="hidden" name="toon" value="@toon">
+}
+@if (filter.Owner is { } wie)
+{
+<input type="hidden" name="wie" value="@wie">
+}
+</form>
+<details class="lanes">
+<summary class="chip">Choose accounts</summary>
+<form method="post" asp-page-handler="Accounts">
+<input type="hidden" name="terug" value="@Model.Back">
+@foreach (var choice in Model.Accounts)
+{
+<label><input type="checkbox" name="shown" value="@choice.Id" checked="@(!Model.Hidden.Contains(choice.Id))"> <bdi>@choice.Name</bdi></label>
+}
+<button class="plain">Show these</button>
+</form>
+</details>
+@if (filter != new PaymentFilter())
+{
+<p class="links"><a href="/transacties/tijdlijn">Show all</a></p>
+}
+@if (Model.LeftOut > 0)
+{
+<p class="hint">@AnswerPageModel.Count(Model.LeftOut) of accounts that you left out, not shown here.</p>
+}
+<p class="tlkey">@foreach (var (group, colour) in Model.Colours)
+{
+<span class="tag g@(colour)">@group</span>
+}<span class="tag o">Other</span><span>A large dot is a large amount</span></p>
+@if (Model.Drawn.Count == 0)
+{
+<p class="card">No payments to show here.</p>
+}
+else
+{
+var drawing = Model.Drawing;
+var once = Model.AskOnce;
+if (once)
+{
+<p class="tlonce"><b>?</b> What was this for? Choose a payment with this mark to answer.</p>
+}
+<div class="tl w@(drawing.WideWidth) n@(Math.Min(drawing.Lanes.Count, 12))">
+<div class="tlheads" aria-hidden="true"><span class="dt"></span>@foreach (var lane in drawing.Lanes)
+{
+<span class="cell @(lane.Wide ? "wide" : "narrow")"><bdi>@lane.Account.Name</bdi></span>
+}</div>
+<div class="tlbody">
+<svg class="tllanes d" width="@drawing.Width" height="100%" aria-hidden="true">@foreach (var lane in drawing.Lanes)
+{
+<line class="lane" x1="@lane.X" x2="@lane.X" y1="0" y2="100%" />
+}</svg>
+<svg class="tllanes p" width="@drawing.PhoneWidth" height="100%" aria-hidden="true">@foreach (var lane in drawing.Lanes)
+{
+<line class="lane" x1="@lane.PhoneX" x2="@lane.PhoneX" y1="0" y2="100%" />
+}</svg>
+@foreach (var row in Model.Drawn)
+{
+    if (row.NewMonth is { } month)
+    {
+<div class="tlmon"><h2 class="dt">@Dutch.MonthYear(month)</h2>@for (var index = 0; index < drawing.Lanes.Count; index++)
+{
+    var lane = drawing.Lanes[index];
+    var balance = Model.Months[month].Balances[index];
+<span class="cell @(lane.Wide ? "wide" : "narrow")@(balance is null ? " none" : "")" data-account="@lane.Account.Id">@if (balance is { } known)
+{
+<span class="unseen"><bdi>@lane.Account.Name</bdi> at the end of the month </span><span class="n">@(lane.Wide ? $"€ {Dutch.Grouped(known)}" : Dutch.Grouped(known))</span>
+}</span>
+}</div>
+    }
+    var legs = row.Row is MovesRow moves ? Math.Min(moves.Legs.Count, 12) : 0;
+<div class="tlrow@(legs > 0 ? $" mvrow legs{legs}" : "")@(row.NewDay ? " day" : "")">
+<span class="dt">@if (row.NewDay)
+{
+<time datetime="@row.Row.Date.ToString("yyyy-MM-dd")">@row.Row.Date.Day @Dutch.Month(row.Row.Date.Month)[..3]</time>
+}</span>
+<svg class="draw d" width="@row.Desk.Width" height="@row.Desk.Height" aria-hidden="true">@{ await Html.RenderPartialAsync("_TimelineDrawing", row.Desk); }</svg>
+<svg class="draw p" width="@row.Phone.Width" height="@row.Phone.Height" aria-hidden="true">@{ await Html.RenderPartialAsync("_TimelineDrawing", row.Phone); }</svg>
+@for (var index = 0; index < drawing.Lanes.Count; index++)
+{
+<div class="cell @(drawing.Lanes[index].Wide ? "wide" : "narrow")@(row.Cells[index].Count == 0 ? " none" : "")">@foreach (var text in row.Cells[index])
+{
+    var focus = text.PaymentId == Model.Focus;
+    var anchor = text.PaymentId;
+    if (text.Class == "end")
+    {
+<a class="end l@(text.Leg)" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><span class="said">@text.Said </span><span class="n">@text.Shown</span><span class="tip" aria-hidden="true">@text.Tip</span></a>
+    }
+    else if (text.Class == "mv")
+    {
+<a class="ev mv@(text.Leg >= 0 ? $" l{text.Leg}" : "")" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><b><span class="ttl">@text.Title</span><span class="said">@text.Said</span></b><span class="n">@Dutch.Amount(text.Amount)</span><span class="tip" aria-hidden="true">@text.Tip</span></a>
+    }
+    else if (text.Ask is { } ask)
+    {
+<a class="ev ask" id="r@(anchor)" href="@ask" data-ask title="What was this for?" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><u>@(once ? "?" : "What was this for?")</u></a>
+    }
+    else
+    {
+<a class="ev" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><i class="tag @text.TagClass">@if (text.Person is { } person)
+{
+<b class="person">@person</b>}@text.Tag</i></a>
+    }
+}</div>
+}
+</div>
+    var opened = Model.Opened(row.Row);
+    if (opened.Count > 0)
+    {
+<div class="tlopen">
+@foreach (var listed in opened)
+{
+    var read = Model.Words.Read(listed.Payment.Transaction);
+<h3>@read.Title <span class="muted">@Dutch.Date(listed.Payment.Transaction.Date) · @Model.Words.Account(listed.Payment.AccountId) · @Dutch.Signed(listed.Amount)</span></h3>
+    await Html.RenderPartialAsync("/Pages/Shared/_PaymentDetails.cshtml", (Model.Rows, listed, read));
+}
+<p class="links"><a class="close" href="@Model.Here()#r@(Model.Open)">Close</a></p>
+</div>
+    }
+}
+</div>
+</div>
+}
+@if (Model.Earlier > 0)
+{
+var last = Model.Drawn.SelectMany(row => row.Row.PaymentIds).LastOrDefault();
+<p class="tlmore"><a class="button plain" href="@Model.Address(filter, $"maanden={Model.Shown + 2}")#r@(last)">Show earlier</a> <span class="muted">@AnswerPageModel.Count(Model.Earlier) before this</span></p>
+}
+@if (Model.Notice is { } notice)
+{
+<div class="tlsaved" id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
+}
+}
+</div>
+<script src="/answer.js" defer></script>
+<script src="/timeline.js" defer></script>

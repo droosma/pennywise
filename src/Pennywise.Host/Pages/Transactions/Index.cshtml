@@ -31,6 +31,8 @@ else
 <button class="enter" tabindex="-1" aria-hidden="true" name="regel" value="@Model.ChosenLines">Show</button>
 <input type="search" name="zoek" value="@filter.Search" placeholder="Search a name, an amount or a budget line" aria-label="Search">
 <nav class="chips" aria-label="Show">
+<a class="chip on" href="@Model.ListUrl(1)" aria-current="true">List</a>
+<a class="chip" href="@Model.Address(filter).Replace("/transacties", "/transacties/tijdlijn")">Timeline</a>
 @foreach (var chip in Model.Chips)
 {
 <a class="chip@(chip.On ? " on" : "")" href="@chip.Url" aria-current="@(chip.On ? "true" : null)">@chip.Label@if (chip.Count is { } count) {<text> <b>@count</b></text>}</a>
