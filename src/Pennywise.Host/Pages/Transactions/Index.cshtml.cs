@@ -124,7 +124,8 @@ public sealed class IndexModel(
     {
         var tabs = LineChooser.Tabs(Words.Lines, DateOnly.MinValue);
         var chosen = Filter.LineIds ?? (Filter.LineId is { } id ? [id] : []);
-        var open = Words.Lines.FirstOrDefault(line => chosen.Contains(line.Id))?.Owner ?? BudgetView.Joint;
+        var open = Words.Lines.FirstOrDefault(line => chosen.Contains(line.Id))?.Owner
+            ?? LineChooser.FirstTab([], [], tabs, Words.Lines);
 
         return new LineChooserModel(tabs, owner => AccountForm.Label(AccountForm.Owners(users), owner), open, "regel",
             chosen.ToHashSet());

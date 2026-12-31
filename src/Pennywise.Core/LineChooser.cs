@@ -1,6 +1,7 @@
 namespace Pennywise.Core;
 
-public sealed record ChooserLine(IReadOnlyList<long> Ids, string Name, IReadOnlyList<ChooserLine> Parts, bool ThroughJoint, string? Of = null);
+public sealed record ChooserLine(IReadOnlyList<long> Ids, string Name, IReadOnlyList<ChooserLine> Parts, bool ThroughJoint, string? Of = null,
+    DateOnly? Stopped = null);
 
 public sealed record ChooserGroup(string Name, IReadOnlyList<ChooserLine> Lines);
 
@@ -23,8 +24,10 @@ public static class LineChooser
         .Select(owner => new ChooserTab(owner.Key, owner.Lines
             .GroupBy(line => line.Group)
             .Select(group => new ChooserGroup(group.Key, group
-                .GroupBy(line => (line.Name, Gone: date == DateOnly.MinValue ? line.StoppedFrom : null))
-                .Select(named => Line(named.Key.Name, named.ToList()))
+                .GroupBy(line => line.Name)
+                .SelectMany(named => date == DateOnly.MinValue && named.All(line => line.Part is null)
+                    ? named.Select(line => Line(named.Key, [line], date))
+                    : [Line(named.Key, named.ToList(), date)])
                 .ToList()))
             .ToList()))
         .ToList();
@@ -36,19 +39,25 @@ public static class LineChooser
         if (payers.Where(persons.Contains).Distinct().ToList() is [var payer])
             return payer;
 
-        return lines.FirstOrDefault(line => earlier.Contains(line.Id) && persons.Contains(line.Owner))?.Owner ?? BudgetView.Joint;
+        return lines.FirstOrDefault(line => earlier.Contains(line.Id) && persons.Contains(line.Owner))?.Owner
+            ?? tabs.FirstOrDefault(tab => tab.Count > 0)?.Owner
+            ?? BudgetView.Joint;
     }
 
-    private static ChooserLine Line(string name, IReadOnlyList<BudgetLine> named)
+    private static ChooserLine Line(string name, IReadOnlyList<BudgetLine> named, DateOnly date)
     {
+        DateOnly? Stopped(BudgetLine line) => date == DateOnly.MinValue ? line.StoppedFrom : null;
+
         if (named is [var only])
         {
             var label = only.Part is null ? only.Name : $"{only.Name}, {only.Part}";
-            return new ChooserLine([only.Id], label, [], only.ThroughJoint);
+            return new ChooserLine([only.Id], label, [], only.ThroughJoint, Stopped: Stopped(only));
         }
 
         return new ChooserLine(named.Select(line => line.Id).ToList(), $"{name}, all {named.Count} parts",
-            named.Select(line => new ChooserLine([line.Id], line.Part ?? LineNames.NoPart, [], line.ThroughJoint, name)).ToList(),
-            named.All(line => line.ThroughJoint));
+            named.Select(line => new ChooserLine(
+                [line.Id], line.Part ?? LineNames.NoPart, [], line.ThroughJoint, name, Stopped(line))).ToList(),
+            named.All(line => line.ThroughJoint),
+            Stopped: named.All(line => Stopped(line) is not null) ? named.Max(Stopped) : null);
     }
 }

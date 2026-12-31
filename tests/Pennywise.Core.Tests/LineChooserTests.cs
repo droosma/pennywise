@@ -34,6 +34,40 @@ public sealed class LineChooserTests
 
         Assert.Equal(["joint", "Sam"], tabs.Select(tab => tab.Owner));
         Assert.Equal(0, tabs[0].Count);
+        Assert.Equal("Sam", LineChooser.FirstTab([], [], tabs, []));
+    }
+
+    [Fact]
+    public void In_the_filter_a_whole_line_has_its_stopped_parts_too()
+    {
+        var stop = new DateOnly(2026, 6, 1);
+        IReadOnlyList<BudgetLine> lines =
+            [.. Lines, Line(7, "joint", "Home", "Mortgage", "Insurance") with { StoppedFrom = stop }];
+
+        var mortgage = LineChooser.Tabs(lines, DateOnly.MinValue)[0].Groups[0].Lines[0];
+        var placing = LineChooser.Tabs(lines, Date)[0].Groups[0].Lines[0];
+
+        Assert.Equal("Mortgage, all 3 parts", mortgage.Name);
+        Assert.Equal([1L, 2L, 7L], mortgage.Ids);
+        Assert.Null(mortgage.Stopped);
+        Assert.Equal([null, null, stop], mortgage.Parts.Select(part => part.Stopped));
+        Assert.Equal([1L, 2L], placing.Ids);
+    }
+
+    [Fact]
+    public void In_the_filter_a_stopped_line_and_a_running_line_with_one_name_are_two_lines()
+    {
+        var stop = new DateOnly(2026, 6, 1);
+        IReadOnlyList<BudgetLine> lines =
+        [
+            Line(1, "joint", "Home", "Gas") with { StoppedFrom = stop },
+            Line(2, "joint", "Home", "Gas"),
+        ];
+
+        var shown = LineChooser.Tabs(lines, DateOnly.MinValue)[0].Groups[0].Lines;
+
+        Assert.Equal([1L, 2L], shown.Select(line => Assert.Single(line.Ids)));
+        Assert.Equal([stop, null], shown.Select(line => line.Stopped));
     }
 
     [Theory]
