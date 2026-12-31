@@ -85,6 +85,18 @@ A page shows a payment with a title and one line below it. The title is the name
 
 `What the bank says`, next to the payment, shows the original text with all its numbers.
 
+### A name of your own
+
+At a question, or on the page of one payment, select `Call this` to give a company your own name, such as `Insurance package`. That name is then the title everywhere, the search finds it, and a local model gets it as the name of the other party.
+
+Pennywise keeps the name with the creditor ID, or with the account number when there is no creditor ID. It looks for a name in this order:
+
+1. the name of the creditor ID or account number of the payment;
+2. for a payment with a creditor ID, the name of its account;
+3. for a payment without a creditor ID, such as a refund, the name of the creditor ID when its account has exactly one.
+
+`Save name` changes only the name of this payment's creditor ID or account number. An empty name takes that one away.
+
 ## Deposits
 
 A deposit is money of one person that comes in on the joint account, for one month. Pennywise finds it when the account of that person is known, or when the name of the other party holds the name of one person. The amount must be at most 10% from the share of that month, or the same amount must come three months in a row. A payment also counts when it fits the costs of the person that are [paid through the joint account](budget.md#paid-through-the-joint-account).

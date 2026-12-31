@@ -133,11 +133,14 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
 
     private string? Called(Rule rule, BankTransaction? example)
     {
-        if (rule.CreditorId is null || example is null)
+        if (example is null)
             return null;
 
+        if (rule.CreditorId is null)
+            return rule.CounterAccount is null ? null : Naming.Parties.Of(example with { CreditorId = null })?.Name;
+
         if (rule.Mandate is null)
-            return BankWords.CompanyName(example, Naming.Household);
+            return Naming.Parties.Of(example)?.Name ?? BankWords.CompanyName(example, Naming.Household);
 
         var title = Read(example).Title;
         return title.Contains(rule.CreditorId, StringComparison.OrdinalIgnoreCase) ? null : title;

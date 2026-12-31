@@ -52,7 +52,7 @@ Pennywise connects only to these addresses: `127.0.0.0/8`, `::1`, `10.0.0.0/8`, 
 
 For each group of open payments that look alike, Pennywise sends:
 
-- the name of the other party;
+- the name of the other party, or the [name you gave it](import.md#a-name-of-your-own);
 - the direction (money in or out), and how the latest payment was paid;
 - the number of payments;
 - at most 24 amounts, the months, and at most 5 different descriptions;

@@ -55,6 +55,12 @@ else if (Model.Notice is { } notice)
 {
 <section class="question" id="@(active.Change is null ? null : "split")">
 <partial name="_PaidFor" model="(Model.Words.Naming, active.Question)" />
+@{
+    var latest = active.Question.Latest;
+    var here = active.Change is null ? $"vraag={latest.Id}" : $"split={active.Change}";
+    await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, latest.Id, latest.Transaction,
+        $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}"));
+}
 @if (!active.Unsaved && active.Change is null && Model.Thought(active.Question) is { } thought)
 {
 <p>@Model.Thinks(thought)<br><small>@thought.Reason</small></p>

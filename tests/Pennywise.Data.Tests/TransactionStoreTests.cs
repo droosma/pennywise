@@ -31,6 +31,18 @@ public sealed class TransactionStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_name_is_kept_replaced_and_removed_for_its_own_key_only()
+    {
+        _store.NameParty("NL00ZZZ000000000001", "Insurance");
+        _store.NameParty("NL00TEST0000000002", "Water");
+        _store.NameParty("NL00ZZZ000000000001", "Insurance package");
+
+        Assert.Equal("Insurance package", _store.PartyNames()["NL00ZZZ000000000001"]);
+        _store.NameParty("NL00ZZZ000000000001", "");
+        Assert.Equal(new Dictionary<string, string> { ["NL00TEST0000000002"] = "Water" }, _store.PartyNames());
+    }
+
+    [Fact]
     public void Accounts_are_read_back_and_a_number_is_added_only_once()
     {
         var error = Assert.Throws<InvalidOperationException>(

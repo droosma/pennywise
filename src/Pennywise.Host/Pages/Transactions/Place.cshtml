@@ -8,6 +8,10 @@
     var row = Model.Payment.Transaction;
 }
 <p class="links"><a href="@Model.Back">Back to the list</a></p>
+@if (Model.Notice is { } notice)
+{
+<div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
+}
 @if (Model.Active is { Unsaved: true })
 {
 <p><span class="state">Not saved</span></p>
@@ -21,6 +25,10 @@
 <div class="sheet narrow">
 <section class="question">
 <partial name="_PaidFor" model="(Model.Words.Naming, Model.Question)" />
+@{
+    await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, Model.Payment.Id, row,
+        $"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}"));
+}
 <table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {
