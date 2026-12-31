@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pennywise.Core\Pennywise.Core.csproj" />
     <None Include="..\..\samples\knab.csv" Link="samples\knab.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Pennywise.Core\Templates\*.json" Link="templates\%(Filename).json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

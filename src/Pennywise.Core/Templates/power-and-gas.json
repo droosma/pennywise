@@ -1,0 +1,24 @@
+{
+  "name": "Power and gas",
+  "blocks": [
+    {
+      "name": "Gas",
+      "rows": [
+        { "name": "Supply", "kind": "PerDay" },
+        { "name": "Network", "kind": "PerDay" },
+        { "name": "Used", "kind": "Usage", "unit": "m³" }
+      ]
+    },
+    {
+      "name": "Power",
+      "rows": [
+        { "name": "Supply", "kind": "PerDay" },
+        { "name": "Network", "kind": "PerDay" },
+        { "name": "Used from the grid", "kind": "Usage", "unit": "kWh" },
+        { "name": "Sent back by the panels", "kind": "Usage", "unit": "kWh", "hint": "from 2027 at its own price, usually below zero" },
+        { "name": "Cost of sending back", "kind": "PerDay" },
+        { "name": "Credit on the energy tax", "kind": "PerDay", "hint": "the same for every household, a price below zero" }
+      ]
+    }
+  ]
+}
