@@ -27,9 +27,9 @@ public class CalculationChangesTests
     }
 
     [Fact]
-    public void A_row_without_a_price_has_no_result_and_says_so()
+    public void A_usage_without_a_price_has_no_result_and_says_so()
     {
-        var calculation = Of(0m, Row("Charge", CalcKind.PerYear, null));
+        var calculation = Of(0m, Row("Charge", CalcKind.Usage, null, 100m));
 
         Assert.Equal(["the price"], calculation.Missing);
         Assert.Equal([null], calculation.Results(2027));

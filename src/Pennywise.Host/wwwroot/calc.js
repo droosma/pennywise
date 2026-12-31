@@ -35,56 +35,60 @@
       const year = Number(/^(\d{4})-/.exec(date.value)?.[1] ?? form.dataset.year);
       const days = whole(year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 366 : 365);
       const shared = Object.fromEntries(shares.map(input => [input.dataset.sharedName, read(input.value, false)]));
-      const sums = {}, incomplete = new Set();
-      let total = whole(0), complete = rows.length > 0;
-      for (const input of shares) {
-        const value = shared[input.dataset.sharedName];
-        if (Number.isNaN(value)) complete = false;
-      }
+      const sums = {};
+      let total = whole(0), counted = 0, incomplete = 0;
       for (const row of rows) {
         const { kind, block, unit } = row.dataset;
         const name = row.dataset.shared;
         const field = key => row.querySelector('[data-f=' + key + ']');
-        const counted = kind === 'Usage' || kind === 'Distance' || kind === 'Wear';
+        const usesQuantity = kind === 'Usage' || kind === 'Distance' || kind === 'Wear';
+        const usesPer = kind === 'Distance' || kind === 'Wear';
         const price = read(field('price').value, true);
-        const quantity = !counted ? null : name ? shared[name] : read(field('quantity')?.value, true);
-        const per = kind === 'Distance' || kind === 'Wear' ? read(field('per').value, false) : null;
+        const own = usesQuantity && !name ? read(field('quantity')?.value, true) : null;
+        const quantity = usesQuantity && name ? shared[name] : own;
+        const per = usesPer ? read(field('per').value, false) : null;
+        const sum = sums[block] ??= { value: whole(0), counted: 0 };
         let words = null, result = null;
-        if ([price, quantity, per].some(Number.isNaN)) words = 'not a number';
-        else if (kind === 'Percent' && incomplete.has(block)) words = 'row above';
-        else if (price === null) words = 'no price';
-        else if (counted && quantity === null) words = name ? 'no ' + name.toLowerCase() : 'no amount';
-        else if ((kind === 'Distance' || kind === 'Wear') && (per === null || per[0] === 0n))
-          words = kind === 'Wear' ? 'no lifetime' : 'no ' + unit + ' per litre';
-        else {
-          const above = sums[block]?.value ?? whole(0);
-          result = kind === 'PerDay' ? times(price, days)
-            : kind === 'PerMonth' ? times(price, whole(12))
-            : kind === 'PerYear' ? price
-            : kind === 'Usage' ? times(quantity, price)
-            : kind === 'Percent' ? over(times(above, price), whole(100))
-            : over(times(quantity, price), per);
+        if (price !== null || own !== null || per !== null) {
+          if ([price, quantity, per].some(Number.isNaN)) words = 'not a number';
+          else if (price === null) words = 'no price';
+          else if (usesQuantity && quantity === null) words = name ? 'no ' + name.toLowerCase() : 'no amount';
+          else if (usesPer && (per === null || per[0] === 0n)) words = kind === 'Wear' ? 'no lifetime' : 'no ' + unit + ' per litre';
+          else if (kind !== 'Percent' || sum.counted) {
+            result = kind === 'PerDay' ? times(price, days)
+              : kind === 'PerMonth' ? times(price, whole(12))
+              : kind === 'PerYear' ? price
+              : kind === 'Usage' ? times(quantity, price)
+              : kind === 'Percent' ? over(times(sum.value, price), whole(100))
+              : over(times(quantity, price), per);
+          }
         }
-        const sum = sums[block] ??= { value: whole(0), complete: true };
+        const cell = row.querySelector('[data-result]');
         if (result) {
           sum.value = plus(sum.value, result);
+          sum.counted++;
           total = plus(total, result);
-          show(row.querySelector('[data-result]'), euro(result));
-        } else {
-          sum.complete = complete = false;
-          incomplete.add(block);
+          counted++;
+          show(cell, euro(result));
+        } else if (words) {
+          incomplete++;
           const marked = document.createElement('span');
-          marked.className = 'short';
+          marked.className = form.dataset.refused ? 'short' : 'muted';
           marked.textContent = words;
-          row.querySelector('[data-result]').replaceChildren(marked);
+          cell.replaceChildren(marked);
+        } else {
+          show(cell, '<span class="muted">–</span>');
         }
       }
       for (const element of document.querySelectorAll('[data-sub]')) {
         const sum = sums[element.dataset.sub];
-        show(element, sum?.complete ? euro(sum.value) : '–');
+        show(element, sum?.counted ? euro(sum.value) : '–');
       }
-      show(document.querySelector('[data-year-total]'), complete ? euro(total) : '–');
-      show(document.querySelector('[data-month-total]'), complete ? euro(over(total, whole(12))) : '–');
+      show(document.querySelector('[data-year-total]'), counted ? euro(total) : '–');
+      show(document.querySelector('[data-month-total]'), counted ? euro(over(total, whole(12))) : '–');
+      const note = document.querySelector('[data-incomplete]');
+      note.hidden = incomplete === 0;
+      note.textContent = incomplete === 1 ? '1 row is not complete' : incomplete + ' rows are not complete';
     };
     const changed = e => {
       if (e.target.name?.startsWith('New.')) return;

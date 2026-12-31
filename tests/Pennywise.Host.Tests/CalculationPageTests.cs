@@ -126,20 +126,93 @@ public sealed class CalculationPageTests : IDisposable
     }
 
     [Fact]
-    public async Task An_empty_price_marks_the_row_and_Use_says_which_one_is_missing()
+    public async Task A_missing_price_marks_the_row_and_Use_says_which_one_is_missing()
     {
         var browser = await SignedIn();
         var id = Add("Power and gas", 201.50m);
         var rows = PowerAndGas.ToArray();
-        rows[1].Price = "";
+        rows[2].Price = "";
 
         var page = await Html(await Use(browser, id, "Power and gas", rows));
 
         Assert.Contains("Nothing is saved.", page);
-        Assert.Contains("<p>Gas, Network: the price is missing.</p>", page);
+        Assert.Contains("<p>Gas, Used: the price is missing.</p>", page);
         Assert.Single(Regex.Matches(page, "data-f=\"price\"[^>]*aria-invalid=\"true\""));
-        Assert.Contains("aria-label=\"Network, price\" aria-invalid=\"true\"", page);
+        Assert.Contains("aria-label=\"Used, price\" aria-invalid=\"true\"", page);
         Assert.Contains("<span class=\"short\">no price</span>", page);
+        Assert.Single(Line(id).Versions);
+    }
+
+    [Fact]
+    public async Task Empty_rows_for_solar_panels_are_left_out_of_the_sum_and_kept_for_later()
+    {
+        var browser = await SignedIn();
+        var id = Add("Power and gas", 201.50m);
+        var rows = PowerAndGas.ToArray();
+        rows[6] = rows[7] = ("", "", "");
+
+        var page = await Follow(browser, await Use(browser, id, "Power and gas", rows));
+
+        Assert.Equal(191.38m, Line(id).On(January)!.Amount);
+        Assert.Contains("<span data-year-total>€ 2.296<small>,55</small></span> per year", page);
+        Assert.Contains("data-incomplete hidden", page);
+        Assert.Equal(PowerAndGas.Length, Stored(id).Rows.Count);
+        Assert.Equal((null, null), (Stored(id).Rows[6].Price, Stored(id).Rows[6].Quantity));
+        var opened = Parse(await Page(browser, Address(id)));
+        Assert.Equal(("", ""), (opened["Rows[6].Price"], opened["Rows[6].Quantity"]));
+        Assert.Equal("", opened["Rows[7].Price"]);
+    }
+
+    [Fact]
+    public async Task A_usage_without_a_price_is_refused_at_that_field_and_everything_typed_stays()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Filled(browser, id, "Water", [("", "", ""), ("", "100", ""), ("", "", "")]);
+
+        var page = await Html(await Post(browser, id, fields, "use"));
+
+        Assert.Contains("<p>Water, Used: the price is missing.</p>", page);
+        Assert.DoesNotContain("Fixed charge: ", page);
+        Assert.Matches("aria-label=\"Used, price\" aria-invalid=\"true\" autofocus", page);
+        Assert.Single(Regex.Matches(page, " autofocus"));
+        Assert.Equal("100", Parse(page)["Rows[1].Quantity"]);
+        Assert.Contains("data-incomplete>1 row is not complete</span>", page);
+        Assert.Single(Line(id).Versions);
+    }
+
+    [Fact]
+    public async Task A_row_filled_in_half_is_muted_until_Use_and_the_totals_count_the_complete_rows()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Filled(browser, id, "Water", [("60", "", ""), ("", "100", ""), ("", "", "")]);
+
+        var page = await Html(await Post(browser, id, fields, "calculate"));
+
+        Assert.Contains("<span class=\"muted\">no price</span>", page);
+        Assert.DoesNotContain("class=\"short\"", page);
+        Assert.DoesNotContain("aria-invalid=\"true\"", page);
+        Assert.Contains("<span data-year-total>€ 60<small>,00</small></span>", page);
+        Assert.Contains("data-incomplete>1 row is not complete</span>", page);
+    }
+
+    [Fact]
+    public async Task An_empty_form_has_no_red_and_no_total_and_Use_says_what_to_fill_in()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+
+        var opened = await Page(browser, Address(id, "Water"));
+        var refused = await Html(await Post(browser, id, await Fields(browser, Address(id, "Water")), "use"));
+
+        Assert.DoesNotContain("class=\"short\"", opened);
+        Assert.DoesNotContain("aria-invalid=\"true\"", opened);
+        Assert.DoesNotContain("no price", opened);
+        Assert.Contains("<span data-year-total>–</span>", opened);
+        Assert.Contains("<p>Nothing is filled in yet.", refused);
+        Assert.DoesNotContain("class=\"short\"", refused);
+        Assert.Matches("aria-label=\"Fixed charge, price\" autofocus", refused);
         Assert.Single(Line(id).Versions);
     }
 
@@ -244,12 +317,27 @@ public sealed class CalculationPageTests : IDisposable
         Assert.Equal(("Tyres", "Cover"), (fields["Rows[0].Name"], fields["Rows[1].Name"]));
         fields = Parse(await Html(await Post(browser, id, fields, "up:1")));
         Assert.Equal(("Cover", "Tyres"), (fields["Rows[0].Name"], fields["Rows[1].Name"]));
-        fields = Parse(await Html(await Post(browser, id, fields, "remove:1")));
+        fields["Rows[0].Price"] = "10";
+        fields["Rows[1].Price"] = "300";
+        fields["Rows[1].PerUnit"] = "40.000";
+        fields["Shared[0].Value"] = "5.000";
+        var taken = await Html(await Post(browser, id, fields, "out:1"));
+        Assert.Contains("Tyres taken out", taken);
+        Assert.Contains("value=\"back:1\" aria-label=\"Undo, put Tyres back\">Undo</button>", taken);
+        Assert.DoesNotContain("<label class=\"shared\">", taken);
+        Assert.Contains("<span data-year-total>€ 120<small>,00</small></span>", taken);
 
-        Assert.Equal("Cover", fields["Rows[0].Name"]);
-        Assert.False(fields.ContainsKey("Rows[1].Name"));
-        Assert.False(fields.ContainsKey("Shared[0].Name"));
+        var back = Parse(await Html(await Post(browser, id, Parse(taken), "back:1")));
+        Assert.Equal(("300", "40.000", "5.000"),
+            (back["Rows[1].Price"], back["Rows[1].PerUnit"], back["Shared[0].Value"]));
         Assert.Single(Line(id).Versions);
+
+        var used = Parse(taken);
+        used["From"] = "2027-01-01";
+        await Post(browser, id, used, "use");
+
+        Assert.Equal(["Cover"], Stored(id).Rows.Select(row => row.Name));
+        Assert.Empty(Stored(id).Shared);
     }
 
     [Fact]
@@ -383,6 +471,7 @@ public sealed class CalculationPageTests : IDisposable
 
         Same(Shown(server), script.Opened);
         Same(Shown(typedServer), typedScript.Typed);
+        Assert.Equal(Regex.IsMatch(typedServer, "data-incomplete>"), typedScript.Incomplete.Length > 0);
         Assert.True(typedScript is { CalculateHidden: true, Unsaved: true });
     }
 
@@ -641,7 +730,7 @@ public sealed class CalculationPageTests : IDisposable
 
     private sealed record Amounts(List<string> Results, List<string> Subtotals, string Year, string Month);
 
-    private sealed record Scripted(Amounts Opened, Amounts Typed, bool CalculateHidden, bool Unsaved);
+    private sealed record Scripted(Amounts Opened, Amounts Typed, bool CalculateHidden, bool Unsaved, string Incomplete);
 
     private sealed class Clock : TimeProvider
     {

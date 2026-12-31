@@ -101,6 +101,7 @@ public sealed class BudgetWorkbookTests
                 new("Car", "Fuel", null, CalcKind.Distance, 1.95m, null, "km", 18m, shared),
                 new("Car", "Tyres", null, CalcKind.Wear, 320m, null, "km", 40000m, shared),
                 new("Car", "Tax", null, CalcKind.Percent, 9m, null, null, null, null),
+                new("Car", "Tyres for winter", null, CalcKind.Wear, null, null, "km", null, shared),
             ],
             new Dictionary<string, decimal> { [shared] = 5000m });
         var rhythm = months > 0 ? Rhythm.EveryMonths(months) : Rhythm.EveryWeeks(weeks);
