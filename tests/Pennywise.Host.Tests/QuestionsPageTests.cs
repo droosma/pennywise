@@ -561,6 +561,35 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Money_that_comes_in_asks_which_cost_it_pays_back_and_says_what_it_lowered()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Power and gas", 2400m);
+        await Import(browser, [.. Enumerable.Range(1, 4).Select(month =>
+            Row($"P{month}", $"01-{month:00}-2026", "40,00", Town)
+                .Replace("Afschrijvingen", "Bijschrijvingen").Replace("Termijn", "Power at home"))]);
+
+        var asked = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains("<h2>Which cost does this pay back?</h2>", asked);
+        Assert.Contains("<small class=\"where muted\">Wonen · pays a part of this cost</small>", asked);
+
+        var saved = await Answer(browser, Ids(), ("Lines", $"{line}"));
+
+        Assert.Contains("Saved: 4 payments lower the cost of Power and gas", saved);
+    }
+
+    [Fact]
+    public async Task Money_that_goes_out_does_not_ask_which_cost_it_pays_back()
+    {
+        var browser = await SignedIn();
+        AddLine("Water", 20m);
+        await Import(browser, Row("T1", "02-12-2026", "20,00", Town));
+
+        Assert.DoesNotContain("pay back", await Read(await browser.GetAsync(Page)));
+    }
+
+    [Fact]
     public async Task Without_a_fit_there_is_no_heading_and_the_search_is_there()
     {
         var browser = await SignedIn();

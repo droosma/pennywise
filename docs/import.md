@@ -145,6 +145,14 @@ When another rule also matches payments that went back to the questions, that ru
 
 `Transactions` (`/transacties`) shows the payments, the newest first, 50 on a page. Filter by `Budget line`, `From`, `Up to and including` and `Search` (the name, the description or the other account), and select `Show`. The total is of all payments that match, on all pages. With a filter on a budget line, only the part of a split payment on that line counts.
 
+### Money that comes back on a cost
+
+Somebody else can pay a part of a bill, for example an employer. Put that money on the line of the cost. In the question about it (`Which cost does this pay back?`), a cost line with a fitting name is under `Fits best`, with `pays a part of this cost`.
+
+With a filter on that line, and on the page of the line, Pennywise then shows `Paid`, `Came back` and `Own costs` (paid minus came back), and the budget of the same period. When nothing came back, it shows only `Paid`. The period is that of `From` and `Up to and including`. Without them, it starts in the month of the first payment and ends with this month. With a filter on a search, a rule or an account, there is no budget.
+
+A repayment is never the last payment of a bill, so it does not change what must stay in the bills account. A reserve fills up again with money that comes back. A `Refund` line has only its total.
+
 Each placed payment says who or what placed it: a person, a rule, or `Recognised as an own account`.
 
 To correct one, select `Place differently`, give the new answer and select `Save`. Only this payment moves. With `Always do this from now on`, the new rule replaces a rule with the same conditions, and places open payments. Other payments that are already placed stay where they are. When the rule that placed the payment before still exists and says something else, the page tells you, with a link to it.

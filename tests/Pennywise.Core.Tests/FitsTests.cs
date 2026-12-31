@@ -76,6 +76,19 @@ public sealed class FitsTests
             new Proposal(ProposalKind.Lines, [1], 60, "made up")));
     }
 
+    [Fact]
+    public void Money_that_comes_in_offers_the_cost_line_with_a_fitting_name_as_paying_a_part_of_it()
+    {
+        var back = Payment(-40m, "Charging the car at home");
+        var refund = Line(2, "Charging refund", 100m) with { Kind = LineKind.Refund };
+
+        var found = For(back, [Line(1, "Charging", 40m), refund]);
+
+        Assert.Equal(
+            [("Charging", "pays a part of this cost"), ("Charging refund", "the name fits")],
+            found.Select(fit => (fit.Name, fit.Why)));
+    }
+
     private static IReadOnlyList<Fit> For(BankTransaction payment, IReadOnlyList<BudgetLine> lines) =>
         Fits.For(Question(payment), lines, [], null);
 

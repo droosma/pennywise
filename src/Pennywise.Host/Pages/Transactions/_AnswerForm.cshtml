@@ -67,6 +67,10 @@ else
 {
 <p class="error" role="alert">@noLines</p>
 }
+@if (latest.Amount > 0 && choices.Any(choice => choice.LineIds.Any(host.IsCost)))
+{
+<h2>Which cost does this pay back?</h2>
+}
 @if (fits.Count > 0)
 {
 <h2>Fits best</h2>

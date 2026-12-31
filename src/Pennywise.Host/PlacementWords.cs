@@ -37,6 +37,19 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         : part.OtherAccountId is { } account ? $"Transfer, own account {Account(account)}"
         : $"Outside the budget: {part.Reason}";
 
+    public string? Lowered(SavedAnswer saved)
+    {
+        var parts = saved.Latest.Parts;
+        var lines = parts.Select(part => Lines.FirstOrDefault(line => line.Id == part.LineId)).OfType<BudgetLine>().ToList();
+        if (saved.Latest.Transaction.Amount <= 0 || lines.Count != parts.Count || !lines.All(line => LineCosts.IsCost(line.Kind)))
+            return null;
+
+        if (lines.Count == 1)
+            return lines[0].Part is { } part ? $"{lines[0].Name} ({part})" : lines[0].Name;
+
+        return lines.Select(line => line.Name).Distinct().ToList() is [var name] ? name : $"{lines.Count} lines";
+    }
+
     public static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     public static string Conditions(Rule rule)

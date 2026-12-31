@@ -58,7 +58,23 @@ else
 }
 <div class="sheet">
 <div class="total">
-<div class="row"><span class="name">@AnswerPageModel.Count(Model.List.Rows.Count)@(filter.LineId is { } chosen ? $" on {Model.Words.Line(chosen)}" : "")</span><strong>Total @Dutch.Euro(Model.List.Total)</strong></div>
+@{
+    var counted = AnswerPageModel.Count(Model.List.Rows.Count) + (filter.LineId is { } chosen ? $" on {Model.Words.Line(chosen)}" : "");
+}
+@if (Model.Costs is not { } costs)
+{
+<div class="row"><span class="name">@counted</span><strong>Total @Dutch.Euro(Model.List.Total)</strong></div>
+}
+else if (costs.CameBack == 0)
+{
+<div class="row"><span class="name">@counted</span><strong>Paid @Dutch.Euro(costs.Paid)</strong></div>
+}
+else
+{
+<div class="row"><span class="name">@counted</span></div>
+    await Html.RenderPartialAsync("/Pages/Shared/_Costs.cshtml",
+        new CostsShown(costs, filter.LineId!.Value, null, Model.WholeLine));
+}
 @if (filter.LineId is not null)
 {
 <p class="hint">Of a split payment, only the part on this budget line counts.</p>

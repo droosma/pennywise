@@ -6,7 +6,8 @@ using Pennywise.Data;
 namespace Pennywise.Host.Pages.Transactions;
 
 public sealed class IndexModel(
-    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices) : PageModel
+    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices,
+    TimeProvider time) : PageModel
 {
     public const int PageSize = 50;
 
@@ -19,6 +20,10 @@ public sealed class IndexModel(
     public PaymentFilter Filter { get; private set; } = new();
 
     public PaymentList List { get; private set; } = new([]);
+
+    public LineCosts? Costs { get; private set; }
+
+    public bool WholeLine => Filter is { RuleId: null, AccountId: null, Search: null };
 
     public bool Empty { get; private set; }
 
@@ -67,6 +72,8 @@ public sealed class IndexModel(
         var payments = store.Payments();
         Empty = payments.Count == 0;
         List = PaymentList.Of(payments, Filter);
+        if (Words.Lines.FirstOrDefault(known => known.Id == line) is { } chosen)
+            Costs = LineCosts.Of(List, chosen, from, until, BudgetForms.Today(time));
         Pages = Math.Max(1, (List.Rows.Count + PageSize - 1) / PageSize);
         Number = int.TryParse(pagina, out var page) ? Math.Clamp(page, 1, Pages) : 1;
     }

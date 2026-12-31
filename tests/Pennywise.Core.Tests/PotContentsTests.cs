@@ -188,6 +188,23 @@ public class PotContentsTests
         Assert.Equal(["Insurance", "Newspaper", "Local tax"], Pots.Contents(input, Today).ComingUp.Select(bill => bill.Name));
     }
 
+    [Fact]
+    public void Money_that_comes_back_on_a_yearly_bill_is_not_its_last_payment_and_changes_nothing_in_the_pot()
+    {
+        var input = Sample(balance: 5000) with
+        {
+            Lines = [Line(1, "Insurance", LineKind.Bill, 600)],
+            Payments = [Paid(1, new(2026, 3, 15), 600)],
+        };
+
+        var before = Pots.Contents(input, Today);
+        var after = Pots.Contents(input with { Payments = [.. input.Payments, Paid(1, new(2026, 5, 10), -100)] }, Today);
+
+        Assert.Equal(new DateOnly(2026, 3, 15), Assert.Single(after.BillLines).LastPaid);
+        Assert.Equal(before.BillLines, after.BillLines);
+        Assert.Equal((before.Bills, before.NoPurpose), (after.Bills, after.NoPurpose));
+    }
+
     private static PotInput Sample(decimal? balance) => new(
         Bills,
         balance is { } amount ? new Balance(1, Today, amount, "user") : null,

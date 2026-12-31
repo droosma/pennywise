@@ -443,3 +443,6 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
   .ledger.accounts .cap { display: none; }
   .ledger .open { padding-left: 8px; }
 }
+
+.row .when { flex: 1 1 0; }
+.row .when small { display: block; }
