@@ -902,6 +902,9 @@ section.notice { margin-bottom: 28px; }
 .bal .txmore { padding: 10px 12px 16px; background: var(--band); } .rows.small { margin: 8px 0 14px; border-top: 1px solid var(--rule); }
 .bal .moves { margin-bottom: 14px; }
 .year-sum { margin-bottom: 24px; }
+.bal .was, .bal .diff { text-align: right; } .bal.noyear .diff a { display: inline-flex; align-items: center; min-height: 44px; }
+.balh.left { min-height: 48px; border: 0; }
+.bal > summary .said { grid-column: 1; grid-row: 2; font-size: .8125rem; line-height: 1.3; color: var(--muted); } .bal.noyear .was { font-size: .8125rem; white-space: nowrap; }
 .years { margin: 0 0 20px; }
 form > .first { position: absolute; left: -9999px; }
 .rows > .fr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: center; min-height: 56px; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
@@ -999,3 +1002,5 @@ body:has(.savebar:not([hidden])) .outsave { display: none; }
 .meterchoose { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .meterchoose label { display: flex; align-items: center; gap: 8px; }
 #rows ~ form { margin-bottom: 24px; }
+
+@media (max-width: 44rem) { .bal > summary .said { grid-column: 1 / -1; } .bal.noyear > summary .was { display: block; grid-column: 1 / -1; grid-row: 3; } }

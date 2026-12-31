@@ -23,8 +23,6 @@ public sealed class IndexModel(
 
     public Notice? Notice { get; private set; }
 
-    public string? UndoKey { get; private set; }
-
     public long? Open { get; private set; }
 
     public bool Running => Overview.Year == BudgetForms.Today(time).Year;
@@ -32,9 +30,14 @@ public sealed class IndexModel(
     public void OnGet(int? jaar, long? open, string? melding, string? undo, string? fout)
     {
         Notice = fout == "verlopen" ? Notice.Expired : notices.Find(melding);
-        UndoKey = undos.Find(undo) is null ? null : undo;
         Open = open;
         Overview = counted.Overview(jaar, BudgetForms.Today(time));
+        if (Notice is not null && undos.Find(undo) is not null)
+            Notice = Notice with
+            {
+                Undo = new PostedUndo("/rekeningen?handler=Undo",
+                    new Dictionary<string, string> { ["key"] = undo!, ["jaar"] = $"{Overview.Year}" }),
+            };
         Naming = names.Read();
 
         var payments = store.Payments().ToDictionary(payment => payment.Id);
@@ -75,7 +78,7 @@ public sealed class IndexModel(
             return $"Undone: {text} is back.";
         });
 
-        return Said(new Notice([$"Removed: {text}, {Dutch.Euro(found.Balance.Amount)}."]), jaar, key, found.Balance.AccountId);
+        return Said(new Notice([$"Removed: {text}, {Dutch.BalanceText(found.Balance.Amount)}."]), jaar, key, found.Balance.AccountId);
     }
 
     public IActionResult OnPostUndo(string? key, int? jaar)

@@ -1,6 +1,17 @@
 # Balances of the accounts
 
-The page `Accounts` in the menu lists each own account with the balance on 1 January, the balance now and the difference. The last row adds up the accounts that have a balance. An account without a balance shows `Type a balance` and is not in the sum. When there is more than one year, you can choose the year.
+The page `Accounts` in the menu lists each own account with the balance on 1 January, the balance now and the difference. An account without a balance shows `Type a balance` and is not in the sum. When there is more than one year, you can choose the year.
+
+## Which accounts are in the year
+
+An account has a year only when its payments are known from 1 January until the date of its newest balance. This is so in one of these cases:
+
+- The statement of the account covers that time. A gap of at most 7 days at the start or the end does not count.
+- You typed a balance on 1 January, or at most 7 days before it, and a later balance. For a year that is over, the later balance must be at most 7 days before 31 December, or on 1 January after it.
+
+The large number and the row `Together` add up only these accounts. Each other account shows only the balance now, with `payments not known` and, for an account that can be imported, `Import`. The row `Not in the year` adds up these balances.
+
+The row of an account says when a part of its amount comes from transfers only, for example `payments from 1 March`, `statement until 27 November` or `transfers only since 1 July`.
 
 ## Type a balance
 

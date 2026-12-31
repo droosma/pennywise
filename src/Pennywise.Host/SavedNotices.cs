@@ -46,8 +46,10 @@ public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null
 
     public SplitShown? Split { get; init; }
 
-    public string? UndoUrl { get; init; }
+    public PostedUndo? Undo { get; init; }
 }
+
+public sealed record PostedUndo(string Url, IReadOnlyDictionary<string, string>? Fields = null);
 
 public sealed record PlacedAnswer(Payment Before, Payment AsSaved, Correction Correction);
 

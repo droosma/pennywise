@@ -187,7 +187,7 @@ public sealed class PlaceModel(
             : null;
         var key = notices.Add(new Notice(text, link)
         {
-            UndoUrl = undo,
+            Undo = undo is null ? null : new PostedUndo(undo),
             Split = parts.Count > 1
                 ? new SplitShown(parts.Select(part => (Words.BelongsPersonFirst(part), part.Amount)).ToList(), change)
                 : null,

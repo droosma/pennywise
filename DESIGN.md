@@ -109,6 +109,7 @@ A new monthly deposit counts from the first day of the next month. The app says 
 - A balance counts as the balance at the end of that day.
 - **A second balance is a check:** the difference between typed and counted is shown as `€ 12,40 has no payment`. The newest typed balance counts from its date on; nothing is changed to make it fit.
 - `Accounts` shows for each account and together: 1 January, now, and the difference. So the owner sees how the year went, also for the year that is running, from one typed balance.
+- **An account has a year only when its payments are known** from 1 January until the date of its newest balance: its statement covers that time, or a balance is typed on or just before 1 January and a later one. A year that is over needs the later one at its end. An account without a year shows only `now` and is not in the sum of the year.
 - The start page uses the counted balance and says from when it is.
 
 ### No settings page

@@ -346,6 +346,7 @@ public static class Household
             var halfway = _first.AddMonths(6);
             var counted = BalanceCount.On([new Balance(bills.Id, today, 5180.45m, UserId)], history, halfway)!.Amount;
             _balances.Add(new Balance(bills.Id, halfway, counted - 12.40m, UserId));
+            AddNewYearBalances([(accounts[JointAccount], 5940.10m), (bills.Id, 5180.45m)]);
 
             var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-6);
             var reserves = new (string Name, string Owner, decimal Amount)[]
@@ -357,6 +358,19 @@ public static class Household
                 reserves.ToDictionary(reserve => Id(reserve.Name, reserve.Owner),
                     reserve => new ReserveStart(start, reserve.Amount)),
                 new Dictionary<long, int?>()), _balances.Revision);
+        }
+
+        private void AddNewYearBalances(IReadOnlyList<(long Account, decimal Now)> balances)
+        {
+            var newYear = new DateOnly(today.Year - 1, 12, 31);
+            var accounts = _transactions.Accounts();
+            foreach (var (id, now) in balances)
+            {
+                var account = accounts.Single(account => account.Id == id);
+                var history = AccountHistory.Of(account, accounts, _transactions.Payments(), _transactions.Files()[id]);
+                var then = BalanceCount.On([new Balance(id, today, now, UserId)], history, newYear)!.Amount;
+                _balances.Add(new Balance(id, newYear, then, UserId));
+            }
         }
 
         private void AddCalculations()

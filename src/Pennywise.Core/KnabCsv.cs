@@ -16,6 +16,12 @@ public static partial class KnabCsv
         "Tegenrekeninghouder", "Betaalwijze", "Omschrijving", "Machtigingsnummer", "Incassant ID", "Referentie",
     ];
 
+    public static bool Reads(string accountNumber)
+    {
+        var number = Account.Normalize(accountNumber);
+        return !Iban().IsMatch(number) || number[4..8] == "KNAB";
+    }
+
     public static KnabResult Read(TextReader reader)
     {
         var records = Records(reader.ReadToEnd().TrimStart('\uFEFF')).ToList();
@@ -57,6 +63,9 @@ public static partial class KnabCsv
 
         return new KnabResult(transactions, errors, records.Count - 1 >= ExportLimit);
     }
+
+    [GeneratedRegex("^[A-Z]{2}[0-9]{2}[A-Z]{4}[0-9]+$")]
+    private static partial Regex Iban();
 
     private static KnabResult Refused(int row, string message, IReadOnlyList<string>? named = null) => new([], [new RowError(row, message, named)], false);
 
