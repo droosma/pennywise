@@ -253,7 +253,7 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 
 - A payment has a **title** and one line below it. The original text is always there, behind `What the bank says`.
 - The user can give a company a name, `Call this: Insurance package`. It is kept with the creditor id, or with the account number when there is none, and is used everywhere from then on.
-- Without such a name the app makes one from the text: words without codes, references, collection numbers, mandate numbers and postal codes. A date becomes `due 1 December`. When nothing readable is left: `Direct debit of <creditor id>`.
+- Without such a name the app makes one from the text: words without codes, references, collection numbers, mandate numbers and postal codes. Filler is left out too: web addresses and the sentence that only points to one, a label without a value at the end, and a jumble of letters, digits and signs. A name of the household is also recognised by initials and surname, and in a direct debit by the surname alone. A date becomes `due 1 December`. When nothing readable is left: `Direct debit of <creditor id>`.
 - The search looks in the original text too.
 
 ### Details behind an amount

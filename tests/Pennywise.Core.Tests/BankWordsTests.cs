@@ -38,10 +38,62 @@ public sealed class BankWordsTests
     [InlineData("Sam Voorbeeld", "Water")]
     [InlineData("Hr S Voorbeeld en Noor", "Water")]
     [InlineData("Hr S Voorbeeld en/of Mw Noor", "Water")]
-    [InlineData("Voorbeeld", "Voorbeeld")]
+    [InlineData("S. Voorbeeld", "Water")]
+    [InlineData("S.A. Voorbeeld", "Water")]
+    [InlineData("Voorbeeld", "Water")]
+    [InlineData("T. Voorbeeld", "T. Voorbeeld")]
     [InlineData("Voorbeeld Water", "Voorbeeld Water")]
+    [InlineData("Voorbeeld Schilders", "Voorbeeld Schilders")]
     public void Only_the_name_of_somebody_of_the_household_is_replaced(string name, string title) =>
         Assert.Equal(title, BankWords.Of(DirectDebit(name, "Water"), Household).Title);
+
+    [Theory]
+    [InlineData("S. Voorbeeld", "Water")]
+    [InlineData("S.A. Voorbeeld", "Water")]
+    [InlineData("Voorbeeld", "Voorbeeld")]
+    public void A_transfer_is_of_the_household_by_initials_but_not_by_the_surname_alone(string name, string title) =>
+        Assert.Equal(title, BankWords.Of(
+            DirectDebit(name, "Water") with { Method = "Overboeking", Mandate = "", CreditorId = "" }, Household).Title);
+
+    [Theory]
+    [InlineData("Termijnbetaling. Kijk voor meer uitleg op https //voorbeeld.nl/uitleg", "Termijnbetaling")]
+    [InlineData("Nota T/m meer info www.voorbeeld.nl", "Nota")]
+    [InlineData("Nota https://voorbeeld.nl/uitleg?id=1", "Nota")]
+    [InlineData("Nota voorbeeld.nl", "Nota")]
+    [InlineData("Nota voorbeeld .nl/uitleg", "Nota")]
+    [InlineData("Nota www. voorbeeld. nl/uitleg", "Nota")]
+    [InlineData("Nota www.voor beeld.nl", "Nota")]
+    [InlineData("Nota https: // www .voorbeeld .nl", "Nota")]
+    [InlineData("Nota zie https://voorb", "Nota")]
+    [InlineData("Nota kijk op www.voorb", "Nota")]
+    [InlineData("Nota meer info www", "Nota")]
+    [InlineData("Nota voor meer informatie: www.voorbeeld.nl", "Nota")]
+    [InlineData("Nota (www.voorbeeld.nl)", "Nota")]
+    [InlineData("Nota. Zie voor de voorwaarden www.voorbeeld.nl. Water", "Nota. Water")]
+    [InlineData("Kijk voor uw verbruik in de app. Water", "Water")]
+    [InlineData("Nota levering Adres", "Nota levering")]
+    [InlineData("Nota Periode: 01-12-2026 t/m 31-12-2026", "Nota")]
+    [InlineData("Nota Periode T/m", "Nota")]
+    [InlineData("Adreswijziging", "Adreswijziging")]
+    [InlineData("TermijnfactuurMRT", "Termijnfactuur mrt")]
+    [InlineData("Termijnfactuur Voorbeeldmrt", "Termijnfactuur Voorbeeldmrt")]
+    [InlineData("Abonnement AB?CDE12fGh3", "Abonnement")]
+    [InlineData("Abonnement A4-formaat, klaar?", "Abonnement A4-formaat, klaar?")]
+    public void Filler_of_the_bank_is_left_out_of_the_words_and_stays_in_the_original(string text, string words)
+    {
+        var payment = DirectDebit("S.A. Voorbeeld", text);
+
+        Assert.Equal(words, BankWords.Words(payment));
+        Assert.Equal(text, BankWords.Of(payment, Household).Original);
+    }
+
+    [Theory]
+    [InlineData("S.A. Voorbeeld", "Termijnbetaling www.voorbeeld.nl", "Termijnbetaling")]
+    [InlineData("S.A. Voorbeeld", "www.voorbeeld.nl", "Direct debit of NL00ZZZ000000000000")]
+    [InlineData("Voorbeeldmrt", "https://voorbeeld.nl", "Voorbeeldmrt")]
+    [InlineData("Voorbeeld Schilders", "Onderhoud", "Voorbeeld Schilders")]
+    public void A_direct_debit_is_titled_after_filler_is_left_out(string name, string text, string title) =>
+        Assert.Equal(title, BankWords.Of(DirectDebit(name, text), Household).Title);
 
     [Fact]
     public void A_shop_keeps_its_name_and_the_words_are_the_line()
