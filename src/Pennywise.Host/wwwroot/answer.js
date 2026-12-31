@@ -15,6 +15,10 @@
     }
     if (!find) continue;
     find.closest('label').hidden = false;
+    const name = pick => plain(pick.querySelector(':scope > span').textContent).trim();
+    // What Enter takes: a line with exactly this name, then a name that starts with it, then a name that has it, and only then a line whose person or group has it.
+    const rank = (pick, text, words) => name(pick) === text ? 0 : name(pick).startsWith(text) ? 1 : words.every(w => name(pick).includes(w)) ? 2 : 3;
+    let first = null;
     find.addEventListener('input', () => {
       const words = plain(find.value).split(/\s+/).filter(Boolean);
       chooser.classList.toggle('searching', words.length > 0);
@@ -39,12 +43,15 @@
       }
       for (const group of chooser.querySelectorAll('.pg')) group.hidden = ![...group.querySelectorAll('.pick1')].some(p => !p.hidden);
       none.hidden = !words.length || seen > 0;
+      first = !words.length ? null : picks.filter(p => !p.hidden)
+        .map(p => [rank(p, words.join(' '), words), p])
+        .reduce((best, next) => !best || next[0] < best[0] ? next : best, null)?.[1] ?? null;
+      for (const pick of picks) pick.classList.toggle('at', pick === first);
     });
     find.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
-      const first = picks.find(p => !p.hidden);
-      if (!first || !find.value.trim()) return;
+      if (!first) return;
       const input = first.querySelector('input');
       const chosen = input ? input.checked : chooser.classList.contains('multi') && first.classList.contains('on');
       if (!chosen) (input ?? first).click();
