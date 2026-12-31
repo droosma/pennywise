@@ -22,3 +22,9 @@ CREATE TABLE meter_link(
     minus_id INTEGER REFERENCES meter(id),
     PRIMARY KEY (line_id, block, row_name)
 );
+
+CREATE TABLE reading_removed(
+    reading_id INTEGER PRIMARY KEY REFERENCES reading(id),
+    user_id    TEXT NOT NULL,
+    removed_at TEXT NOT NULL
+);

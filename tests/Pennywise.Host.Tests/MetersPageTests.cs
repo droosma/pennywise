@@ -246,6 +246,151 @@ public sealed class MetersPageTests : IDisposable
         Assert.DoesNotContain("At this rate", page);
     }
 
+    [Fact]
+    public async Task A_row_of_one_meter_less_another_shows_the_difference_and_its_expectation()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var used = Connected(line, (Today.AddYears(-1), 1000), (Today, 3000));
+        var back = Store.Add("Gas back", "m³");
+        Store.AddReadings([new Reading(back, Today.AddYears(-1), 100), new Reading(back, Today, 600)], User);
+        Store.Connect(line, "Gas", "Used", used, back);
+
+        var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
+
+        Assert.Contains("last 12 months: 1.500 m³", page);
+        Assert.Contains("At this rate it will be 1.500 m³: € 40,00 more per month", page);
+    }
+
+    [Fact]
+    public async Task With_one_reading_of_the_second_meter_the_row_says_that_both_need_more()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var used = Connected(line, (Today.AddYears(-1), 1000), (Today, 3000));
+        var back = Store.Add("Gas back", "m³");
+        Store.AddReadings([new Reading(back, Today, 600)], User);
+        Store.Connect(line, "Gas", "Used", used, back);
+
+        var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
+
+        Assert.Contains("not enough readings of both meters yet", page);
+        Assert.DoesNotContain("At this rate", page);
+    }
+
+    [Fact]
+    public async Task A_meter_with_another_unit_is_not_offered_and_not_connected_to_a_row()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        Store.Add("Gas", "m³");
+        var power = Store.Add("Power", "kWh");
+
+        var page = await Read(browser, Page);
+        var response = await Connect(browser, line, power.ToString(), "");
+
+        Assert.DoesNotContain($"<option value=\"{power}\">Power</option>", page);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(Store.Links());
+    }
+
+    [Fact]
+    public async Task A_connected_meter_with_another_unit_than_the_row_shows_no_usage()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var power = Store.Add("Power", "kWh");
+        Store.AddReadings([new Reading(power, Today.AddYears(-1), 0), new Reading(power, Today, 2000)], User);
+        Store.Connect(line, "Gas", "Used", power, null);
+
+        var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
+
+        Assert.DoesNotContain("last 12 months", page);
+        Assert.DoesNotContain("At this rate", page);
+    }
+
+    [Fact]
+    public async Task Two_rows_with_one_name_and_other_units_are_one_row_to_connect()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        Budget.UseCalculation(line,
+            new Calculation(
+                [
+                    new CalcRow("Gas", "Used", null, CalcKind.Usage, 1.20m, 1100, "m³", null, null),
+                    new CalcRow("Gas", "Used", null, CalcKind.Usage, 0.40m, 100, "kWh", null, null),
+                ],
+                new Dictionary<string, decimal>()),
+            Rhythm.Monthly, new DateOnly(2027, 2, 1), User);
+        var gas = Store.Add("Gas", "m³");
+
+        var page = await Read(browser, Page);
+        await Follow(browser, await Connect(browser, line, gas.ToString(), ""));
+
+        Assert.Single(Regex.Matches(page, "name=\"rows\\[\\d+\\]\\.Row\""));
+        Assert.Equal(gas, Assert.Single(Store.Links()).MeterId);
+    }
+
+    [Fact]
+    public async Task A_removed_reading_no_longer_counts_stays_away_after_an_import_and_Undo_puts_it_back()
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+        Store.AddReadings([new Reading(gas, new DateOnly(2027, 3, 3), 12000)], User);
+        var id = Store.Entered().Single().Id;
+
+        var removed = await Remove(browser, id);
+        var told = await Follow(browser, removed);
+
+        Assert.Contains("Removed: Gas, 12.000 m³ on 3 March 2027.", told);
+        Assert.Empty(Store.Readings()[gas]);
+
+        var imported = await Follow(browser, await Import(browser, "date;meter;reading\n2027-03-03;Gas;12.000\n"));
+        Assert.Contains("0 readings added, 0 already there. 1 reading removed before, not added again.", imported);
+
+        var key = Regex.Match(told, "name=\"key\" value=\"([^\"]+)\"").Groups[1].Value;
+        var undone = await Follow(browser,
+            await TemporaryHost.Submit(browser, Page, $"{Page}?handler=Undo", ("key", key)));
+
+        Assert.Contains("Undone: Gas, 12.000 m³ on 3 March 2027 is back.", undone);
+        Assert.Single(Store.Readings()[gas]);
+    }
+
+    [Fact]
+    public async Task A_reading_that_keeps_a_later_one_from_being_lower_stays()
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+        Store.AddReadings(
+            [
+                new Reading(gas, new DateOnly(2027, 1, 1), 5000),
+                new Reading(gas, new DateOnly(2027, 2, 1), 12, true),
+                new Reading(gas, new DateOnly(2027, 3, 1), 40),
+            ], User);
+
+        var page = await Text(await Remove(browser, Store.Entered()[1].Id));
+
+        Assert.Contains("Without this reading, the one of 1 March 2027 is lower: 40.", page);
+        Assert.Equal(3, Store.Readings()[gas].Count());
+    }
+
+    [Theory]
+    [InlineData(null, "Choose a file first.")]
+    [InlineData(1024 * 1024 + 1, "This file is larger than 1 MB, so nothing is saved.")]
+    public async Task A_missing_or_too_large_file_saves_nothing(int? size, string message)
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+
+        var page = await Text(await Import(browser, size is { } length ? new string('x', length) : null));
+
+        Assert.Contains(message, page);
+        Assert.Empty(Store.Readings()[gas]);
+    }
+
+    private Task<HttpResponseMessage> Remove(HttpClient browser, long id) =>
+        TemporaryHost.Submit(browser, Page, $"{Page}?handler=Remove", ("id", id.ToString()));
+
     private long Connected(long line, params (DateOnly Date, decimal Value)[] readings)
     {
         var gas = Store.Add("Gas", "m³");
@@ -284,15 +429,14 @@ public sealed class MetersPageTests : IDisposable
         TemporaryHost.Submit(browser, Page, $"{Page}?handler=Connect", ("rows[0].Line", line.ToString()),
             ("rows[0].Block", "Gas"), ("rows[0].Row", "Used"), ("rows[0].Meter", meter), ("rows[0].Minus", minus));
 
-    private static async Task<HttpResponseMessage> Import(HttpClient browser, string file)
+    private static async Task<HttpResponseMessage> Import(HttpClient browser, string? file)
     {
         var html = await browser.GetStringAsync(Page);
         var token = Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
-        var form = new MultipartFormDataContent
-        {
-            { new StringContent(token), "__RequestVerificationToken" },
-            { new StringContent(file), "file", "meters.csv" },
-        };
+        var form = new MultipartFormDataContent { { new StringContent(token), "__RequestVerificationToken" } };
+        if (file is not null)
+            form.Add(new StringContent(file), "file", "meters.csv");
+
         return await browser.PostAsync($"{Page}?handler=Import", form);
     }
 

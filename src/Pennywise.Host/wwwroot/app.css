@@ -993,6 +993,7 @@ body:has(.savebar:not([hidden])) .outsave { display: none; }
 .meterlist > div { padding: 8px 12px; border-bottom: 1px solid var(--rule); }
 .meterlist summary { min-height: 44px; padding-top: 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .meterlist table { border-collapse: collapse; } .meterlist td { padding: 2px 16px 2px 0; }
+.meterlist td button { white-space: nowrap; }
 .meterlist .counted { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
 .counted p { margin: 0; } .counted p a { display: inline-flex; align-items: center; min-height: 44px; }
 .meterchoose { display: flex; flex-wrap: wrap; gap: 8px 16px; }
