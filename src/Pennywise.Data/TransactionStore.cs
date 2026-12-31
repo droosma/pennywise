@@ -199,6 +199,12 @@ public sealed partial class TransactionStore(Database database)
                 throw new InvalidOperationException(
                     $"Nothing is imported from {fileName}. Add these accounts first: {string.Join(", ", unknown)}.");
 
+            foreach (var file in transactions.GroupBy(row => row.Account))
+                Execute(connection, transaction,
+                    "INSERT OR IGNORE INTO statement_period(account_id, first_date, last_date) VALUES ($account, $first, $last)",
+                    ("$account", accounts[file.Key]), ("$first", Text(file.Min(row => row.Date))),
+                    ("$last", Text(file.Max(row => row.Date))));
+
             long? importId = null;
             var added = new List<StoredTransaction>();
             var known = new List<BankTransaction>();
@@ -632,7 +638,8 @@ public sealed partial class TransactionStore(Database database)
     {
         using var connection = database.Open();
         using var command = Command(connection, null,
-            "SELECT account_id, min(date), max(date) FROM bank_transaction GROUP BY account_id, import_id");
+            "SELECT account_id, min(date), max(date) FROM bank_transaction GROUP BY account_id, import_id " +
+            "UNION SELECT account_id, first_date, last_date FROM statement_period");
         using var reader = command.ExecuteReader();
         var files = new List<(long Account, Period Period)>();
         while (reader.Read())

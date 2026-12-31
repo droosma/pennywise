@@ -15,6 +15,8 @@ A balance counts as the balance at the end of that day. Pennywise adds the payme
 - Where the statement does not cover the period, or has a gap, Pennywise uses the transfers in the other statements there, and names the gap.
 - Of two balances of one date, the one that you typed last counts.
 
+An open row says from which typed balance the newest amount is counted, and from which the 1 January amount is counted. When that is a balance of an earlier year, the statement must also cover the time since then, or the row names what is missing. Pennywise keeps the first and last date of each imported file for this. A time without payments inside one file is not a gap.
+
 ## A second balance
 
 A second balance is a check. When it differs from the count, the row says how much has no payment. Pennywise counts on from the typed balance and changes nothing to make it fit.

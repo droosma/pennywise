@@ -308,6 +308,35 @@ public sealed partial class PotPageTests : IDisposable
         Assert.Contains("Passport</a> <small class=\"when\">March 2028</small>", page);
     }
 
+    [Fact]
+    public async Task A_balance_of_an_account_without_a_statement_says_what_is_not_in_it()
+    {
+        var browser = await SignedIn();
+        Account();
+        Line("Insurance", LineKind.Bill, 600);
+        Balance(5000, Today.AddDays(-30));
+
+        var page = await Get(browser);
+
+        Assert.Contains("There is no statement of this account for this period. Pennywise counts the transfers that the " +
+            "other statements show, so interest and other payments are not in it.", page);
+    }
+
+    [Fact]
+    public async Task A_gap_in_the_statements_is_named_on_the_start_page()
+    {
+        var browser = await SignedIn();
+        Account();
+        Line("Insurance", LineKind.Bill, 600);
+        Balance(5000, new(2025, 12, 31));
+        Import(new(2026, 1, 5), 10);
+        Import(new(2026, 12, 28), 10);
+
+        var page = await Get(browser);
+
+        Assert.Contains("The statement has no payments from 5 January 2026 to 28 December 2026.", page);
+    }
+
     private Dictionary<string, long> Sample()
     {
         Account();

@@ -61,10 +61,10 @@ public sealed class IndexModel(
         }).ToList();
     }
 
-    public IActionResult OnPostRemove(long id)
+    public IActionResult OnPostRemove(long id, int? jaar)
     {
         if (balances.Typed().FirstOrDefault(typed => typed.Id == id) is not { } found)
-            return Said(new Notice(["This balance is already removed. Nothing is changed."]));
+            return Said(new Notice(["This balance is already removed. Nothing is changed."]), jaar);
 
         var name = store.Accounts().Single(account => account.Id == found.Balance.AccountId).Name;
         var text = $"the balance of {name} of {Dutch.Date(found.Balance.Date)}";
@@ -75,20 +75,20 @@ public sealed class IndexModel(
             return $"Undone: {text} is back.";
         });
 
-        return Said(new Notice([$"Removed: {text}, {Dutch.Euro(found.Balance.Amount)}."]), key, found.Balance.AccountId);
+        return Said(new Notice([$"Removed: {text}, {Dutch.Euro(found.Balance.Amount)}."]), jaar, key, found.Balance.AccountId);
     }
 
-    public IActionResult OnPostUndo(string? key)
+    public IActionResult OnPostUndo(string? key, int? jaar)
     {
         if (undos.Find(key) is not { } undo)
-            return Said(new Notice(["This can no longer be undone here. Nothing is changed."]));
+            return Said(new Notice(["This can no longer be undone here. Nothing is changed."]), jaar);
 
         undos.Remove(key!);
-        return Said(new Notice([undo()]));
+        return Said(new Notice([undo()]), jaar);
     }
 
-    private RedirectToPageResult Said(Notice notice, string? undo = null, long? open = null) =>
-        RedirectToPage(new { melding = notices.Add(notice), undo, open });
+    private RedirectToPageResult Said(Notice notice, int? jaar, string? undo = null, long? open = null) =>
+        RedirectToPage(new { jaar, melding = notices.Add(notice), undo, open });
 
     private static string Name(IReadOnlyDictionary<string, string> who, string userId) =>
         who.GetValueOrDefault(userId) is { Length: > 0 } name ? name : userId;

@@ -19,6 +19,7 @@
 <form class="tools" method="post" action="/rekeningen?handler=Undo">
 @Html.AntiForgeryToken()
 <input type="hidden" name="key" value="@undoKey">
+<input type="hidden" name="jaar" value="@overview.Year">
 <button class="plain">Undo</button>
 </form>
 }
@@ -67,7 +68,8 @@ else
 <details class="bal" id="account-@account.Id" open="@(Model.Open == account.Id)">
 <summary><span class="nm">@account.Name<small>@row.Role</small></span><span class="n was">@Dutch.Amount(year.Start!.Amount)</span><span class="n now">@Dutch.Amount(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span></summary>
 <div class="txmore">
-<p>@BalanceWords.Counted(now, year.Payments.Count, year.Transfers.Count)</p>
+<p>@BalanceWords.Counted(now)</p>
+<p>@BalanceWords.Counted(year.Start!, "1 January is counted")</p>
 @foreach (var said in BalanceWords.Statement(year.Coverage))
 {
 <p>@said</p>
@@ -84,7 +86,7 @@ else if (check.Counted is { } expected)
     {<text>, as counted</text>}
     else
     {<text>, counted @Dutch.Euro(expected), so @Dutch.Euro(Math.Abs(check.Unexplained)) has no payment</text>}
-}</small></span><span class="f"><span class="n">@Dutch.Amount(check.Typed.Amount)</span><form method="post" action="/rekeningen?handler=Remove">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@typed.Id"><button class="plain" aria-label="Remove the balance of @Dutch.Date(check.Typed.Date)">Remove</button></form></span></div>
+}</small></span><span class="f"><span class="n">@Dutch.Amount(check.Typed.Amount)</span><form method="post" action="/rekeningen?handler=Remove">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@typed.Id"><input type="hidden" name="jaar" value="@overview.Year"><button class="plain" aria-label="Remove the balance of @Dutch.Date(check.Typed.Date)">Remove</button></form></span></div>
 }
 </div>
 @if (row.Transfers.Count > 0)
