@@ -69,6 +69,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         if (_lines.SingleOrDefault(other => other.Id == form.Line) is not { } line)
             return Missing();
 
+        form = Sent(line, form);
         OpenGroups.UnionWith(form.Open);
         var errors = new Dictionary<string, string>();
         var (group, name) = ReadPlace(line, form, errors);
@@ -187,6 +188,16 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         return Back(now, open, notices.Add(notice));
     }
 
+    private RowForm Sent(BudgetLine line, RowForm form)
+    {
+        if (!form.Dragged)
+            return form;
+
+        var stored = Stored(line, DefaultFrom(line));
+        (stored.Group, stored.Seen, stored.Open) = (form.Group, form.Seen, form.Open);
+        return stored;
+    }
+
     private (PotChange? Saved, string Missed) TrySave(PotSettings? pot, long seen)
     {
         try
@@ -245,6 +256,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         if (_lines.SingleOrDefault(other => other.Id == form.Line) is not { } line)
             return Missing();
 
+        form = Sent(line, form);
         OpenGroups.UnionWith(form.Open);
         var errors = new Dictionary<string, string>();
         var (group, name) = ReadPlace(line, form, errors);
