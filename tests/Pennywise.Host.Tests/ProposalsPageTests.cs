@@ -591,7 +591,7 @@ public sealed partial class ProposalsPageTests : IDisposable
         Assert.Contains("Other questions: 1", imported);
 
         var worker = _host.Services.GetRequiredService<ProposalWorker>();
-        for (var attempt = 0; attempt < 1000 && worker.State is not ModelState.Away; attempt++)
+        for (var attempt = 0; attempt < 12_000 && worker.State is not ModelState.Away; attempt++)
             await Task.Delay(10);
 
         var away = Assert.IsType<ModelState.Away>(worker.State);

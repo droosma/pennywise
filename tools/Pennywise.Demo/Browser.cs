@@ -13,43 +13,26 @@ public sealed record Measured(string Path, int Status, int Width, int ScrollWidt
 
 public sealed class Browser : IAsyncDisposable
 {
-    private const string Measure = """
-        (() => {
-          const texts = [];
-          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            const text = node.textContent.replace(/\s+/g, ' ').trim();
-            const parent = node.parentElement;
-            if (text && !parent.closest('script, style, template, option, noscript')
-                && parent.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }))
-              texts.push(text);
-          }
-          const page = document.documentElement;
-          return {
-            path: location.pathname + location.search,
-            status: performance.getEntriesByType('navigation')[0].responseStatus,
-            scrollWidth: page.scrollWidth,
-            height: page.scrollHeight,
-            texts
-          };
-        })()
-        """;
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(120);
+
+    private const string Listening = "DevTools listening on ";
+
+    private const string Mouse =
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
+    private const int OutputKept = 50;
 
     private readonly Process _process;
     private readonly DirectoryInfo _profile;
-    private readonly ClientWebSocket _socket = new();
-    private readonly CancellationTokenSource _timeout = new();
-    private readonly List<string> _events = [];
-    private string? _session;
-    private int _last;
+    private readonly Queue<string> _output = new();
+    private readonly TaskCompletionSource<Uri> _address = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private Browser(Process process, DirectoryInfo profile) => (_process, _profile) = (process, profile);
 
-    public TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(120);
-
-    public static string Executable()
+    private static string Installed()
     {
-        var chosen = Environment.GetEnvironmentVariable("PENNYWISE_CHROMIUM");
+        var chosen = Environment.GetEnvironmentVariable("PENNYWISE_CHROMIUM")
+            ?? Environment.GetEnvironmentVariable("CHROME_PATH");
         if (!string.IsNullOrWhiteSpace(chosen))
             return chosen;
 
@@ -73,26 +56,136 @@ public sealed class Browser : IAsyncDisposable
                 "There is no Chromium on this computer. Install it, or set PENNYWISE_CHROMIUM to its path.");
     }
 
-    public static async Task<Browser> Start()
+    public static async Task<Browser> Start(string? executable = null)
     {
+        executable ??= Installed();
         var profile = Directory.CreateTempSubdirectory("pennywise-chromium-");
-        var start = new ProcessStartInfo(Executable()) { RedirectStandardError = true, RedirectStandardOutput = true };
+        var start = new ProcessStartInfo(executable) { RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (var argument in new[]
         {
-            "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-            "--remote-debugging-port=0", $"--user-data-dir={profile.FullName}", "about:blank",
+            "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars",
+            "--no-first-run", Mouse, "--remote-debugging-port=0", $"--user-data-dir={profile.FullName}", "about:blank",
         })
             start.ArgumentList.Add(argument);
 
         var browser = new Browser(Process.Start(start)!, profile);
         try
         {
-            await browser.Connect();
+            await browser.Listen();
             return browser;
         }
         catch
         {
             await browser.DisposeAsync();
+            throw;
+        }
+    }
+
+    public async Task<Tab> NewTab() => await Tab.Open(await _address.Task);
+
+    public async ValueTask DisposeAsync()
+    {
+        _process.Kill(entireProcessTree: true);
+        await _process.WaitForExitAsync();
+        _process.Dispose();
+        try
+        {
+            _profile.Delete(recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private async Task Listen()
+    {
+        var closed = Task.WhenAll(Read(_process.StandardError), Read(_process.StandardOutput));
+        var ended = _process.WaitForExitAsync();
+        var first = await Task.WhenAny(_address.Task, ended, Task.Delay(Patience));
+        if (first == ended)
+            await Task.WhenAny(_address.Task, closed, Task.Delay(TimeSpan.FromSeconds(2)));
+        if (_address.Task.IsCompleted)
+            return;
+
+        var why = first == ended
+            ? $"it ended with exit code {_process.ExitCode}"
+            : $"it gave no address in {Patience.TotalSeconds} seconds";
+        string output;
+        lock (_output)
+            output = string.Join('\n', _output);
+        throw new InvalidOperationException($"Chromium did not start, {why}:\n{output}");
+    }
+
+    private async Task Read(StreamReader stream)
+    {
+        try
+        {
+            while (await stream.ReadLineAsync() is { } line)
+            {
+                lock (_output)
+                {
+                    _output.Enqueue(line);
+                    if (_output.Count > OutputKept)
+                        _output.Dequeue();
+                }
+
+                if (line.StartsWith(Listening, StringComparison.Ordinal))
+                    _address.TrySetResult(new Uri(line[Listening.Length..]));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+        }
+    }
+}
+
+public sealed class Tab : IAsyncDisposable
+{
+    private const string Measure = """
+        (() => {
+          const texts = [];
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const text = node.textContent.replace(/\s+/g, ' ').trim();
+            const parent = node.parentElement;
+            if (text && !parent.closest('script, style, template, option, noscript')
+                && parent.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }))
+              texts.push(text);
+          }
+          const page = document.documentElement;
+          return {
+            path: location.pathname + location.search,
+            status: performance.getEntriesByType('navigation')[0].responseStatus,
+            scrollWidth: page.scrollWidth,
+            height: page.scrollHeight,
+            texts
+          };
+        })()
+        """;
+
+    private readonly ClientWebSocket _socket = new();
+    private readonly List<string> _events = [];
+    private string? _context;
+    private string? _session;
+    private int _last;
+
+    private Tab()
+    {
+    }
+
+    public TimeSpan Patience { get; set; } = Browser.Patience;
+
+    internal static async Task<Tab> Open(Uri browser)
+    {
+        var tab = new Tab();
+        try
+        {
+            await tab.Connect(browser);
+            return tab;
+        }
+        catch
+        {
+            await tab.DisposeAsync();
             throw;
         }
     }
@@ -181,46 +274,71 @@ public sealed class Browser : IAsyncDisposable
         return Convert.FromBase64String(result["data"]!.GetValue<string>());
     }
 
-    public async ValueTask DisposeAsync()
+    public async Task<string> Text(string script)
     {
-        _socket.Dispose();
-        _timeout.Dispose();
-        _process.Kill(entireProcessTree: true);
-        await _process.WaitForExitAsync();
-        _process.Dispose();
-        try
+        var result = await Send("Runtime.evaluate",
+            new JsonObject { ["expression"] = $"String({script})", ["returnByValue"] = true });
+
+        return result["result"]?["value"]?.GetValue<string>() ?? "";
+    }
+
+    public async Task WaitFor(string condition)
+    {
+        var watch = Stopwatch.StartNew();
+        while (await Text(condition) != "true")
         {
-            _profile.Delete(recursive: true);
-        }
-        catch (IOException)
-        {
+            if (watch.Elapsed > Patience)
+                throw new TimeoutException($"The page did not get there in {Patience.TotalSeconds} seconds: {condition}");
+
+            await Task.Delay(50);
         }
     }
 
-    private async Task Connect()
+    public Task Drop(double x, double y, params string[] files) => Drag(x, y, files, "dragEnter", "dragOver", "drop");
+
+    public async Task Drag(double x, double y, string[] files, params string[] types)
     {
-        _timeout.CancelAfter(Patience);
-        const string Listening = "DevTools listening on ";
-        var output = new StringBuilder();
-        string? address = null;
-        while (address is null && await _process.StandardError.ReadLineAsync(_timeout.Token) is { } line)
+        foreach (var type in types)
         {
-            output.AppendLine(line);
-            if (line.StartsWith(Listening, StringComparison.Ordinal))
-                address = line[Listening.Length..];
+            await Send("Input.dispatchDragEvent", new
+            {
+                type, x, y, data = new { items = Array.Empty<object>(), files, dragOperationsMask = 1 },
+            });
+        }
+    }
+
+    public async Task Choose(string selector, params string[] files)
+    {
+        var root = (await Send("DOM.getDocument"))["root"]!["nodeId"]!.GetValue<int>();
+        var node = (await Send("DOM.querySelector", new { nodeId = root, selector }))["nodeId"]!.GetValue<int>();
+        await Send("DOM.setFileInputFiles", new { nodeId = node, files });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_context is not null && _socket.State == WebSocketState.Open)
+                await Send("Target.disposeBrowserContext", new { browserContextId = _context });
+        }
+        catch (Exception exception) when (exception is TimeoutException or WebSocketException)
+        {
         }
 
-        if (address is null)
-            throw new InvalidOperationException($"Chromium did not start:\n{output}");
+        _socket.Dispose();
+    }
 
-        _ = _process.StandardError.ReadToEndAsync();
-        _ = _process.StandardOutput.ReadToEndAsync();
-        await _socket.ConnectAsync(new Uri(address), _timeout.Token);
-        var target = await Send("Target.createTarget", new JsonObject { ["url"] = "about:blank" });
+    private async Task Connect(Uri browser)
+    {
+        using (var timeout = new CancellationTokenSource(Patience))
+            await _socket.ConnectAsync(browser, timeout.Token);
+        var context = await Send("Target.createBrowserContext", new { disposeOnDetach = true });
+        _context = context["browserContextId"]!.GetValue<string>();
+        var target = await Send("Target.createTarget", new { url = "about:blank", browserContextId = _context });
         var attached = await Send("Target.attachToTarget",
-            new JsonObject { ["targetId"] = target["targetId"]!.GetValue<string>(), ["flatten"] = true });
+            new { targetId = target["targetId"]!.GetValue<string>(), flatten = true });
         _session = attached["sessionId"]!.GetValue<string>();
-        await Send("Page.enable", []);
+        await Send("Page.enable");
     }
 
     public async Task<JsonNode> Evaluate(string expression)
@@ -235,31 +353,53 @@ public sealed class Browser : IAsyncDisposable
 
     private async Task Loaded()
     {
-        while (!_events.Contains("Page.loadEventFired"))
-            Note(await Receive());
+        using var timeout = new CancellationTokenSource(Patience);
+        try
+        {
+            while (!_events.Contains("Page.loadEventFired"))
+                Note(await Receive(timeout.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            throw new TimeoutException($"The page did not load in {Patience.TotalSeconds} seconds.");
+        }
     }
 
-    private async Task<JsonNode> Send(string method, JsonObject parameters)
+    public async Task<JsonNode> Send(string method, object? parameters = null)
     {
-        _timeout.CancelAfter(Patience);
+        using var timeout = new CancellationTokenSource(Patience);
         var id = ++_last;
-        var message = new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters };
+        var message = new JsonObject
+        {
+            ["id"] = id,
+            ["method"] = method,
+            ["params"] = JsonSerializer.SerializeToNode(parameters ?? new { }),
+        };
         if (_session is not null && !method.StartsWith("Target.", StringComparison.Ordinal))
             message["sessionId"] = _session;
-        await _socket.SendAsync(Encoding.UTF8.GetBytes(message.ToJsonString()), WebSocketMessageType.Text, true, _timeout.Token);
 
-        while (true)
+        try
         {
-            var received = await Receive();
-            if (received["id"]?.GetValue<int>() != id)
-            {
-                Note(received);
-                continue;
-            }
+            await _socket.SendAsync(
+                Encoding.UTF8.GetBytes(message.ToJsonString()), WebSocketMessageType.Text, true, timeout.Token);
 
-            return received["error"] is { } error
-                ? throw new InvalidOperationException($"{method} failed: {error.ToJsonString()}")
-                : received["result"]!;
+            while (true)
+            {
+                var received = await Receive(timeout.Token);
+                if (received["id"]?.GetValue<int>() != id)
+                {
+                    Note(received);
+                    continue;
+                }
+
+                return received["error"] is { } error
+                    ? throw new InvalidOperationException($"{method} failed: {error.ToJsonString()}")
+                    : received["result"]!;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw new TimeoutException($"The browser did not answer {method} in {Patience.TotalSeconds} seconds.");
         }
     }
 
@@ -269,14 +409,14 @@ public sealed class Browser : IAsyncDisposable
             _events.Add(name);
     }
 
-    private async Task<JsonNode> Receive()
+    private async Task<JsonNode> Receive(CancellationToken cancel)
     {
         using var message = new MemoryStream();
         var buffer = new byte[64 * 1024];
         WebSocketReceiveResult part;
         do
         {
-            part = await _socket.ReceiveAsync(new ArraySegment<byte>(buffer), _timeout.Token);
+            part = await _socket.ReceiveAsync(new ArraySegment<byte>(buffer), cancel);
             message.Write(buffer, 0, part.Count);
         }
         while (!part.EndOfMessage);

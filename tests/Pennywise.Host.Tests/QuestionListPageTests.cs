@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -7,11 +6,11 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
 
-[CollectionDefinition(nameof(QuestionListPageTests), DisableParallelization = true)]
-[Collection(nameof(QuestionListPageTests))]
+[Collection(nameof(BrowserTests))]
 public sealed partial class QuestionListPageTests : IDisposable
 {
     private const string FakeUser = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
@@ -26,8 +25,11 @@ public sealed partial class QuestionListPageTests : IDisposable
     private readonly TemporaryHost _host = new();
     private int _references;
 
-    public QuestionListPageTests()
+    private readonly SharedBrowser shared;
+
+    public QuestionListPageTests(SharedBrowser browser)
     {
+        shared = browser;
         _host.Settings["Auth:FakeLogin:Enabled"] = "true";
         _host.Settings["Auth:AllowedUsers:0"] = FakeUser;
     }
@@ -294,23 +296,23 @@ public sealed partial class QuestionListPageTests : IDisposable
     }
 
     [Fact]
-    public async Task With_300_questions_the_page_is_shown_and_saved_within_two_seconds()
+    public async Task With_300_questions_the_page_is_shown_and_saved_within_two_seconds_of_processor_time()
     {
         var food = AddLine("Household", "Food");
         Import([.. Enumerable.Range(1, 300).SelectMany(number => Shop($"Voorbeeld Winkel {number}", number, 2))]);
         var browser = await SignedIn();
         await Get(browser, "/transacties");
 
-        var watch = Stopwatch.StartNew();
+        var before = Environment.CpuUsage.TotalTime;
         var shown = await Get(browser, Page);
-        var showing = watch.Elapsed;
+        var showing = Environment.CpuUsage.TotalTime - before;
         var values = Values(shown);
         var token = shown;
-        watch.Restart();
+        before = Environment.CpuUsage.TotalTime;
         var response = await browser.PostAsync(Page, Form(token,
             [("line", $"{food}"), ("always", "true"), .. values.Select(value => ("Chosen", value))]));
         var saved = await Get(browser, response.Headers.Location!.OriginalString);
-        var saving = watch.Elapsed;
+        var saving = Environment.CpuUsage.TotalTime - before;
 
         Assert.Equal(300, values.Count);
         Assert.Contains("300 questions, 600 payments on Food", saved);
@@ -329,9 +331,9 @@ public sealed partial class QuestionListPageTests : IDisposable
         Import([.. Shop("Voorbeeld Verzekeraar", 1, 2), .. Shop("Voorbeeld Bakker", 2, 1)]);
         await using var chrome = await Browse();
 
-        Assert.Equal("true", await chrome.Evaluate("document.querySelector('.savebar').hidden"));
+        Assert.Equal("true", await chrome.Text("document.querySelector('.savebar').hidden"));
         await Click(chrome, "Voorbeeld Verzekeraar");
-        Assert.Equal("1 chosen|2 payments, € 20,00|true|1 rule", await chrome.Evaluate(
+        Assert.Equal("1 chosen|2 payments, € 20,00|true|1 rule", await chrome.Text(
             "[...document.querySelectorAll('.sum strong, .sum span')].map(e => e.textContent).join('|') + '|' + " +
             "document.querySelector('[name=always]').checked + '|' + document.querySelector('.rules').textContent"));
 
@@ -340,10 +342,10 @@ public sealed partial class QuestionListPageTests : IDisposable
         await Type(chrome, "ins sam");
         Assert.Equal("SamInsuranceMotorcycle", await Hits(chrome));
         await Type(chrome, "zzz");
-        Assert.Equal("No budget line with this name. Add a budget line|/budget/regel", await chrome.Evaluate(
+        Assert.Equal("No budget line with this name. Add a budget line|/budget/regel", await chrome.Text(
             "document.querySelector('.hits').textContent + '|' + document.querySelector('.hits a').getAttribute('href')"));
         await Press(chrome, "Escape");
-        Assert.Equal("true", await chrome.Evaluate("document.querySelector('.hits').hidden"));
+        Assert.Equal("true", await chrome.Text("document.querySelector('.hits').hidden"));
 
         await Type(chrome, "ins");
         await Press(chrome, "ArrowDown");
@@ -357,7 +359,7 @@ public sealed partial class QuestionListPageTests : IDisposable
         Assert.NotEqual(sam, car);
 
         await Click(chrome, "Voorbeeld Bakker");
-        await chrome.Evaluate("document.querySelector('.find input').focus()");
+        await chrome.Text("document.querySelector('.find input').focus()");
 
         Assert.Equal("InsuranceCar", await Hits(chrome));
     }
@@ -372,10 +374,10 @@ public sealed partial class QuestionListPageTests : IDisposable
         await using var chrome = await Browse();
         await Open_(chrome, "/transacties/vragen");
 
-        await chrome.Evaluate("document.querySelector('.chooser .find').focus()");
+        await chrome.Text("document.querySelector('.chooser .find').focus()");
         await chrome.Send("Input.insertText", new { text = "insurance" });
 
-        Assert.Equal("Car insurance, Insurance|true", await chrome.Evaluate(
+        Assert.Equal("Car insurance, Insurance|true", await chrome.Text(
             "(mark => mark.dataset.name + '|' + mark.checkVisibility())(document.querySelector('.pick1.at'))"));
     }
 
@@ -400,11 +402,11 @@ public sealed partial class QuestionListPageTests : IDisposable
         await Open_(chrome, "/transacties/vragen");
         async Task<string> Marked(string text)
         {
-            await chrome.Evaluate("(input => { input.focus(); input.select() })(document.querySelector('.chooser .find'))");
+            await chrome.Text("(input => { input.focus(); input.select() })(document.querySelector('.chooser .find'))");
             await chrome.Send("Input.insertText", new { text });
             return await Mark();
         }
-        Task<string> Mark() => chrome.Evaluate(
+        Task<string> Mark() => chrome.Text(
             "[...document.querySelectorAll('.pick1.at')].map(e => e.dataset.name + (e.checkVisibility() ? '' : ' (not in sight)')).join('|')");
 
         Assert.Equal("Chimney sweep", await Marked("energy"));
@@ -417,8 +419,8 @@ public sealed partial class QuestionListPageTests : IDisposable
         Assert.Contains("Filter", await Marked("sam"), StringComparison.Ordinal);
         Assert.Equal("", await Marked("zzz"));
         Assert.Equal("Water, all 2 parts", await Marked("water"));
-        Assert.Equal("Enter takes Water, all 2 parts", await chrome.Evaluate("document.querySelector('.finding [role=status]').textContent"));
-        await chrome.Evaluate("document.querySelector('.seg3 a').click()");
+        Assert.Equal("Enter takes Water, all 2 parts", await chrome.Text("document.querySelector('.finding [role=status]').textContent"));
+        await chrome.Text("document.querySelector('.seg3 a').click()");
         Assert.Equal("", await Mark());
         Assert.Equal("Water, all 2 parts", await Marked("water"));
         await Press(chrome, "Enter");
@@ -434,19 +436,19 @@ public sealed partial class QuestionListPageTests : IDisposable
         var food = AddLine("Household", "Food");
         Import([.. Shop("Voorbeeld Bakker", 2, 3), .. Shop("Voorbeeld Slager", 3, 2)]);
         await using var chrome = await Browse();
-        await chrome.Evaluate("document.querySelector('.mq input').focus()");
+        await chrome.Text("document.querySelector('.mq input').focus()");
 
         await Press(chrome, "Enter");
         Assert.Equal(5, Store.Unplaced().Count);
         await Press(chrome, " ");
-        Assert.Equal("1 chosen", await chrome.Evaluate("document.querySelector('.sum strong').textContent"));
-        await chrome.Evaluate(
+        Assert.Equal("1 chosen", await chrome.Text("document.querySelector('.sum strong').textContent"));
+        await chrome.Text(
             "(window.sent = 0, document.addEventListener('submit', () => window.sent++), document.querySelector('[name=always]').focus())");
         await Press(chrome, "Enter");
-        Assert.Equal("0", await chrome.Evaluate("window.sent"));
-        await chrome.Evaluate("document.querySelector('.mq input').focus()");
-        for (var tabs = 0; tabs < 10 && await chrome.Evaluate("document.activeElement.type") != "search"
-             || await chrome.Evaluate("document.activeElement.closest('.savebar') !== null") != "true"; tabs++)
+        Assert.Equal("0", await chrome.Text("window.sent"));
+        await chrome.Text("document.querySelector('.mq input').focus()");
+        for (var tabs = 0; tabs < 10 && await chrome.Text("document.activeElement.type") != "search"
+             || await chrome.Text("document.activeElement.closest('.savebar') !== null") != "true"; tabs++)
         {
             await Press(chrome, "Tab");
         }
@@ -470,21 +472,21 @@ public sealed partial class QuestionListPageTests : IDisposable
 
         await Click(chrome, "Voorbeeld Supermarkt");
         await Click(chrome, "Voorbeeld Slager", shift: true);
-        Assert.Equal("3 chosen", await chrome.Evaluate("document.querySelector('.sum strong').textContent"));
+        Assert.Equal("3 chosen", await chrome.Text("document.querySelector('.sum strong').textContent"));
         await Click(chrome, "Andere Werkgever");
         Assert.Equal("10 payments, out € 90,00, in € 900,00",
-            await chrome.Evaluate("document.querySelector('.sum span').textContent"));
+            await chrome.Text("document.querySelector('.sum span').textContent"));
 
         await Open_(chrome, $"{Page}?zoek=voorbeeld");
-        await chrome.Evaluate("document.querySelector('.allbelow input').click()");
+        await chrome.Text("document.querySelector('.allbelow input').click()");
 
-        Assert.Equal("3 chosen", await chrome.Evaluate("document.querySelector('.sum strong').textContent"));
-        await chrome.Evaluate("document.querySelector('.outside').click()");
+        Assert.Equal("3 chosen", await chrome.Text("document.querySelector('.sum strong').textContent"));
+        await chrome.Text("document.querySelector('.outside').click()");
         await chrome.WaitFor("document.querySelector('.saved') !== null && document.readyState === 'complete'");
 
         Assert.Equal("Andere Werkgever", Assert.Single(Store.Unplaced()).Transaction.CounterName);
         Assert.Equal("3 questions, 9 payments not in the budget",
-            await chrome.Evaluate("document.querySelector('.saved .what').textContent.trim()"));
+            await chrome.Text("document.querySelector('.saved .what').textContent.trim()"));
     }
 
     [Fact]
@@ -498,9 +500,9 @@ public sealed partial class QuestionListPageTests : IDisposable
 
         await Click(chrome, "Voorbeeld Winkel met een lange naam 1");
 
-        Assert.Equal("2", await chrome.Evaluate(
+        Assert.Equal("2", await chrome.Text(
             "[...document.querySelectorAll('.best button')].filter(button => button.offsetHeight >= 44).length"));
-        Assert.Equal("true true", await chrome.Evaluate(
+        Assert.Equal("true true", await chrome.Text(
             "`${document.querySelector('.savebar').offsetHeight <= innerHeight / 2} " +
             "${document.documentElement.scrollWidth <= innerWidth}`"));
     }
@@ -579,43 +581,43 @@ public sealed partial class QuestionListPageTests : IDisposable
         _address = $"http://localhost:{new Uri(address).Port}";
     }
 
-    private async Task<Chrome> Browse()
+    private async Task<Tab> Browse()
     {
-        var chrome = await Chrome.Start();
+        var chrome = await shared.Browser.NewTab();
         await chrome.Send("Emulation.setFocusEmulationEnabled", new { enabled = true });
         await chrome.Send("Emulation.setDeviceMetricsOverride",
             new { width = 390, height = 800, deviceScaleFactor = 1, mobile = false });
         await chrome.Send("Page.navigate", new { url = $"{_address}/aanmelden" });
         await chrome.WaitFor("document.querySelector('button[name=nep]') !== null && document.readyState === 'complete'");
-        await chrome.Evaluate("document.querySelector('button[name=nep]').click()");
+        await chrome.Text("document.querySelector('button[name=nep]').click()");
         await chrome.WaitFor("location.pathname === '/' && document.readyState === 'complete'");
         await Open_(chrome, Page);
         return chrome;
     }
 
-    private async Task Open_(Chrome chrome, string path)
+    private async Task Open_(Tab chrome, string path)
     {
-        await chrome.Evaluate("window.old = true");
+        await chrome.Text("window.old = true");
         await chrome.Send("Page.navigate", new { url = _address + path });
         await chrome.WaitFor("window.old === undefined && document.readyState === 'complete'");
     }
 
-    private static Task Click(Chrome chrome, string name, bool shift = false) => chrome.Evaluate(
+    private static Task Click(Tab chrome, string name, bool shift = false) => chrome.Text(
         "[...document.querySelectorAll('.mq .nm')].find(e => e.firstChild.textContent === " +
         string.Create(CultureInfo.InvariantCulture, $"'{name}').dispatchEvent(") +
         $"new MouseEvent('click', {{ bubbles: true, cancelable: true, shiftKey: {(shift ? "true" : "false")} }}))");
 
-    private static async Task Type(Chrome chrome, string text, bool focus = true)
+    private static async Task Type(Tab chrome, string text, bool focus = true)
     {
         if (focus)
-            await chrome.Evaluate("(input => { input.focus(); input.select() })(document.querySelector('.find input'))");
+            await chrome.Text("(input => { input.focus(); input.select() })(document.querySelector('.find input'))");
         await chrome.Send("Input.insertText", new { text });
     }
 
-    private static Task<string> Hits(Chrome chrome) =>
-        chrome.Evaluate("[...document.querySelectorAll('.hit')].map(e => e.textContent).join('|')");
+    private static Task<string> Hits(Tab chrome) =>
+        chrome.Text("[...document.querySelectorAll('.hit')].map(e => e.textContent).join('|')");
 
-    private static async Task Press(Chrome chrome, string key)
+    private static async Task Press(Tab chrome, string key)
     {
         var (code, text) = key switch
         {

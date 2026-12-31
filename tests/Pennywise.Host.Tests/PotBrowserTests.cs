@@ -4,11 +4,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
 
 [Collection(nameof(BrowserTests))]
-public sealed class PotBrowserTests : IDisposable
+public sealed class PotBrowserTests(SharedBrowser shared) : IDisposable
 {
     private const string User = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
 
@@ -46,19 +47,19 @@ public sealed class PotBrowserTests : IDisposable
         AddBill(name, 1200);
         AddBill("Insurance", 600);
 
-        await using var chrome = await Chrome.Start();
+        await using var chrome = await shared.Browser.NewTab();
         await chrome.Send("Emulation.setDeviceMetricsOverride",
             new { width, height = 900, deviceScaleFactor = 1, mobile = false });
         await chrome.Send("Page.navigate", new { url = $"http://localhost:{new Uri(address).Port}/aanmelden" });
         await chrome.WaitFor("document.querySelector('button[name=nep]') !== null && document.readyState === 'complete'");
-        await chrome.Evaluate("document.querySelector('button[name=nep]').click()");
+        await chrome.Text("document.querySelector('button[name=nep]').click()");
         await chrome.WaitFor("location.pathname === '/' && document.readyState === 'complete'");
 
         var row = $"true month not known {place} true";
-        Assert.Equal($"{row}|{row}", await chrome.Evaluate(Rows));
-        Assert.Equal("1", await chrome.Evaluate(
+        Assert.Equal($"{row}|{row}", await chrome.Text(Rows));
+        Assert.Equal("1", await chrome.Text(
             "new Set([...document.querySelectorAll('.for.bill li .n')].map(n => Math.round(n.getBoundingClientRect().right))).size"));
-        Assert.Equal("true", await chrome.Evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        Assert.Equal("true", await chrome.Text("document.documentElement.scrollWidth <= innerWidth"));
     }
 
     private void AddBill(string name, decimal amount) => _host.Services.GetRequiredService<BudgetStore>().AddLine(

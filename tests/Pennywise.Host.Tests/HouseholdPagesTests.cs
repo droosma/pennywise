@@ -15,7 +15,7 @@ using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
 
-public sealed class MeasuredHousehold : IAsyncLifetime
+public sealed class MeasuredHousehold(SharedBrowser shared) : IAsyncLifetime
 {
     public static readonly DateOnly Today = new(2026, 12, 15);
 
@@ -34,7 +34,7 @@ public sealed class MeasuredHousehold : IAsyncLifetime
         Host.StartServer();
         var address = Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
 
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
         foreach (var width in new[] { 1280, 390 })
         {
@@ -55,7 +55,7 @@ public sealed class MeasuredHousehold : IAsyncLifetime
 }
 
 [Collection(nameof(BrowserTests))]
-public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : IClassFixture<MeasuredHousehold>
+public sealed partial class HouseholdPagesTests(MeasuredHousehold household, SharedBrowser shared) : IClassFixture<MeasuredHousehold>
 {
     private const string Sideways = "scrolls sideways";
     private const string Repeats = "repeats a text";
@@ -113,7 +113,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
         var pages = Demo.Pages.Of(household.Host.Folder)
             .Where(page => page == "/transacties/vragen" || page.StartsWith("/transacties/anders/", StringComparison.Ordinal))
             .ToList();
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
         await browser.Look(width, dark: false);
 
@@ -137,7 +137,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
     [Fact]
     public async Task A_page_with_the_same_link_25_times_fails()
     {
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         var links = string.Concat(Enumerable.Repeat("<p><a href=x>Place differently</a></p>", 25));
         await browser.Look(390, dark: false);
         await browser.Open("data:text/html,<meta name=viewport content='width=device-width'>" + Uri.EscapeDataString(links));
@@ -153,7 +153,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
     [InlineData(1280)]
     public async Task A_page_that_is_wider_than_the_screen_fails(int width)
     {
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         await browser.Look(width, dark: false);
         await browser.Open($"data:text/html,<div style='width:{width + 110}px'>wide</div>");
 
@@ -174,7 +174,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
             var address = household.Host.ClientOptions.BaseAddress.ToString();
 
             var result = await Command.Run(
-                ["shoot", household.Host.Folder, address, pictures.FullName], null, output, TextWriter.Null);
+                ["shoot", household.Host.Folder, address, pictures.FullName], null, output, TextWriter.Null, browser: shared.Browser);
 
             Assert.True(result == 0, output.ToString());
             var pages = Demo.Pages.Of(household.Host.Folder);
@@ -212,7 +212,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
 
             var result = await Command.Run(
                 ["shoot", household.Host.Folder, empty.ClientOptions.BaseAddress.ToString(), pictures.FullName],
-                null, output, TextWriter.Null);
+                null, output, TextWriter.Null, browser: shared.Browser);
 
             Assert.Equal(1, result);
             Assert.Contains("/budget did not open: status 200, at /geen-toegang?returnUrl=%2Fbudget", output.ToString());
@@ -239,7 +239,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
             var error = new StringWriter();
 
             var result = await Command.Run(["shoot", household.Host.Folder, app.Urls.Single(), pictures.FullName],
-                null, TextWriter.Null, error, TimeSpan.FromSeconds(5));
+                null, TextWriter.Null, error, TimeSpan.FromSeconds(5), shared.Browser);
 
             Assert.Equal(1, result);
             Assert.Matches(@"^/ did not load at (1280|390) pixels within 5 seconds\.", error.ToString());

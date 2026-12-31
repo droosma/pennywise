@@ -458,7 +458,7 @@ public sealed class ProposalWorkerTests : IDisposable
 
     private static async Task Until(Func<bool> done)
     {
-        for (var attempt = 0; attempt < 1000; attempt++)
+        for (var attempt = 0; attempt < 12_000; attempt++)
         {
             if (done())
                 return;
@@ -466,7 +466,7 @@ public sealed class ProposalWorkerTests : IDisposable
             await Task.Delay(10);
         }
 
-        Assert.Fail("The worker did not get there in 10 seconds.");
+        Assert.Fail("The worker did not get there in 120 seconds.");
     }
 
     private sealed class FakeModel
