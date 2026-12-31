@@ -14,6 +14,10 @@
 <p class="muted"><a href="/transacties/vragen/lijst">@(open == 1 ? "1 question left" : $"{open} questions left")</a></p>
 }
 </div>
+@if (Model.ReturnTo is { } back)
+{
+<div class="tools"><a class="button plain" href="@back">Back to the proposals</a></div>
+}
 @if (Model.SkipLink is { } skip)
 {
 <div class="tools"><a class="button plain" href="@skip">Skip</a></div>
@@ -40,7 +44,7 @@
 @if (Model.Ready > 0)
 {
 <section class="card">
-<p><a href="/transacties/voorstellen">@(Model.Ready == 1 ? "1 proposal" : $"{Model.Ready} proposals") to approve at once</a></p>
+<p><a href="/transacties/voorstellen">@(Model.Ready == 1 ? "1 proposal" : $"{Model.Ready} proposals") to answer</a></p>
 </section>
 }
 @if (Model.Saved is { } saved)
@@ -118,7 +122,7 @@ var words = Model.PairWords;
     var latest = active.Question.Latest;
     var here = active.Change is null ? $"vraag={latest.Id}" : $"split={active.Change}";
     await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, latest.Id, latest.Transaction,
-        $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}"));
+        $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}{(Model.ReturnTo is null ? "" : $"&terug={Uri.EscapeDataString(Model.ReturnTo)}")}"));
 }
 @if (!active.Unsaved && active.Change is null && Model.Thought(active.Question) is { } thought)
 {

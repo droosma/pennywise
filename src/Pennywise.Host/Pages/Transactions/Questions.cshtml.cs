@@ -12,7 +12,7 @@ public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
     OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
     SettlementStore settlements, TogetherProposals together, BankNames names, DepositReader deposits,
-    TogetherVisits visits)
+    TogetherVisits visits, AnswerUndo undo)
     : AnswerPageModel(store, budget, rules, users, importer, names)
 {
     private readonly RuleStore _rules = rules;
@@ -29,6 +29,12 @@ public sealed class QuestionsModel(
     public string? SavedKey { get; private set; }
 
     private List<long> _later = [];
+
+    private const string Proposals = "/transacties/voorstellen?bezoek=";
+
+    private string? _back;
+
+    public override string? ReturnTo => _back;
 
     public override string? Later => _later.Count == 0 ? null : string.Join(',', _later);
 
@@ -72,7 +78,7 @@ public sealed class QuestionsModel(
 
     public override string Why(Fit fit) => fit.Why == Fits.Guess ? $"the guess of {proposed.ModelName}" : fit.Why;
 
-    public string? SkipLink => Active is null || Active.Change is not null || Questions.Count < 2
+    public string? SkipLink => _back is not null || Active is null || Active.Change is not null || Questions.Count < 2
         ? null
         : $"/transacties/vragen?later={string.Join(',', _later.Where(id => !Holds(Active.Question, id)).Append(Active.Question.Latest.Id))}";
 
@@ -84,8 +90,10 @@ public sealed class QuestionsModel(
         return $"{proposed.ModelName} thinks: {target} ({proposal.Chance}%)";
     }
 
-    public void OnGet(string? fout, string? melding, string? bij, string? split, long? vraag, string? later)
+    public IActionResult OnGet(
+        string? fout, string? melding, string? bij, string? split, long? vraag, string? later, string? terug)
     {
+        ReadBack(terug);
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";
         ReadLater(later);
@@ -100,8 +108,11 @@ public sealed class QuestionsModel(
         {
             ShowSplit(split);
             if (Active is not null)
-                return;
+                return Page();
         }
+
+        if (_back is not null && !Questions.Any(question => vraag is { } id && Holds(question, id)))
+            return Redirect(_back);
 
         var asked = (vraag is { } id ? Direct(id) : null)
             ?? Questions.FirstOrDefault(question => Notice is not null && Core.Questions.Key(question) == bij)
@@ -113,7 +124,12 @@ public sealed class QuestionsModel(
             if (Pair is not null)
                 PairVisit = visits.Add(TogetherVisit.Of(_together, open.Unplaced().Select(payment => payment.Id).ToHashSet()));
         }
+
+        return Page();
     }
+
+    private void ReadBack(string? terug) =>
+        _back = Url.IsLocalUrl(terug) && terug.StartsWith(Proposals, StringComparison.Ordinal) ? terug : null;
 
     private Question? Direct(long id)
     {
@@ -148,8 +164,9 @@ public sealed class QuestionsModel(
         .Where(number => number > 0)
         .ToList();
 
-    public IActionResult OnPost(string? ids, Answer answer, string? later)
+    public IActionResult OnPost(string? ids, Answer answer, string? later, string? terug)
     {
+        ReadBack(terug);
         ReadLater(later);
         Show();
         var asked = (ids ?? "").Split(',').Select(id => long.TryParse(id, out var number) ? number : 0).ToHashSet();
@@ -158,6 +175,7 @@ public sealed class QuestionsModel(
             || Core.Questions.Group(payments) is not [var question])
         {
             Message = AlreadyAnswered;
+            _back = null;
             return ShowNext();
         }
 
@@ -205,29 +223,9 @@ public sealed class QuestionsModel(
         if (answers.Find(key) is not { } saved)
             return ToNotice("This answer can no longer be undone here. Nothing is changed.");
 
-        var ruled = saved.Rule is { } made && _rules.All().Any(rule => rule.Id == made.Id);
-        if (Store.Undo(saved.AsSaved, saved.Rule) is not { } undoneCount)
-            return ToNotice(
-                "Not undone: somebody changed a payment of this answer after it. Nothing is changed.");
-
-        answers.Remove(key!);
-        if (saved.Learned is { } learned && !StillDeposits(learned))
-            Store.ForgetPersonAccount(learned.Number, learned.Person, saved.Earlier);
-        var text = new List<string>
-        {
-            undoneCount == 1
-                ? "Undone: 1 payment is a question again."
-                : $"Undone: {undoneCount} payments are questions again.",
-        };
-        if (ruled)
-            text.Add(saved.Rule!.Replaced.Count > 0 ? "The earlier rule is back." : "The rule of this answer is gone.");
-
-        return ToNotice(string.Join(' ', text), saved.Question);
+        var (done, text) = undo.Undo(key!, saved);
+        return ToNotice(text, done ? saved.Question : null);
     }
-
-    private bool StillDeposits(PersonAccount learned) => Store.Payments().Any(payment =>
-        Account.Normalize(payment.Transaction.CounterAccount) == learned.Number
-        && payment.Parts.Any(part => part.DepositPerson == learned.Person));
 
     private const string ChangedMeanwhile =
         "Somebody changed a payment of this answer after it. Nothing is changed.";
@@ -515,7 +513,9 @@ public sealed class QuestionsModel(
 
     private string Keep => Later is { } later ? $"&later={later}" : "";
 
-    private RedirectResult ToSaved(string key) => Redirect($"/transacties/vragen?melding={key}{Keep}#saved");
+    private RedirectResult ToSaved(string key) => Redirect(_back is null
+        ? $"/transacties/vragen?melding={key}{Keep}#saved"
+        : $"{_back}&melding={key}#q{answers.Find(key)!.Question}");
 
     private RedirectResult ToNotice(string text, string? question = null) => Redirect(
         $"/transacties/vragen?melding={notices.Add(new Notice([text]))}&bij={Uri.EscapeDataString(question ?? "")}{Keep}#saved");

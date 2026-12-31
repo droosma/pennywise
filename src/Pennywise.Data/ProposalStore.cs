@@ -53,6 +53,14 @@ public sealed class ProposalStore(Database database)
         command.ExecuteNonQuery();
     }
 
+    public void Allow(string groupKey)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "UPDATE proposal SET declined = 0 WHERE group_key = $key",
+            ("$key", groupKey));
+        command.ExecuteNonQuery();
+    }
+
     public void Forget(string groupKey)
     {
         using var connection = database.Open();

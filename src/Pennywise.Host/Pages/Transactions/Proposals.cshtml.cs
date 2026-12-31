@@ -6,14 +6,20 @@ using Pennywise.Data;
 namespace Pennywise.Host.Pages.Transactions;
 
 [ExpiredForm]
-[RequestFormLimits(ValueCountLimit = 20_000)]
 public sealed class ProposalsModel(
     OpenQuestions open, OpenProposals proposed, ProposalStore proposals, TransactionStore store, BudgetStore budget,
-    Users users, SavedNotices notices, BankNames names) : PageModel
+    Users users, SavedNotices notices, BankNames names, ProposalVisits visits, SavedAnswers answers, AnswerUndo undo,
+    TimeProvider time) : PageModel
 {
-    public IReadOnlyList<Approval> Approvals { get; private set; } = [];
+    private const string Here = "/transacties/voorstellen";
 
-    private HashSet<long> unticked = [];
+    private IReadOnlyDictionary<string, Approval> current = new Dictionary<string, Approval>();
+
+    private HashSet<long> placed = [];
+
+    public ProposalVisit Visit { get; private set; } = null!;
+
+    public string VisitKey { get; private set; } = "";
 
     public PlacementWords Words { get; private set; } = null!;
 
@@ -21,82 +27,154 @@ public sealed class ProposalsModel(
 
     public Notice? Notice { get; private set; }
 
-    public static string Value(Approval approval) =>
-        $"{string.Join(',', approval.Question.Payments.Select(payment => payment.Id))}|{approval.Stamp}";
+    public (string Key, string Message)? Refused { get; private set; }
 
-    public bool Unticked(Approval approval) =>
-        approval.Question.Payments.Any(payment => unticked.Contains(payment.Id));
+    public string? ModelName => proposed.ModelName;
 
-    private static IEnumerable<long> PaymentIds(string value) =>
-        value.Split('|')[0].Split(',').Select(id => long.TryParse(id, out var number) ? number : 0);
+    public Approval? Current(ProposalItem item) => item.Outcome is null || Undone(item)
+        ? current.GetValueOrDefault(item.Key)
+        : null;
 
-    public static string Payments(Question question)
+    public bool Undone(ProposalItem item) =>
+        item.Outcome is ProposalOutcome.Else other && answers.Find(other.Id) is null;
+
+    public SavedAnswer? Saved(ProposalItem item) =>
+        item.Outcome is ProposalOutcome.Else other ? answers.Find(other.Id) : null;
+
+    public bool Placed(ProposalItem item) => item.Shown.Question.Payments.Any(payment => placed.Contains(payment.Id));
+
+    public string Question(Approval approval) =>
+        $"/transacties/vragen?vraag={approval.Question.Latest.Id}&terug={Uri.EscapeDataString($"{Here}?bezoek={VisitKey}")}";
+
+    public void OnGet(string? bezoek, string? melding, string? fout)
     {
-        if (question.Payments.Count == 1)
-            return $"1 payment, {Dutch.Date(question.Latest.Transaction.Date)}";
-
-        var amounts = question.Payments.Select(payment => payment.Transaction.Amount).OrderBy(Math.Abs).ToList();
-        var range = amounts[0] == amounts[^1]
-            ? $"of {Dutch.Euro(amounts[0])}"
-            : $"from {Dutch.Euro(amounts[0])} to {Dutch.Euro(amounts[^1])}";
-        return $"{question.Payments.Count} payments {range}";
-    }
-
-    public void OnGet(string? melding, string? fout)
-    {
-        Notice = notices.Find(melding);
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";
-        Show();
-    }
-
-    public IActionResult OnPost(List<string> shown, List<string> ticked)
-    {
-        unticked = shown.Except(ticked).SelectMany(PaymentIds).ToHashSet();
-        Show();
-        var listed = Approvals.ToDictionary(Value);
-        var unknown = ticked.Where(value => !listed.ContainsKey(value)).ToList();
-        if (unknown.Count > 0)
-            return Refuse(unknown);
-
-        var chosen = ticked.Distinct().Select(value => listed[value]).ToList();
-        if (store.Answer(chosen.Select(approval => (approval.Placements, approval.Rule)).ToList(), CurrentUser.From(User)!.Id) is null)
-            return Refuse(ticked);
-
-        foreach (var approval in chosen)
-            proposals.Forget(Questions.Key(approval.Question));
-
-        var declined = listed.Values.Except(chosen).Where(Unticked).ToList();
-        proposals.Decline(declined.Select(approval => Questions.Key(approval.Question)).ToList());
-
-        var rules = chosen.Count(approval => approval.Rule is not null);
-        var text = new List<string>
+        Look();
+        if (visits.Find(bezoek) is { } visit)
         {
-            $"Saved: {AnswerPageModel.Count(chosen.Sum(approval => approval.Placements.Count))} placed. " +
-            (rules == 1 ? "1 rule made." : $"{rules} rules made."),
-        };
-        if (declined.Count > 0)
-            text.Add(declined.Count == 1
-                ? "1 proposal without a tick: it is a question."
-                : $"{declined.Count} proposals without a tick: they are questions.");
-
-        return RedirectToPage(new { melding = notices.Add(new Notice(text, new NoticeLink("Go to the questions", "/transacties/vragen"))) });
+            (Visit, VisitKey) = (visit, bezoek!);
+            lock (visit)
+            {
+                (Refused, visit.Refused) = (visit.Refused, null);
+                if (answers.Find(melding) is { } saved
+                    && visit.Items.FirstOrDefault(item => item.Key == saved.Question) is { } item)
+                {
+                    item.Outcome = new ProposalOutcome.Else(melding!);
+                }
+            }
+        }
+        else
+        {
+            Notice = notices.Find(melding);
+            Visit = new ProposalVisit(current.Select(found => new ProposalItem(found.Key, found.Value)).ToList());
+            VisitKey = visits.Add(Visit);
+        }
     }
 
-    private PageResult Refuse(IReadOnlyList<string> values)
+    public IActionResult OnPostAnswer(string? visit, string? item, string? stamp, string? answer)
     {
-        var asked = values.SelectMany(PaymentIds).ToHashSet();
-        var placed = store.Payments().Where(payment => payment.Parts.Count > 0).Select(payment => payment.Id).ToHashSet();
-        Message = asked.Overlaps(placed)
-            ? "This was already done. Nothing is placed twice. Check the list and try again."
-            : "This list is not the same any more. Nothing is saved. Check the list and try again.";
-        Show();
-        return Page();
+        if (visits.Find(visit) is not { } found
+            || found.Items.FirstOrDefault(asked => asked.Key == item) is not { } asked
+            || answer is not ("yes" or "no"))
+            return Old();
+
+        lock (found)
+        {
+            if (asked.Outcome is not null && !Undone(asked))
+                return Back(visit!, asked);
+
+            Look();
+            if (!current.TryGetValue(asked.Key, out var approval))
+                return Back(visit!, asked);
+
+            if (approval.Stamp != stamp)
+            {
+                asked.Shown = approval;
+                found.Refused = (asked.Key, "Nothing is saved: this proposal changed. Look at it again.");
+                return Back(visit!, asked);
+            }
+
+            asked.Shown = approval;
+            var id = Guid.NewGuid().ToString("N");
+            if (answer == "no")
+            {
+                proposals.Decline([asked.Key]);
+                asked.Outcome = new ProposalOutcome.No(id);
+            }
+            else if (store.Answer(approval.Placements, approval.Rule, CurrentUser.From(User)!.Id) is { } saved)
+            {
+                proposals.Forget(asked.Key);
+                var ids = approval.Placements.Select(placement => placement.Id).ToHashSet();
+                asked.Outcome = new ProposalOutcome.Yes(
+                    id, store.Payments().Where(payment => ids.Contains(payment.Id)).ToList(), saved.Rule);
+            }
+
+            var all = found.Items.ToList();
+            var from = all.IndexOf(asked);
+            var next = all.Skip(from + 1).Concat(all.Take(from)).FirstOrDefault(other => Current(other) is not null);
+            return Back(visit!, next ?? asked);
+        }
     }
 
-    private void Show()
+    public IActionResult OnPostUndo(string? visit, string? answer)
+    {
+        if (visits.Find(visit) is not { } found)
+            return Old();
+
+        lock (found)
+        {
+            if (found.Items.FirstOrDefault(item => item.Outcome?.Id == answer) is not { } given)
+                return Old();
+
+            switch (given.Outcome)
+            {
+                case ProposalOutcome.No:
+                    proposals.Allow(given.Key);
+                    break;
+                case ProposalOutcome.Yes yes when store.Undo(yes.AsSaved, yes.Rule) is null:
+                    found.Refused = (given.Key,
+                        "Not undone: somebody changed a payment of this answer after it. Nothing is changed.");
+                    return Back(visit!, given);
+                case ProposalOutcome.Yes:
+                    Restore(given);
+                    break;
+                case ProposalOutcome.Else other when answers.Find(other.Id) is { } saved:
+                    var (done, text) = undo.Undo(other.Id, saved);
+                    if (!done)
+                    {
+                        found.Refused = (given.Key, text);
+                        return Back(visit!, given);
+                    }
+
+                    Restore(given);
+                    break;
+            }
+
+            given.Outcome = null;
+            return Back(visit!, given);
+        }
+    }
+
+    private void Restore(ProposalItem item)
+    {
+        if (ModelName is { } model)
+            proposals.Save(item.Key, item.Shown.Proposal, model, time.GetUtcNow(), budget.LastLineAddedOrStopped());
+    }
+
+    private void Look()
     {
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
-        Approvals = proposed.Approvals(Questions.Group(open.Payments()));
+        current = proposed.Approvals(Questions.Group(open.Payments()))
+            .ToDictionary(approval => Questions.Key(approval.Question));
+        placed = store.Payments().Where(payment => payment.Parts.Count > 0).Select(payment => payment.Id).ToHashSet();
     }
+
+    private RedirectResult Back(string visit, ProposalItem item) =>
+        Redirect($"{Here}?bezoek={visit}#q{item.Key}");
+
+    private RedirectToPageResult Old() => RedirectToPage(new
+    {
+        melding = notices.Add(new Notice(["This page is old. Nothing is changed. Try again."])),
+    });
 }

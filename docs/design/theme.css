@@ -327,3 +327,14 @@ input.n { font-weight: 650; }
   .mq { grid-template-columns: 20px minmax(0, 1fr) auto; padding: 8px 4px 8px 12px; gap: 0 12px; } .mq .nm small, .put > span { display: none; } .mq .cnt { grid-column: 2; grid-row: 2; } .mq .open1, .mqh > span { display: none; }
   .put > button { flex: 1 1 auto; padding-inline: 10px; font-size: .9375rem; } .find { flex: 1 0 100%; order: -1; } .many .also { min-height: 36px; }
 }
+/* a proposal of the model: what is proposed below the payment, and a third answer beside Yes and No */
+.proposals .pair:not(.done) { grid-template-columns: minmax(0, 1fr) auto; }
+.proposals .pair .r { grid-template-columns: minmax(0, 1fr) auto; }
+.proposals .pair .r .name { grid-column: 1; grid-row: 1; } .proposals .pair .r .n { grid-column: 2; grid-row: 1; text-align: right; } .proposals .pair .r .when { grid-column: 1 / -1; grid-row: 2; font-size: .875rem; }
+.proposals .yn { align-items: center; } .proposals .yn .button { min-height: 44px; }
+.pair .pays > small { display: block; color: var(--muted); font-size: .875rem; }
+.pair .goes { margin: 2px 0 0; font-weight: 600; } .pair .part { margin: 0; }
+@media (max-width: 44rem) {
+  .proposals .pair:not(.done) { grid-template-columns: minmax(0, 1fr); }
+  .proposals .pair > .yn { flex-wrap: wrap; } .proposals .pair > .yn > form { flex: 1 1 10rem; } .proposals .pair > .yn > .button { flex: 1 0 auto; justify-content: center; text-align: center; }
+}
