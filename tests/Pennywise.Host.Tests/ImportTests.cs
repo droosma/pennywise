@@ -252,6 +252,34 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task An_import_without_questions_points_to_the_overview()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        AddRules();
+        var mortgage = Row("A1", "01-12-2026", "1234,56").Replace("NL00TEST0000000003", "NL00TEST0000000002");
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(mortgage)));
+
+        Assert.Contains("<a class=\"button\" href=\"/\">Go to the overview</a>", page);
+        Assert.DoesNotContain("First your own accounts", page);
+    }
+
+    [Fact]
+    public async Task With_own_accounts_and_other_questions_open_only_the_own_accounts_have_the_button()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        var savings = $"{Bills};01-12-2026;EUR;Afschrijvingen;10,00;1000001;S. Voorbeeld;Overboeking;Sparen;;;T1";
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(savings, Row("A1", "02-12-2026", "11,00"))));
+
+        Assert.Contains("<a class=\"button\" href=\"/transacties/eigen-rekeningen\">Confirm own accounts</a>", page);
+        Assert.Contains("href=\"/transacties/vragen\">Other questions: ", page);
+        Assert.Single(Regex.Matches(page, "class=\"button\""));
+    }
+
+    [Fact]
     public async Task A_file_that_is_not_a_statement_is_named_and_the_others_are_saved()
     {
         var browser = await SignedIn();

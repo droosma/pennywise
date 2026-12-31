@@ -116,8 +116,26 @@ public sealed class BrowserDropTests : IDisposable
         await chrome.WaitFor("document.querySelector('.progress').textContent.includes('c.csv')");
 
         Assert.Equal(
-            "a.csv: importing…|b.csv: not imported, an import is already running|c.csv: not imported, an import is already running",
+            "a.csv: importing…|b.csv: not imported, an import is already running|c.csv: not imported, an import is already running|" +
+            "Did you stop this import? Reload the page and choose the files again.",
             await Progress(chrome));
+    }
+
+    [Fact]
+    public async Task A_page_that_comes_back_with_the_Back_button_takes_the_next_files()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Evaluate("document.querySelector('#import').addEventListener('submit', e => { e.preventDefault(); window.sent = (window.sent ?? 0) + 1 })");
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")));
+        await chrome.WaitFor("window.sent === 1");
+
+        await chrome.Evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
+        Assert.Equal("", await Progress(chrome));
+
+        await chrome.Drop(5, 300, Write("b.csv", Csv("B1")));
+        await chrome.WaitFor("window.sent === 2");
+
+        Assert.Equal("b.csv: importing…", await Progress(chrome));
     }
 
     [Fact]

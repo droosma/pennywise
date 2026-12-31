@@ -13,6 +13,7 @@
   if (button) button.hidden = true;
 
   const line = text => Object.assign(document.createElement('li'), { textContent: text });
+  const stopped = line('Did you stop this import? Reload the page and choose the files again.');
   const leftOut = (name, file) => Object.assign(document.createElement('input'), { type: 'hidden', name, value: file });
 
   const take = added => {
@@ -62,7 +63,7 @@
   const still = () => box?.classList.remove('dragging');
   const importing = file => line(`${file.name}: importing…`);
   const receive = files => {
-    if (running) list.append(...files.map(file => line(`${file.name}: not imported, an import is already running`)));
+    if (running) list.append(...files.map(file => line(`${file.name}: not imported, an import is already running`)), stopped);
     else take(files);
   };
   input?.addEventListener('change', () => receive([...input.files]));
