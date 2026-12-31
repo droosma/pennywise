@@ -48,6 +48,8 @@ public sealed class QuestionListModel(
 
     public bool Always { get; private set; } = true;
 
+    public bool Every { get; private set; }
+
     public Notice? Notice { get; private set; }
 
     public SavedBatch? Saved { get; private set; }
@@ -75,7 +77,7 @@ public sealed class QuestionListModel(
 
     public IActionResult OnPost(string? zoek, long? rekening, string? line, bool always, bool every)
     {
-        (Search, Account, Chosen, Always) = (zoek, rekening, line, always);
+        (Search, Account, Chosen, Always, Every) = (zoek, rekening, line, always, every);
         var chosen = Request.Form["Chosen"].OfType<string>().ToList();
         Show();
         Ticked = chosen.ToHashSet();
@@ -114,7 +116,8 @@ public sealed class QuestionListModel(
             ? null
             : ManyAnswers.Lines(lines, answers.Max(answer => answer.Question.Latest.Transaction.Date))
                 .FirstOrDefault(choice => lineIds.Any(choice.LineIds.Contains));
-        var key = Keep(answers, answered, choice);
+        var ruled = withRules.Select(one => one.Rule).OfType<Rule>().ToList();
+        var key = Keep(answers, ruled, answered, choice);
 
         var first = shown.TakeWhile(row => !chosen.Contains(row.Value)).Count();
         var left = store.Unplaced().Select(payment => payment.Id).ToHashSet();
@@ -147,7 +150,8 @@ public sealed class QuestionListModel(
 
     public string OwnerLabel(string owner) => AccountForm.Label(AccountForm.Owners(users), owner);
 
-    private string Keep(IReadOnlyList<ManyAnswer> answers, IReadOnlyList<Answered> answered, LineChoice? choice)
+    private string Keep(
+        IReadOnlyList<ManyAnswer> answers, IReadOnlyList<Rule> ruled, IReadOnlyList<Answered> answered, LineChoice? choice)
     {
         foreach (var answer in answers)
             proposals.Forget(Core.Questions.Key(answer.Question));
@@ -171,7 +175,9 @@ public sealed class QuestionListModel(
             .ToList();
         if (asSaved.Count > ids.Count)
             done.Add($"Also placed by these rules: {AnswerPageModel.Count(asSaved.Count - ids.Count)}.");
-        if (made.Count > 0 && answers.Any(answer => answer.Question.Payments.Any(payment =>
+        var covered = answers.Where(answer => answer.Question.Conditions is { } conditions
+            && ruled.Any(rule => Core.Rules.SameConditions(rule, conditions)));
+        if (made.Count > 0 && covered.Any(answer => answer.Question.Payments.Any(payment =>
             Core.Rules.Match(payment.Transaction, own, known) != answer.Target)))
         {
             done.Add("Another rule says something else: Pennywise asks this again next time.");
@@ -224,7 +230,7 @@ public sealed class QuestionListModel(
             .Where(question => ManyAnswers.Finds(Search, Texts(question)))
             .ToList();
         var lines = budget.Lines();
-        var date = shown.Count == 0 ? DateOnly.MinValue : shown.Max(question => question.Latest.Transaction.Date);
+        var date = shown.Count == 0 ? DateOnly.MinValue : shown.Min(question => question.Latest.Transaction.Date);
         var choices = ManyAnswers.Lines(lines, date);
         var used = store.LastUsedLines()
             .Select(id => choices.FirstOrDefault(choice => choice.LineIds.Contains(id)))
