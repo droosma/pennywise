@@ -941,16 +941,16 @@ form > .first { position: absolute; left: -9999px; }
 .sheet.choose .head { margin-bottom: 12px; }
 .sheet.choose > section.question { margin-top: 0; }
 .head .links { margin: 0; }
-.inside { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
-.inside summary { display: flex; align-items: center; gap: 6px; min-height: 36px; }
-.inside summary::before { content: "▸"; } .inside details[open] > summary::before { content: "▾"; }
-.inside details[open] { flex-basis: 100%; }
-.inside .links { margin: 0; font-size: .875rem; } .inside .links a { min-height: 36px; }
+.paidmore { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.paidmore summary { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.paidmore summary::before { content: "▸"; } .paidmore details[open] > summary::before { content: "▾"; }
+.paidmore details[open] { flex-basis: 100%; }
+.paidmore .links { margin: 0; font-size: .875rem; } .paidmore .links a { min-height: 36px; }
 .pick.paid.now { margin: 0; } .pick.paid.now th, .pick.paid.now td { padding-block: 4px; }
 .fitshead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin: 6px 0; }
 .sheet.choose .fitshead h2 { margin: 0; }
 .outsave { margin-top: 16px; }
 body:has(.savebar:not([hidden])) .outsave { display: none; }
 @media (max-width: 44rem) {
-  .waiting .chip, .inside summary, .inside .links a { min-height: 44px; }
+  .waiting .chip, .paidmore summary, .paidmore .links a { min-height: 44px; }
 }

@@ -19,7 +19,7 @@ else
 {
 <span class="muted">@(amounts.Count == 1 ? $"{count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{count} payments")</span><span class="n muted">last @moved on @Dutch.Date(latest.Date)</span>
 }
-<div class="inside">
+<div class="paidmore">
 @if (count == 1)
 {
 <partial name="_BankSays" model="latest" />
