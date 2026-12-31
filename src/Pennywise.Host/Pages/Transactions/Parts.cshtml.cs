@@ -344,7 +344,7 @@ public sealed class PartsModel(
     private RedirectResult Redirected(params string[] text)
     {
         var target = Back.Length > 0 ? Back : $"/transacties/anders/{_payment.Id}";
-        return Redirect($"{target}{(target.Contains('?') ? '&' : '?')}melding={notices.Add(new Notice(text))}#saved");
+        return Redirect(PaymentReturn.To(target, notices.Add(new Notice(text)), _payment.Id, "#saved"));
     }
 
     private PageResult Stale()
@@ -368,7 +368,7 @@ public sealed class PartsModel(
             return false;
 
         _payment = payment;
-        if (Url.IsLocalUrl(terug) && terug.StartsWith("/transacties", StringComparison.Ordinal))
+        if (Url.IsLocalUrl(terug) && PaymentReturn.Allowed(terug))
             Back = terug;
 
         ReadLines();

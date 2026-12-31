@@ -14,11 +14,8 @@ public sealed class NameModel(TransactionStore store, BankNames names, SavedNoti
 
     public IActionResult OnPost(long id, string? name, string? back)
     {
-        var target = Url.IsLocalUrl(back) && back.StartsWith("/transacties", StringComparison.Ordinal)
-            ? back
-            : "/transacties";
-        var separator = target.Contains('?') ? '&' : '?';
-        return Redirect($"{target}{separator}melding={notices.Add(new Notice([Save(id, name)]))}#saved");
+        var target = Url.IsLocalUrl(back) && PaymentReturn.Allowed(back) ? back : "/transacties";
+        return Redirect(PaymentReturn.To(target, notices.Add(new Notice([Save(id, name)])), id, "#saved"));
     }
 
     private string Save(long id, string? name)

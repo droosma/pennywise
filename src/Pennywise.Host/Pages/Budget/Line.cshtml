@@ -148,6 +148,17 @@ else
 </section>
 @await Html.PartialAsync("_History", Model.History)
 <p class="links"><a href="/budget/geschiedenis?regel=@line.Id">Amounts and difference per year of this line</a></p>
+@if (Model.Rows is { List.Rows.Count: > 0 } rows)
+{
+<section id="payments">
+<h2>Payments</h2>
+<partial name="/Pages/Shared/_Payments.cshtml" model="rows" />
+@if (rows.List.Rows.Count > rows.Shown.Count)
+{
+<p class="links"><a href="/transacties?regel=@line.Id&pagina=2">Show earlier</a></p>
+}
+</section>
+}
 }
 </div>
 

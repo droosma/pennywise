@@ -59,7 +59,7 @@ A personal cost can be part of a joint bill, for example a personal insurance in
 
 - The line stays in the budget of the person. The joint total, the shares and the scenario costs do not change.
 - A payment of the joint account or of the savings account for bills can be split over joint lines and this line. The list of lines shows it under `Personal, paid through joint`. A rule can name it.
-- The transaction list and `Place differently` say when such a bill is more or less than its lines. They say it only when all lines have the same rhythm and no line is a reserve or a refund.
+- The transaction list and `Change the budget line` say when such a bill is more or less than its lines. They say it only when all lines have the same rhythm and no line is a reserve or a refund.
 - The person deposits their share plus this amount per month.
 - A bill or a reserve with this tick that does not come every month is in the [pot](pot.md), because the joint account pays it, with money that waits for it.
 

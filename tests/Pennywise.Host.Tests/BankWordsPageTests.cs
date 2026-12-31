@@ -405,6 +405,6 @@ public sealed partial class BankWordsPageTests : IDisposable
         return browser;
     }
 
-    [GeneratedRegex("<details class=\"behind bank[^\"]*\">.*?</details>", RegexOptions.Singleline)]
+    [GeneratedRegex("<details class=\"behind bank[^\"]*\"[^>]*>.*?</details>", RegexOptions.Singleline)]
     private static partial Regex BankSays();
 }

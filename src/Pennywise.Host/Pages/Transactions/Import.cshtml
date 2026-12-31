@@ -160,12 +160,7 @@ else
 <summary>Already known: @counts.Known</summary>
 @if (counts.Known > 0)
 {
-<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var row in counts.AlreadyKnown)
-{
-<tr><td class="what">@Model.Words.Read(row).Title<small>@Dutch.Date(row.Date)</small><partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
-}
-</tbody></table>
+<partial name="/Pages/Shared/_Payments.cshtml" model="PaymentRows.ReadOnly(Model.Words, counts.AlreadyKnown)" />
 }
 </details>
 <details>
@@ -173,59 +168,17 @@ else
 @if (counts.Changed.Count > 0)
 {
 <p>These rows have the reference of a payment that is already known, but another date, amount or counter account. They are not saved.</p>
-<table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var row in counts.Changed)
-{
-<tr><td class="what">@Model.Words.Read(row).Title<small>@Dutch.Date(row.Date)</small><partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
-}
-</tbody></table>
+<partial name="/Pages/Shared/_Payments.cshtml" model="PaymentRows.ReadOnly(Model.Words, counts.Changed)" />
 }
 </details>
     }
 
     async Task Payments(List<StoredTransaction> rows)
     {
-        if (rows.Count == 0)
+        if (rows.Count > 0)
         {
-            return;
+            await Html.RenderPartialAsync("/Pages/Shared/_Payments.cshtml", Model.Listed(rows));
         }
-
-<table class="pick paid"><thead><tr><th>Payment</th><th>Belongs to</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var row in rows)
-{
-var placement = Model.Placed.GetValueOrDefault(row.Id);
-<tr>
-<td class="what">@Model.Words.Read(row.Transaction).Title<small>@Dutch.Date(row.Transaction.Date)</small><partial name="_BankSays" model="row.Transaction" /></td>
-<td class="belongs">
-@switch (placement)
-{
-    case Placement.OnLines { Parts.Count: 1 } one:
-        @Model.Words.Line(one.Parts[0].LineId)
-        break;
-    case Placement.OnLines many:
-        foreach (var (lineId, amount) in many.Parts)
-        {
-            <div>@Model.Words.Line(lineId): @Dutch.Euro(amount)</div>
-        }
-        break;
-    case Placement.Transfer transfer:
-        @($"Transfer, own account {Model.Words.Account(transfer.OtherAccountId)}")
-        break;
-    case Placement.Outside other:
-        @($"Outside the budget: {other.Reason}")
-        break;
-    case Placement.Deposit deposit:
-        @($"Deposit of {deposit.Person} for {PlacementWords.Month(deposit.Month)}")
-        break;
-    default:
-        @("Question")
-        break;
-}
-</td>
-<td class="n amount">@Dutch.Amount(row.Transaction.Amount)</td>
-</tr>
-}
-</tbody></table>
     }
 }
 <section class="card">
