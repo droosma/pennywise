@@ -138,7 +138,7 @@ public sealed class AddLinePageTests : IDisposable
     [InlineData("28", "4", "weeks", "Bill", "", "People > Medicines, €\u00a0365,25 per year")]
     [InlineData("1.200", "2", "years", "Refund", "", "People > Medicines, -€\u00a0600,00 per year")]
     [InlineData("abc", "1", "years", "Bill", "Kim", null)]
-    public void The_script_shows_where_the_line_goes_and_what_it_costs_per_year(
+    public async Task The_script_shows_where_the_line_goes_and_what_it_costs_per_year(
         string amount, string every, string unit, string kind, string part, string? preview)
     {
         var start = new ProcessStartInfo("node")
@@ -155,10 +155,10 @@ public sealed class AddLinePageTests : IDisposable
         }));
         node.StandardInput.Close();
         var error = node.StandardError.ReadToEndAsync();
-        var output = node.StandardOutput.ReadToEnd();
-        node.WaitForExit();
+        var output = await node.StandardOutput.ReadToEndAsync();
+        await node.WaitForExitAsync();
 
-        Assert.True(node.ExitCode == 0, error.Result);
+        Assert.True(node.ExitCode == 0, await error);
         Assert.Equal(preview ?? "", output);
     }
 
