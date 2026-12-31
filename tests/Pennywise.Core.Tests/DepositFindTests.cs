@@ -25,7 +25,7 @@ public sealed class DepositFindTests
         var payment = Payment(1, new DateOnly(2026, 12, 20), 1200, holder, number);
 
         var found = DepositFind.Among([payment], [1], Own, known ? [new PersonAccount(Kim, "Kim")] : [],
-            ["Kim", "Sam"], _ => [new Share("Kim", 1, 1200)], _ => []);
+            ["Kim", "Sam"], [], _ => [new Share("Kim", 1, 1200)], _ => []);
 
         Assert.Equal(person, found.SingleOrDefault()?.Person);
     }
@@ -39,7 +39,7 @@ public sealed class DepositFindTests
             .Select(month => Payment(month, new DateOnly(2026, month, 2), 1200, "Kim", Kim))
             .ToList();
 
-        var found = DepositFind.Among(payments, [12], Own, [], ["Kim"], _ => [new Share("Kim", 1, share)], _ => []);
+        var found = DepositFind.Among(payments, [12], Own, [], ["Kim"], [], _ => [new Share("Kim", 1, share)], _ => []);
 
         Assert.Equal((near, new DateOnly(2026, 12, 1)), (Assert.Single(found).NearShare, found[0].Month));
     }
@@ -54,9 +54,66 @@ public sealed class DepositFindTests
         ];
         OwnCosts costs = new("Kim", 30, [new OwnCostLine(1, "Glasses", 30)]);
 
-        var found = DepositFind.Among(payments, [2], Own, [], ["Kim"], _ => [new Share("Kim", 1, 1200)], _ => [costs]);
+        var found = DepositFind.Among(payments, [2], Own, [], ["Kim"], [], _ => [new Share("Kim", 1, 1200)], _ => [costs]);
 
         Assert.Equal((false, true), (Assert.Single(found).NearShare, found[0].OwnCost));
+    }
+
+    [Theory]
+    [InlineData("Hr H Voorbeeld", "Sam", "Hanna")]
+    [InlineData("H. Voorbeeld", "Sam", "Hanna")]
+    [InlineData("Mw. H.A. Voorbeeld - Ander", "Sam", "Hanna")]
+    [InlineData("Hr H Voorbeeld", "Henk", null)]
+    [InlineData("Hr H Anders", "Sam", null)]
+    [InlineData("Voorbeeld Schilders", "Sam", null)]
+    public void Initials_and_a_surname_of_the_household_name_the_one_person_that_fits(
+        string holder, string other, string? person)
+    {
+        var payment = Payment(1, new DateOnly(2026, 12, 20), 1200, holder, Kim);
+
+        var found = DepositFind.Among([payment], [1], Own, [], ["Hanna", other], ["Hanna Voorbeeld", $"{other} Voorbeeld"],
+            _ => [new Share("Hanna", 1, 1200)], _ => []);
+
+        Assert.Equal(person, found.SingleOrDefault()?.Person);
+    }
+
+    [Theory]
+    [InlineData("S. Voorbeeld")]
+    [InlineData("H. Jansen en S. Voorbeeld")]
+    [InlineData("Sam Voorbeeld")]
+    public void The_surname_of_an_own_account_holder_counts_too(string holder)
+    {
+        var surnames = DepositFind.Surnames([], [Payment(1, new DateOnly(2026, 12, 1), 50, holder, Savings).Transaction], Own);
+
+        Assert.Equal(["Hanna"], DepositFind.Payers(
+            Payment(2, new DateOnly(2026, 12, 2), 600, "Hr H Voorbeeld", Kim).Transaction, [], ["Hanna", "Sam"], surnames));
+    }
+
+    [Theory]
+    [InlineData("Hr H Voorbeeld", "Hanna,Henk")]
+    [InlineData("Hanna and Henk Voorbeeld", "Hanna,Henk")]
+    [InlineData("Hr H Anders", "")]
+    public void Somebody_of_the_household_stays_so_when_it_is_not_clear_who(string holder, string persons)
+    {
+        var payers = DepositFind.Payers(Payment(1, new DateOnly(2026, 12, 2), 600, holder, Kim).Transaction, [],
+            ["Hanna", "Henk"], new HashSet<string> { "Voorbeeld" });
+
+        Assert.Equal(persons, string.Join(',', payers));
+    }
+
+    [Fact]
+    public void Twelve_payments_from_600_to_625_and_then_590_are_twelve_deposits()
+    {
+        decimal[] amounts = [600, 600, 605, 610, 610, 615, 620, 625, 625, 610, 600, 590];
+        var payments = amounts
+            .Select((amount, index) => Payment(index + 1, new DateOnly(2026, index + 1, 2), amount, "Hr H Voorbeeld", Kim))
+            .ToList();
+
+        var found = DepositFind.Among(payments, payments.Select(payment => payment.Id), Own, [], ["Hanna", "Sam"],
+            ["Hanna Voorbeeld"], _ => [new Share("Hanna", 1, 1500)], _ => []);
+
+        Assert.Equal(12, found.Count);
+        Assert.All(found, deposit => Assert.Equal("Hanna", deposit.Person));
     }
 
     private static StoredTransaction Payment(long id, DateOnly date, decimal amount, string holder, string number) =>

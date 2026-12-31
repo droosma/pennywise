@@ -53,6 +53,42 @@ else if (Model.Notice is { } notice)
 }
 @if (Model.Active is { } active)
 {
+@if (Model.Pair is { } pair && !active.Unsaved)
+{
+var words = Model.PairWords;
+<section class="pairs">
+<h2>Do these belong together?</h2>
+<p class="muted">@words.Sentence(pair)</p>
+<ul>
+<li class="pair">
+<div class="pays">
+@foreach (var payment in TogetherWords.Payments(pair))
+{
+<div class="r"><span class="name"><bdi>@words.Who(payment)</bdi></span><span class="when">@Dutch.Date(payment.Transaction.Date)</span><span class="n">@Dutch.Euro(payment.Transaction.Amount)</span></div>
+}
+@if (words.Difference(pair) is { } difference)
+{
+<p class="note">@difference</p>
+}
+<details class="behind bank more">
+<summary>What the bank says</summary>
+@foreach (var payment in TogetherWords.Payments(pair))
+{
+<p>@Dutch.Date(payment.Transaction.Date), <bdi>@words.Who(payment)</bdi></p>
+<partial name="_BankText" model="payment.Transaction" />
+}
+</details>
+</div>
+<form class="yn" method="post" asp-page="/Transactions/Together" asp-page-handler="Answer" aria-label="@words.Sentence(pair)">
+<input type="hidden" name="visit" value="@Model.PairVisit">
+<input type="hidden" name="item" value="@Settlements.Key(pair)">
+<button class="plain" name="answer" value="yes">Yes</button>
+<button class="plain" name="answer" value="no">No</button>
+</form>
+</li>
+</ul>
+</section>
+}
 <section class="question" id="@(active.Change is null ? null : "split")">
 <partial name="_PaidFor" model="(Model.Words.Naming, active.Question)" />
 @{

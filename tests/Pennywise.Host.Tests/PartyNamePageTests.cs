@@ -150,7 +150,7 @@ public sealed partial class BankWordsPageTests
         _host.Settings["Model:Name"] = "Qwen";
         var browser = await SignedIn();
         await Import(browser, Debit("R1", "Premie"), Debit("R2", "Premie"));
-        ProposeOutside();
+        ProposeOutside(path.EndsWith("lijst", StringComparison.Ordinal) ? 50 : 95);
         if (path.EndsWith("rekeningen", StringComparison.Ordinal))
             Store.ConfirmOwnAccounts([], [Company], "aad:test:sam");
         _host.Services.GetRequiredService<RuleStore>().Add(

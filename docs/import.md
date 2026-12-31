@@ -2,7 +2,7 @@
 
 This page is about the Knab file, what happens to each payment in it, what to do after an import, rules, splits and corrections.
 
-You find these pages through the menu items `Transactions` (`/transacties`) and `Questions` (`/transacties/vragen`). The number after `Questions` is the number of open questions.
+You find these pages through the menu items `Transactions` (`/transacties`) and `Questions` (`/transacties/vragen`). The number after `Questions` is the number of open questions. A payment that is in [What belongs together](#deposits) or in the proposals of a model is not a question, so it is not in this number. `Overview` names these places too.
 
 ## Get the file at Knab
 
@@ -38,8 +38,9 @@ When the file is of an account that Pennywise does not know, it stores nothing y
 Do the open work in this order. Each step leaves less for the next one. The result of an import shows the number for each step.
 
 1. **[Own accounts](#own-accounts).** Confirm the accounts that look like your own (`Confirm own accounts`). Their transfers then need no answer.
-2. **Proposals.** Only with a [local model](model.md). Approve at once the proposals that are sure enough (`Proposals to approve`).
-3. **[Questions](#questions).** Answer the rest (`Other questions`).
+2. **What belongs together.** Check the payments that were paid back and the deposits (`Belongs together`).
+3. **Proposals.** Only with a [local model](model.md). Approve at once the proposals that are sure enough (`Proposals to approve`).
+4. **[Questions](#questions).** Answer the rest (`Other questions`).
 
 The model works in the background, so just after an import there can be fewer proposals than later. While it works, the pages say `Model: busy`. Open `Questions` again to see the new proposals. You do not have to wait: an answer of yours wins over an answer of the model that comes later.
 
@@ -99,11 +100,19 @@ Pennywise keeps the name with the creditor ID, or with the account number when t
 
 ## Deposits
 
-A deposit is money of one person that comes in on the joint account, for one month. Pennywise finds it when the account of that person is known, or when the name of the other party holds the name of one person. The amount must be at most 10% from the share of that month, or the same amount must come three months in a row. A payment also counts when it fits the costs of the person that are [paid through the joint account](budget.md#paid-through-the-joint-account).
+A deposit is money of one person that comes in on the joint account, for one month. Pennywise knows the person:
+
+- from an account that you said is of that person;
+- from the first name in the name of the other party;
+- from initials with a surname, such as `Hr H Voorbeeld` or `Mw. H.A. Voorbeeld - Ander`. The surname must be that of the sign-in of a person or of a holder of an own account, and the first initial must fit exactly one person.
+
+It is a deposit when the amount is at most 10% from the share of that month, or when the person pays three months in a row amounts that differ at most 10% from each other. A payment also counts when it fits the costs of the person that are [paid through the joint account](budget.md#paid-through-the-joint-account).
 
 After an import, `Do these belong together?` (`/transacties/samen`) has one row for each person under `Monthly deposit`, with the number of months and the amount. `Yes, all 12` places all months, `No` makes them questions, and Pennywise does not propose them again. Under `Answer for each month` you answer one month alone, and `Undo` beside a month takes back only that month. When somebody else answered a month first, your answer for that month or for all months saves nothing and the page says so.
 
-In a question about money that comes in on the joint account, `Monthly deposit of <person>` is under `Fits best` when Pennywise finds it, and otherwise under `Not in the budget`. Your answer also tells Pennywise whose account it is. With `Do this by itself next time`, Pennywise makes a rule for amounts near this one.
+A question about money of a person of the household that comes in on the joint account has `Monthly deposit of <person>` on top, under `Fits best`, and `Paid back` below it. When more persons fit, it offers each of them. Your answer also tells Pennywise whose account it is. With `Do this by itself next time`, Pennywise makes a rule for amounts near this one.
+
+A payment of a group in `What belongs together` is not a question until you answer the group. When you open it as a question, the group is on top with `Yes` and `No`.
 
 ## Payments that belong together
 

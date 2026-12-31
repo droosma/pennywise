@@ -113,10 +113,11 @@ public sealed class DepositMatchTests
 
     [Theory]
     [InlineData(3, 500, true)]
-    [InlineData(3, 505, true)]
-    [InlineData(3, 506, false)]
+    [InlineData(3, 550, true)]
+    [InlineData(3, 560, false)]
+    [InlineData(3, 445, false)]
     [InlineData(4, 500, false)]
-    public void The_same_amount_in_three_months_in_a_row_is_a_deposit(int lastMonth, decimal lastAmount, bool deposit)
+    public void Amounts_within_ten_percent_in_three_months_in_a_row_are_a_deposit(int lastMonth, decimal lastAmount, bool deposit)
     {
         var first = Payment(1, Day("2026-01-01"), 500m);
         IReadOnlyList<StoredTransaction> party =

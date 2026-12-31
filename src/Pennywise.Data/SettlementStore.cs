@@ -9,6 +9,8 @@ public sealed class SettlementStore(Database database)
     private const string PaidForKind = "PaidFor";
     private const string PlacedAlready = "Nothing is settled: one of these payments is placed already. Load the page again.";
 
+    public event Action? Released;
+
     public IReadOnlyList<long> Settle(IReadOnlyList<Together> groups, string userId,
         IReadOnlyList<(long TransactionId, Placement.Deposit Deposit)>? deposits = null)
     {
@@ -46,6 +48,7 @@ public sealed class SettlementStore(Database database)
         using var transaction = connection.BeginTransaction();
         TakeApart(connection, transaction, groupId);
         transaction.Commit();
+        Released?.Invoke();
     }
 
     public void PaidFor(long paymentId, string person, string userId) => PaidFor([paymentId], person, userId);
@@ -111,9 +114,14 @@ public sealed class SettlementStore(Database database)
         return keys;
     }
 
-    public void Decline(IReadOnlyList<string> keys, string userId) => Each(keys,
-        "INSERT OR IGNORE INTO together_declined(key, user_id, declined_at) " +
-        "VALUES ($key, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))", ("$user", userId));
+    public void Decline(IReadOnlyList<string> keys, string userId)
+    {
+        Each(keys,
+            "INSERT OR IGNORE INTO together_declined(key, user_id, declined_at) " +
+            "VALUES ($key, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))", ("$user", userId));
+        if (keys.Count > 0)
+            Released?.Invoke();
+    }
 
     public void Allow(IReadOnlyList<string> keys) => Each(keys, "DELETE FROM together_declined WHERE key = $key");
 

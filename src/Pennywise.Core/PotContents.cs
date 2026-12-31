@@ -2,7 +2,8 @@ namespace Pennywise.Core;
 
 public sealed record PotInput(Account Account, Balance? Balance, decimal Buffer, IReadOnlyList<BudgetLine> Lines,
     IReadOnlyList<Payment> Payments, IReadOnlyDictionary<long, int> DueMonths,
-    IReadOnlyDictionary<long, ReserveStart> ReserveStarts, int OpenQuestions);
+    IReadOnlyDictionary<long, ReserveStart> ReserveStarts, int OpenQuestions,
+    int Groups = 0, int Proposals = 0);
 
 public sealed record ReserveUse(DateOnly Date, decimal Amount);
 
@@ -20,6 +21,10 @@ public abstract record Doubt
     public sealed record PaymentsAfterBalance(int Count, DateOnly BalanceDate) : Doubt;
 
     public sealed record OpenQuestions(int Count) : Doubt;
+
+    public sealed record Grouped(int Count) : Doubt;
+
+    public sealed record Proposed(int Count) : Doubt;
 
     public sealed record NothingKnown(IReadOnlyList<FloatLine> Bills) : Doubt;
 
@@ -138,6 +143,16 @@ public static class Pots
         if (input.OpenQuestions > 0)
         {
             doubts.Add(new Doubt.OpenQuestions(input.OpenQuestions));
+        }
+
+        if (input.Groups > 0)
+        {
+            doubts.Add(new Doubt.Grouped(input.Groups));
+        }
+
+        if (input.Proposals > 0)
+        {
+            doubts.Add(new Doubt.Proposed(input.Proposals));
         }
 
         doubts.AddRange(bills.Where(bill => bill.Basis == FloatBasis.Overdue).Select(bill => new Doubt.Late(bill)));

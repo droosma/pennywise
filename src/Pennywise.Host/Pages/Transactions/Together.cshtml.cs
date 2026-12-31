@@ -165,11 +165,11 @@ public sealed class TogetherModel(
         }
 
         var deposits = guess.Person?.Deposits.Where(deposit => payments.Contains(deposit.Payment.Id)).ToList() ?? [];
-        var before = open.Payments();
+        var before = open.Unplaced();
         var groups = settlements.Settle(guess.Group is { } group ? [group] : [], userId, deposits
             .Select(deposit => (deposit.Payment.Id, new Placement.Deposit(deposit.Person, deposit.Month))).ToList());
 
-        var waiting = open.Payments().Select(payment => payment.Id).ToHashSet();
+        var waiting = open.Unplaced().Select(payment => payment.Id).ToHashSet();
         var placed = before.Where(payment => !waiting.Contains(payment.Id)).Select(payment => payment.Id).ToHashSet();
         foreach (var question in Questions.Group(before)
             .Where(question => question.Payments.All(payment => placed.Contains(payment.Id))))

@@ -394,7 +394,7 @@ public sealed partial class ProposalsPageTests : IDisposable
 
     private void Propose(string key, int chance, string reason, params long[] lines) => Proposals.Save(
         key, new Proposal(lines.Length > 0 ? ProposalKind.Lines : ProposalKind.Outside, lines, chance, reason), "Qwen",
-        DateTimeOffset.UnixEpoch, Budget.LastLineAddedOrStopped());
+        DateTimeOffset.UnixEpoch, Budget.LastLineAddedOrStopped(), "en");
 
     private static string Row(string reference, string date, string amount, int party, string description = "Term") =>
         $"{Bills};{date};EUR;Afschrijvingen;{amount};{Counter(party)};Made Up {party};Incasso;{description};;;{reference}";

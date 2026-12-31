@@ -4,10 +4,13 @@ public enum ProposalKind { Lines, Outside, Unknown }
 
 public sealed record Proposal(ProposalKind Kind, IReadOnlyList<long> LineIds, int Chance, string Reason);
 
-public sealed record StoredProposal(Proposal Proposal, string Model, long Budget, bool Declined = false)
+public sealed record StoredProposal(
+    Proposal Proposal, string Model, long Budget, string Language, bool Declined = false)
 {
-    public bool StillStands(string model, long budget, int limit) =>
-        Model == model && (Budget == budget || Proposal.Kind != ProposalKind.Unknown && Proposal.Chance >= limit);
+    public bool StillStands(string model, string language, long budget, int limit) =>
+        Model == model
+        && (Declined || Language == language
+            && (Budget == budget || Proposal.Kind != ProposalKind.Unknown && Proposal.Chance >= limit));
 }
 
 public sealed record PaymentGroup(
