@@ -104,7 +104,7 @@ A deposit is money of one person that comes in on the joint account, for one mon
 
 - from an account that you said is of that person;
 - from the first name in the name of the other party;
-- from initials with a surname, such as `Hr H Voorbeeld` or `Mw. H.A. Voorbeeld - Ander`. The surname must be that of the sign-in of a person or of a holder of an own account, and the first initial must fit exactly one person.
+- from initials with a surname, such as `Hr H Voorbeeld` or `Mw. H.A. Voorbeeld - Ander`. The surname must be that of the sign-in of a person or of a holder of an own account, and the first initial must fit exactly one person. A double surname fits on each of its two parts, and a name of a couple is read person by person.
 
 It is a deposit when the amount is at most 10% from the share of that month, or when the person pays three months in a row amounts that differ at most 10% from each other. A payment also counts when it fits the costs of the person that are [paid through the joint account](budget.md#paid-through-the-joint-account).
 
