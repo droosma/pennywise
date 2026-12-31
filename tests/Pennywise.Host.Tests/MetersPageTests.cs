@@ -1,0 +1,259 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class MetersPageTests : IDisposable
+{
+    private const string Listed = "22222222-2222-2222-2222-222222222222";
+    private const string User = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+    private const string Page = "/budget/meters";
+
+    private static readonly DateOnly Today = new(2027, 12, 31);
+
+    private readonly TemporaryHost _host = new();
+
+    public MetersPageTests()
+    {
+        _host.Settings["Auth:AllowedUsers:0"] = User;
+        _host.Time = new FakeTimeProvider(new DateTimeOffset(Today, new TimeOnly(12, 0), TimeSpan.Zero));
+    }
+
+    public void Dispose() => _host.Dispose();
+
+    private MeterStore Store => _host.Services.GetRequiredService<MeterStore>();
+
+    private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
+
+    [Fact]
+    public async Task A_reading_is_typed_in_one_line_with_today_as_its_date()
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+
+        var form = await Read(browser, Page);
+        var saved = await Follow(browser, await Type(browser, gas, "1.234"));
+
+        Assert.Contains("name=\"Date\" value=\"2027-12-31\"", form);
+        Assert.Contains("Saved: Gas, 1.234 m³ on 31 December 2027.", saved);
+        Assert.Equal(new Reading(gas, Today, 1234), Assert.Single(Store.Readings()[gas]));
+    }
+
+    [Fact]
+    public async Task A_lower_reading_asks_new_meter_or_a_mistake_and_saves_only_after_the_answer()
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+        Store.AddReadings([new Reading(gas, Today.AddDays(-10), 5000)], User);
+
+        var asked = await Text(await Type(browser, gas, "12"));
+
+        Assert.Contains("New meter, or a mistake?", asked);
+        Assert.Single(Store.Readings()[gas]);
+
+        await Type(browser, gas, "12", answer: "new");
+
+        Assert.True(Store.Readings()[gas].Last().NewMeter);
+    }
+
+    [Theory]
+    [InlineData("", "2027-12-31", "Type the number on the meter.")]
+    [InlineData("abc", "2027-12-31", "This is not a reading.")]
+    [InlineData("-1", "2027-12-31", "This is not a reading.")]
+    [InlineData("10", "2028-01-01", "The date of a reading cannot be after today.")]
+    [InlineData("10", "soon", "Enter a valid date.")]
+    [InlineData("900", "2027-01-01", "The reading of 1 June 2027 is lower: 500.")]
+    public async Task A_wrong_reading_says_what_is_wrong_and_saves_nothing(string value, string date, string message)
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+        Store.AddReadings([new Reading(gas, new DateOnly(2027, 6, 1), 500)], User);
+
+        var page = await Text(await Type(browser, gas, value, date));
+
+        Assert.Contains("Nothing is saved.", page);
+        Assert.Contains(message, page);
+        Assert.Single(Store.Readings()[gas]);
+    }
+
+    [Fact]
+    public async Task A_meter_needs_a_new_name_and_a_unit()
+    {
+        var browser = await SignedIn();
+
+        await Add(browser, "Gas", "m3");
+        var twice = await Text(await Add(browser, "gas", "m³"));
+        var empty = await Text(await Add(browser, "", ""));
+
+        Assert.Equal(("Gas", "m³"), (Assert.Single(Store.All()).Name, Store.All()[0].Unit));
+        Assert.Contains("There is already a meter gas.", twice);
+        Assert.Contains("Give the meter a name.", empty);
+        Assert.Contains("Enter the unit", empty);
+    }
+
+    [Fact]
+    public async Task The_same_file_twice_changes_nothing()
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+        const string file = "date;meter;reading\n2027-01-01;Gas;1.000\n2027-02-01;gas;1.100\n";
+
+        var first = await Follow(browser, await Import(browser, file));
+        var second = await Follow(browser, await Import(browser, file));
+
+        Assert.Contains("Imported: 2 readings added, 0 already there.", first);
+        Assert.Contains("Imported: 0 readings added, 2 already there.", second);
+        Assert.Equal(2, Store.Readings()[gas].Count());
+    }
+
+    [Theory]
+    [InlineData("date;meter;reading\n2027-01-01;Gas;10\n2027-02-01;Oil;5\n", "Line 3: there is no meter “Oil”.")]
+    [InlineData("date;meter;reading\n2027-01-01;Gas;10\n2027-02-01;Gas;5\n", "Line 3: Gas goes down on 1 February 2027.")]
+    [InlineData("date;meter;reading\n2027-01-01;Gas;10\nsoon;Gas;50\n", "Line 3: 'soon' is not a date.")]
+    public async Task A_file_with_a_wrong_line_saves_nothing_and_names_the_line(string file, string message)
+    {
+        var browser = await SignedIn();
+        var gas = Store.Add("Gas", "m³");
+
+        var page = await Text(await Import(browser, file));
+
+        Assert.Contains(message, page);
+        Assert.Empty(Store.Readings()[gas]);
+    }
+
+    [Fact]
+    public async Task A_usage_row_is_connected_to_a_meter_or_to_the_difference_of_two()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var used = Store.Add("Gas", "m³");
+        var back = Store.Add("Gas back", "m³");
+
+        await Connect(browser, line, used.ToString(), back.ToString());
+        Assert.Equal(new MeterLink(line, "Gas", "Used", used, back), Assert.Single(Store.Links()));
+
+        var same = await Text(await Connect(browser, line, used.ToString(), used.ToString()));
+        Assert.Contains("choose two different meters", same);
+
+        await Connect(browser, line, "", "");
+        Assert.Empty(Store.Links());
+    }
+
+    [Fact]
+    public async Task An_expectation_is_a_link_and_changes_nothing_before_Use_in_the_budget()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        var gas = Connected(line, (Today.AddYears(-1), 1000), (Today, 2250));
+
+        var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
+        var link = Regex.Match(page, "<a href=\"([^\"]+fill=[^\"]+)\">At this rate").Groups[1].Value;
+        var filled = WebUtility.HtmlDecode(await Read(browser, link));
+
+        Assert.Contains("last 12 months: 1.250 m³", page);
+        Assert.Contains("At this rate it will be 1.250 m³: € 15,00 more per month", page);
+        Assert.Contains($"href=\"/budget/meters#meter-{gas}\"", page);
+        Assert.DoesNotContain("The season", page);
+        Assert.Contains("value=\"1.250\"", filled);
+        Assert.DoesNotContain("At this rate", filled);
+        Assert.Equal(110m, Budget.Lines().Single().On(Today.AddDays(1))!.Amount);
+        Assert.Equal(1100m, ((Calculation)Budget.LastCalculationOf(line)!).Rows[0].Quantity);
+    }
+
+    [Fact]
+    public async Task With_less_than_a_year_of_gas_the_season_makes_the_expectation_uncertain()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        Connected(line, (Today.AddDays(-100), 0), (Today, 500));
+
+        var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
+
+        Assert.Contains("since 22 September 2027: 500 m³", page);
+        Assert.Contains("At this rate it will be 1.825 m³", page);
+        Assert.Contains("The season makes this uncertain.", page);
+    }
+
+    [Fact]
+    public async Task With_30_days_of_readings_the_row_shows_the_usage_and_no_expectation()
+    {
+        var browser = await SignedIn();
+        var line = Energy(1100);
+        Connected(line, (Today.AddDays(-30), 0), (Today, 90));
+
+        var page = WebUtility.HtmlDecode(await Read(browser, Calculation(line)));
+
+        Assert.Contains("since 1 December 2027: 90 m³", page);
+        Assert.DoesNotContain("At this rate", page);
+    }
+
+    private long Connected(long line, params (DateOnly Date, decimal Value)[] readings)
+    {
+        var gas = Store.Add("Gas", "m³");
+        Store.AddReadings(readings.Select(reading => new Reading(gas, reading.Date, reading.Value)), User);
+        Store.Connect(line, "Gas", "Used", gas, null);
+        return gas;
+    }
+
+    private long Energy(decimal quantity)
+    {
+        var id = Budget.AddLine(new NewLine("joint", "Energy", "Power and gas", null, LineKind.Bill,
+            new AmountVersion(100, Rhythm.Monthly, null), false), User);
+        Budget.UseCalculation(id,
+            new Calculation([new CalcRow("Gas", "Used", null, CalcKind.Usage, 1.20m, quantity, "m³", null, null)],
+                new Dictionary<string, decimal>()),
+            Rhythm.Monthly, new DateOnly(2027, 1, 1), User);
+        return id;
+    }
+
+    private static string Calculation(long line) => $"/budget/regel/{line}/berekening";
+
+    private Task<HttpResponseMessage> Type(HttpClient browser, long meter, string value, string date = "2027-12-31",
+        string answer = "") =>
+        TemporaryHost.Submit(browser, Page, $"{Page}?handler=Reading",
+            ("Meter", meter.ToString()), ("Value", value), ("Date", date), ("Answer", answer));
+
+    private static Task<HttpResponseMessage> Add(HttpClient browser, string name, string unit) =>
+        TemporaryHost.Submit(browser, Page, $"{Page}?handler=Add", ("name", name), ("unit", unit));
+
+    private static Task<HttpResponseMessage> Connect(HttpClient browser, long line, string meter, string minus) =>
+        TemporaryHost.Submit(browser, Page, $"{Page}?handler=Connect", ("rows[0].Line", line.ToString()),
+            ("rows[0].Block", "Gas"), ("rows[0].Row", "Used"), ("rows[0].Meter", meter), ("rows[0].Minus", minus));
+
+    private static async Task<HttpResponseMessage> Import(HttpClient browser, string file)
+    {
+        var html = await browser.GetStringAsync(Page);
+        var token = Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(token), "__RequestVerificationToken" },
+            { new StringContent(file), "file", "meters.csv" },
+        };
+        return await browser.PostAsync($"{Page}?handler=Import", form);
+    }
+
+    private async Task<HttpClient> SignedIn()
+    {
+        var browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+        return browser;
+    }
+
+    private static Task<string> Read(HttpClient browser, string address) => browser.GetStringAsync(address);
+
+    private static async Task<string> Text(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<string> Follow(HttpClient browser, HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return WebUtility.HtmlDecode(await browser.GetStringAsync(response.Headers.Location));
+    }
+}

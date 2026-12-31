@@ -96,6 +96,7 @@
         e.target.closest('[data-row]').querySelector('[data-title]').textContent = e.target.value;
       }
       e.target.removeAttribute?.('aria-invalid');
+      e.target.closest?.('[data-row]')?.querySelector('[data-proposal]')?.setAttribute('hidden', '');
       document.querySelector('[data-state]').hidden = false;
       update();
     };

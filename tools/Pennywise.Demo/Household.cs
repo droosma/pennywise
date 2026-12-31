@@ -75,6 +75,7 @@ public static class Household
                     _transactions.Accounts().Single(account => account.Number == FoodAccount).Id, [Id("Groceries")]),
                 UserId);
             AddCalculations();
+            AddMeters();
             AddChanges();
             AddScenario();
             AddProposals();
@@ -367,6 +368,35 @@ public static class Household
             _budget.UseCalculation(Id("Car costs"),
                 car with { Shared = new Dictionary<string, decimal> { ["Kilometres a year"] = 9000m } },
                 Rhythm.Monthly, from, UserId);
+        }
+
+        private void AddMeters()
+        {
+            var from = new DateOnly(today.Year, today.Month, 1).AddMonths(-3);
+            var energy = Templates.PowerAndGas();
+            _budget.UseCalculation(Id("Power and gas"),
+                new Calculation(energy.Rows.Select(row => (row.Block, row.Name) switch
+                {
+                    ("Gas", "Used") => row with { Price = 1.20m, Quantity = 1100m },
+                    ("Power", "Used from the grid") => row with { Price = 0.425m, Quantity = 2400m },
+                    _ => row,
+                }).ToList(), new Dictionary<string, decimal>()),
+                Rhythm.Monthly, from, UserId);
+
+            var meters = new MeterStore(database);
+            var gas = meters.Add("Gas", "m³");
+            var power = meters.Add("Power from the grid", "kWh");
+            decimal[] burnt = [0, 180, 160, 130, 90, 50, 30, 20, 25, 45, 90, 190, 240];
+            var readings = new List<Reading>();
+            for (var month = 0; month < burnt.Length; month++)
+            {
+                readings.Add(new Reading(gas, _first.AddMonths(month), 4100m + burnt.Take(month + 1).Sum()));
+                readings.Add(new Reading(power, _first.AddMonths(month), 12000m + month * 195m));
+            }
+
+            meters.AddReadings(readings, UserId);
+            meters.Connect(Id("Power and gas"), "Gas", "Used", gas, null);
+            meters.Connect(Id("Power and gas"), "Power", "Used from the grid", power, null);
         }
 
         private static Calculation Filled(CalcTemplate template,

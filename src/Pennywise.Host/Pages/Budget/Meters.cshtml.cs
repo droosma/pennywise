@@ -1,0 +1,252 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Pennywise.Core;
+using Pennywise.Data;
+using static Pennywise.Host.BudgetForms;
+
+namespace Pennywise.Host.Pages.Budget;
+
+public sealed class ReadingForm
+{
+    public long Meter { get; set; }
+    public string? Value { get; set; }
+    public string? Date { get; set; }
+    public string? Answer { get; set; }
+}
+
+public sealed class LinkInput
+{
+    public long Line { get; set; }
+    public string? Block { get; set; }
+    public string? Row { get; set; }
+    public long? Meter { get; set; }
+    public long? Minus { get; set; }
+}
+
+public sealed record UsageRow(BudgetLine Line, string Block, string Name, string? Unit, MeterLink? Link);
+
+public sealed record ShownReading(Reading Reading, bool Replaced);
+
+public sealed record ShownMeter(Meter Meter, string Usage, string? Last, IReadOnlyList<ShownReading> Readings);
+
+[ExpiredForm]
+[RequestSizeLimit(FileLimit * 2)]
+public sealed class MetersModel(BudgetStore budget, MeterStore store, SavedNotices notices, TimeProvider time) : PageModel
+{
+    public const int FileLimit = 1024 * 1024;
+    private const string NewMeter = "new";
+    private const int MostErrors = 10;
+    private const int UnitLength = 20;
+    private const decimal MostReading = 999_999_999m;
+
+    public ReadingForm Form { get; private set; } = new();
+    public Reading? Lower { get; private set; }
+    public Reading? Before { get; private set; }
+    public List<string> Errors { get; } = [];
+    public object? Notice { get; private set; }
+    public IReadOnlyList<ShownMeter> Shown { get; private set; } = [];
+    public IReadOnlyList<UsageRow> Rows { get; private set; } = [];
+    public IReadOnlyList<string> Units { get; private set; } = [];
+    public string? NewName { get; private set; }
+    public string? NewUnit { get; private set; }
+    public DateOnly TodayDate => Today(time);
+
+    public void OnGet(string? melding, string? fout, long meter, string? date)
+    {
+        Load();
+        Notice = fout == "verlopen" ? Host.Notice.Expired : notices.Find(melding);
+        Form = new ReadingForm { Meter = meter, Date = Clean(date) ?? Input(Today(time)) };
+    }
+
+    public IActionResult OnPostReading(ReadingForm form)
+    {
+        Load();
+        Form = form;
+        if (Shown.FirstOrDefault(shown => shown.Meter.Id == form.Meter) is not { } chosen)
+            Errors.Add("Choose a meter.");
+
+        var value = 0m;
+        if (Clean(form.Value) is not { } typed)
+            Errors.Add("Type the number on the meter.");
+        else if (!Dutch.TryNumber(typed, out value) || value < 0 || value > MostReading)
+            Errors.Add("This is not a reading. Type for example 1.234 or 1.234,5.");
+
+        var wrongDate = new Dictionary<string, string>();
+        var date = Date(form.Date, "Date", wrongDate);
+        if (wrongDate.Count > 0)
+            Errors.Add("Enter a valid date.");
+        else if (date > Today(time))
+            Errors.Add("The date of a reading cannot be after today.");
+
+        if (Errors.Count > 0)
+            return Page();
+
+        var meter = Shown.Single(shown => shown.Meter.Id == form.Meter).Meter;
+        var reading = new Reading(meter.Id, date, value, form.Answer == NewMeter);
+        if (Meters.FallAt(store.Readings()[meter.Id], reading) is { } fall)
+        {
+            if (fall.Later == reading)
+            {
+                Lower = reading;
+                Before = fall.Earlier;
+            }
+            else
+            {
+                Errors.Add($"The reading of {Dutch.Date(fall.Later.Date)} is lower: {Dutch.Number(fall.Later.Value)}.");
+                Errors.Add("Check the number and the date.");
+            }
+
+            return Page();
+        }
+
+        store.AddReadings([reading], CurrentUser.From(User)!.Id);
+        return Saved($"Saved: {meter.Name}, {Dutch.Number(value)} {meter.Unit} on {Dutch.Date(date)}.");
+    }
+
+    public IActionResult OnPostAdd(string? name, string? unit)
+    {
+        Load();
+        NewName = Clean(name);
+        NewUnit = Clean(unit) is { } typed ? MeterWords.Unit(typed) : null;
+        if (NewName is null)
+            Errors.Add("Give the meter a name.");
+        else if (NewName.Length > NameLength)
+            Errors.Add($"Use at most {NameLength} characters for the name.");
+        else if (Shown.Any(shown => shown.Meter.Name.Equals(NewName, StringComparison.OrdinalIgnoreCase)))
+            Errors.Add($"There is already a meter {NewName}.");
+
+        if (NewUnit is null)
+            Errors.Add("Enter the unit, such as m³ or kWh.");
+        else if (NewUnit.Length > UnitLength)
+            Errors.Add($"Use at most {UnitLength} characters for the unit.");
+
+        if (Errors.Count > 0)
+            return Page();
+
+        store.Add(NewName!, NewUnit!);
+        return Saved($"Added: meter {NewName}.");
+    }
+
+    public IActionResult OnPostConnect(List<LinkInput> rows)
+    {
+        Load();
+        var meters = Shown.ToDictionary(shown => shown.Meter.Id, shown => shown.Meter);
+        var changes = new List<(UsageRow Row, long? Meter, long? Minus)>();
+        foreach (var input in rows)
+        {
+            var row = Rows.FirstOrDefault(other =>
+                other.Line.Id == input.Line && other.Block == input.Block && other.Name == input.Row);
+            if (row is null || !Fits(input.Meter, row) || !Fits(input.Minus, row))
+                return BadRequest();
+
+            if (input.Minus is not null && input.Meter is null)
+                Errors.Add($"{row.Block}, {row.Name}: choose the first meter too.");
+            else if (input.Minus is not null && input.Minus == input.Meter)
+                Errors.Add($"{row.Block}, {row.Name}: choose two different meters.");
+            else if ((input.Meter, input.Minus) != (row.Link?.MeterId, row.Link?.MinusMeterId))
+                changes.Add((row, input.Meter, input.Minus));
+        }
+
+        if (Errors.Count > 0)
+            return Page();
+
+        foreach (var (row, meter, minus) in changes)
+            store.Connect(row.Line.Id, row.Block, row.Name, meter, minus);
+
+        return Saved(changes.Count == 0 ? "Saved. Nothing changed." : "Saved: the meters of the rows.");
+
+        bool Fits(long? id, UsageRow row) =>
+            id is not { } chosen || (meters.TryGetValue(chosen, out var meter) && MeterWords.SameUnit(meter.Unit, row.Unit));
+    }
+
+    public IActionResult OnPostImport(IFormFile? file)
+    {
+        Load();
+        if (file is null)
+            Errors.Add("Choose a file first.");
+        else if (file.Length > FileLimit)
+            Errors.Add("This file is larger than 1 MB, so nothing is saved.");
+
+        if (Errors.Count > 0)
+            return Page();
+
+        string text;
+        using (var reader = new StreamReader(file!.OpenReadStream()))
+            text = reader.ReadToEnd();
+
+        var read = MeterCsv.Read(text,
+            field => Dutch.TryNumber(field, out var number) && number <= MostReading ? number : null, Today(time));
+        var problems = read.Errors.ToList();
+        var meters = Shown.ToDictionary(shown => shown.Meter.Name, shown => shown.Meter, StringComparer.OrdinalIgnoreCase);
+        var stored = store.Readings();
+        var known = stored.SelectMany(meter => meter)
+            .Select(reading => (reading.MeterId, reading.Date, reading.Value))
+            .ToHashSet();
+        var added = new List<(MeterRow Row, Reading Reading)>();
+        foreach (var row in read.Rows)
+        {
+            if (!meters.TryGetValue(row.Meter, out var meter))
+                problems.Add(new RowError(row.Line, $"Line {row.Line}: there is no meter “{row.Meter}”. Add it first."));
+            else if (known.Add((meter.Id, row.Date, row.Value)))
+                added.Add((row, new Reading(meter.Id, row.Date, row.Value)));
+        }
+
+        foreach (var meter in added.GroupBy(pair => pair.Reading.MeterId))
+        {
+            if (Meters.FirstFall(stored[meter.Key].Concat(meter.Select(pair => pair.Reading))) is not { } fall)
+                continue;
+
+            var (row, _) = meter.LastOrDefault(pair => pair.Reading == fall.Later || pair.Reading == fall.Earlier);
+            var at = row ?? meter.First().Row;
+            problems.Add(new RowError(at.Line,
+                $"Line {at.Line}: {at.Meter} goes down on {Dutch.Date(fall.Later.Date)}. For a new meter, type it by hand first."));
+        }
+
+        if (problems.Count > 0)
+        {
+            Errors.AddRange(problems.OrderBy(problem => problem.Row).Take(MostErrors).Select(problem => problem.Message));
+            if (problems.Count > MostErrors)
+                Errors.Add($"And {problems.Count - MostErrors} more lines.");
+            return Page();
+        }
+
+        store.AddReadings(added.Select(pair => pair.Reading), CurrentUser.From(User)!.Id);
+        return Saved($"Imported: {Count(added.Count, "reading")} added, {read.Rows.Count - added.Count} already there.");
+    }
+
+    private RedirectResult Saved(string line) =>
+        Redirect($"/budget/meters?melding={notices.Add(new Notice([line]))}");
+
+    private void Load()
+    {
+        var today = Today(time);
+        var readings = store.Readings();
+        Shown = store.All().Select(meter =>
+        {
+            var own = readings[meter.Id].ToList();
+            var counting = Meters.Counting(own);
+            var shown = own.Select(reading => new ShownReading(reading,
+                    !ReferenceEquals(reading, own.Last(other => other.Date == reading.Date))))
+                .OrderByDescending(entry => entry.Reading.Date)
+                .ToList();
+            var last = counting.Count == 0
+                ? null
+                : $"{Dutch.Number(counting[^1].Value)} {meter.Unit} on {Dutch.Date(counting[^1].Date)}";
+            return new ShownMeter(meter, MeterWords.Usage(own, null, meter.Unit, today), last, shown);
+        }).ToList();
+
+        var links = store.Links();
+        Rows = budget.Lines()
+            .Where(line => line.StoppedFrom is not { } stopped || stopped > today)
+            .SelectMany(line => budget.LastCalculationOf(line.Id) is Calculation calculation
+                ? calculation.Rows.Where(row => row.Kind == CalcKind.Usage && row.SharedName is null)
+                    .Select(row => (row.Block, row.Name, row.Unit))
+                    .Distinct()
+                    .Select(row => new UsageRow(line, row.Block, row.Name, row.Unit, links.FirstOrDefault(link =>
+                        link.LineId == line.Id && link.Block == row.Block && link.Row == row.Name)))
+                : [])
+            .ToList();
+        Units = Rows.Select(row => row.Unit).OfType<string>().Select(MeterWords.Unit).Append("m³").Append("kWh")
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+}

@@ -15,6 +15,7 @@ public static class Pages
         var reserve = lines.First(line => line.Kind == LineKind.Reserve && line.Owner == BudgetView.Joint).Id;
         var car = lines.Single(line => line.Name == "Car costs").Id;
         var line = lines.First(line => line.Name == "Internet and TV").Id;
+        var energy = lines.Single(line => line.Name == "Power and gas").Id;
         var scenario = new ScenarioStore(database, TimeProvider.System).All()[0].Id;
         var package = payments.Last(payment => payment.Parts.Count == 3).Id;
         var open = payments.Last(payment => payment.Parts.Count == 0
@@ -33,6 +34,8 @@ public static class Pages
             $"/budget/regel/{line}",
             $"/budget/regel/{spending.LineIds[0]}",
             $"/budget/regel/{car}/berekening",
+            $"/budget/regel/{energy}/berekening",
+            "/budget/meters",
             "/budget/inkomen",
             "/budget/bijwerken",
             "/budget/geschiedenis",

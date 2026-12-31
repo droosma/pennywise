@@ -24,6 +24,7 @@
 @if (form is not null)
 {
 <a class="button plain" href="#add">Add a row</a>
+<a class="button plain" href="/budget/meters">Meters</a>
 }
 @if (Model.Earlier.Count > 0)
 {
@@ -172,6 +173,20 @@ else
 {
 <span class="muted">–</span>
 }</span>
+@if (Model.RowMeters.TryGetValue(index, out var meter))
+{
+<span class="meter">
+<a href="/budget/meters#meter-@meter.MeterId">@meter.Usage</a>
+@if (meter.Proposal is { } proposal)
+{
+<span class="proposal" data-proposal><a href="@proposal.Address">@proposal.Words</a></span>
+}
+@if (meter.Uncertain)
+{
+<span>The season makes this uncertain.</span>
+}
+</span>
+}
 </div>
 }
 <div class="r sub"><span class="name">@block.Key</span><span></span><span></span><span class="n" data-sub="@block.Key">@Total(Model.Subtotal(block.Key!))</span></div>

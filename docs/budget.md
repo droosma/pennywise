@@ -83,6 +83,18 @@ Select the name of a row to rename it, to move it up or down, or to take it away
 
 In the budget, a line with a calculation shows `calculated`, and its row shows `Open the calculation` in place of the fields. You can still type an amount on the page of the line or in `Update all amounts`. Then the line says that it no longer follows its calculation. When the typed amount counts from a later date, the message names that date.
 
+## Meters
+
+`Meters` on the budget page (`/budget/meters`) keeps meters, each with a name and a unit, and their readings with a date.
+
+- Type a reading in one line: the meter, the number and the date, which is today unless you change it.
+- A reading that is lower than the last one asks `New meter, or a mistake?`. A new meter counts from 0. When you replace a meter, first type the last reading of the old one, with the day before.
+- Of two readings on one day, the last one counts. Both are kept. To correct a reading, type it again with the same date.
+- `Import a CSV file` takes the columns `date;meter;reading`, with the meters added first. The same file twice changes nothing. A file with a wrong line saves nothing.
+- `Rows that a meter counts` connects a usage row of a saved calculation to a meter, or to one meter less another. The units must be the same. A row that you rename loses its meter.
+
+Beside a connected row, the calculation shows `last 12 months`, counted between readings in proportion to the days. With less than a year of readings it shows the usage since the first one. From 90 days it also expects a year at the same rate, and for gas and panels says that the season makes this uncertain. When that differs more than 10% from the row, `At this rate it will be …` opens the calculation with that number filled in. The budget only changes with `Use in the budget`.
+
 ## Change an amount in its row
 
 A line opens under itself with the amount, the rhythm (`Every` and `Period`) and the date (`From`). Type the amount and press Enter, or select `Save`. The page comes back at the line. Escape closes the line again. The link `Name, group, stop, history` goes to the page of the line.
