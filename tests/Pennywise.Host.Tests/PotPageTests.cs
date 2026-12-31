@@ -93,7 +93,7 @@ public sealed partial class PotPageTests : IDisposable
         Assert.Contains("€ 500<small>,00</small></span>\n<span class=\"of\">of € 600</span>", page);
         Assert.Matches($"regel={lines["Health excess"]}\">Health excess</a>[^\n]*\n[^\n]*\n<span class=\"n\">€ 150<small>,00</small></span>\n<span class=\"of\">of € 385</span>", page);
         Assert.Matches("Pest control</a>[^\n]*\n[^\n]*\n<span class=\"n\">€ 200<small>,00</small></span>\n<span class=\"of\">full</span>", page);
-        Assert.DoesNotContain("<details", page);
+        Assert.DoesNotContain("<details class=\"more\"", page);
         Assert.Contains("Coming up", page);
         Assert.Contains("around 24 February 2027", page);
     }
@@ -112,6 +112,48 @@ public sealed partial class PotPageTests : IDisposable
 
         Assert.Contains("Used on 10 May 2026: € 475,00, € 90,00 more than was reserved", page);
         Assert.Matches("Pest control</a>[^\n]*\n[^\n]*\n<span class=\"n\">€ 0<small>,00</small></span>", page);
+    }
+
+    [Fact]
+    public async Task The_coming_year_shows_the_lowest_month_a_line_and_each_month()
+    {
+        var browser = await SignedIn();
+        Account();
+        var tax = Line("Local taxes", LineKind.Bill, 720);
+        Pay(tax, new(2026, 2, 24), 720);
+        Balance(5000);
+
+        var page = await Get(browser);
+
+        Assert.Contains("<p>Lowest: <strong>€ 4.400,00</strong> in February, after Local taxes</p>", page);
+        Assert.Contains("<polyline", page);
+        Assert.Contains("<summary>Each month</summary>", page);
+        Assert.Contains($"<a href=\"/transacties?regel={tax}\">Local taxes € 720,00</a>", page);
+        Assert.DoesNotContain("class=\"warning\"", page);
+        Assert.DoesNotContain("style=", page);
+    }
+
+    [Fact]
+    public async Task A_year_that_does_not_fit_warns_with_the_month_the_bills_and_what_is_missing()
+    {
+        var browser = await SignedIn();
+        Account();
+        Pay(Line("Local taxes", LineKind.Bill, 720), new(2026, 2, 24), 720);
+        Pay(Line("Insurance", LineKind.Bill, 600), new(2026, 2, 5), 600);
+        Balance(1000);
+
+        var page = await Get(browser);
+
+        Assert.Contains("<strong>€ 350,00 is missing</strong> in February, after Local taxes and Insurance. The balance is then -€ 100,00 and € 250,00 must stay.", page);
+    }
+
+    [Fact]
+    public async Task Without_a_balance_there_is_no_coming_year()
+    {
+        var browser = await SignedIn();
+        Sample();
+
+        Assert.DoesNotContain("The next 12 months", await Get(browser));
     }
 
     [Fact]

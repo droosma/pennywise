@@ -19,6 +19,18 @@ If nobody typed what is already set aside for a reserve, Pennywise counts it as 
 
 Select the name of a bill or a reserve to see its payments.
 
+## The next 12 months
+
+When there is a balance, the page looks 12 months ahead, from this month. It shows the month with the least money, and the bills of that month. When the balance then does not hold the buffer and the reserves, it warns with the amount that is missing.
+
+- **In** is what the monthly deposit holds for bills that do not come every month, and for reserves. The deposit of this month counts as already in the balance.
+- **Out** is each of those bills in its month. A late bill is in this month. A bill in a rhythm of weeks is spread evenly over the months.
+- A reserve is never spent in the forecast.
+- A bill without a known month is not paid in the forecast. Its full amount must stay all year.
+- Lines that come every month, savings and refunds are not in the forecast.
+
+Open `Each month` to see the 12 months.
+
 ## Check this
 
 The page tells you when a number can be wrong:

@@ -14,6 +14,7 @@ public sealed class IndexModel(
 
     public ReserveBook Book => _book ??= reserves.Read();
     public PotContents? Pot { get; private set; }
+    public IReadOnlyList<ForecastMonth> Forecast { get; private set; } = [];
     public long AccountId { get; private set; }
     public Notice? Notice { get; private set; }
     public string? Typed { get; private set; }
@@ -64,6 +65,8 @@ public sealed class IndexModel(
         var input = new PotInput(account, balances.Last(account.Id), balances.Buffer, lines, Book.Payments,
             balances.DueMonths(), Book.Starts, questions.Count());
         AccountId = account.Id;
-        Pot = Pots.Contents(input, BudgetForms.Today(time));
+        var today = BudgetForms.Today(time);
+        Pot = Pots.Contents(input, today);
+        Forecast = Forecasts.Next12(Pot, lines, new DepositInput(Book.On(lines, today)), today);
     }
 }
