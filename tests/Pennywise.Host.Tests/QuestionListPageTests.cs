@@ -363,13 +363,34 @@ public sealed partial class QuestionListPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_part_that_Enter_takes_is_in_sight_when_its_whole_line_is_found_too()
+    {
+        Serve();
+        AddLine("Transport", "Car insurance", part: "Insurance");
+        AddLine("Transport", "Car insurance", part: "Costs");
+        Import([.. Shop("Voorbeeld Loket", 1, 1)]);
+        await using var chrome = await Browse();
+        await Open_(chrome, "/transacties/vragen");
+
+        await chrome.Evaluate("document.querySelector('.chooser .find').focus()");
+        await chrome.Send("Input.insertText", new { text = "insurance" });
+
+        Assert.Equal("Car insurance, Insurance|true", await chrome.Evaluate(
+            "(mark => mark.dataset.name + '|' + mark.checkVisibility())(document.querySelector('.pick1.at'))"));
+    }
+
+    [Fact]
     public async Task On_the_page_of_one_question_Enter_takes_the_line_with_that_name_before_a_line_of_a_group_with_it()
     {
         Serve();
         AddLine("Energy and water", "Chimney sweep");
+        AddLine("Garden", "Pond", part: "Water");
+        AddLine("Garden", "Pond", part: "Pump");
         AddLine("Household", "Fresh water");
         AddLine("Taxes", "Water board levy");
-        var water = AddLine("Utilities", "Water");
+        var water = AddLine("Utilities", "Water", part: "Fixed");
+        var used = AddLine("Utilities", "Water", part: "Used");
+        AddLine("Zoo", "Filter", "Sam");
         Import([.. Shop("Voorbeeld Loket", 1, 1)]);
         await using var chrome = await Browse();
         await Open_(chrome, "/transacties/vragen");
@@ -377,18 +398,27 @@ public sealed partial class QuestionListPageTests : IDisposable
         {
             await chrome.Evaluate("(input => { input.focus(); input.select() })(document.querySelector('.chooser .find'))");
             await chrome.Send("Input.insertText", new { text });
-            return await chrome.Evaluate("[...document.querySelectorAll('.pick1.at')].map(e => e.dataset.name).join('|')");
+            return await Mark();
         }
+        Task<string> Mark() => chrome.Evaluate(
+            "[...document.querySelectorAll('.pick1.at')].map(e => e.dataset.name + (e.checkVisibility() ? '' : ' (not in sight)')).join('|')");
 
         Assert.Equal("Chimney sweep", await Marked("energy"));
+        Assert.Equal("Water board levy", await Marked("wat"));
         Assert.Equal("Water board levy", await Marked("water b"));
-        Assert.Equal("Fresh water", await Marked("fresh"));
+        Assert.Equal("Fresh water", await Marked("esh"));
+        Assert.Equal("Pond, Pump", await Marked("pump"));
+        Assert.Contains("Filter", await Marked("sam"), StringComparison.Ordinal);
         Assert.Equal("", await Marked("zzz"));
-        Assert.Equal("Water", await Marked("water"));
+        Assert.Equal("Water, all 2 parts", await Marked("water"));
+        Assert.Equal("Enter takes Water, all 2 parts", await chrome.Evaluate("document.querySelector('.finding [role=status]').textContent"));
+        await chrome.Evaluate("document.querySelector('.seg3 a').click()");
+        Assert.Equal("", await Mark());
+        Assert.Equal("Water, all 2 parts", await Marked("water"));
         await Press(chrome, "Enter");
         await chrome.WaitFor("document.querySelector('form.answer') === null && document.readyState === 'complete'");
 
-        Assert.Equal(water, Assert.Single(Assert.Single(Store.Payments()).Parts).LineId);
+        Assert.Equal([water, used], Assert.Single(Store.Payments()).Parts.Select(part => part.LineId!.Value).Order());
     }
 
     [Fact]
