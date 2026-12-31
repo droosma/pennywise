@@ -12,7 +12,7 @@ public static partial class DepositMatch
 
     public static (string Person, DateOnly Month)? For(StoredTransaction payment, IReadOnlyList<StoredTransaction> sameParty,
         IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares,
-        Func<DateOnly, IReadOnlyList<OwnCosts>>? ownCosts = null)
+        Func<DateOnly, IReadOnlyList<OwnCosts>> ownCosts)
     {
         var row = payment.Transaction;
         var number = Account.Normalize(row.CounterAccount);
@@ -40,7 +40,7 @@ public static partial class DepositMatch
         var everyMonth = new[] { -2, -1, 0 }
             .Any(start => Enumerable.Range(start, 3).All(offset => months.Contains(month.AddMonths(offset))));
 
-        var costs = ownCosts?.Invoke(month).FirstOrDefault(costs => costs.Owner == from.Person);
+        var costs = ownCosts(month).FirstOrDefault(costs => costs.Owner == from.Person);
         var nearShare = share > 0 && (Within(row.Amount, share, NearShare) || Within(together, share, NearShare));
         return nearShare || everyMonth || costs is not null && OwnCost(costs) ? (from.Person, month) : null;
 

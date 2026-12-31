@@ -10,6 +10,8 @@ public sealed class DepositMatchTests
 
     private static readonly IReadOnlyList<PersonAccount> Persons = [new(Kim, "Kim")];
 
+    private static readonly Func<DateOnly, IReadOnlyList<OwnCosts>> NoOwnCosts = _ => [];
+
     [Theory]
     [InlineData("2026-12-20", "", "2027-01-01")]
     [InlineData("2027-01-03", "", "2027-01-01")]
@@ -24,7 +26,7 @@ public sealed class DepositMatchTests
     {
         var payment = Payment(1, Day(date), 1200m, description);
 
-        Assert.Equal(("Kim", Day(month)), DepositMatch.For(payment, [payment], Own, Persons, Share(1200m)));
+        Assert.Equal(("Kim", Day(month)), DepositMatch.For(payment, [payment], Own, Persons, Share(1200m), NoOwnCosts));
     }
 
     [Theory]
@@ -36,7 +38,7 @@ public sealed class DepositMatchTests
     {
         var payment = Payment(1, Day("2026-12-20"), amount);
 
-        Assert.Equal(deposit, DepositMatch.For(payment, [payment], Own, Persons, Share(1200m)) is not null);
+        Assert.Equal(deposit, DepositMatch.For(payment, [payment], Own, Persons, Share(1200m), NoOwnCosts) is not null);
     }
 
     [Fact]
@@ -46,8 +48,8 @@ public sealed class DepositMatchTests
         var repayment = Payment(13, Day("2026-06-02"), 80m);
         IReadOnlyList<StoredTransaction> party = [.. deposits, repayment];
 
-        Assert.All(deposits, deposit => Assert.NotNull(DepositMatch.For(deposit, party, Own, Persons, Share(1200m))));
-        Assert.Null(DepositMatch.For(repayment, party, Own, Persons, Share(1200m)));
+        Assert.All(deposits, deposit => Assert.NotNull(DepositMatch.For(deposit, party, Own, Persons, Share(1200m), NoOwnCosts)));
+        Assert.Null(DepositMatch.For(repayment, party, Own, Persons, Share(1200m), NoOwnCosts));
     }
 
     [Fact]
@@ -58,7 +60,7 @@ public sealed class DepositMatchTests
             .ToList();
         Func<DateOnly, IReadOnlyList<Share>> shares = month => Share(month.Month < 7 ? 1200m : 1350m)(month);
 
-        Assert.All(party, payment => Assert.NotNull(DepositMatch.For(payment, party, Own, Persons, shares)));
+        Assert.All(party, payment => Assert.NotNull(DepositMatch.For(payment, party, Own, Persons, shares, NoOwnCosts)));
     }
 
     [Fact]
@@ -67,7 +69,7 @@ public sealed class DepositMatchTests
         var payment = Payment(1, Day("2026-12-20"), 1200m);
         var stranger = payment with { Transaction = payment.Transaction with { CounterAccount = "NL00TEST0000000009" } };
 
-        Assert.Null(DepositMatch.For(stranger, [stranger], Own, Persons, Share(1200m)));
+        Assert.Null(DepositMatch.For(stranger, [stranger], Own, Persons, Share(1200m), NoOwnCosts));
     }
 
     [Fact]
@@ -75,7 +77,7 @@ public sealed class DepositMatchTests
     {
         var payment = Payment(1, Day("2026-12-20"), -1200m);
 
-        Assert.Null(DepositMatch.For(payment, [payment], Own, Persons, Share(1200m)));
+        Assert.Null(DepositMatch.For(payment, [payment], Own, Persons, Share(1200m), NoOwnCosts));
     }
 
     [Fact]
@@ -85,7 +87,7 @@ public sealed class DepositMatchTests
         var second = Payment(2, Day("2026-12-10"), 600m);
 
         Assert.All([first, second], payment =>
-            Assert.Equal(("Kim", Day("2026-12-01")), DepositMatch.For(payment, [first, second], Own, Persons, Share(1200m))));
+            Assert.Equal(("Kim", Day("2026-12-01")), DepositMatch.For(payment, [first, second], Own, Persons, Share(1200m), NoOwnCosts)));
     }
 
     [Fact]
@@ -95,7 +97,7 @@ public sealed class DepositMatchTests
         var larger = Payment(2, Day("2026-12-10"), 650m);
 
         Assert.All([smaller, larger], payment => Assert.Equal(("Kim", Day("2026-12-01")),
-            DepositMatch.For(payment, [smaller, larger], Own, Persons, Share(1200m))));
+            DepositMatch.For(payment, [smaller, larger], Own, Persons, Share(1200m), NoOwnCosts)));
     }
 
     [Theory]
@@ -106,7 +108,7 @@ public sealed class DepositMatchTests
     {
         var payment = Payment(1, Day("2026-12-20"), 1200m);
 
-        Assert.Null(DepositMatch.For(payment, [payment], [Own[0] with { Kind = kind }], Persons, Share(1200m)));
+        Assert.Null(DepositMatch.For(payment, [payment], [Own[0] with { Kind = kind }], Persons, Share(1200m), NoOwnCosts));
     }
 
     [Theory]
@@ -120,7 +122,7 @@ public sealed class DepositMatchTests
         IReadOnlyList<StoredTransaction> party =
             [first, Payment(2, Day("2026-02-01"), 500m), Payment(3, new DateOnly(2026, lastMonth, 1), lastAmount)];
 
-        Assert.Equal(deposit, DepositMatch.For(first, party, Own, Persons, _ => []) is not null);
+        Assert.Equal(deposit, DepositMatch.For(first, party, Own, Persons, _ => [], NoOwnCosts) is not null);
     }
 
     [Fact]

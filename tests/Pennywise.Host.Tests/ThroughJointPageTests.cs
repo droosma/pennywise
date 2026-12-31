@@ -103,6 +103,62 @@ public sealed class ThroughJointPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_save_without_the_tick_removes_it_and_says_so()
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: true);
+        var address = $"/budget/regel/{bicycle}";
+
+        var saved = await TemporaryHost.Submit(browser, address, address,
+            ("Amount", "25"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Group", "Insurance"),
+            ("Name", "Bicycle insurance"), ("Seen", Seen(bicycle)));
+        var page = await Get(browser, saved.Headers.Location!.ToString());
+
+        Assert.False(Budget.Lines().Single(line => line.Id == bicycle).ThroughJoint);
+        Assert.Contains("No longer paid through the joint account", page);
+        Assert.Contains("Paid through the joint account: yes → no", page);
+    }
+
+    [Theory]
+    [InlineData("25", "E-bike insurance", "Saved: Bicycle insurance is now called E-bike insurance")]
+    [InlineData("27", "Bicycle insurance", "From 1 January 2027. Now paid through the joint account")]
+    public async Task One_save_with_the_tick_and_another_change_confirms_both(string amount, string name, string confirmed)
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(through: false);
+        var address = $"/budget/regel/{bicycle}";
+
+        var saved = await TemporaryHost.Submit(browser, address, address,
+            ("Amount", amount), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Group", "Insurance"),
+            ("Name", name), ("ThroughJoint", "true"), ("Seen", Seen(bicycle)));
+        var page = await Get(browser, saved.Headers.Location!.ToString());
+
+        Assert.True(Budget.Lines().Single(line => line.Id == bicycle).ThroughJoint);
+        Assert.Contains(confirmed, page);
+        Assert.Contains("Now paid through the joint account", page);
+    }
+
+    [Theory]
+    [InlineData(false, "You ticked “Paid through the joint account”.")]
+    [InlineData(true, "You removed the tick “Paid through the joint account”.")]
+    public async Task A_changed_tick_on_a_page_that_is_behind_is_named_and_not_saved(bool stored, string typed)
+    {
+        var browser = await SignedIn();
+        var bicycle = Sample(stored);
+        var address = $"/budget/regel/{bicycle}";
+        (string, string)[] tick = stored ? [] : [("ThroughJoint", "true")];
+
+        var refused = await TemporaryHost.Submit(browser, address, address,
+            [("Amount", "25"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Group", "Insurance"),
+                ("Name", "Bicycle insurance"), ("Seen", "0"), .. tick]);
+        var page = WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync());
+
+        Assert.Contains("Nothing is saved.", page);
+        Assert.Contains(typed, page);
+        Assert.Equal(stored, Budget.Lines().Single(line => line.Id == bicycle).ThroughJoint);
+    }
+
+    [Fact]
     public async Task The_deposit_page_shows_the_share_and_the_own_costs()
     {
         var browser = await SignedIn();
@@ -231,6 +287,9 @@ public sealed class ThroughJointPageTests : IDisposable
 
         Assert.Contains($"<a href=\"/budget/regel/{glasses}\">Glasses</a></span><span class=\"n\">€ 10<small>,00</small></span>", page);
     }
+
+    private string Seen(long line) =>
+        $"{Budget.Changes().Where(change => change.LineId == line).Max(change => change.Id)}";
 
     private long Sample(bool through)
     {

@@ -72,6 +72,28 @@ public sealed class SettingsTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_personal_reserve_is_asked_about_only_when_it_is_paid_through_the_joint_account()
+    {
+        var browser = await SignedIn();
+        var marked = AddOwnReserve("Glasses", through: true);
+        var unmarked = AddOwnReserve("Bicycle", through: false);
+
+        var page = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains($"name=\"Reserves[{marked}]\"", page);
+        Assert.DoesNotContain($"name=\"Reserves[{unmarked}]\"", page);
+
+        var saved = await Save(browser, ("Seen", "0"), ("Buffer", "250"), ($"Reserves[{marked}]", "70"));
+        var shown = await Read(await browser.GetAsync(saved.Headers.Location));
+
+        Assert.Contains($"name=\"Reserves[{marked}]\" value=\"70,00\"", shown);
+        Assert.Equal(new ReserveStart(BudgetForms.Today(TimeProvider.System), 70m), Balances.ReserveStarts()[marked]);
+    }
+
+    private long AddOwnReserve(string name, bool through) => Budget.AddLine(new NewLine("Sam", "Care", name, null,
+        LineKind.Reserve, new AmountVersion(120m, Rhythm.Yearly, null), through), User);
+
     [Theory]
     [InlineData("Buffer", "-1", "A buffer cannot be below zero.")]
     [InlineData("Buffer", "veel", "This is not an amount.")]
