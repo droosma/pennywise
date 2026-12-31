@@ -94,7 +94,7 @@ public sealed class ScenarioPageTests : IDisposable
             scenario.Incomes.Where(income => income.Name == "Benefit"));
         Assert.Equal([new OneOff("Severance pay", 10000m, new(2027, 4, 1))], scenario.OneOffs);
         Assert.Equal(new Savings(15000m, 5000m), scenario.Savings);
-        Assert.Contains("Severance pay: € 10.000,00 in April 2027.", page);
+        Assert.Contains("<bdi>Severance pay</bdi> <small>in April 2027</small></span><span class=\"n\">€ 10.000,00</span>", page);
         Assert.Contains("No income from July 2028 on.", page);
         Assert.Equal(budgetBefore, Budget.Incomes());
     }
@@ -418,7 +418,7 @@ public sealed class ScenarioPageTests : IDisposable
             new FormUrlEncodedContent(new Dictionary<string, string> { ["Name"] = "Changed" }));
         var page = await Read(await browser.GetAsync(response.Headers.Location));
 
-        Assert.Contains("The page had expired.", page);
+        Assert.Contains("The page had expired, so", page);
         Assert.Equal("Job loss", Scenario(id).Name);
     }
 

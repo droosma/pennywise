@@ -265,7 +265,7 @@ public sealed class RowEditTests : IDisposable
         var response = await browser.PostAsync("/budget", new FormUrlEncodedContent(
             new Dictionary<string, string> { ["Line"] = $"{kim}", ["Amount"] = "1" }));
 
-        Assert.Contains("The page had expired. Nothing is saved.",
+        Assert.Contains("The page had expired, so nothing is saved.",
             await Page(browser, response.Headers.Location!.ToString()));
         Assert.Equal(changes, Store.Changes().Count);
     }

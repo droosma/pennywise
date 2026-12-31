@@ -132,10 +132,16 @@ public sealed class LinesModel(ScenarioStore store, BudgetStore budget, SavedNot
             }
 
             Show(changed, lines, form, changed.Cuts);
-            var message = $"Saved. In {Dutch.MonthYear(Month)}: {Dutch.Euro(Total.Then)} per month in the scenario, " +
-                $"{Dutch.Euro(Total.Now)} now.";
+            var message = new Notice([$"Saved. Per month in {Dutch.MonthYear(Month)}:"])
+            {
+                Rows = new NoticeRows(
+                [
+                    new NoticeRow("In the scenario", [Dutch.Euro(Total.Then)]),
+                    new NoticeRow("Now", [Dutch.Euro(Total.Now)]),
+                ]),
+            };
             var query = string.Concat(OpenGroups.Select(key => $"&open={Uri.EscapeDataString(key)}"));
-            return Redirect($"/scenarios/{id}/kosten?melding={notices.Add(new Notice([message]))}{query}");
+            return Redirect($"/scenarios/{id}/kosten?melding={notices.Add(message)}{query}");
         }
 
         if (group is not null)

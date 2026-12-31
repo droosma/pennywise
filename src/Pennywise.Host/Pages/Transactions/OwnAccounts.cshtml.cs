@@ -51,7 +51,7 @@ public sealed class OwnAccountsModel(
     {
         Notice = notices.Find(melding);
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         Show(number, []);
     }
 
@@ -61,7 +61,7 @@ public sealed class OwnAccountsModel(
         var offered = Lines.Select(line => line.Guess.Number).ToHashSet();
         if (rows.Count == 0 || rows.Any(row => !offered.Contains(row.Number)))
         {
-            Message = "This list changed in the meantime. Nothing is saved. Check it and save again.";
+            Message = "This list changed in the meantime, so nothing is saved. Check it and save again.";
             return Page();
         }
 
@@ -96,19 +96,21 @@ public sealed class OwnAccountsModel(
             $"Saved: {Count(added.Count, "own account")}. {Count(transfers, "payment")} placed as transfer.",
         };
         var link = new NoticeLink("Go to the questions", "/transacties/vragen");
+        NoticeRows? left = null;
         if (notOwn.Count > 0)
         {
-            var unticked = Lines.Where(line => !line.Form.Own).Select(line =>
-                $"{(string.IsNullOrWhiteSpace(line.Form.Name) ? line.Guess.Name : line.Form.Name.Trim())} " +
-                $"({Count(line.Guess.Payments, "payment")}, {AccountForm.Money(line.Guess)})");
-            text.Add($"Not ticked: {string.Join("; ", unticked)}.");
+            var unticked = Lines.Where(line => !line.Form.Own).Select(line => new NoticeRow(
+                string.IsNullOrWhiteSpace(line.Form.Name) ? line.Guess.Name : line.Form.Name.Trim(),
+                AccountForm.Money(line.Guess).Split(", "),
+                Count(line.Guess.Payments, "payment"))).ToList();
+            left = new NoticeRows(unticked, $"Not ticked: {Count(unticked.Count, "account")}");
             link = new NoticeLink("Find them under Own accounts", "/transacties/rekeningen");
         }
 
         if (AccountForm.BillsChange(before, AccountForm.Bills(store, balances)) is { } change)
             text.Add(change);
 
-        return RedirectToPage(new { melding = notices.Add(new Notice(text, link)) });
+        return RedirectToPage(new { melding = notices.Add(new Notice(text, link) { Rows = left }) });
     }
 
     public static string Count(int number, string word) => number == 1 ? $"1 {word}" : $"{number} {word}s";

@@ -8,7 +8,7 @@
 }
 @if (Model.Message is { } message)
 {
-<section class="card" role="alert">
+<section class="card warning" role="alert">
 <p><strong>@message</strong></p>
 </section>
 }
@@ -58,7 +58,10 @@ else
 <ul>
 @foreach (var error in file.Errors)
 {
-    <li>@error.Message</li>
+    <li>@error.Message@if (error.Named is { } named)
+{
+<partial name="_Rows" model='new NoticeRows(named.Select(name => new NoticeRow($"“{name}”", [])).ToList(), "Which columns")' />
+}</li>
 }
 </ul>
 }
@@ -81,26 +84,37 @@ else
     {
 <partial name="_NextSteps" model="Model.Next" />
     }
+    var messages = new List<Shown>();
     if (Model.BillsChange is { } change)
     {
-<section class="card" role="status">
-<p>@change</p>
-</section>
+        messages.Add(Shown.Of(new PageMessage(change)));
     }
-    foreach (var file in Model.Files.Where(file => file.MayBeCutOff))
+    if (Model.BillsChange is { } change)
     {
-<section class="card" role="alert">
-<h2>Payments may be missing</h2>
-<p><bdi>@file.FileName</bdi> has 2,000 rows or more. Knab puts at most 2,000 payments in an export. Also download a shorter period and import it.</p>
-</section>
+        messages.Add(Shown.Of(new PageMessage(change)));
+    }
+    var cutOff = Model.Files.Where(file => file.MayBeCutOff).Select(file => file.FileName).ToList();
+    if (cutOff.Count > 0)
+    {
+        messages.Add(Shown.Of(new PageMessage("Payments may be missing",
+            [
+                $"{(cutOff.Count == 1 ? "This file has" : "These files have")} 2,000 rows or more, the most that Knab puts in an export.",
+                "Also download a shorter period and import it.",
+            ],
+            new NoticeRows(cutOff.Select(name => new NoticeRow(name, [])).ToList()),
+            Tone: "trouble")));
     }
     foreach (var gap in Model.Gaps)
     {
-<section class="card" role="alert">
-<h2>There is a gap between the files</h2>
-<p>@gap.Account.Name has no payment between @Dutch.Date(gap.Without.First) and @Dutch.Date(gap.Without.Last). Download that period at Knab and import it too.</p>
-</section>
+        messages.Add(Shown.Of(new PageMessage("There is a gap between the files",
+            [
+                $"{gap.Account.Name} has no payment between {Dutch.Date(gap.Without.First)} and {Dutch.Date(gap.Without.Last)}.",
+                "Download that period at Knab and import it too.",
+            ],
+            Tone: "trouble")));
     }
+    var others = 1 + (Model.Unknown.Count > 0 ? 1 : 0) + (Model.Message is null ? 0 : 1);
+<partial name="_Messages" model="new Messages(messages, Math.Max(0, Messages.Most - others))" />
 }
 @{
 
@@ -186,17 +200,18 @@ else
 <form id="import" method="post" enctype="multipart/form-data">
 @if (Model.Unknown.Count > 0)
 {
-@if (Model.Files.Any(file => file.Counts is not null))
-{
-<p role="alert"><strong>Some files are from an account that Pennywise does not know yet. Those are not saved yet.</strong> Fill in the details and choose them again.</p>
+@{
+    var (unknownSays, unknownAsks) = Model.Files.Any(file => file.Counts is not null)
+        ? ("Some files are from an account that Pennywise does not know yet. Those are not saved yet.", "Fill in the details and choose them again.")
+        : Model.Files.Count > 1
+            ? ("Some files are from an account that Pennywise does not know yet. Nothing is saved yet.", "Fill in the details and choose the files again.")
+            : ("This file is from an account that Pennywise does not know yet. Nothing is saved yet.", "Fill in the details and choose the file again.");
 }
-else if (Model.Files.Count > 1)
-{
-<p role="alert"><strong>Some files are from an account that Pennywise does not know yet. Nothing is saved yet.</strong> Fill in the details and choose the files again.</p>
+<div class="warning" role="alert">
+<p><strong>@unknownSays</strong></p>
+<p>@unknownAsks</p>
+</div>
 }
-else
-{
-<p role="alert"><strong>This file is from an account that Pennywise does not know yet. Nothing is saved yet.</strong> Fill in the details and choose the file again.</p>
 }
 }
 @for (var index = 0; index < Model.Unknown.Count; index++)

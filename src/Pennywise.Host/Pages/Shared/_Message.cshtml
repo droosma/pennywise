@@ -1,0 +1,17 @@
+@using Pennywise.Host
+@model PageMessage
+<section class="news @Model.Tone" role="@(Model.Tone == "trouble" ? "alert" : null)">
+<h3>@Model.Title</h3>
+@foreach (var line in Model.Lines ?? [])
+{
+<p>@line</p>
+}
+@if (Model.Rows is { } rows)
+{
+<partial name="/Pages/Shared/_Rows.cshtml" model="rows" />
+}
+@if (Model.Link is { } link)
+{
+<p class="links"><a class="@(Model.Button ? "button plain" : null)" href="@link.Url">@link.Text</a></p>
+}
+</section>

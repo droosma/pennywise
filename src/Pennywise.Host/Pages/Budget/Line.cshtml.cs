@@ -282,19 +282,21 @@ public sealed class LineModel(
                 return (Whose: whose, Total: total, Difference: total - old);
             })
             .Where(total => total.Difference != 0)
-            .Select(total => $"{IndexModel.Label(total.Whose)} {Dutch.Euro(total.Total)} ({Dutch.Change(total.Difference)})")
+            .Select(total => new NoticeRow(
+                IndexModel.Label(total.Whose), [Dutch.Euro(total.Total), Dutch.Change(total.Difference)]))
             .ToList();
 
         var correction = Correction(
             new ChangeValue(Owner: before.Owner, Kind: before.Kind),
             new ChangeValue(Owner: owner == before.Owner ? null : owner, Kind: kind == before.Kind ? null : kind));
         var text = new List<string> { "Saved.", $"{correction}, also for the past." };
-        if (totals.Count > 0)
-            text.Add($"Per month: {string.Join(", ", totals)}.");
 
         return Redirected(before.Id, new Notice(text, new NoticeLink(
             $"See the budget on {Dutch.Date(date)}",
-            $"/budget?van={Uri.EscapeDataString(owner)}&datum={Input(date)}")));
+            $"/budget?van={Uri.EscapeDataString(owner)}&datum={Input(date)}"))
+        {
+            Rows = totals.Count == 0 ? null : new NoticeRows(totals, Head: ["Per month", "Change"]),
+        });
     }
 
     private LineKind ReadKind(string? text)

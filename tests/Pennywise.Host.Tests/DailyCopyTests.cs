@@ -109,7 +109,7 @@ public sealed class DailyCopyTests : IDisposable
 
         Assert.Contains("role=\"alert\"", page);
         Assert.Contains("The copy did not work", page);
-        Assert.Contains("a copy of the data on 4 January 2027", page);
+        Assert.Contains("No copy of the data was made on 4 January 2027.", page);
         Assert.Contains("Make a budget first", page);
     }
 

@@ -185,7 +185,8 @@ public sealed class ThroughJointPageTests : IDisposable
 
         var page = await Get(browser, "/budget/inleg");
 
-        Assert.Contains($"<bdi>Sam</bdi>, December 2026: € 25,00 is missing for <a href=\"/budget/regel/{bicycle}\">Bicycle insurance</a>.", page);
+        Assert.Contains("<h3>€ 25,00 is missing for Sam in December 2026</h3>", page);
+        Assert.Contains($"<a href=\"/budget/regel/{bicycle}\"><bdi>Bicycle insurance</bdi></a>", page);
     }
 
     [Fact]
@@ -199,7 +200,7 @@ public sealed class ThroughJointPageTests : IDisposable
 
         var page = await Get(browser, "/budget/inleg");
 
-        Assert.Contains("There is no income yet, so the total is not divided.", page);
+        Assert.Contains("There is no income yet, so the total is not divided", page);
         Assert.Contains("href=\"/budget/inkomen\">Enter the incomes</a>", page);
     }
 

@@ -207,11 +207,11 @@ public sealed partial class TransactionsPageTests : IDisposable
         var saved = await Place(browser, $"/transacties/anders/{payment}", ("Lines", $"{sewer}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
-        var notice = Regex.Match(after, "<section class=\"card\" role=\"status\">(.*?)</section>", RegexOptions.Singleline)
+        var notice = Regex.Match(after, "<section class=\"saved\" role=\"status\">(.*?)</section>", RegexOptions.Singleline)
             .Groups[1].Value;
         Assert.Contains(
-            "<p>New payments like this go there too. Also placed now: 1 payment. " +
-            "The rule that placed this payment before still exists.</p>", notice);
+            "<p>Also placed now: 1 payment. The rule that placed this payment before still exists.</p>", notice);
+        Assert.Contains("New payments like this go there too.</p>", notice);
         Assert.Equal(3, Regex.Count(notice, "<p>"));
         Assert.Equal(1, Regex.Count(notice, "<a "));
         Assert.Contains($"href=\"/transacties/regels#regel-{old}\">See the rules</a>", notice);
@@ -324,7 +324,7 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var page = await Read(await Post(browser, url, form, ("Lines", $"{water}")));
 
-        Assert.Contains("This payment was placed differently in the meantime. Nothing is saved.", page);
+        Assert.Contains("This payment was placed differently in the meantime, so nothing is saved.", page);
         Assert.Contains("Outside the budget: feest", page);
         Assert.Equal("feest", Store.Payments().Single().Parts.Single().Reason);
     }

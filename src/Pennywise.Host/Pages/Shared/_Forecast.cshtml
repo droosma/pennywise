@@ -11,11 +11,24 @@
 <h2>The next 12 months</h2>
 @if (lowest.Missing > 0)
 {
-<p class="warning"><strong>@Dutch.Euro(lowest.Missing) is missing</strong> in @Dutch.Month(lowest.Month.Month)@After(lowest). The balance is then @Dutch.Euro(lowest.Balance) and @Dutch.Euro(lowest.MustStay) must stay.@if (lowest.Unscheduled.Count > 0) {<text> That includes @for (var index = 0; index < lowest.Unscheduled.Count; index++) {var bill = lowest.Unscheduled[index];<a href="/transacties?regel=@bill.LineId">@bill.Name @Dutch.Euro(bill.Amount)</a>@(index < lowest.Unscheduled.Count - 2 ? ", " : index == lowest.Unscheduled.Count - 2 ? " and " : "")}, with no known month.</text>}</p>
+var why = lowest.Bills.Select(bill => new NoticeRow(bill.Name, [Dutch.Euro(bill.Amount)], Url: $"/transacties?regel={bill.LineId}"))
+    .Concat(lowest.Unscheduled.Select(bill => new NoticeRow(bill.Name, [Dutch.Euro(bill.Amount)], "month not known", $"/transacties?regel={bill.LineId}")))
+    .Append(new NoticeRow("Balance then", [Dutch.Euro(lowest.Balance)]))
+    .Append(new NoticeRow("Must stay", [Dutch.Euro(lowest.MustStay)]))
+    .ToList();
+var count = lowest.Bills.Count;
+<section class="news trouble">
+<h3>@Dutch.Euro(lowest.Missing) is missing in @Dutch.Month(lowest.Month.Month)</h3>
+<partial name="_Rows" model='new NoticeRows(why, count == 0 ? "Why" : $"Why: {BudgetForms.Count(count, "bill")} in {Dutch.Month(lowest.Month.Month)}")' />
+</section>
 }
 else
 {
 <p>Lowest: <strong>@Dutch.Euro(lowest.Balance)</strong> in @Dutch.Month(lowest.Month.Month)@After(lowest)</p>
+if (lowest.Bills.Count > 2)
+{
+<partial name="_Rows" model='new NoticeRows(lowest.Bills.Select(bill => new NoticeRow(bill.Name, [Dutch.Euro(bill.Amount)], Url: $"/transacties?regel={bill.LineId}")).ToList(), $"After {lowest.Bills.Count} bills")' />
+}
 }
 <svg class="year" viewBox="0 0 110 100" preserveAspectRatio="none" role="img" aria-label="Balance of the next 12 months, and what must stay">
 <polyline class="must" vector-effect="non-scaling-stroke" points="@Points(Model, month => month.MustStay, bottom, top)" />
@@ -49,7 +62,8 @@ else
         {
             0 => "",
             1 => $", after {names[0]}",
-            _ => $", after {string.Join(", ", names.SkipLast(1))} and {names[^1]}",
+            2 => $", after {names[0]} and {names[1]}",
+            _ => "",
         };
     }
 

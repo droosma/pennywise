@@ -264,7 +264,7 @@ public sealed partial class BankWordsPageTests
         var redirected = await browser.GetAsync(posted.Headers.Location);
         var page = await Get(browser, redirected.Headers.Location!.OriginalString);
 
-        Assert.Contains("The page had expired. Nothing is saved.", page);
+        Assert.Contains("The page had expired, so nothing is saved.", page);
         Assert.Empty(Store.PartyNames());
     }
 

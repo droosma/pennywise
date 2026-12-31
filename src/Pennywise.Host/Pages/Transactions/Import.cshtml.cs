@@ -37,7 +37,7 @@ public sealed class ImportModel(
     public const int FileLimit = 10 * 1024 * 1024;
     public const int FileCount = 20;
     private const int BodyLimit = FileCount * FileLimit + 1024 * 1024;
-    private const string TooLarge = "This file is larger than 10 MB. Nothing is saved. Download a shorter period at Knab.";
+    private const string TooLarge = "This file is larger than 10 MB, so nothing is saved. Download a shorter period at Knab.";
 
     private sealed record Upload(string FileName, List<BankTransaction> Rows, KnabResult? Read, string? Problem);
 
@@ -76,7 +76,7 @@ public sealed class ImportModel(
     public void OnGet(string? fout)
     {
         if (fout == "verlopen")
-            Message = "The page had expired, or the files are too large. Nothing is saved. Try again.";
+            Message = "The page had expired, or the files are too large. Nothing is saved, so try again.";
     }
 
     public void OnPost(List<IFormFile> file, List<AccountForm> accounts, List<string> notCsv, List<string> tooLarge)

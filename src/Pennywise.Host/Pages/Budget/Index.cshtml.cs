@@ -116,7 +116,10 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             : null;
         var notice = new ChangeNotice($"Saved: {Names(ids)}", AmountText.Of(old), AmountText.Of(version),
             When(ids, after, from), Total(line.Owner, _lines, after, from),
-            ChangeNotice.See(line.Owner, from), other, UndoOf(line, _date, form.Open, changes));
+            ChangeNotice.See(line.Owner, from), other, UndoOf(line, _date, form.Open, changes))
+        {
+            Rows = ChangedRows(ids, after, from),
+        };
         return Back(line, form.Open, notices.Add(notice));
     }
 
@@ -157,7 +160,10 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             new AmountText(now.Amount!.Value, Dutch.Rhythm(now.Rhythm!.Value)),
             new AmountText(old.Amount!.Value, Dutch.Rhythm(old.Rhythm!.Value)),
             When(ids, after, from), Total(line.Owner, _lines, after, from), ChangeNotice.See(line.Owner, from), null,
-            UndoOf(line, _date, open, changes));
+            UndoOf(line, _date, open, changes))
+        {
+            Rows = ChangedRows(ids, after, from),
+        };
         return Back(line, open, notices.Add(notice));
     }
 
@@ -284,7 +290,27 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         var lines = ids.Order().Select(id => _lines.Single(line => line.Id == id)).ToList();
         return lines.Select(line => line.Name).Distinct().Count() == 1 && lines.All(line => line.Part is not null)
             ? $"{lines[0].Name}, {And(lines.Select(line => line.Part!).ToList())}"
-            : And(lines.Select(Named).ToList());
+            : lines.Count > 2 ? $"{lines.Count} lines" : And(lines.Select(Named).ToList());
+    }
+
+    private IReadOnlyList<NoticeRows> ChangedRows(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> after, DateOnly from)
+    {
+        var rows = new List<NoticeRows>();
+        if (Names(ids) == $"{ids.Count} lines")
+            rows.Add(new NoticeRows(ids.Order().Select(id => new NoticeRow(Named(_lines.Single(line => line.Id == id)), [])).ToList(), $"Which {ids.Count} lines"));
+
+        var next = ids.Order().Select(id => after.Single(line => line.Id == id))
+            .Select(line => (Line: line, Date: line.NextChangeAfter(from)))
+            .ToList();
+        if (next.Select(pair => pair.Date).Distinct().Count() > 1)
+        {
+            var first = next.Min(pair => pair.Date)!.Value;
+            var planned = next.Where(pair => pair.Date == first).Select(pair => Named(pair.Line)).ToList();
+            if (planned.Count > 2)
+                rows.Add(new NoticeRows(planned.Select(name => new NoticeRow(name, [])).ToList(), $"Planned for {planned.Count} lines"));
+        }
+
+        return rows;
     }
 
     private static string When(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> after, DateOnly from)
@@ -297,7 +323,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
 
         var first = next.Min(pair => pair.Date)!.Value;
         var names = next.Where(pair => pair.Date == first).Select(pair => Named(pair.Line)).ToList();
-        return $"{From(from, null)}. A planned change takes over on {Dutch.Date(first)} for {And(names)}";
+        return $"{From(from, null)}. A planned change takes over on {Dutch.Date(first)} for "
+            + (names.Count > 2 ? $"{names.Count} lines" : And(names));
     }
 
     private static string And(IReadOnlyList<string> names) =>

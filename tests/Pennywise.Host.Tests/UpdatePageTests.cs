@@ -233,8 +233,8 @@ public sealed class UpdatePageTests : IDisposable
 
         var page = await Follow(browser, await Save(browser, ($"a{water}", "22"), ($"a{phone}", "26")));
 
-        Assert.Contains("Kim: € 26,00 per month, € 1,00 more. A planned change takes over on 1 April 2027 for Water.",
-            Message(page));
+        Assert.Contains("A planned change takes over on 1 April 2027 for Water.", Message(page));
+        Assert.Contains("Per month Change Kim € 26,00 € 1,00 more", Message(page));
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public sealed class UpdatePageTests : IDisposable
         var undone = await Follow(browser, await Undo(browser, saved));
 
         Assert.Equal(
-            "Undone: 2 amounts from 1 January 2027 Joint: € 20,00 per month, € 2,00 less. " +
+            "Undone: 2 amounts from 1 January 2027 Per month Change Joint € 20,00 € 2,00 less " +
             "Kim: € 25,00 per month € 1,00 less See January 2027 Undo",
             Message(undone));
     }

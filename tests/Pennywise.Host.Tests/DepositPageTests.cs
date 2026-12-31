@@ -316,7 +316,7 @@ public sealed class DepositPageTests : IDisposable
 
         var page = await Get(browser, "/budget/inleg");
 
-        Assert.Contains("Nobody said what is already set aside for Pest control, so it counts as full before the first payment.", page);
+        Assert.Contains("<h3>What is already set aside for Pest control?</h3>", page);
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public sealed class DepositPageTests : IDisposable
         var afterCorrection = await Get(browser, corrected.Headers.Location!.ToString());
 
         Assert.Contains("Joint: € 950<small>,00</small> per month", afterChange);
-        Assert.Contains("Per month: Joint € 0,00", afterCorrection);
+        Assert.Contains("<bdi>Joint</bdi></span><span class=\"n\">€ 0,00</span>", afterCorrection);
     }
 
     [Fact]
@@ -446,7 +446,7 @@ public sealed class DepositPageTests : IDisposable
         Line("Rent", LineKind.Bill, 900, Rhythm.Monthly);
         var page = await Get(browser, "/budget/inleg");
 
-        Assert.Contains("There is no income yet, so the total is not divided.", page);
+        Assert.Contains("There is no income yet, so the total is not divided", page);
         Assert.Contains("€ 900<small>,00</small></a>", page);
     }
 

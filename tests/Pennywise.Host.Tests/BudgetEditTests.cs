@@ -42,7 +42,7 @@ public sealed class BudgetEditTests : IDisposable
         Assert.Equal(1234m, line.On(new DateOnly(2027, 3, 1))!.Amount);
         Assert.Null(line.On(new DateOnly(2027, 2, 28)));
         Assert.Equal(
-            "Added: Water € 1.234,00 per month From 1 March 2027, until you stop it. You typed 1.234. I meant € 1,23 " +
+            "Added: Water € 1.234,00 per month From 1 March 2027, until you stop it You typed 1.234. I meant € 1,23 " +
             "Joint: € 1.234,00 per month € 1.234,00 more See March 2027", Message(page));
         Assert.Contains("Line added: € 1.234,00 per month, from 1 March 2027. Note: Nieuw contract", page);
     }
@@ -362,7 +362,7 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var page = await browser.GetStringAsync(response.Headers.Location);
-        Assert.Contains("The page had expired. Nothing is saved.", WebUtility.HtmlDecode(page));
+        Assert.Contains("The page had expired, so nothing is saved.", WebUtility.HtmlDecode(page));
         Assert.Empty(Store.Changes());
     }
 
@@ -667,7 +667,8 @@ public sealed class BudgetEditTests : IDisposable
 
         Assert.Equal("Kim", Assert.Single(Store.Lines()).Owner);
         Assert.Contains("Owner: Joint → Kim, also for the past.", page);
-        Assert.Contains("Per month: Joint € 0,00 (-€ 10,00), Kim € 10,00 (+€ 10,00).", page);
+        Assert.Contains("<bdi>Joint</bdi></span><span class=\"n\">€ 0,00</span><span class=\"n\">-€ 10,00</span>", page);
+        Assert.Contains("<bdi>Kim</bdi></span><span class=\"n\">€ 10,00</span><span class=\"n\">+€ 10,00</span>", page);
     }
 
     [Fact]
@@ -681,7 +682,7 @@ public sealed class BudgetEditTests : IDisposable
         var asked = await Html(await Post(browser, $"/budget/regel/{id}?handler=Correct",
             Correction(seen, "Saving", "joint", newOwner: "Kim")));
 
-        Assert.Contains("1 payment is on this line.", asked);
+        Assert.Contains("1 payment stays on this line and moves with it.", asked);
         Assert.Contains("name=\"Confirmed\" value=\"Kim\">Move to Kim</button>", asked);
         Assert.Equal(BudgetView.Joint, Assert.Single(Store.Lines()).Owner);
         Assert.Equal(seen, Seen(id));
@@ -816,7 +817,7 @@ public sealed class BudgetEditTests : IDisposable
         var link = $"/budget/regel/{id}?bedrag=1%2C23&vanaf=2027-03-01";
         var form = await Page(browser, link);
 
-        Assert.Contains("From 1 March 2027. You typed 1.234. I meant € 1,23", Message(page));
+        Assert.Contains("From 1 March 2027 You typed 1.234. I meant € 1,23", Message(page));
         Assert.Contains($"href=\"{link}\">I meant € 1,23</a>", page);
         Assert.Contains("name=\"Amount\" value=\"1,23\"", form);
         Assert.Contains("name=\"From\" value=\"2027-03-01\"", form);
@@ -834,7 +835,7 @@ public sealed class BudgetEditTests : IDisposable
         var form = await Page(browser, link);
 
         Assert.Equal(
-            "Added: Income of Robin € 1.234,00 per month From 1 March 2027. You typed 1.234. I meant € 1,23 " +
+            "Added: Income of Robin € 1.234,00 per month From 1 March 2027 You typed 1.234. I meant € 1,23 " +
             "Total income: € 1.234,00 per month € 1.234,00 more See March 2027", Message(page));
         Assert.Contains($"href=\"{link}\">I meant € 1,23</a>", page);
         Assert.Contains("name=\"Amount\" value=\"1,23\"", form);

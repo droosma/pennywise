@@ -26,15 +26,59 @@
     var view = lines.Count == 0 ? null : BudgetView.Of(lines, incomes, BudgetView.Joint, today, Model.Book.Added(lines, today));
     var outlook = lines.Count == 0 ? null : Model.Book.Outlook(lines, incomes, today);
 }
+@{
+    var messages = new List<Shown>();
+    if (DailyCopy.FailedOn is { } failedOn)
+    {
+        messages.Add(Shown.Of(new PageMessage("The copy did not work",
+            [
+                $"No copy of the data was made on {Dutch.Date(failedOn)}. The app keeps working without a new copy.",
+                "Check that the disk is not full and that Pennywise may write in the folder of the copies.",
+            ],
+            new NoticeRows([new NoticeRow(Copies.Folder, [])], "The folder"),
+            Tone: "trouble")));
+    }
+    if (Excel.State is { BehindSince: { } behind, LastError: not null })
+    {
+        messages.Add(Shown.Of(new PageMessage("The Excel file is behind",
+            [
+                $"Your budget is saved. The file is not updated since {Excel.Local(behind)}.",
+                "Close it if it is open in Excel, and check the folder. Pennywise tries again every minute.",
+            ],
+            new NoticeRows([new NoticeRow(Excel.FilePath, [])], "The file"),
+            Tone: "trouble")));
+    }
+    if (pot?.Doubts.OfType<Doubt.StartUnknown>().FirstOrDefault() is { } start)
+    {
+        messages.Add(Shown.Of(PageMessages.SetAside(start.Reserves.Select(reserve => reserve.Name).ToList())));
+    }
+    if (Balances.BillsAccount is null)
+    {
+        messages.Add(Shown.Of(new PageMessage("Where does the money for your yearly bills wait?",
+            Link: new NoticeLink("Choose the account", "/transacties/rekeningen"), Tone: "ask", Button: true)));
+    }
+    if (AccessRequests.Waiting.Count is var waiting and > 0)
+    {
+        messages.Add(Shown.Of(new PageMessage(
+            waiting == 1 ? "Somebody is waiting for access" : $"{waiting} people are waiting for access",
+            Link: new NoticeLink("See who", "/instellingen/toegang"), Tone: "ask", Button: true)));
+    }
+    if (Model.Orders.Count > 0)
+    {
+        messages.Add(Shown.Of(PageMessages.Orders(Model.Orders)));
+    }
+    if (Model.LateDeposits.Count > 0)
+    {
+        messages.Add(Shown.Of(PageMessages.Late(Model.LateDeposits)));
+    }
+    if (outlook is { Differs: true })
+    {
+        messages.Add(new Shown("_DepositNews", DepositNews.Of(outlook)));
+    }
+    var taken = (Model.Notice is null ? 0 : 1)
+        + (pot is not null && Model.Forecast.Count > 0 && Forecasts.Lowest(Model.Forecast)!.Missing > 0 ? 1 : 0);
+}
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
-@foreach (var late in Model.LateDeposits)
-{
-<p class="notice">The deposit of <bdi>@late.Person</bdi> for @Dutch.Month(late.Month.Month) is not received yet. <a href="/budget/inleg">See the deposits</a></p>
-}
-@foreach (var order in Model.Orders)
-{
-<p class="notice"><partial name="_StandingOrder" model="order" /> <a href="/budget/inleg">See the deposits</a></p>
-}
 @if (free.Count > 0)
 {
 <section class="card">
@@ -57,28 +101,7 @@
 </form>
 </section>
 }
-@if (Balances.BillsAccount is null)
-{
-<p class="notice">Where does the money for your yearly bills wait?<br><a class="button plain" href="/transacties/rekeningen">Choose the account</a></p>
-}
-@if (AccessRequests.Waiting.Count is var waiting and > 0)
-{
-<p class="notice">@(waiting == 1 ? "Somebody is" : $"{waiting} people are") waiting for access. <a href="/instellingen/toegang">See who</a></p>
-}
-@if (DailyCopy.FailedOn is { } failedOn)
-{
-<section class="card" role="alert">
-<h2>The copy did not work</h2>
-<p>Pennywise could not make a copy of the data on @Dutch.Date(failedOn). The app keeps working, but without a new copy. Check that the disk is not full and that Pennywise may write in <code>@Copies.Folder</code>.</p>
-</section>
-}
-@if (Excel.State is { BehindSince: { } behind, LastError: not null })
-{
-<section class="card" role="alert">
-<h2>The Excel file is behind</h2>
-<p>Pennywise has not been able to update <code>@Excel.FilePath</code> since @Excel.Local(behind). Your budget is saved. Close the file if it is open in Excel, and check that Pennywise may write in that folder. Pennywise tries again every minute.</p>
-</section>
-}
+<partial name="_Messages" model="new Messages(messages, Messages.Most - taken)" />
 @if (view is null)
 {
 <section class="card">
@@ -90,10 +113,6 @@
 }
 else
 {
-if (outlook is { Differs: true })
-{
-<partial name="_DepositNews" model="DepositNews.Of(outlook)" />
-}
 var shares = view.Members.Where(member => member.Share is not null).ToList();
 if (pot is null)
 {
@@ -196,12 +215,12 @@ else
 }
 </section>
 <partial name="_StillToCome" model="Model.StillToCome" />
-@if (pot.Doubts.Count > 0)
+@if (pot.Doubts.Any(doubt => doubt is not Doubt.StartUnknown))
 {
 <section class="side">
 <h2>Check this</h2>
 <ul class="doubts">
-@foreach (var doubt in pot.Doubts)
+@foreach (var doubt in pot.Doubts.Where(doubt => doubt is not Doubt.StartUnknown))
 {
 <li>
 @switch (doubt)
@@ -224,11 +243,12 @@ else
     case Doubt.Late late:
 <text><a href="/transacties?regel=@late.Bill.LineId">@late.Bill.Name</a> is late: it was expected around @Dutch.Date(late.Bill.Next!.Value). It counts in full.</text>
         break;
-    case Doubt.NothingKnown unknown:
-<text>No payment or month is known for @for (var index = 0; index < unknown.Bills.Count; index++) {<a href="/transacties?regel=@unknown.Bills[index].LineId">@unknown.Bills[index].Name</a>@(index < unknown.Bills.Count - 1 ? ", " : "")}. @(unknown.Bills.Count == 1 ? "It counts" : "They count") in full. <a href="/instellingen">Give the month</a></text>
+    case Doubt.NothingKnown { Bills.Count: <= 2 } unknown:
+<text>No payment or month is known for @for (var index = 0; index < unknown.Bills.Count; index++) {<a href="/transacties?regel=@unknown.Bills[index].LineId">@unknown.Bills[index].Name</a>@(index < unknown.Bills.Count - 1 ? " and " : "")}. @(unknown.Bills.Count == 1 ? "It counts" : "They count") in full. <a href="/instellingen">Give the month</a></text>
         break;
-    case Doubt.StartUnknown start:
-<text>Nobody said what is already set aside for @string.Join(", ", start.Reserves.Select(reserve => reserve.Name)), so @(start.Reserves.Count == 1 ? "it counts" : "they count") as full before the first payment. <a href="/instellingen">Say what is set aside</a></text>
+    case Doubt.NothingKnown unknown:
+<text>No payment or month is known for @unknown.Bills.Count bills. They count in full. <a href="/instellingen">Give the month</a></text>
+<partial name="_Rows" model='new NoticeRows(unknown.Bills.Select(bill => new NoticeRow(bill.Name, [], Url: $"/transacties?regel={bill.LineId}")).ToList(), $"{unknown.Bills.Count} bills")' />
         break;
 }
 </li>

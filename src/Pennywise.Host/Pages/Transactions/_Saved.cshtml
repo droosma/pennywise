@@ -25,7 +25,15 @@ else
 {
 <p class="what">Saved: @count @(saved.Answered.Count == 1 ? "lowers" : "lower") the cost of @lowered</p>
 }
-@foreach (var sentence in saved.Done)
+@if (saved.Rule is not null && saved.Done.Count > 0)
+{
+<p class="muted">A rule is made for payments like this.</p>
+<details>
+<summary>The rule</summary>
+<p class="muted">@saved.Done[0]</p>
+</details>
+}
+@foreach (var sentence in saved.Done.Skip(saved.Rule is null ? 0 : 1))
 {
 <p class="muted">@sentence</p>
 }

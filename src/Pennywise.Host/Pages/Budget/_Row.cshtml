@@ -15,7 +15,7 @@
 <div class="opened">
 @if (Model.Messages.Count > 0 || errors.Count > 0)
 {
-<div class="told" role="alert">
+<div class="told warning" role="alert">
 @foreach (var message in Model.Messages.Concat(errors.Values))
 {
 <p>@message</p>
@@ -34,7 +34,7 @@ else
 <input type="hidden" name="Seen" value="@form.Seen">
 @if (Model.Messages.Count > 0)
 {
-<div class="told" role="alert">
+<div class="told warning" role="alert">
 @foreach (var message in Model.Messages)
 {
 <p>@message</p>

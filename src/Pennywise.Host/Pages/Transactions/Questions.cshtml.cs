@@ -97,7 +97,7 @@ public sealed class QuestionsModel(
     {
         ReadBack(terug);
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         ReadLater(later);
         Show();
 

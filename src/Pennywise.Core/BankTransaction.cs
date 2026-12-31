@@ -14,4 +14,4 @@ public sealed record BankTransaction(
 
 public sealed record StoredTransaction(long Id, long AccountId, BankTransaction Transaction);
 
-public sealed record RowError(int Row, string Message);
+public sealed record RowError(int Row, string Message, IReadOnlyList<string>? Named = null);

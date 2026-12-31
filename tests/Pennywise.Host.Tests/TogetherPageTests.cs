@@ -171,7 +171,7 @@ public sealed class TogetherPageTests : IDisposable
 
         var refused = await TogetherForms.Yes(browser, ask with { Visit = "gone" });
 
-        Assert.Contains("This page is old. Nothing is changed. Try again.", refused);
+        Assert.Contains("This page is old, so nothing is changed. Try again.", refused);
         Assert.Equal(2, Store.Unplaced().Count);
     }
 

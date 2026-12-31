@@ -52,7 +52,7 @@ public sealed class TogetherModel(
     {
         Notice = notices.Find(melding);
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         Words = new TogetherWords(store.Accounts(), names.Read());
         Look();
         if (visits.Find(bezoek) is { } visit)
@@ -393,6 +393,6 @@ public sealed class TogetherModel(
 
     private RedirectToPageResult Old() => RedirectToPage(new
     {
-        melding = notices.Add(new Notice(["This page is old. Nothing is changed. Try again."])),
+        melding = notices.Add(new Notice(["This page is old, so nothing is changed. Try again."])),
     });
 }
