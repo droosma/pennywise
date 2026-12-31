@@ -60,10 +60,16 @@
   };
 
   const still = () => box?.classList.remove('dragging');
-  input?.addEventListener('change', () => { if (!running) take([...input.files]); });
+  const importing = file => line(`${file.name}: importing…`);
+  const receive = files => {
+    if (running) list.append(...files.map(file => line(`${file.name}: not imported, an import is already running`)));
+    else take(files);
+  };
+  input?.addEventListener('change', () => receive([...input.files]));
   form?.addEventListener('submit', () => {
     running = true;
-    if (!list.children.length) list.replaceChildren(...[...input.files].map(file => line(`${file.name}: importing…`)));
+    if (waiting.length) list.lastChild.remove();
+    if (waiting.length || !list.children.length) list.append(...[...input.files].map(importing));
   });
   addEventListener('pageshow', event => {
     if (!event.persisted || !form) return;
@@ -83,7 +89,7 @@
     }
 
     event.preventDefault();
-    event.dataTransfer.dropEffect = running ? 'none' : 'copy';
+    event.dataTransfer.dropEffect = 'copy';
     if (running) return;
     const count = [...event.dataTransfer.items].filter(item => item.kind === 'file').length;
     over.textContent = `Drop to import ${count ? plural(count) : 'your files'}`;
@@ -94,6 +100,6 @@
     if (!input || !withFiles(event)) return;
     event.preventDefault();
     still();
-    if (!running) take([...event.dataTransfer.files]);
+    receive([...event.dataTransfer.files]);
   });
 }

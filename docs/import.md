@@ -14,7 +14,7 @@ One export of Knab holds at most 2,000 payments. When a file has 2,000 rows or m
 
 ## Import files
 
-Select `Import a file` on the page `Transactions` (`/transacties/inlezen`). Drop the files anywhere on that page, or click the box and choose them. The import starts by itself and shows one line for each file while it runs. A file that does not end in `.csv` is named and left out. Without script, choose the files and select `Import`.
+Select `Import a file` on the page `Transactions` (`/transacties/inlezen`). Drop the files anywhere on that page, or click the box and choose them. The import starts by itself and shows one line for each file while it runs. A file that you drop or choose while an import runs is not imported. The page names it, and you can import it after the result shows. A file that does not end in `.csv` is named and left out. Without script, choose the files and select `Import`.
 
 You can import at most 20 files at once, each at most 10 MB. Pennywise stores the payments and the name of each file that added payments, not the file itself. [`samples/knab.csv`](../samples/knab.csv) is a made-up example.
 
