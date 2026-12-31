@@ -177,7 +177,12 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
   .ledger .edit form { padding-left: 12px; }
   .for li { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; padding: 6px 0; }
   .for .meter { grid-column: 1 / -1; order: 4; height: 4px; }
-  .for .of { font-size: .8125rem; order: 3; text-align: left; } .for .when { display: none; }
+  .for li > span:first-child { display: contents; }
+  .for li > span:first-child > :first-child, .for li > .n { grid-row: 1; }
+  .for li > span:first-child > :first-child, .for .when { grid-column: 1; }
+  .for li > .n, .for .of { grid-column: 2; }
+  .for .when, .for .of { grid-row: 2; }
+  .for .of { font-size: .8125rem; text-align: right; }
   .pick thead { display: none; }
   .pick tr { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; padding: 10px 0; border-bottom: 1px solid var(--rule); }
   .pick td { border: 0; padding: 0; }

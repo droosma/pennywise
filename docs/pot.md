@@ -10,7 +10,7 @@ The four parts add up to the balance. They include only the lines of the joint b
 
 | Part | What it holds |
 |---|---|
-| For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. The five largest bills are open. On a narrow screen, such as a phone, the month is not shown |
+| For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. The five largest bills are open. On a narrow screen, such as a phone, the month is on a second line, below the name |
 | Reserved for emergencies | Each reserve with its amount. A reserve is `full`, or it shows its target. After use, it shows the date and the payment |
 | Buffer | The amount that [always stays](#what-always-stays) on the account for bills |
 | No purpose yet | The rest: the balance minus the three parts above. When the balance is too small, the line shows how much is short |
