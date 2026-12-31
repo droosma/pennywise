@@ -9,10 +9,12 @@ public sealed record FullReserve(long LineId, string Name, decimal PerMonth);
 public sealed record MissingCosts(string Person, DateOnly Month, decimal Amount, IReadOnlyList<OwnCostLine> Lines);
 
 public sealed class DepositModel(
-    BudgetStore store, ReserveReader reserves, DepositReader deposits, TogetherProposals proposals, TimeProvider time)
+    BudgetStore store, ReserveReader reserves, DepositReader deposits, TogetherProposals proposals, BankNames names,
+    TimeProvider time)
     : PageModel
 {
     public bool Empty { get; private set; }
+    public Naming Naming { get; private set; } = null!;
     public DateOnly Today { get; private set; }
     public DepositOutlook Outlook { get; private set; } = null!;
     public IReadOnlyList<string> Persons { get; private set; } = [];
@@ -79,6 +81,7 @@ public sealed class DepositModel(
 
     private void ReadCameIn(int? asked)
     {
+        Naming = names.Read();
         var paid = deposits.Paid();
         var shares = deposits.Shares();
         var years = paid.Select(deposit => deposit.Month.Year).Append(Today.Year).ToList();

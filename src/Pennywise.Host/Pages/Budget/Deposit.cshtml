@@ -143,7 +143,7 @@ else
 <ul>
 @foreach (var deposit in cell.Paid)
 {
-<li><a href="/transacties/anders/@deposit.Payment.Id">@Dutch.Date(deposit.Payment.Transaction.Date)</a> · @Dutch.Euro(deposit.Payment.Transaction.Amount) <bdi>@PlacementWords.Who(deposit.Payment.Transaction)</bdi></li>
+<li><a href="/transacties/anders/@deposit.Payment.Id">@Dutch.Date(deposit.Payment.Transaction.Date)</a> · @Dutch.Euro(deposit.Payment.Transaction.Amount) <bdi>@Model.Naming.Of(deposit.Payment.Transaction).Title</bdi><partial name="/Pages/Transactions/_BankSays.cshtml" model="deposit.Payment.Transaction" /></li>
 }
 </ul>
 </details>

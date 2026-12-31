@@ -61,7 +61,7 @@ else
 <ul>
 @foreach (var deposit in person.Deposits)
 {
-    <li>@Dutch.Date(deposit.Payment.Transaction.Date) · <span class="n">@Dutch.Euro(deposit.Payment.Transaction.Amount)</span> for @Dutch.MonthYear(deposit.Month) <bdi>@Model.Words.Who(deposit.Payment)</bdi></li>
+    <li>@Dutch.Date(deposit.Payment.Transaction.Date) · <span class="n">@Dutch.Euro(deposit.Payment.Transaction.Amount)</span> for @Dutch.MonthYear(deposit.Month) <bdi>@Model.Words.Who(deposit.Payment)</bdi><partial name="_BankSays" model="deposit.Payment.Transaction" /></li>
 }
 </ul>
 </details>
