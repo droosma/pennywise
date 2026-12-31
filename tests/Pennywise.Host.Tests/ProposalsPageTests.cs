@@ -298,6 +298,69 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Yes_is_refused_when_the_import_added_a_payment_to_the_proposal_after_the_page_was_opened()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 95, line);
+        var listed = await Read(await browser.GetAsync(Page));
+
+        await Import(browser, Row("W2", "01-12-2026", "20,00", 1));
+        var refused = await Answer(browser, Ask(listed, "Made Up 1"), "yes");
+
+        Assert.Contains("Nothing is saved: this proposal changed. Look at it again.", refused);
+        Assert.Contains("2 payments", refused);
+        Assert.Equal(2, Store.Unplaced().Count);
+        Assert.Empty(Rules);
+    }
+
+    [Fact]
+    public async Task Undo_brings_back_the_proposal_that_was_on_the_screen_when_something_else_was_chosen()
+    {
+        var browser = await SignedIn();
+        var power = AddLine("Power", 360m);
+        await Import(browser, Row("A1", "01-11-2026", "245,00", 1));
+        Propose(1, 90, reason: "A made-up trip");
+        var visit = Ask(await Read(await browser.GetAsync(Page)), "Made Up 1").Visit;
+
+        Propose(1, 90, reason: "A made-up gift");
+        var listed = await Read(await browser.GetAsync($"{Page}?bezoek={visit}"));
+        var link = Else().Match(listed).Groups["href"].Value;
+        var back = Back().Match(await Read(await browser.GetAsync(link))).Groups["value"].Value;
+        var returned = await Read(await Follow(browser, await TemporaryHost.Submit(browser, link, QuestionsPage,
+            ("ids", $"{IdOf("A1")}"), ("Lines", $"{power}"), ("terug", back))));
+        var undone = await Undo(browser, returned, "Made Up 1");
+
+        Assert.Contains("A made-up gift", undone);
+        Assert.DoesNotContain("A made-up trip", undone);
+    }
+
+    [Fact]
+    public async Task Save_after_somebody_else_answered_the_question_goes_back_to_the_list()
+    {
+        var first = await SignedIn();
+        var second = await SignedIn();
+        var water = AddLine("Water", 240m);
+        var power = AddLine("Power", 360m);
+        await Import(first, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
+        Propose(1, 95, water);
+        var listed = await Read(await first.GetAsync(Page));
+        var id = IdOf("W1");
+        var link = Else().Match(listed).Groups["href"].Value;
+        var back = Back().Match(await Read(await first.GetAsync(link))).Groups["value"].Value;
+
+        await Answer(second, Ask(await Read(await second.GetAsync(Page)), "Made Up 1"), "yes");
+        var response = await TemporaryHost.Submit(first, QuestionsPage, QuestionsPage,
+            ("ids", $"{id}"), ("Lines", $"{power}"), ("terug", back));
+
+        Assert.StartsWith($"{Page}?bezoek=", response.Headers.Location!.OriginalString);
+        Assert.Contains("Made Up 1</bdi>: answered already. Nothing is changed.",
+            await Read(await Follow(first, response)));
+        Assert.Equal(water, Assert.Single(Store.Payments().SelectMany(payment => payment.Parts)).LineId);
+    }
+
+    [Fact]
     public async Task Undo_is_refused_when_somebody_changed_the_payment_after_the_answer()
     {
         var browser = await SignedIn();

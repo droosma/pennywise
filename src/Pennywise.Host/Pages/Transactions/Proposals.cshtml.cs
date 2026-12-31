@@ -62,6 +62,9 @@ public sealed class ProposalsModel(
                 {
                     item.Outcome = new ProposalOutcome.Else(melding!);
                 }
+
+                foreach (var listed in visit.Items)
+                    listed.Shown = Current(listed) ?? listed.Shown;
             }
         }
         else

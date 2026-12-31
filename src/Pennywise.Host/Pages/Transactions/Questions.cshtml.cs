@@ -174,8 +174,10 @@ public sealed class QuestionsModel(
         if (payments.Count == 0 || payments.Count != asked.Count
             || Core.Questions.Group(payments) is not [var question])
         {
+            if (_back is not null)
+                return Redirect(_back);
+
             Message = AlreadyAnswered;
-            _back = null;
             return ShowNext();
         }
 
