@@ -25,6 +25,8 @@ public abstract record RuleTarget
     public sealed record Outside(string Reason) : RuleTarget;
 
     public sealed record Deposit(string Person) : RuleTarget;
+
+    public sealed record Bill(string PartyKey) : RuleTarget;
 }
 
 public static partial class Rules
@@ -33,7 +35,8 @@ public static partial class Rules
         Find(transaction, own, rules)?.Target;
 
     public static (Placement Placement, long? RuleId)? Place(
-        BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules, IReadOnlyList<BudgetLine> lines)
+        BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules, IReadOnlyList<BudgetLine> lines,
+        IReadOnlyList<BillParts>? bills = null)
     {
         if (Find(transaction, own, rules) is not var (target, ruleId))
         {
@@ -48,14 +51,24 @@ public static partial class Rules
                 return (new Placement.Outside(outside.Reason), ruleId);
             case RuleTarget.Deposit deposit:
                 return (new Placement.Deposit(deposit.Person, DepositMatch.MonthOf(transaction.Date, transaction.Description)), ruleId);
+            case RuleTarget.Bill bill:
+                return Bills.For(bill.PartyKey, transaction.Date, bills ?? []) is { } known
+                    && Running(known.Parts.Select(part => part.LineId).ToList(), lines, transaction.Date) is not null
+                    ? (Bills.Place(transaction.Amount, known), ruleId)
+                    : null;
             case RuleTarget.Lines named:
-                var chosen = lines.Where(line => named.Ids.Contains(line.Id)).ToList();
-                return chosen.Count == 0 || chosen.Any(line => transaction.Date >= line.StoppedFrom)
-                    ? null
-                    : (new Placement.OnLines(Split.ByBudget(transaction.Amount, chosen, transaction.Date)), ruleId);
+                return Running(named.Ids, lines, transaction.Date) is { } chosen
+                    ? (new Placement.OnLines(Split.ByBudget(transaction.Amount, chosen, transaction.Date)), ruleId)
+                    : null;
             default:
                 throw new ArgumentOutOfRangeException(nameof(rules));
         }
+    }
+
+    public static List<BudgetLine>? Running(IReadOnlyList<long> ids, IReadOnlyList<BudgetLine> lines, DateOnly date)
+    {
+        var chosen = lines.Where(line => ids.Contains(line.Id)).ToList();
+        return chosen.Count == 0 || chosen.Any(line => date >= line.StoppedFrom) ? null : chosen;
     }
 
     private static (RuleTarget Target, long? RuleId)? Find(
@@ -87,6 +100,7 @@ public static partial class Rules
     {
         RuleTarget.Transfer transfer => transfer.AccountId != self?.Id,
         RuleTarget.Deposit => self?.Kind == AccountKind.Joint && transaction.Amount > 0,
+        RuleTarget.Bill => transaction.Amount < 0,
         _ => true,
     };
 

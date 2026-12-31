@@ -288,6 +288,81 @@ public sealed class TransactionStore(Database database)
         return true;
     });
 
+    public MadeRule? SayWhatIsInIt(long transactionId, IReadOnlyList<BillPart> parts, DateOnly? from, string userId) =>
+        Write((connection, transaction) =>
+        {
+            var payment = Transactions(connection, transaction, "").SingleOrDefault(stored => stored.Id == transactionId)
+                ?.Transaction ?? throw new ArgumentException($"There is no transaction {transactionId}.", nameof(transactionId));
+            if (payment.Amount >= 0)
+                throw new ArgumentException("Only a payment that went out has parts.", nameof(transactionId));
+            if (parts.Count == 0 || parts.Any(part => part.Amount == 0m)
+                || parts.Select(part => part.LineId).Distinct().Count() != parts.Count)
+                throw new ArgumentException("Each part names another budget line and has an amount.", nameof(parts));
+
+            var party = Bills.PartyKey(payment);
+            if (from is not null && party is null)
+                throw new ArgumentException(
+                    "This payment names no company, so its parts count only for this payment.", nameof(from));
+
+            Place(connection, transaction, transactionId,
+                Bills.Place(payment.Amount, new BillParts(0, party ?? "", parts, from)), new PlacedBy.Person(userId));
+
+            var bill = Insert(connection, transaction,
+                "INSERT INTO bill_parts(party_key, from_date, transaction_id, user_id, said_at) " +
+                "VALUES ($party, $from, $payment, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+                ("$party", party ?? ""), ("$from", Text(from)),
+                ("$payment", from is null ? transactionId : null), ("$user", userId));
+            foreach (var part in parts)
+                Insert(connection, transaction, "INSERT INTO bill_part(bill_id, line_id, cents) VALUES ($bill, $line, $cents)",
+                    ("$bill", bill), ("$line", part.LineId), ("$cents", Cents(part.Amount)));
+
+            return from is null
+                ? null
+                : Replace(connection, transaction, Rules.Suggest(payment, new RuleTarget.Bill(party!)), userId);
+        });
+
+    public int DivideAgain(string partyKey, IReadOnlyList<BudgetLine> lines, string userId) => Write((connection, transaction) =>
+    {
+        var known = RuleStore.Bills(connection, transaction);
+        var kept = Ids(connection, transaction,
+            "SELECT transaction_id FROM bill_parts WHERE transaction_id IS NOT NULL " +
+            "UNION SELECT transaction_id FROM settlement_member");
+        var placed = Parts(connection, transaction, null);
+        var divided = 0;
+        foreach (var (id, _, payment) in Transactions(connection, transaction, ""))
+        {
+            var parts = placed[id].ToList();
+            if (payment.Amount >= 0 || kept.Contains(id) || parts.Count == 0
+                || parts.Any(part => part.SettlementId is not null || (part.LineId is null && !part.Unknown))
+                || !string.Equals(Bills.PartyKey(payment), partyKey, StringComparison.OrdinalIgnoreCase)
+                || Bills.For(partyKey, payment.Date, known) is not { } bill
+                || Rules.Running(bill.Parts.Select(part => part.LineId).ToList(), lines, payment.Date) is null)
+                continue;
+
+            var placement = Bills.Place(payment.Amount, bill);
+            var wanted = placement.Parts.Select(part => ((long?)part.LineId, part.Amount))
+                .Concat(placement.Unknown == 0m ? [] : [((long?)null, placement.Unknown)]);
+            if (wanted.ToHashSet().SetEquals(parts.Select(part => (part.LineId, part.Amount))))
+                continue;
+
+            Place(connection, transaction, id, placement, new PlacedBy.Person(userId));
+            divided++;
+        }
+
+        return divided;
+    });
+
+    private static HashSet<long> Ids(SqliteConnection connection, SqliteTransaction transaction, string sql)
+    {
+        using var command = Command(connection, transaction, sql);
+        using var reader = command.ExecuteReader();
+        var ids = new HashSet<long>();
+        while (reader.Read())
+            ids.Add(reader.GetInt64(0));
+
+        return ids;
+    }
+
     private static bool Unchanged(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<Payment> asSaved) =>
         asSaved.All(payment => Parts(connection, transaction, payment.Id)[payment.Id].SequenceEqual(payment.Parts));
 
@@ -347,14 +422,15 @@ public sealed class TransactionStore(Database database)
         foreach (var part in parts)
             Insert(connection, transaction,
                 "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
-                "placed_by_rule, settlement_id, deposit_person, deposit_month) " +
-                "VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $settlement, $person, $month)",
+                "placed_by_rule, settlement_id, deposit_person, deposit_month, open_reason) " +
+                "VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $settlement, $person, $month, $open)",
                 ("$id", transactionId), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
                 ("$other", part.OtherAccountId), ("$reason", part.Reason),
                 ("$user", (by as PlacedBy.Person)?.UserId), ("$rule", (by as PlacedBy.Rule)?.RuleId),
                 ("$settlement", (placement as Placement.Settled)?.GroupId ?? settlement),
                 ("$person", (placement as Placement.Deposit)?.Person),
-                ("$month", month is { } first ? Text(first) : null));
+                ("$month", month is { } first ? Text(first) : null),
+                ("$open", placement is Placement.OnLines && part.LineId is null ? "unknown" : null));
     }
 
     public Period? Stored(long accountId)
@@ -443,7 +519,7 @@ public sealed class TransactionStore(Database database)
     {
         using var command = Command(connection, transaction,
             "SELECT transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule, " +
-            "settlement_id, deposit_person, deposit_month FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
+            "settlement_id, deposit_person, deposit_month, open_reason FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
         using var reader = command.ExecuteReader();
         var parts = new List<(long Transaction, PlacedPart Part)>();
         while (reader.Read())
@@ -456,7 +532,8 @@ public sealed class TransactionStore(Database database)
                 reader.IsDBNull(6) ? null : reader.GetInt64(6),
                 reader.IsDBNull(7) ? null : reader.GetInt64(7),
                 reader.IsDBNull(8) ? null : reader.GetString(8),
-                Date(reader, 9))));
+                Date(reader, 9),
+                !reader.IsDBNull(10))));
         }
 
         return parts.ToLookup(part => part.Transaction, part => part.Part);
@@ -555,7 +632,7 @@ public sealed class TransactionStore(Database database)
     private static List<(long? LineId, long? OtherAccountId, string? Reason, decimal Amount)> OnLines(
         SqliteConnection connection, SqliteTransaction transaction, decimal amount, Placement.OnLines placement)
     {
-        var total = placement.Parts.Sum(part => part.Amount);
+        var total = placement.Parts.Sum(part => part.Amount) + placement.Unknown;
         if (placement.Parts.Count == 0 || total != amount)
             throw new ArgumentException(
                 $"The parts add up to € {total.ToString(CultureInfo.InvariantCulture)}, " +
@@ -568,7 +645,11 @@ public sealed class TransactionStore(Database database)
                 throw new ArgumentException($"There is no budget line {lineId}.", nameof(placement));
         }
 
-        return placement.Parts.Select(part => ((long?)part.LineId, (long?)null, (string?)null, part.Amount)).ToList();
+        var parts = placement.Parts.Select(part => ((long?)part.LineId, (long?)null, (string?)null, part.Amount)).ToList();
+        if (placement.Unknown != 0m)
+            parts.Add((null, null, null, placement.Unknown));
+
+        return parts;
     }
 
     private static long Other(SqliteConnection connection, SqliteTransaction transaction, long account,

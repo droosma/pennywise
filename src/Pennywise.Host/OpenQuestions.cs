@@ -10,5 +10,5 @@ public sealed class OpenQuestions(TransactionStore transactions)
             .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction))
             .ToList();
 
-    public int Count() => Questions.Group(Payments()).Count;
+    public int Count() => Questions.Group(Payments()).Count + Bills.OpenQuestions(transactions.Payments());
 }

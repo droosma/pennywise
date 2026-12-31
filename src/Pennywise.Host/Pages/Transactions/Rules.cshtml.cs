@@ -46,7 +46,8 @@ public sealed class RulesModel(
             var own = store.Accounts();
             var known = rules.All();
             var lines = budget.Lines();
-            var matched = payments.Count(payment => Core.Rules.Place(payment.Transaction, own, known, lines) is not null);
+            var bills = rules.Bills();
+            var matched = payments.Count(payment => Core.Rules.Place(payment.Transaction, own, known, lines, bills) is not null);
             if (matched > 0)
                 text.Add($"Note: another rule also matches {AnswerPageModel.Count(matched)} of these. " +
                     "It places them again at the next file that you import.");
