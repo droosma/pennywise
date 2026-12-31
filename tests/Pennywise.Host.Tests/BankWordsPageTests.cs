@@ -224,6 +224,40 @@ public sealed partial class BankWordsPageTests : IDisposable
         Assert.DoesNotContain("<script>alert", page);
     }
 
+    [Theory]
+    [InlineData("/transacties/rekeningen")]
+    [InlineData("/transacties/eigen-rekeningen?number=" + Company)]
+    public async Task An_account_is_shown_with_its_given_name(string path)
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            $"{Bills};01-12-2026;EUR;Afschrijvingen;20,00;{Company};Sam Voorbeeld;Overschrijving;Savings;;;R1");
+        Store.NameParty($"account:{Company}", "Holiday savings");
+        if (path == "/transacties/rekeningen")
+            Store.ConfirmOwnAccounts([], [Company], "aad:test:sam");
+
+        var page = await Get(browser, path);
+
+        Assert.Matches("(<bdi>Holiday savings</bdi>|Holiday savings</small>)", page);
+    }
+
+    [Fact]
+    public async Task A_name_of_a_company_is_also_used_and_taken_away_on_its_refund()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", "Premium"),
+            $"{Bills};02-12-2026;EUR;Bijschrijvingen;5,00;{Company};Sam Voorbeeld;Overschrijving;Refund;;;R2");
+        var refund = Store.Payments().Single(payment => payment.Transaction.CreditorId is null or "").Id;
+        Store.NameParty($"creditor:{Creditor}", "Insurer");
+        Assert.Equal(2, Regex.Matches(await Get(browser, "/transacties"), "<strong>Insurer</strong>").Count);
+
+        await Call(browser, "/transacties/vragen", refund, "Cover", "/transacties");
+        Assert.Equal("Cover", Assert.Single(Store.PartyNames()).Value);
+
+        await Call(browser, "/transacties/vragen", refund, "", "/transacties");
+        Assert.Empty(Store.PartyNames());
+    }
+
     [Fact]
     public async Task A_search_for_the_reference_number_finds_the_payment()
     {

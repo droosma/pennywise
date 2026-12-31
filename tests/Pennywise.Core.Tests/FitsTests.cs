@@ -57,6 +57,18 @@ public sealed class FitsTests
     }
 
     [Fact]
+    public void The_line_chosen_last_time_is_found_for_a_person_of_the_household_with_other_words()
+    {
+        var naming = new Naming(new Dictionary<string, string>(), ["Sample Town"]);
+        var before = new Payment(9, 1, Payment(30m, "Zakgeld januari"), [new PlacedPart(30m, 1, null, null, "aad:test:sam", null)]);
+        var earlier = Questions.Examples([before], naming);
+
+        var found = Fits.For(Question(Payment(20m, "Zakgeld februari")), [Line(1, "Water", 90m)], earlier, null, naming);
+
+        Assert.Equal(["chosen last time"], found.Select(fit => fit.Why));
+    }
+
+    [Fact]
     public void There_are_at_most_four_fits_and_each_choice_is_there_once()
     {
         var lines = Enumerable.Range(1, 6).Select(number => Line(number, $"Water {number}", 20m)).ToList();

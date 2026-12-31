@@ -12,6 +12,8 @@ public sealed record Naming(IReadOnlyDictionary<string, string> Given, IReadOnly
     public string? GivenTo(BankTransaction payment) =>
         BankWords.PartyKey(payment) is { } key ? Given.GetValueOrDefault(key) : null;
 
+    public string? GivenToAccount(string number) => Given.GetValueOrDefault(BankWords.AccountKey(number));
+
     public Readable Of(BankTransaction payment) => BankWords.Of(payment, GivenTo(payment), Household);
 }
 
@@ -66,16 +68,58 @@ public static partial class BankWords
     public static string WordsWithoutDue(BankTransaction payment) => Read(payment).Words;
 
     public static string WithoutCodes(string text, IReadOnlyList<string?> codes) =>
-        Spaced(Removed(Spaced(text), codes)).Trim(Edges.ToCharArray());
+        Spaced(Labelled().Replace(Removed(Spaced(text), codes),
+                match => match.Value.Any(char.IsDigit) ? " " : match.Value))
+            .Trim(Edges.ToCharArray());
 
     public static string? PartyKey(BankTransaction payment)
     {
         if (!string.IsNullOrWhiteSpace(payment.CreditorId))
             return $"creditor:{payment.CreditorId.Trim().ToUpperInvariant()}";
 
-        var account = Account.Normalize(payment.CounterAccount);
-        return account.Length > 0 ? $"account:{account}" : null;
+        return Account.Normalize(payment.CounterAccount).Length > 0 ? AccountKey(payment.CounterAccount) : null;
     }
+
+    public static string AccountKey(string number) => $"account:{Account.Normalize(number)}";
+
+    public static IReadOnlyDictionary<string, string> WithAccountNames(
+        IReadOnlyDictionary<string, string> given, IReadOnlyList<BankTransaction> payments)
+    {
+        var names = new Dictionary<string, string>(given);
+        foreach (var account in CompaniesByAccount(payments))
+        {
+            if (SharedName(given, account) is { } name)
+                names.TryAdd(account.Key, name);
+        }
+
+        return names;
+    }
+
+    public static IReadOnlyList<string> KeysToName(
+        BankTransaction payment, string name, IReadOnlyDictionary<string, string> given,
+        IReadOnlyList<BankTransaction> payments)
+    {
+        if (PartyKey(payment) is not { } key)
+            return [];
+
+        var account = CompaniesByAccount(payments).FirstOrDefault(account => account.Key == key);
+        if (account is null || SharedName(given, account) is null)
+            return [key];
+
+        if (string.IsNullOrWhiteSpace(name))
+            return [key, .. account.Distinct()];
+
+        return given.ContainsKey(key) ? [key] : account.Distinct().ToList();
+    }
+
+    private static IEnumerable<IGrouping<string, string>> CompaniesByAccount(IReadOnlyList<BankTransaction> payments) =>
+        payments
+            .Where(payment => !string.IsNullOrWhiteSpace(payment.CreditorId)
+                && Account.Normalize(payment.CounterAccount).Length > 0)
+            .GroupBy(payment => AccountKey(payment.CounterAccount), payment => PartyKey(payment)!);
+
+    private static string? SharedName(IReadOnlyDictionary<string, string> given, IEnumerable<string> companies) =>
+        companies.Select(given.GetValueOrDefault).Distinct().ToList() is [var name] ? name : null;
 
     public static IReadOnlyList<string> Household(
         IEnumerable<string> persons, IReadOnlyList<Account> own, IEnumerable<BankTransaction> payments)

@@ -15,16 +15,20 @@ public sealed class NameModel(TransactionStore store, SavedNotices notices) : Pa
         var target = Url.IsLocalUrl(back) && back.StartsWith("/transacties", StringComparison.Ordinal)
             ? back
             : "/transacties";
-        var payment = store.Payments().SingleOrDefault(payment => payment.Id == id);
+        var payments = store.Payments();
+        var payment = payments.SingleOrDefault(payment => payment.Id == id);
         var given = BankWords.Cut(name?.Trim() ?? "", BankWords.LongestTitle);
         string text;
-        if (payment is null || BankWords.PartyKey(payment.Transaction) is not { } key)
+        if (payment is null || BankWords.PartyKey(payment.Transaction) is null)
         {
             text = "Nothing is saved: this payment cannot get a name.";
         }
         else
         {
-            store.NameParty(key, given);
+            var keys = BankWords.KeysToName(payment.Transaction, given, store.PartyNames(),
+                payments.Select(known => known.Transaction).ToList());
+            foreach (var key in keys)
+                store.NameParty(key, given);
             text = given.Length > 0
                 ? $"Saved: this company is now called {given}, on every payment."
                 : "Saved: the name is taken away. The text of the bank is used again.";

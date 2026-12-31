@@ -44,7 +44,7 @@ else
 {
 <p class="error" role="alert">@problem</p>
 }
-<small>@guess.Number@(guess.Holder.Length > 0 ? $" · {guess.Holder}" : "")</small>
+<small>@guess.Number@((Model.Naming.GivenToAccount(guess.Number) ?? guess.Holder) is { Length: > 0 } holder ? $" · {holder}" : "")</small>
 <details>
 <summary>@OwnAccountsModel.Count(guess.Payments, "payment"): <span class="n">@Dutch.Euro(guess.In)</span> in, <span class="n">@Dutch.Euro(guess.Out)</span> out</summary>
 @await Html.PartialAsync("_PaymentLinks", (Model.Naming, line.Payments))

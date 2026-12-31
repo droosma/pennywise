@@ -58,7 +58,8 @@ public static class Questions
             {
                 var lines = byUser[question.Latest.Id].Parts.Select(part => part.LineId).OfType<long>().ToList();
                 return new PlacedExample(
-                    question.ForModel(naming), lines.Count > 0 ? ProposalKind.Lines : ProposalKind.Outside, lines);
+                    question.ForModel(naming), lines.Count > 0 ? ProposalKind.Lines : ProposalKind.Outside, lines,
+                    question.Latest.Transaction.CounterName);
             })
             .ToList();
     }

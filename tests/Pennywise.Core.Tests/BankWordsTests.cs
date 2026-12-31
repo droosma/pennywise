@@ -100,6 +100,35 @@ public sealed class BankWordsTests
         Assert.Null(BankWords.PartyKey(debit with { CreditorId = null, CounterAccount = "" }));
     }
 
+    [Theory]
+    [InlineData("KENMERK 1000001", "")]
+    [InlineData("BOX 12 KENMERK 1000001", "BOX 12")]
+    [InlineData("Polisnr 1000001 Home", "Home")]
+    [InlineData("Machtiging BOX 12", "Machtiging BOX 12")]
+    public void A_labelled_reference_is_taken_out_of_the_text_of_a_rule(string text, string words) =>
+        Assert.Equal(words, BankWords.WithoutCodes(text, []));
+
+    [Theory]
+    [InlineData("Gym", null, "Gym")]
+    [InlineData("Gym", "Gym", "Gym")]
+    [InlineData("Gym", "", null)]
+    public void A_name_counts_for_the_account_only_when_every_company_on_it_has_that_name(
+        string first, string? second, string? expected)
+    {
+        List<BankTransaction> payments = [DirectDebit("Collector", "a")];
+        var given = new Dictionary<string, string> { [BankWords.PartyKey(payments[0])!] = first };
+        if (second is not null)
+        {
+            payments.Add(payments[0] with { CreditorId = "NL00ZZZ000000000009" });
+            if (second.Length > 0)
+                given[BankWords.PartyKey(payments[1])!] = second;
+        }
+
+        var naming = new Naming(BankWords.WithAccountNames(given, payments), []);
+
+        Assert.Equal(expected, naming.GivenToAccount(payments[0].CounterAccount));
+    }
+
     private static BankTransaction DirectDebit(string name, string text) => new(
         "NL00TEST0123456789", "T1", new DateOnly(2026, 12, 1), -20m, "NL00TEST0000000002", name, "Incasso", text,
         "MND-TEST-001", Creditor);

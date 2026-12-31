@@ -20,4 +20,5 @@ public sealed record PaymentGroup(
     IReadOnlyList<string> Descriptions,
     string? CreditorId);
 
-public sealed record PlacedExample(PaymentGroup Group, ProposalKind Kind, IReadOnlyList<long> LineIds);
+public sealed record PlacedExample(
+    PaymentGroup Group, ProposalKind Kind, IReadOnlyList<long> LineIds, string BankName = "");

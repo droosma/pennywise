@@ -128,7 +128,7 @@ else
     var guess = other.Guess;
     var form = $"other-{guess.Number}";
 <div class="other">
-<p><strong><bdi>@(guess.Holder.Length > 0 ? guess.Holder : "No name")</bdi></strong> <span class="muted">@guess.Number</span></p>
+<p><strong><bdi>@(Model.Naming.GivenToAccount(guess.Number) ?? (guess.Holder.Length > 0 ? guess.Holder : "No name"))</bdi></strong> <span class="muted">@guess.Number</span></p>
 @if (other.Payments.Select(payment => BankWords.ShortWords(payment.Transaction)).FirstOrDefault(words => words.Length > 0) is { } said)
 {
 <p>@said</p>
