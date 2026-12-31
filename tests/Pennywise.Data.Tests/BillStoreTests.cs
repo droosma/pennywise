@@ -105,6 +105,81 @@ public sealed class BillStoreTests : IDisposable
         Assert.Equal(before, _store.Payments().SelectMany(payment => payment.Parts));
     }
 
+    [Fact]
+    public void Dividing_again_leaves_a_repaid_bill()
+    {
+        var first = Import("T1", "2026-02-01", -117m);
+        _store.SayWhatIsInIt(first, Three(41.20m), new DateOnly(2026, 1, 1), Sam);
+        var repaid = Import("T2", "2026-03-01", -119.10m);
+        var settlements = new SettlementStore(_database);
+        settlements.PaidFor(repaid, "Alex", Sam);
+        var back = Import("T3", "2026-03-02", 119.10m);
+        var payment = _store.Unplaced().Single(stored => stored.Id == back);
+        var advance = _store.Payments().Single(stored => stored.Id == repaid);
+        settlements.Settle(
+            [new Together(new StoredTransaction(advance.Id, advance.AccountId, advance.Transaction), [payment],
+                PaidWith.PaidBack, null, 0m)], Sam);
+        var before = Placed(repaid);
+
+        Assert.Equal(0, _store.DivideAgain(Insurer, _budget.Lines(), Sam));
+
+        Assert.Equal(before, Placed(repaid));
+        Assert.Empty(settlements.Open());
+    }
+
+    [Fact]
+    public void Dividing_again_leaves_a_payment_placed_by_hand_on_a_line_that_is_not_in_the_bill()
+    {
+        var first = Import("T1", "2026-02-01", -117m);
+        _store.SayWhatIsInIt(first, Three(41.20m), new DateOnly(2026, 1, 1), Sam);
+        var oneOff = Import("T2", "2026-03-01", -385m);
+        _store.Place(oneOff, new Placement.OnLines([(AddLine("Repairs"), -385m)]), new PlacedBy.Person(Sam));
+        var before = Placed(oneOff);
+
+        Assert.Equal(0, _store.DivideAgain(Insurer, _budget.Lines(), Sam));
+
+        Assert.Equal(before, Placed(oneOff));
+    }
+
+    [Fact]
+    public void Dividing_again_divides_a_guess_by_hand_over_the_lines_of_the_bill()
+    {
+        var guessed = Import("T1", "2026-02-01", -117m);
+        _store.Place(guessed, new Placement.OnLines([(_building, -117m)]), new PlacedBy.Person(Sam));
+        var later = Import("T2", "2026-03-01", -117m);
+        _store.SayWhatIsInIt(later, Three(41.20m), new DateOnly(2026, 1, 1), Sam);
+
+        Assert.Equal(1, _store.DivideAgain(Insurer, _budget.Lines(), Sam));
+
+        Assert.Equal((-41.20m, _building, false), Placed(guessed)[0]);
+    }
+
+    [Fact]
+    public void A_later_answer_for_every_time_lets_a_single_invoice_be_divided_again()
+    {
+        var payment = Import("T1", "2026-02-01", -117m);
+        _store.SayWhatIsInIt(payment, [new BillPart(_contents, 117m)], null, Sam);
+        _store.SayWhatIsInIt(payment, Three(41.20m), new DateOnly(2026, 1, 1), Sam);
+        _store.SayWhatIsInIt(Import("T2", "2026-03-01", -119.10m), Three(43.30m), new DateOnly(2026, 2, 1), Sam);
+
+        Assert.Equal(1, _store.DivideAgain(Insurer, _budget.Lines(), Sam));
+
+        Assert.Equal((-43.30m, _building, false), Placed(payment)[0]);
+    }
+
+    [Fact]
+    public void Parts_for_every_time_cannot_start_after_the_payment()
+    {
+        var payment = Import("T1", "2026-02-01", -117m);
+
+        var error = Assert.Throws<ArgumentException>(
+            () => _store.SayWhatIsInIt(payment, Three(41.20m), new DateOnly(2026, 3, 1), Sam));
+
+        Assert.StartsWith("Parts for every time cannot start after the date of this payment.", error.Message);
+        Assert.Empty(_rules.Bills());
+        Assert.Single(_store.Unplaced());
+    }
+
     [Theory]
     [InlineData(117, "Only a payment that went out has parts.")]
     [InlineData(-117, "Each part names another budget line and has an amount.")]

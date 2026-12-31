@@ -2,10 +2,9 @@ CREATE TABLE bill_parts(
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     party_key      TEXT NOT NULL,
     from_date      TEXT,
-    transaction_id INTEGER REFERENCES bank_transaction(id),
+    transaction_id INTEGER NOT NULL REFERENCES bank_transaction(id),
     user_id        TEXT NOT NULL,
-    said_at        TEXT NOT NULL,
-    CHECK ((from_date IS NULL) <> (transaction_id IS NULL))
+    said_at        TEXT NOT NULL
 );
 
 CREATE TABLE bill_part(
