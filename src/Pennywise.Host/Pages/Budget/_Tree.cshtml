@@ -81,7 +81,10 @@
         var version = row.Version!;
         if (row.Full)
         {
-            return $"{Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)} · reserve · full, does not count";
+            var why = ViewData["Rows"] is IndexModel page && !page.Holding.Contains(row.LineId!.Value)
+                ? "does not count this month"
+                : "full, does not count";
+            return $"{Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)} · reserve · {why}";
         }
 
         var often = (version.Rhythm.Months, version.Rhythm.Weeks) switch

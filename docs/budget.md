@@ -54,7 +54,7 @@ The last choice goes before this table. Lines that changed together are ticked, 
 
 `Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too.
 
-A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. What a reserve needs is decided on the last day of the month before. So a reserve that fills, or that you use, changes the deposit from the first day of the next month. An amount that you type on the settings page as already set aside counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
+A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. When the yearly amount changed after the first day of the month and the reserve does not hold the new amount, the page shows `does not count this month`. What a reserve needs is decided on the last day of the month before. So a reserve that fills, or that you use, changes the deposit from the first day of the next month. An amount that you type on the settings page as already set aside counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
 
 ## Start dates and changes
 

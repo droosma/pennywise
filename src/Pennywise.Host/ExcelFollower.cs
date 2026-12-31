@@ -170,7 +170,7 @@ public sealed class ExcelFollower : IHostedService, IDisposable
         return _reserves.On(lines, today).ToDictionary(held => held.Key, held => new ReserveHolding(
             Cents(held.Value.Balance),
             forDeposit.TryGetValue(held.Key, out var before) ? Cents(before.Balance) : null,
-            byId[held.Key].PerYear(first) < byId[held.Key].PerYear(today) ? byId[held.Key].PerYear(first) : null));
+            byId[held.Key].PerYear(first) != byId[held.Key].PerYear(today) ? byId[held.Key].PerYear(first) : null));
     }
 
     private static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);

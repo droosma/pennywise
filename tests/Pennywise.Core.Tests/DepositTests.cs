@@ -119,6 +119,31 @@ public class DepositTests
         Assert.Equal(["Pest control is not full any more: € 16,67 more"], july.Reasons);
     }
 
+    [Fact]
+    public void A_reserve_that_was_almost_full_and_is_used_is_called_use()
+    {
+        var starts = Starts(new ReserveStart(new(2027, 5, 31), 195));
+        IReadOnlyList<Payment> payments = [Paid(new(2027, 6, 10), 50)];
+        var june = Reserves.States([Pests], payments, starts, true, new(2027, 5, 31));
+
+        var july = Deposits.For(new(2027, 7, 1), [Pests], Reserves.States([Pests], payments, starts, true, new(2027, 6, 30)),
+            Incomes, new DepositBasis(new(2027, 6, 20), june, payments));
+
+        Assert.Equal(["Pest control was used: € 11,67 more"], july.Reasons);
+    }
+
+    [Fact]
+    public void A_reserve_that_needs_only_its_last_part_is_called_almost_full()
+    {
+        var starts = Starts(new ReserveStart(new(2027, 5, 31), 178.33m));
+        var june = Reserves.States([Pests], [], starts, true, new(2027, 5, 31));
+
+        var july = Deposits.For(new(2027, 7, 1), [Pests], Reserves.States([Pests], [], starts, true, new(2027, 6, 30)),
+            Incomes, new DepositBasis(new(2027, 6, 20), june, []));
+
+        Assert.Equal(["Pest control is almost full: € 11,67 less"], july.Reasons);
+    }
+
     [Theory]
     [InlineData(100, 8.33)]
     [InlineData(200, 16.67)]

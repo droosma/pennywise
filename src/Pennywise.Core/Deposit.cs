@@ -18,6 +18,12 @@ public static class Deposits
             return Math.Max(0m, Math.Min(target / 12, Left(target, reserves[line.Id])));
         });
 
+    public static IReadOnlySet<long> Holding(IReadOnlyList<BudgetLine> lines,
+        IReadOnlyDictionary<long, ReserveState> reserves, DateOnly date) => lines
+        .Where(line => reserves.ContainsKey(line.Id) && Left(line.PerYear(date), reserves[line.Id]) <= 0m)
+        .Select(line => line.Id)
+        .ToHashSet();
+
     public static DepositMonth For(DateOnly month, IReadOnlyList<BudgetLine> lines,
         IReadOnlyDictionary<long, ReserveState> reserves, IReadOnlyList<Income> incomes, DepositBasis? before = null)
     {
@@ -56,12 +62,14 @@ public static class Deposits
                 (null, _) => $"{name} starts: {difference}",
                 (_, null) => $"{name} stops: {difference}",
                 _ when full && !wasFull => $"{name} is full: {difference}",
-                _ when wasFull && Used(line.Id, month, before) => $"{name} was used: {difference}",
+                _ when reserve && change > 0 && (wasFull || target == oldTarget) && Used(line.Id, month, before) =>
+                    $"{name} was used: {difference}",
                 _ when reserve && !full && target > oldTarget => Left(target, reserves[line.Id]) <= target / 12
                     ? $"{name} goes up: {Money.Euro(Cents(now))} once"
                     : $"{name} fills up to its new amount: {Money.Euro(Cents(now))} a month",
                 _ when wasFull => $"{name} is not full any more: {difference}",
                 _ when reserve && change < 0 && target == oldTarget => $"{name} is almost full: {difference}",
+                _ when reserve && target == oldTarget => $"{name} has less set aside: {difference}",
                 _ => $"{name} has a new amount: {difference}",
             };
         }
