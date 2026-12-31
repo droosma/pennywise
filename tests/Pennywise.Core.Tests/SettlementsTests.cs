@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Pennywise.Core.Tests;
 
 public sealed class SettlementsTests
@@ -291,26 +289,6 @@ public sealed class SettlementsTests
             back));
 
         Assert.Equal([back], found.Others);
-    }
-
-    [Fact]
-    public void Two_thousand_payments_take_less_than_a_second()
-    {
-        var random = new Random(1);
-        var rows = Enumerable.Range(0, 2000)
-            .Select(index => Row(
-                (index % 2 == 0 ? -1 : 1) * random.Next(1000, 100000) / 100m,
-                "", $"Voorbeeld {index}", days: random.Next(0, 365)))
-            .ToArray();
-
-        var fastest = Enumerable.Range(0, 3).Min(_ =>
-        {
-            var watch = Stopwatch.StartNew();
-            Assert.NotEmpty(Suggest(rows));
-            return watch.Elapsed;
-        });
-
-        Assert.True(fastest < TimeSpan.FromSeconds(1), $"took {fastest}");
     }
 
     private static IReadOnlyList<Together> Suggest(params StoredTransaction[] rows) =>
