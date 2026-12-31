@@ -728,7 +728,6 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
 .news h3 a { display: inline-block; padding-block: 4px; }
 .pairs.above { margin: 0 0 28px; } .pairs.above .pair { grid-template-columns: minmax(0, 1fr); } .pairs.above .yn { justify-content: flex-start; }
 
-
 /* What is in one bill */
 .inside { --cols: minmax(0, 1fr) 9.5rem 9rem 2.75rem; }
 .inside .drop { min-height: 36px; margin: 0; padding: 0 10px; border: 0; background: none; color: var(--muted); font-weight: 400; }
