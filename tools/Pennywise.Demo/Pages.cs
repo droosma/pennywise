@@ -1,0 +1,53 @@
+using Pennywise.Data;
+
+namespace Pennywise.Demo;
+
+public static class Pages
+{
+    public static IReadOnlyList<string> Of(string folder, DateOnly today)
+    {
+        var database = new Database(folder);
+        var lines = new BudgetStore(database, TimeProvider.System).Lines();
+        var payments = new TransactionStore(database).Payments();
+        var car = lines.Single(line => line.Name == "Car costs").Id;
+        var line = lines.First(line => line.Name == "Internet and TV").Id;
+        var scenario = new ScenarioStore(database, TimeProvider.System).All()[0].Id;
+        var package = payments.Last(payment => payment.Parts.Count == 3).Id;
+        var open = payments.Last(payment => payment.Parts.Count == 0
+            && payment.Transaction.CounterName == "Voorbeeld Hardware store").Id;
+
+        return
+        [
+            "/",
+            "/budget",
+            "/budget?van=joint",
+            "/budget/regel",
+            $"/budget/regel/{line}",
+            $"/budget/regel/{car}/berekening",
+            "/budget/inkomen",
+            "/budget/bijwerken",
+            "/budget/geschiedenis",
+            $"/budget/inleg?jaar={today.Year}",
+            "/budget/start",
+            "/transacties",
+            "/transacties/inlezen",
+            "/transacties/rekeningen",
+            "/transacties/eigen-rekeningen",
+            "/transacties/regels",
+            $"/transacties/rekening/{package}",
+            $"/transacties/anders/{open}",
+            "/transacties/vragen",
+            "/transacties/vragen/lijst",
+            "/transacties/voorstellen",
+            "/transacties/samen",
+            "/scenarios",
+            $"/scenarios/{scenario}",
+            $"/scenarios/{scenario}/kosten",
+            $"/scenarios/{scenario}/uitkomst",
+            "/instellingen",
+            "/instellingen/toegang",
+            "/aanmelden",
+            "/Error",
+        ];
+    }
+}

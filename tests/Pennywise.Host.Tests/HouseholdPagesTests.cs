@@ -1,0 +1,295 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using Pennywise.Core;
+using Pennywise.Data;
+using Pennywise.Demo;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class MeasuredHousehold : IAsyncLifetime
+{
+    public static readonly DateOnly Today = new(2026, 12, 15);
+
+    public TemporaryHost Host { get; } = new();
+
+    public Dictionary<(string Page, int Width), Measured> Pages { get; } = [];
+
+    public async Task InitializeAsync()
+    {
+        Household.Fill(Host.Folder, Today, "Development");
+        Host.Time = new FakeTimeProvider(new DateTimeOffset(Today, new TimeOnly(12, 0), TimeSpan.Zero));
+        Host.Settings["Auth:FakeLogin:Enabled"] = "true";
+        Host.Settings["Model:Url"] = "http://127.0.0.1:9";
+        Host.Settings["Model:Name"] = Household.ModelName;
+        Host.UseKestrel(0);
+        Host.StartServer();
+        var address = Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+
+        await using var browser = await Browser.Start();
+        await browser.SignIn(address);
+        foreach (var width in new[] { 1280, 390 })
+        {
+            await browser.Look(width, dark: false);
+            foreach (var page in Demo.Pages.Of(Host.Folder, Today))
+            {
+                await browser.Open(address + page);
+                Pages.Add((page, width), await browser.Read(width));
+            }
+        }
+    }
+
+    public Task DisposeAsync()
+    {
+        Host.Dispose();
+        return Task.CompletedTask;
+    }
+}
+
+public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : IClassFixture<MeasuredHousehold>
+{
+    private const string Sideways = "scrolls sideways at 390";
+    private const string Repeats = "repeats a text";
+    private const string TooHigh = "is higher than 4000 at 1280";
+    private const int MostRepeats = 20;
+    private const int HighestPage = 4000;
+
+    private static readonly (string Page, string Rule, int Task)[] Broken =
+    [
+        ("/budget/geschiedenis", TooHigh, 236),
+        ("/budget/geschiedenis", Repeats, 236),
+        ("/transacties", TooHigh, 230),
+        ("/transacties", Repeats, 230),
+        ("/transacties/regels", TooHigh, 232),
+        ("/transacties/regels", Repeats, 232),
+    ];
+
+    [Fact]
+    public void Every_page_answers_200_with_the_household()
+    {
+        var failed = household.Pages
+            .Where(found => found.Value.Status != 200 || found.Value.Path != found.Key.Page)
+            .Select(found => $"{found.Key.Page}: status {found.Value.Status}, at {found.Value.Path}");
+
+        Assert.Empty(failed);
+    }
+
+    [Fact]
+    public void No_page_breaks_a_rule_unless_it_is_in_the_list_of_broken_pages()
+    {
+        var names = Names();
+        var found = household.Pages
+            .SelectMany(page => Breaks(page.Value, names)
+                .Select(broken => (Page: Ids().Replace(page.Key.Page, "{id}"), broken.Rule, broken.Detail)))
+            .DistinctBy(broken => (broken.Page, broken.Rule))
+            .ToList();
+
+        var fresh = found.Where(broken => !Broken.Any(known => (known.Page, known.Rule) == (broken.Page, broken.Rule)))
+            .Select(broken => $"{broken.Page} {broken.Rule}: {broken.Detail}");
+        var repaired = Broken.Where(known => !found.Any(broken => (broken.Page, broken.Rule) == (known.Page, known.Rule)))
+            .Select(known => $"{known.Page} no longer {known.Rule}: take it off the list (task #{known.Task})");
+
+        var wrong = string.Join('\n', fresh.Concat(repaired));
+        Assert.True(wrong.Length == 0, wrong);
+    }
+
+    [Fact]
+    public void The_list_of_broken_pages_only_gets_shorter() => Assert.True(Broken.Length <= 6);
+
+    [Fact]
+    public async Task A_page_with_the_same_link_25_times_fails()
+    {
+        await using var browser = await Browser.Start();
+        var links = string.Concat(Enumerable.Repeat("<p><a href=x>Place differently</a></p>", 25));
+        await browser.Look(390, dark: false);
+        await browser.Open("data:text/html,<meta name=viewport content='width=device-width'>" + Uri.EscapeDataString(links));
+
+        var broken = Breaks(await browser.Read(390), new HashSet<string>());
+
+        var repeat = Assert.Single(broken);
+        Assert.Equal((Repeats, "25 × Place differently"), repeat);
+    }
+
+    [Fact]
+    public async Task A_page_that_is_wider_than_the_screen_fails()
+    {
+        await using var browser = await Browser.Start();
+        await browser.Look(390, dark: false);
+        await browser.Open("data:text/html,<div style='width:500px'>wide</div>");
+
+        var broken = Breaks(await browser.Read(390), new HashSet<string>());
+
+        Assert.Equal(Sideways, Assert.Single(broken).Rule);
+    }
+
+    [Fact]
+    public void Amounts_dates_and_names_may_repeat()
+    {
+        var texts = new[] { "€ 1.234", ",50", "24 February 2026", "December", "Kim", "Groceries · Kim", "45,2%" }
+            .SelectMany(text => Enumerable.Repeat(text, 25))
+            .ToList();
+
+        Assert.Empty(Breaks(new Measured("/", 200, 1280, 1280, 800, texts), new HashSet<string> { "Kim", "Groceries" }));
+    }
+
+    [Fact]
+    public void Every_page_of_the_app_is_in_the_list_of_pages()
+    {
+        var listed = household.Pages.Keys.Select(key => key.Page.Split('?')[0]).Distinct().ToList();
+        var missing = household.Host.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<PageActionDescriptor>() is not null)
+            .Select(endpoint => endpoint.RoutePattern)
+            .Where(pattern => pattern.RawText is { } route && route != "transacties/naam"
+                && !route.EndsWith("Index", StringComparison.Ordinal) && !listed.Any(path => Fits(pattern, path)))
+            .Select(pattern => pattern.RawText)
+            .Distinct();
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void The_household_is_as_full_as_that_of_the_owner()
+    {
+        var services = household.Host.Services;
+        var lines = services.GetRequiredService<BudgetStore>().Lines();
+        var transactions = services.GetRequiredService<TransactionStore>();
+
+        Assert.Equal(55, lines.Count);
+        Assert.Equal(3, lines.Select(line => line.Owner).Distinct().Count());
+        Assert.Equal(14, lines.Select(line => (line.Owner, line.Group)).Distinct().Count());
+        Assert.Equal(5, transactions.Accounts().Count);
+        Assert.Equal(400, transactions.Payments().Count);
+        Assert.Equal(20, services.GetRequiredService<OpenQuestions>().Count());
+        Assert.Equal(12, services.GetRequiredService<TogetherProposals>().Read().Count);
+        Assert.Equal(6, services.GetRequiredService<OpenQuestions>().Ready());
+        Assert.Equal(24, transactions.Payments().Count(payment => payment.Parts is [{ DepositPerson: not null }]));
+    }
+
+    [Fact]
+    public void The_household_gives_the_same_numbers_on_every_run()
+    {
+        using var first = new TemporaryHost();
+        using var second = new TemporaryHost();
+
+        Household.Fill(first.Folder, MeasuredHousehold.Today, "Development");
+        Household.Fill(second.Folder, MeasuredHousehold.Today, "Development");
+
+        Assert.Equal(Numbers(first.Folder), Numbers(second.Folder));
+    }
+
+    [Fact]
+    public async Task The_command_fills_a_folder_once_and_then_refuses_it()
+    {
+        using var empty = new TemporaryHost();
+        var error = new StringWriter();
+
+        var first = await Command.Run(["fill", empty.Folder], "Development", TextWriter.Null, error);
+        var before = Numbers(empty.Folder);
+        var second = await Command.Run(["fill", empty.Folder], "Development", TextWriter.Null, error);
+
+        Assert.Equal((0, 1), (first, second));
+        Assert.Contains("is not empty", error.ToString());
+        Assert.Equal(before, Numbers(empty.Folder));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Production")]
+    public async Task The_command_makes_nothing_outside_Development(string? environment)
+    {
+        using var empty = new TemporaryHost();
+        var error = new StringWriter();
+
+        var result = await Command.Run(["fill", empty.Folder], environment, TextWriter.Null, error);
+
+        Assert.Equal(1, result);
+        Assert.Contains("only made in Development", error.ToString());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(empty.Folder));
+    }
+
+    private static IEnumerable<(string Rule, string Detail)> Breaks(Measured page, IReadOnlySet<string> names)
+    {
+        if (page.Width == 390 && page.ScrollsSideways)
+            yield return (Sideways, $"{page.ScrollWidth} wide");
+        if (page.Width == 1280 && page.Height > HighestPage)
+            yield return (TooHigh, $"{page.Height} high");
+
+        var repeated = page.Texts.Where(text => !MayRepeat(text, names))
+            .GroupBy(text => text)
+            .Where(same => same.Count() > MostRepeats)
+            .Select(same => $"{same.Count()} × {same.Key}")
+            .ToList();
+        if (repeated.Count > 0)
+            yield return (Repeats, string.Join("; ", repeated));
+    }
+
+    private static bool MayRepeat(string text, IReadOnlySet<string> names)
+    {
+        var rest = names.OrderByDescending(name => name.Length)
+            .Aggregate(text, (left, name) => left.Replace(name, "", StringComparison.Ordinal));
+        return !Dates().Replace(rest, "").Any(char.IsLetter);
+    }
+
+    private HashSet<string> Names()
+    {
+        var services = household.Host.Services;
+        var lines = services.GetRequiredService<BudgetStore>().Lines();
+        var transactions = services.GetRequiredService<TransactionStore>();
+
+        return lines.SelectMany(line => new[] { line.Name, line.Part, line.Title, line.Group, line.Owner })
+            .Concat(transactions.Accounts().Select(account => account.Name))
+            .Concat(transactions.Payments().Select(payment => payment.Transaction.CounterName))
+            .Concat(services.GetRequiredService<ScenarioStore>().All().Select(scenario => scenario.Name))
+            .Append("Joint")
+            .OfType<string>()
+            .Where(name => name.Length > 0 && name != BudgetView.Joint)
+            .ToHashSet();
+    }
+
+    private static string Numbers(string folder)
+    {
+        var database = new Database(folder);
+        var budget = new BudgetStore(database, TimeProvider.System);
+        var transactions = new TransactionStore(database);
+        var balances = new BalanceStore(database);
+
+        return JsonSerializer.Serialize(new
+        {
+            Lines = budget.Lines().Select(line => new
+            {
+                line.Id, line.Owner, line.Group, line.Title, Kind = line.Kind.ToString(),
+                Versions = line.Versions.Select(version => $"{version.Amount} {version.Rhythm} {version.From}"),
+            }),
+            Incomes = budget.Incomes(),
+            Payments = transactions.Payments().Select(payment => new
+            {
+                payment.Id, payment.AccountId, payment.Transaction,
+                Parts = payment.Parts.Select(part => $"{part.LineId} {part.Amount} {part.DepositPerson}"),
+            }),
+            Balances = transactions.Accounts().SelectMany(account => balances.All(account.Id)),
+            Scenarios = new ScenarioStore(database, TimeProvider.System).All(),
+        });
+    }
+
+    private static bool Fits(RoutePattern pattern, string path)
+    {
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var segments = pattern.PathSegments;
+        var required = segments.Count(segment => segment.Parts is not [RoutePatternParameterPart { IsOptional: true }]);
+
+        return parts.Length >= required && parts.Length <= segments.Count && parts.Zip(segments).All(pair =>
+            pair.Second.Parts is not [RoutePatternLiteralPart literal]
+            || literal.Content.Equals(pair.First, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [GeneratedRegex(@"(?<=/)\d+")]
+    private static partial Regex Ids();
+
+    [GeneratedRegex(@"\b(January|February|March|April|May|June|July|August|September|October|November|December)\b")]
+    private static partial Regex Dates();
+}
