@@ -254,7 +254,7 @@ public sealed class QuestionListModel(
             question,
             Naming.Of(question.Latest.Transaction).Title,
             string.Join(',', question.Payments.Select(payment => payment.Id)),
-            Core.Fits.For(question, lines, earlier, thoughts.GetValueOrDefault(Core.Questions.Key(question)), Naming)
+            Core.Fits.For(question, lines, earlier, thoughts.GetValueOrDefault(Core.Questions.Key(question)), Naming, accounts)
                 .Select(fit => choices.FirstOrDefault(choice => fit.LineIds.All(choice.LineIds.Contains)))
                 .OfType<LineChoice>()
                 .Select(choice => Ids(choice.LineIds))

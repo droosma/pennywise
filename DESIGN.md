@@ -183,7 +183,7 @@ A new monthly deposit counts from the first day of the next month. The app says 
 
 ## Bank statements
 
-**Decided:** the first banks are Knab and ING. **Decided:** statements are downloaded by hand and dropped in the app. Importing the same file twice changes nothing.
+**Decided:** the first banks are Knab and ING, and both are in use. **Decided:** statements are downloaded by hand and dropped in the app. Importing the same file twice changes nothing.
 
 Knab's CSV export (December 2026):
 
@@ -193,6 +193,14 @@ Knab's CSV export (December 2026):
 - There is no balance in the file, so the app asks for the balance on a date.
 - One export holds at most 2,000 transactions. The app warns when a file has exactly that many.
 - Knab can top up the account from savings by itself. These transfers must be recognised, or they look like income.
+
+ING's CSV export (December 2026):
+
+- Separator `;` or `,`, all fields in quotes, English or Dutch column names, dates as `yyyymmdd`. The amount has no sign: `Debit` or `Af` is money out. The newest payment is the first row.
+- There is no reference for a payment. The account, the date, the amount, the text and the resulting balance are the key.
+- The resulting balance is in the file (not in every export). It is stored as a balance of the account, `from the statement`, and each row must follow from the one before it.
+- A move to or from a savings account has no other account number: it is in the text.
+- Mandate, creditor ID and description are labels in one field, `Notifications`.
 
 Transactions get a budget line in this order:
 
@@ -211,6 +219,7 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 
 **Decided (2026-12-30).** Each partner pays a share into the joint account every month. That is not a budget line, not a transfer between own accounts and not a repayment. It is the money that the budget is paid with. It is a kind of its own: a **deposit** of a person, for a month.
 
+- Money from a personal account of a person into the joint account is not marked as a transfer on the side of the joint account (built with ING, for the owner to check). The side of the personal account is the transfer, so it counts once.
 - The app knows how much it should be: the share of that person from the budget. Money from a person of the household to the joint account is a deposit when it is near that share, or when the same amount comes every month.
 - Another amount from the same person is something else, such as a repayment. So payments of one party with clearly different amounts are separate questions.
 - **The month.** A deposit usually comes at the end of the month before. From the 16th it counts for the next month, before that for the month itself. A name of a month in the description decides when it is there.
@@ -326,7 +335,7 @@ So the model thinks first, in the background. One household is a small test: the
 1. **First useful version:** budget with history, shares, Knab import with rules, and what is in the pot. The float needs the date of each last payment, and the statements have those dates.
 2. Budget against actual, where the extra comes from, and the checks under "What the app must find by itself".
 3. Pots, write-offs and usage.
-4. ING import and the personal budgets.
+4. ING import (in use) and the personal budgets.
 5. The savings accounts and pots as accounts of their own.
 
 ### When is it right?

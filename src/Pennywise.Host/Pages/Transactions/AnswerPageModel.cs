@@ -179,7 +179,7 @@ public abstract class AnswerPageModel(
     {
         var asked = question.Payments.Select(payment => payment.Id).ToHashSet();
         var earlier = Core.Questions.Examples(store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList(), Words.Naming);
-        return Fits.For(question, Words.Lines, earlier, Thought(question), Words.Naming);
+        return Fits.For(question, Words.Lines, earlier, Thought(question), Words.Naming, store.Accounts());
     }
 
     protected static bool ByItself(Question question) => ManyAnswers.Repeats(question);

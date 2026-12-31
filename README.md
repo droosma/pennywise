@@ -30,7 +30,7 @@ For the budget, you can:
 
 For your payments, you can:
 
-- import the CSV file of a Knab payment account, and see what happened to each row;
+- import the CSV file of a Knab or ING payment account, and see what happened to each row;
 - have transfers between own accounts recognised;
 - answer once for payments that look alike, and make a rule from the answer;
 - split one payment over more budget lines, to the cent;

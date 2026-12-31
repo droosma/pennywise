@@ -11,7 +11,9 @@ public static partial class DepositFind
         IEnumerable<string> signIns, Func<DateOnly, IReadOnlyList<Share>> shares, Func<DateOnly, IReadOnlyList<OwnCosts>> ownCosts)
     {
         var wanted = open.ToHashSet();
-        var ownNumbers = own.Select(account => Account.Normalize(account.Number)).ToHashSet();
+        var ownNumbers = own.Where(account => !OfPerson(account))
+            .Select(account => Account.Normalize(account.Number)).ToHashSet();
+        known = Known(own, known);
         var byParty = all.ToLookup(Number);
         var surnames = Surnames(signIns, all.Select(payment => payment.Transaction), own);
         var found = new List<FoundDeposit>();
@@ -36,6 +38,15 @@ public static partial class DepositFind
 
         return found;
     }
+
+    public static bool OfPerson(Account account) =>
+        account.Kind == AccountKind.Personal && account.Owner != BudgetView.Joint;
+
+    public static IReadOnlyList<PersonAccount> Known(IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> answered) =>
+        own.Where(OfPerson)
+            .Select(account => new PersonAccount(Account.Normalize(account.Number), account.Owner))
+            .Concat(answered)
+            .ToList();
 
     public static IReadOnlyList<string> Payers(BankTransaction row, IReadOnlyList<PersonAccount> known,
         IReadOnlyList<string> persons, IReadOnlySet<string> surnames)

@@ -14,7 +14,7 @@ public sealed class FileDropTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Theory]
-    [InlineData("/transacties/inlezen", "file", ".csv,text/csv", "CSV from Knab, at most 20 files of 10 MB each", " multiple=\"multiple\"", "files", "Files")]
+    [InlineData("/transacties/inlezen", "file", ".csv,text/csv", "CSV from Knab or ING, at most 20 files of 10 MB each", " multiple=\"multiple\"", "files", "Files")]
     [InlineData("/budget/start", "bestand", ".xlsx", "Excel file (.xlsx), at most 5 MB", "", "file", "File")]
     public async Task An_upload_page_has_one_large_area_that_is_the_file_input_itself(
         string address, string field, string accept, string help, string multiple, string noun, string chosen)

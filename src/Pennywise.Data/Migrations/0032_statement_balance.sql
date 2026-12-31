@@ -1,0 +1,1 @@
+ALTER TABLE balance ADD COLUMN from_statement INTEGER NOT NULL DEFAULT 0;

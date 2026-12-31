@@ -1,16 +1,28 @@
 # Import and rules
 
-This page is about the Knab file, what happens to each payment in it, what to do after an import, rules, splits and corrections.
+This page is about the files of Knab and ING, what happens to each payment in it, what to do after an import, rules, splits and corrections.
 
 You find these pages through the menu items `Transactions` (`/transacties`) and `Questions` (`/transacties/vragen`). The number after `Questions` is the number of open questions. A payment that is in [What belongs together](#deposits) or in the proposals of a model is not a question, so it is not in this number. `Overview` names these places too.
 
-## Get the file at Knab
+## Banks
 
-Pennywise reads the CSV export of a Knab payment account. It does not connect to Knab. You download the file and give it to Pennywise.
+Pennywise reads the CSV export of a Knab payment account and of an ING payment account. It does not connect to a bank. You download the file and give it to Pennywise. It recognises the bank by the first line of the file, not by the name of the file. You can drop files of Knab and of ING together.
+
+## Get the file at Knab
 
 In Mijn Knab, open the payment account and the tab `Zoeken en downloaden`. Select the period, select `Zoeken`, and then download the selection as CSV. These names come from public guides and Knab can change them.
 
 One export of Knab holds at most 2,000 payments. When a file has 2,000 rows or more, Pennywise imports it and warns that payments can be missing (`Payments may be missing`). Then also download a shorter period and import that file.
+
+## Get the file at ING
+
+In Mijn ING, open the payment account, select the period, and download the payments as CSV. Pennywise reads the file with English and with Dutch column names, with `;` or `,` between the fields. It also reads a file without the columns `Resulting balance` and `Tag` (`Saldo na mutatie`, `Tag`). ING can change these names.
+
+- **Description.** Pennywise takes the text after `Description:` (`Omschrijving:`) in `Notifications`. A mandate ID and a creditor ID are read from the same text.
+- **The same payment.** ING gives no reference for a payment. Pennywise knows a payment by its account, date, amount, text and resulting balance. Two payments that look the same are both stored. A file that you import twice, or two files that overlap, stores each payment once.
+- **Balance.** The resulting balance of the newest day becomes a balance of the account, shown as `from the statement`, so you do not type it. Pennywise checks that each row follows from the row before it. When one does not, it names the line and saves nothing of the file. Download the file without a search or a filter.
+- **Savings at ING.** A move to or from a savings account has its number only in the text, such as `To Oranje spaarrekening A00000000`. That number is the other account, so you can mark the savings account as your own.
+- **Card payments.** The title is the name of the shop, without the place.
 
 ## Import files
 
@@ -33,7 +45,9 @@ The result has one row for each file, with the name of the account and the last 
 Pennywise stores all of a file or nothing of it. It stores nothing of a file when:
 
 - the file is larger than 10 MB;
-- a column of the Knab export is missing;
+- a column of the export is missing;
+- the file is not an export of Knab or of ING;
+- a resulting balance in a file of ING does not follow from the row before it;
 - a row cannot be read, for example because of a wrong date or amount, or a currency other than EUR. The page names each such row;
 - the file has no payments.
 
@@ -63,9 +77,9 @@ The model works in the background, so just after an import there can be fewer pr
 
 ## Own accounts
 
-A payment to or from one of your own accounts is a transfer. It does not count as spending, and you do not need a rule for it.
+A payment to or from one of your own accounts is a transfer. It does not count as spending, and you do not need a rule for it. The one exception is money from a personal account that comes in on the joint account: see [Deposits](#deposits).
 
-Add your other accounts on `Own accounts` (`/transacties/rekeningen`), also each savings account, with the short number that Knab uses for it. When you add an account, Pennywise places the open payments again. Payments that are already placed stay where they are.
+Add your other accounts on `Own accounts` (`/transacties/rekeningen`), also each savings account, with the number that your bank uses for it, such as the short number at Knab or `A00000000` at ING. When you add an account, Pennywise places the open payments again. Payments that are already placed stay where they are.
 
 The page has one row for each account. Open a row to change the name, the kind and the owner. The number does not change. Select `This is not my account` to remove an account. Pennywise first says how many payments become a question again, and which of your rules are removed. You cannot remove an account with an imported statement or a typed balance, also when that balance was removed later. For the balances see [accounts.md](accounts.md).
 
@@ -119,7 +133,7 @@ The [local model](model.md) is not asked about payments of an account that is fo
 | `Already known` | Rows that are already stored. You can import a file twice, or two files that overlap |
 | `Errors` | Rows with the reference of a stored payment but another date, amount or other account. Pennywise does not store them |
 
-When there are more than 7 days between the period of the file and the period that is already stored for the account, the page warns about the gap (`There is a gap between the files`). Download that period at Knab and import it too.
+When there are more than 7 days between the period of the file and the period that is already stored for the account, the page warns about the gap (`There is a gap between the files`). Download that period at your bank and import it too.
 
 Pennywise keeps each payment as it was imported. You can change where it belongs, but not the payment.
 
@@ -143,7 +157,9 @@ Pennywise keeps the name with the creditor ID, or with the account number when t
 
 ## Deposits
 
-A deposit is money of one person that comes in on the joint account, for one month. Pennywise knows the person:
+A deposit is money of one person that comes in on the joint account, for one month. When it comes from an own account of the kind `Personal account`, the joint side is not a transfer: it is asked as a deposit, or as a question. The side of the personal account is a transfer. So it counts once. Payments of a personal account are never asked as deposits, and the lines of that person are offered first.
+
+Pennywise knows the person:
 
 - from an account that you said is of that person;
 - from the first name in the name of the other party;

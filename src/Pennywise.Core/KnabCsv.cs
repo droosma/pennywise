@@ -1,10 +1,7 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Pennywise.Core;
-
-public sealed record KnabResult(IReadOnlyList<BankTransaction> Transactions, IReadOnlyList<RowError> Errors, bool MayBeCutOff);
 
 public static partial class KnabCsv
 {
@@ -16,15 +13,18 @@ public static partial class KnabCsv
         "Tegenrekeninghouder", "Betaalwijze", "Omschrijving", "Machtigingsnummer", "Incassant ID", "Referentie",
     ];
 
+    internal static bool Looks(IReadOnlyList<string> first) =>
+        first is ["KNAB EXPORT", ..] || Columns.Count(first.Contains) >= Columns.Length / 2;
+
     public static bool Reads(string accountNumber)
     {
         var number = Account.Normalize(accountNumber);
         return !Iban().IsMatch(number) || number[4..8] == "KNAB";
     }
 
-    public static KnabResult Read(TextReader reader)
+    public static BankStatement Read(TextReader reader)
     {
-        var records = Records(reader.ReadToEnd().TrimStart('\uFEFF')).ToList();
+        var records = CsvRecords.Of(reader.ReadToEnd().TrimStart('\uFEFF'), ';').ToList();
         if (records is [{ Fields: ["KNAB EXPORT", ..] }, ..])
             records.RemoveAt(0);
         if (records.Count == 0)
@@ -61,13 +61,13 @@ public static partial class KnabCsv
                 errors.Add(new RowError(record.Line, $"Line {record.Line}: {problem}"));
         }
 
-        return new KnabResult(transactions, errors, records.Count - 1 >= ExportLimit);
+        return new BankStatement(transactions, errors, records.Count - 1 >= ExportLimit);
     }
 
     [GeneratedRegex("^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$")]
     private static partial Regex Iban();
 
-    private static KnabResult Refused(int row, string message, IReadOnlyList<string>? named = null) => new([], [new RowError(row, message, named)], false);
+    private static BankStatement Refused(int row, string message, IReadOnlyList<string>? named = null) => new([], [new RowError(row, message, named)], false);
 
     private static string? Shape(IReadOnlyList<string> fields, int expected) =>
         fields.Count < expected || fields.Skip(expected).Any(field => field.Length > 0)
@@ -110,92 +110,4 @@ public static partial class KnabCsv
 
     [GeneratedRegex(@"^([0-9]{1,3}(\.[0-9]{3})+|[0-9]+)(,[0-9]{1,2})?\z")]
     private static partial Regex DutchAmount();
-
-    private sealed record Record(int Line, IReadOnlyList<string> Fields, string? Problem);
-
-    private static IEnumerable<Record> Records(string text)
-    {
-        var position = 0;
-        var line = 1;
-        while (position < text.Length)
-        {
-            var (fields, problem, end, secondLine) = Next(text, position);
-            if (problem is not null && secondLine is not null)
-                end = secondLine.Value;
-            if (fields.Count > 0)
-                yield return new Record(line, fields, problem);
-            line += text.AsSpan(position, end - position).Count('\n');
-            position = end;
-        }
-    }
-
-    private static (IReadOnlyList<string> Fields, string? Problem, int End, int? SecondLine) Next(string text, int position)
-    {
-        var fields = new List<string>();
-        var field = new StringBuilder();
-        string? problem = null;
-        int? secondLine = null;
-        var quoted = false;
-        var closed = false;
-        var i = position;
-
-        for (; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
-                continue;
-
-            if (quoted)
-            {
-                if (c == '"' && i + 1 < text.Length && text[i + 1] == '"')
-                {
-                    field.Append('"');
-                    i++;
-                }
-                else if (c == '"')
-                {
-                    quoted = false;
-                    closed = true;
-                }
-                else
-                {
-                    field.Append(c);
-                    if (c == '\n')
-                        secondLine ??= i + 1;
-                }
-            }
-            else if (c == ';')
-            {
-                EndField();
-            }
-            else if (c == '\n')
-            {
-                i++;
-                break;
-            }
-            else if (c == '"' && field.Length == 0 && !closed)
-            {
-                quoted = true;
-            }
-            else
-            {
-                if (closed)
-                    problem = "There is text after a closing quotation mark.";
-                field.Append(c);
-            }
-        }
-
-        if (quoted)
-            problem = "A quotation mark is not closed.";
-        if (fields.Count > 0 || field.Length > 0 || closed || quoted)
-            EndField();
-        return (fields, problem, i, secondLine);
-
-        void EndField()
-        {
-            fields.Add(field.ToString().Trim());
-            field.Clear();
-            closed = false;
-        }
-    }
 }
