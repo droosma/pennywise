@@ -55,27 +55,20 @@ public sealed class TogetherModel(
             .SelectMany(key => persons[key].Deposits).ToList();
         var before = open.Payments();
         var userId = CurrentUser.From(User)!.Id;
-        var placedDeposits = deposits.Select(deposit => deposit.Payment.Id).ToHashSet();
-        if (deposits.Count > 0 && store.Answer(
-                deposits.Select(deposit => (deposit.Payment.Id,
-                    (Placement)new Placement.Deposit(deposit.Person, deposit.Month))).ToList(), null, userId) is null)
-        {
-            Show();
-            return Refuse("A deposit was placed in the meantime. Nothing is saved. Check the list and try again.");
-        }
-
-        var saved = store.Payments().Where(payment => placedDeposits.Contains(payment.Id)).ToList();
         IReadOnlyList<long> groups;
         try
         {
-            groups = settlements.Settle(chosen, userId);
+            groups = settlements.Settle(chosen, userId, deposits
+                .Select(deposit => (deposit.Payment.Id, new Placement.Deposit(deposit.Person, deposit.Month))).ToList());
         }
         catch (InvalidOperationException refused)
         {
-            store.Undo(saved, null);
             Show();
             return Refuse(refused.Message);
         }
+
+        var placedDeposits = deposits.Select(deposit => deposit.Payment.Id).ToHashSet();
+        var saved = store.Payments().Where(payment => placedDeposits.Contains(payment.Id)).ToList();
 
         var declinedGroups = _unticked.Where(listed.ContainsKey).ToList();
         var declinedPersons = _unticked.Where(persons.ContainsKey).Select(key => persons[key]).ToList();

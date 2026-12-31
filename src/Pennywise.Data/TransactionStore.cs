@@ -121,10 +121,13 @@ public sealed class TransactionStore(Database database)
         return true;
     });
 
-    public void ForgetPersonAccount(string number, string person) => Write((connection, transaction) =>
+    public void ForgetPersonAccount(string number, string person, string? earlier) => Write((connection, transaction) =>
     {
-        Execute(connection, transaction, "DELETE FROM person_account WHERE number = $number AND person = $person",
-            ("$number", Account.Normalize(number)), ("$person", person));
+        Execute(connection, transaction,
+            earlier is null
+                ? "DELETE FROM person_account WHERE number = $number AND person = $person"
+                : "UPDATE person_account SET person = $earlier WHERE number = $number AND person = $person",
+            ("$number", Account.Normalize(number)), ("$person", person), ("$earlier", earlier));
         return true;
     });
 

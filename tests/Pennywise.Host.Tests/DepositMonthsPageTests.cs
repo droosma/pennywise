@@ -94,6 +94,101 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_deposit_page_shows_one_year_at_a_time()
+    {
+        var browser = await SignedIn();
+        Import(new DateOnly[] { new(2025, 11, 1), new(2025, 12, 1), new(2026, 2, 1), new(2026, 3, 1) }
+            .Select(month => Row(month.AddDays(-4), 600, "Kim Voorbeeld", Kim)));
+        await PressAll(browser);
+
+        var current = await Get(browser, "/budget/inleg");
+        var earlier = await Get(browser, "/budget/inleg?jaar=2025");
+
+        Assert.Contains("href=\"/budget/inleg?jaar=2025\"", current);
+        Assert.Contains("href=\"/budget/inleg?jaar=2026\"", current);
+        Assert.Contains("<h2>Deposits of 2026</h2>", current);
+        Assert.Contains(">January 2026</a></h3>", current);
+        Assert.DoesNotContain("2025</a></h3>", current);
+
+        Assert.Contains("<h2>Deposits of 2025</h2>", earlier);
+        Assert.Contains(">November 2025</a></h3>", earlier);
+        Assert.Contains(">December 2025</a></h3>", earlier);
+        Assert.DoesNotContain("2026</a></h3>", earlier);
+        var total = Between(earlier, "<h3>Total of 2025</h3>", "</section>");
+        Assert.Contains("<span class=\"n\">€ 1.200<small>,00</small></span><span class=\"n\">€ 1.200<small>,00</small></span>", total);
+
+        Assert.Contains("<h2>Deposits of 2026</h2>", await Get(browser, "/budget/inleg?jaar=1999"));
+    }
+
+    [Fact]
+    public async Task A_refused_group_keeps_the_deposits_of_the_same_press_open()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600).Concat([
+            Row(new(2026, 3, 2), -75, "Tickets", "NL00TEST0000000004"),
+            Row(new(2026, 3, 2), 75, "Noor", "NL00TEST0000000005"),
+        ]));
+        var shown = Values(await Get(browser, Together));
+        Assert.Equal(2, shown.Count);
+        Execute("CREATE TRIGGER taken AFTER INSERT ON allocation WHEN NEW.deposit_person IS NOT NULL BEGIN " +
+            "INSERT INTO allocation(transaction_id, cents, outside_reason, placed_by_user) " +
+            "SELECT id, cents, 'gift', 'somebody' FROM bank_transaction WHERE counter_name = 'Tickets' " +
+            "AND id NOT IN (SELECT transaction_id FROM allocation); END");
+
+        var response = await TemporaryHost.Submit(browser, Together, Together,
+            shown.SelectMany(value => new[] { ("shown", value), ("ticked", value) }).ToArray());
+
+        Assert.Contains("Nothing is settled: one of these payments is placed already.",
+            WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+        Assert.Equal(14, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task Undo_after_a_change_of_a_deposit_changes_nothing()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        var shown = Values(await Get(browser, Together));
+        var saved = await Press(browser, shown, shown);
+        var key = Regex.Match(saved, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
+        Store.Place(Store.Payments()[0].Id, new Placement.Outside("gift"), new PlacedBy.Person(User));
+
+        var refused = await Follow(browser,
+            await TemporaryHost.Submit(browser, Together, $"{Together}?handler=Undo", ("key", key)));
+
+        Assert.Contains("Not undone: somebody changed a deposit after it. Nothing is changed.", refused);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_person_without_a_tick_is_not_the_best_fit_of_the_question()
+    {
+        var browser = await SignedIn();
+        Import([Row(new(2026, 12, 2), 600, "Kim Voorbeeld", Kim)]);
+        await Press(browser, Values(await Get(browser, Together)), []);
+
+        var asked = await Get(browser, Questions);
+
+        Assert.Contains("Monthly deposit of", asked);
+        Assert.DoesNotContain("Fits best", asked);
+    }
+
+    [Fact]
+    public async Task Undoing_the_answer_gives_the_account_back_to_the_earlier_person()
+    {
+        var browser = await SignedIn();
+        Store.KeepPersonAccount(Kim, "Kim", User);
+        Import([Row(new(2026, 12, 2), 600, "K Voorbeeld", Kim)]);
+        var saved = await Answer(browser, ("ids", $"{Store.Unplaced().Single().Id}"), ("Other", "deposit:Robin"));
+        Assert.Equal([new PersonAccount(Kim, "Robin")], Store.PersonAccounts());
+        var key = Regex.Match(saved, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
+
+        await TemporaryHost.Submit(browser, Questions, $"{Questions}?handler=Undo", ("key", key));
+
+        Assert.Equal([new PersonAccount(Kim, "Kim")], Store.PersonAccounts());
+    }
+
+    [Fact]
     public async Task A_change_of_a_share_says_from_which_month_until_the_new_amount_has_come_in()
     {
         var browser = await SignedIn();
@@ -108,6 +203,10 @@ public sealed class DepositMonthsPageTests : IDisposable
         Assert.Contains(sentence, await Get(browser, "/budget/inleg"));
 
         Import([Row(new(2026, 12, 28), 660, "Kim Voorbeeld", Kim)]);
+
+        Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
+        Assert.DoesNotContain("change the standing order", await Get(browser, "/budget/inleg"));
+
         await PressAll(browser);
 
         Assert.DoesNotContain("change the standing order", await Get(browser, "/"));
@@ -184,6 +283,14 @@ public sealed class DepositMonthsPageTests : IDisposable
         Assert.Contains(message, WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
         Assert.Single(Store.Unplaced());
         Assert.Empty(Store.PersonAccounts());
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = _host.Services.GetRequiredService<Database>().Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     private IEnumerable<BankTransaction> Year(string holder, string number, decimal amount) =>

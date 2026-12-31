@@ -88,7 +88,8 @@ public sealed class IndexModel(
         var today = BudgetForms.Today(time);
         var shares = deposits.Shares();
         var known = paid.Select(deposit => deposit.Person).ToHashSet();
-        var waiting = proposals.Read().Deposits
+        var proposed = proposals.Read();
+        var waiting = proposed.Deposits
             .SelectMany(person => person.Deposits)
             .Select(deposit => (deposit.Person, deposit.Month))
             .ToHashSet();
@@ -97,7 +98,7 @@ public sealed class IndexModel(
             .Where(cell => cell.Month == month && cell.Late && known.Contains(cell.Person)
                 && !waiting.Contains((cell.Person, cell.Month)))
             .ToList();
-        Orders = DepositLedger.StandingOrders(paid, shares, today);
+        Orders = DepositLedger.StandingOrders(proposed.Arrived(paid), shares, today);
     }
 
     private void Load()
