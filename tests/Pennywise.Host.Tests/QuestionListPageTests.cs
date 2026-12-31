@@ -10,6 +10,8 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Tests;
 
+[CollectionDefinition(nameof(QuestionListPageTests), DisableParallelization = true)]
+[Collection(nameof(QuestionListPageTests))]
 public sealed partial class QuestionListPageTests : IDisposable
 {
     private const string FakeUser = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
