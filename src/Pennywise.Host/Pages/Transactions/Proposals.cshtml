@@ -152,6 +152,11 @@ else
         {
 <p role="alert"><strong>@refused.Message</strong></p>
         }
+
+        if (Model.Divided is { } divided && divided.Key == item.Key)
+        {
+<p role="status"><span aria-hidden="true">✓</span> @divided.Text</p>
+        }
     }
 }
 

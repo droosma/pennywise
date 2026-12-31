@@ -32,6 +32,8 @@ public sealed class ProposalsModel(
 
     public (string Key, string Message)? Refused { get; private set; }
 
+    public (string Key, string Text)? Divided { get; private set; }
+
     public string? ModelName => proposed.ModelName;
 
     public Approval? Current(ProposalItem item) => item.Outcome is null || Undone(item)
@@ -70,7 +72,17 @@ public sealed class ProposalsModel(
                     && visit.Items.FirstOrDefault(item => item.Outcome is null
                         && item.Shown.Question.Payments.Any(payment => payment.Id == bill)) is { } billed)
                 {
-                    billed.Outcome = new ProposalOutcome.Divided(melding!, divided.Lines);
+                    if (billed.Shown.Question.Payments.Any(payment => !placed.Contains(payment.Id))
+                        && proposals.Stored([billed.Key]).Count == 0)
+                    {
+                        Restore(billed);
+                        Look();
+                    }
+
+                    if (current.ContainsKey(billed.Key))
+                        Divided = (billed.Key, string.Join(' ', divided.Lines));
+                    else
+                        billed.Outcome = new ProposalOutcome.Divided(melding!, divided.Lines);
                 }
 
                 foreach (var listed in visit.Items)

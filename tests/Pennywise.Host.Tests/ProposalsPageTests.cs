@@ -210,22 +210,30 @@ public sealed partial class ProposalsPageTests : IDisposable
         var water = AddLine("Water", 240m);
         await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
         Propose(1, 95, water);
-        var link = Else().Match(await Read(await browser.GetAsync(Page))).Groups["href"].Value;
-        var question = await Read(await browser.GetAsync(link));
-        var parts = Regex.Match(question, "href=\"(?<href>[^\"]+)\">There is more in this bill</a>").Groups["href"].Value;
-        var opened = await Read(await browser.GetAsync(parts));
-        var back = Regex.Match(opened, "name=\"terug\" value=\"(?<value>[^\"]*)\"").Groups["value"].Value;
-
-        var response = await TemporaryHost.Submit(browser, parts, parts,
-            ("seen", ""), ("do", "save"), ("terug", back), ("Lines", $"{water}"), ($"Amounts[{water}]", "20,00"));
-        var redirected = await browser.GetAsync(response.Headers.Location);
-        var returned = await Read(await Follow(browser, redirected));
+        var (redirected, returned) = await DivideFromSomethingElse(browser, water);
 
         Assert.StartsWith($"{Page}?bezoek=", redirected.Headers.Location!.OriginalString);
         Assert.Contains("✓</span> Saved: Made Up 1 is divided over 1 part.</p>", returned);
         Assert.DoesNotContain("answered already", returned);
         Assert.DoesNotContain("not proposed any more", returned);
         Assert.Empty(Asks(returned));
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task Dividing_one_of_several_bills_keeps_the_proposal_for_the_others()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-10-2026", "20,00", 1), Row("W2", "01-11-2026", "20,00", 1));
+        Propose(1, 95, water);
+
+        var (_, returned) = await DivideFromSomethingElse(browser, water);
+        var saved = await Answer(browser, Ask(returned, "Made Up 1"), "yes");
+
+        Assert.Contains("✓</span> Saved: Made Up 1 is divided over 1 part.</p>", returned);
+        Assert.DoesNotContain("Nothing is left to answer here.", returned);
+        Assert.Contains("Made Up 1</bdi>: Wonen · Water", saved);
         Assert.Empty(Store.Unplaced());
     }
 
@@ -584,6 +592,21 @@ public sealed partial class ProposalsPageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Contains("The page had expired", await Read(await browser.GetAsync(response.Headers.Location)));
+    }
+
+    private async Task<(HttpResponseMessage Redirected, string Returned)> DivideFromSomethingElse(
+        HttpClient browser, long line)
+    {
+        var link = Else().Match(await Read(await browser.GetAsync(Page))).Groups["href"].Value;
+        var question = await Read(await browser.GetAsync(link));
+        var parts = Regex.Match(question, "href=\"(?<href>[^\"]+)\">There is more in this bill</a>").Groups["href"].Value;
+        var opened = await Read(await browser.GetAsync(parts));
+        var back = Regex.Match(opened, "name=\"terug\" value=\"(?<value>[^\"]*)\"").Groups["value"].Value;
+
+        var response = await TemporaryHost.Submit(browser, parts, parts,
+            ("seen", ""), ("do", "save"), ("terug", back), ("Lines", $"{line}"), ($"Amounts[{line}]", "20,00"));
+        var redirected = await browser.GetAsync(response.Headers.Location);
+        return (redirected, await Read(await Follow(browser, redirected)));
     }
 
     private long AddLine(string name, decimal yearly) => Budget.AddLine(
