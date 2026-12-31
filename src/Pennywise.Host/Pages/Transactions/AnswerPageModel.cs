@@ -16,6 +16,8 @@ public sealed class Answer
 
     public List<long> Lines { get; set; } = [];
 
+    public List<long> Current { get; set; } = [];
+
     public List<string> Whole { get; set; } = [];
 
     public List<string> Other { get; set; } = [];
@@ -33,6 +35,27 @@ public sealed class Answer
     public string? PersonName { get; set; }
 
     public string? Back { get; set; }
+
+    public string? Pick { get; set; }
+
+    public bool More { get; set; }
+
+    public void Press()
+    {
+        if (string.IsNullOrEmpty(Pick))
+        {
+            if (Lines.Count == 0 && Whole.Count == 0 && Other.Count == 0 && Account is null && string.IsNullOrWhiteSpace(Reason))
+                Lines = [.. Current];
+            return;
+        }
+
+        (Whole, Parts, Account, Reason, Person, PersonName, Back) = ([], [], null, null, null, null, null);
+        const string reason = "other:";
+        if (Pick.StartsWith(reason, StringComparison.Ordinal))
+            (Lines, Other) = ([], [Pick[reason.Length..]]);
+        else
+            (Lines, Other) = (LineChooserField.Ids(Pick), []);
+    }
 
     public void Outside(string reason)
     {
@@ -60,6 +83,8 @@ public sealed record Card(Question Question, Answer Answer, Problem? Problem, IR
 {
     public string? Change { get; init; }
 
+    public bool Multi { get; init; }
+
     public bool Unsaved => Problem is not null;
 
     public string? Wrong(Field field) => Problem?.Field == field ? Problem.Message : null;
@@ -72,7 +97,8 @@ public sealed record Offer(IReadOnlyList<string> Persons, IReadOnlyList<BackChoi
 public sealed record DepositOffer(IReadOnlyList<string> Fits, string Why, IReadOnlyList<string> Persons);
 
 public abstract class AnswerPageModel(
-    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, BankNames names)
+    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, BankNames names,
+    DepositReader payers)
     : PageModel
 {
     public Card? Active { get; protected set; }
@@ -97,6 +123,45 @@ public abstract class AnswerPageModel(
 
     public IReadOnlyList<LineChoice> LineChoices(Question question) =>
         Fits.Choices(Words.Lines, question.Latest.Transaction.Date);
+
+    public const int MostFits = 3;
+
+    public LineChooserModel Chooser(Card card)
+    {
+        var question = card.Question;
+        var latest = question.Latest.Transaction;
+        var answer = card.Answer;
+        var tabs = LineChooser.Tabs(Words.Lines, latest.Date);
+        var fromJoint = Words.Accounts.Any(account =>
+            account.Id == question.Latest.AccountId && account.Kind is AccountKind.Joint or AccountKind.Bills);
+        var multi = SeveralLines(card);
+        var said = answer.Other.Count > 0 || answer.Account is not null || !string.IsNullOrWhiteSpace(answer.Reason)
+            || card.Problem?.Field is Field.Account or Field.Reason or Field.Person or Field.Back;
+        var chosen = Words.Lines.FirstOrDefault(line => answer.Lines.Contains(line.Id))?.Owner;
+        var earlier = FitsFor(question).Where(fit => fit.Why == Fits.LastTime).SelectMany(fit => fit.LineIds).ToList();
+        var open = chosen ?? (said
+            ? LineChooserModel.NotInBudget
+            : LineChooser.FirstTab(payers.WhoPaid(question.Latest.AccountId, latest), earlier, tabs, Words.Lines));
+
+        return new LineChooserModel(tabs, OwnerLabel, open, "Pick", answer.Lines.ToHashSet())
+        {
+            Multi = multi,
+            Answer = (this, card),
+            ThroughJoint = fromJoint ? LineChooserModel.PaidThroughJoint(tabs) : [],
+        };
+    }
+
+    public bool SeveralLines(Card card)
+    {
+        var lines = card.Answer.Lines;
+        if (card.Multi || (card.Unsaved && lines.Count > 0))
+            return true;
+
+        return lines.Count > 1 && !LineChooser.Tabs(Words.Lines, card.Question.Latest.Transaction.Date)
+            .SelectMany(tab => tab.Groups)
+            .SelectMany(group => group.Lines)
+            .Any(line => line.Ids.Count == lines.Count && line.Ids.All(lines.Contains));
+    }
 
     public bool IsCost(long lineId) => Words.Lines.Any(line => line.Id == lineId && LineCosts.IsCost(line.Kind));
 

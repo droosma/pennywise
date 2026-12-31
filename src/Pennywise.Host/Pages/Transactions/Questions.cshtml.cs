@@ -13,10 +13,11 @@ public sealed class QuestionsModel(
     OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
     SettlementStore settlements, TogetherProposals together, BankNames names, DepositReader deposits,
     TogetherVisits visits, AnswerUndo undo)
-    : AnswerPageModel(store, budget, rules, users, importer, names)
+    : AnswerPageModel(store, budget, rules, users, importer, names, deposits)
 {
     private readonly RuleStore _rules = rules;
     private readonly Users _users = users;
+    private readonly DepositReader _deposits = deposits;
 
     private const string AlreadyAnswered = "This question is already answered. Nothing is saved.";
 
@@ -187,6 +188,13 @@ public sealed class QuestionsModel(
             return ShowNext();
         }
 
+        answer.Press();
+        if (answer.More)
+        {
+            Active = new Card(question, answer, null, [], null) { Multi = true };
+            return Page();
+        }
+
         var said = answer.Other.Any(IsDeposit)
             ? Deposit(question, answer)
             : Belongs(question, answer) ? Settle(question, answer) : Save(question, answer);
@@ -275,14 +283,14 @@ public sealed class QuestionsModel(
 
     public override DepositOffer? DepositFor(Question question)
     {
-        if (!CanBeDeposit(question) || deposits.Persons() is not { Count: > 0 } persons)
+        if (!CanBeDeposit(question) || _deposits.Persons() is not { Count: > 0 } persons)
             return null;
 
         var declined = settlements.Declined();
-        var found = deposits.Find(question.Payments
+        var found = _deposits.Find(question.Payments
             .Select(payment => payment.Id)
             .Where(id => !declined.Contains(PersonDeposits.Declined(id))));
-        var payers = deposits.Payers();
+        var payers = _deposits.Payers();
         var fits = question.Payments
             .SelectMany(payment => payers(payment.Transaction))
             .Distinct()
@@ -307,7 +315,7 @@ public sealed class QuestionsModel(
         }
 
         var person = answer.Other.First(IsDeposit)[Answer.Deposit.Length..];
-        if (!CanBeDeposit(question) || !deposits.Persons().Contains(person))
+        if (!CanBeDeposit(question) || !_deposits.Persons().Contains(person))
         {
             Ask(question, answer, Field.Kind,
                 "This cannot be a deposit. A deposit is money of one person that comes in on the joint account.",

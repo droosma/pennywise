@@ -28,3 +28,5 @@ public sealed record SavedBatch(
     IReadOnlyList<string> Done);
 
 public sealed class SavedBatches : Kept<SavedBatch>;
+
+public sealed class PlacedAnswers : Kept<PlacedAnswer>;

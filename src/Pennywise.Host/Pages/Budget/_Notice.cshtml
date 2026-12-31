@@ -92,5 +92,12 @@ else if (Model is Pennywise.Host.Notice notice)
 <p class="links"><a href="@link.Url">@link.Text</a></p>
 }
 </div>
+@if (notice.UndoUrl is { } undoUrl)
+{
+<form method="post" action="@undoUrl">
+@Html.AntiForgeryToken()
+<button class="undo">Undo</button>
+</form>
+}
 </section>
 }

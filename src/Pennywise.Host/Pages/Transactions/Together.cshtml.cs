@@ -5,10 +5,10 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Transactions;
 
-public sealed record LineButton(string Value, string Name, string Where, string Find);
+public sealed record LineButton(string Value, string Name, string Group, string? Person);
 
 public sealed record WhatFor(
-    IReadOnlyList<LineButton> Best, IReadOnlyList<LineButton> All, IReadOnlyList<string> Deposits, bool? Always);
+    IReadOnlyList<LineButton> Best, LineChooserModel Chooser, IReadOnlyList<string> Deposits, bool? Always);
 
 [ExpiredForm]
 public sealed class TogetherModel(
@@ -117,14 +117,14 @@ public sealed class TogetherModel(
         }
     }
 
-    public WhatFor AskFor(Moved moved)
+    public WhatFor AskFor(Moved moved, int index)
     {
         var question = QuestionOf(moved);
         var latest = question.Latest.Transaction;
         var earlier = Core.Questions.Examples(
             _payments.Where(payment => payment.Id != moved.Payment.Id).ToList(), _lines.Naming);
-        var choices = Fits.Choices(_lines.Lines, latest.Date);
-        var best = Fits.Moved(question, Words.Accounts(moved), _lines.Lines, earlier, _lines.Naming)
+        var fits = Fits.Moved(question, Words.Accounts(moved), _lines.Lines, earlier, _lines.Naming);
+        var best = fits
             .Select(fit =>
             {
                 var first = _lines.Lines.First(line => line.Id == fit.LineIds[0]);
@@ -133,13 +133,32 @@ public sealed class TogetherModel(
             .ToList();
         return new WhatFor(
             best,
-            choices.Select(choice => Button(choice.LineIds, choice.Name, choice.Group, choice.Owner)).ToList(),
+            Chooser(moved, fits, index),
             DepositsFor(moved),
             question.Conditions is null ? null : ByItself(question));
     }
 
-    public IActionResult OnPostFor(string? visit, string? item, string? choice, bool always)
+    private LineChooserModel Chooser(Moved moved, IReadOnlyList<Fit> fits, int index)
     {
+        var payment = moved.Payment;
+        var tabs = LineChooser.Tabs(_lines.Lines, payment.Transaction.Date);
+        var earlier = fits.Where(fit => fit.Why == Fits.LastTime).SelectMany(fit => fit.LineIds).ToList();
+        var open = LineChooser.FirstTab(
+            deposits.WhoPaid(payment.AccountId, payment.Transaction), earlier, tabs, _lines.Lines);
+        var fromJoint = store.Accounts().Any(account =>
+            account.Id == payment.AccountId && account.Kind is AccountKind.Joint or AccountKind.Bills);
+
+        return new LineChooserModel(tabs, owner => AccountForm.Label(AccountForm.Owners(users), owner), open, "line",
+            new HashSet<long>())
+        {
+            Id = $"q{index}-tab",
+            ThroughJoint = fromJoint ? LineChooserModel.PaidThroughJoint(tabs) : [],
+        };
+    }
+
+    public IActionResult OnPostFor(string? visit, string? item, string? choice, string? line, bool always)
+    {
+        choice ??= line is null ? null : LinesChoice + line;
         if (visits.Find(visit) is not { } found
             || found.Guesses.FirstOrDefault(guess => guess.Key == item) is not { Moved: { } moved } guess
             || choice is null)
@@ -183,8 +202,8 @@ public sealed class TogetherModel(
 
     private LineButton Button(IReadOnlyList<long> ids, string name, string group, string owner)
     {
-        var where = owner == BudgetView.Joint ? group : $"{group} · {AccountForm.Label(AccountForm.Owners(users), owner)}";
-        return new LineButton(LinesChoice + string.Join(',', ids), name, where, $"{name} {group}");
+        var person = owner == BudgetView.Joint ? null : AccountForm.Label(AccountForm.Owners(users), owner);
+        return new LineButton(LinesChoice + string.Join(',', ids), name, group, person);
     }
 
     private IReadOnlyList<string> DepositsFor(Moved moved)

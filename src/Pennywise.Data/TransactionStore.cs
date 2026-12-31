@@ -36,6 +36,10 @@ public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IRe
 
 public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed, MadeRule? Rule);
 
+public sealed record Correction(MadeRule? Rule, bool Reversible, IReadOnlyList<long> PlacedBy);
+
+public enum PutBackResult { Done, Changed, RuleRemoved }
+
 public sealed partial class TransactionStore(Database database)
 {
     private const string WasUnplaced = "unplaced";
@@ -688,17 +692,61 @@ public sealed partial class TransactionStore(Database database)
             .ToList();
     }
 
-    public bool Correct(Payment seen, Placement placement, Rule? rule, string userId) => Write((connection, transaction) =>
+    public bool Correct(Payment seen, Placement placement, Rule? rule, string userId) =>
+        CorrectAndKeep(seen, placement, rule, userId) is not null;
+
+    public Correction? CorrectAndKeep(Payment seen, Placement placement, Rule? rule, string userId) =>
+        Write<Correction?>((connection, transaction) =>
+        {
+            if (!Parts(connection, transaction, seen.Id)[seen.Id].SequenceEqual(seen.Parts))
+                return null;
+
+            using var settled = Command(connection, transaction,
+                "SELECT count(*) FROM settlement_member WHERE transaction_id = $id", ("$id", seen.Id));
+            var reversible = (long)settled.ExecuteScalar()! == 0 && seen.Parts.All(part => part.SettlementId is null);
+
+            var placedBy = RulesOf(connection, transaction, seen);
+            Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
+            return new Correction(rule is null ? null : Replace(connection, transaction, rule, userId), reversible, placedBy);
+        });
+
+    public PutBackResult PutBack(Payment asSaved, Payment before, Correction correction) => Write((connection, transaction) =>
     {
-        if (!Parts(connection, transaction, seen.Id)[seen.Id].SequenceEqual(seen.Parts))
-            return false;
+        if (!Unchanged(connection, transaction, [asSaved]))
+            return PutBackResult.Changed;
 
-        Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
-        if (rule is not null)
-            Replace(connection, transaction, rule, userId);
+        transaction.Save("undo");
+        if (correction.Rule is { } made)
+            TakeBack(connection, transaction, made);
 
-        return true;
+        if (correction.PlacedBy.Except(RulesOf(connection, transaction, before)).Any())
+        {
+            transaction.Rollback("undo");
+            return PutBackResult.RuleRemoved;
+        }
+
+        using var delete = Command(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id",
+            ("$id", before.Id));
+        delete.ExecuteNonQuery();
+
+        foreach (var part in before.Parts)
+            Insert(connection, transaction,
+                "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
+                "placed_by_rule, deposit_person, deposit_month, open_reason) " +
+                "VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $person, $month, $open)",
+                ("$id", before.Id), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
+                ("$other", part.OtherAccountId), ("$reason", part.Reason), ("$user", part.UserId), ("$rule", part.RuleId),
+                ("$person", part.DepositPerson), ("$month", part.DepositMonth is { } month ? Text(month) : null),
+                ("$open", part.Unknown ? "unknown" : null));
+
+        return PutBackResult.Done;
     });
+
+    private static List<long> RulesOf(SqliteConnection connection, SqliteTransaction transaction, Payment payment)
+    {
+        var known = RuleStore.All(connection, transaction).Select(rule => rule.Id).ToHashSet();
+        return payment.Parts.Select(part => part.RuleId).OfType<long>().Where(known.Contains).Distinct().ToList();
+    }
 
     public bool RemoveRule(long ruleId, bool backToQuestions) => Write((connection, transaction) =>
     {

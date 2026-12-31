@@ -102,6 +102,33 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household) : I
         Assert.True(wrong.Length == 0, wrong);
     }
 
+    [Theory]
+    [InlineData(1280, 420)]
+    [InlineData(390, 560)]
+    public async Task The_first_answers_of_a_question_are_near_the_top(int width, int lowest)
+    {
+        var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        var pages = Demo.Pages.Of(household.Host.Folder)
+            .Where(page => page == "/transacties/vragen" || page.StartsWith("/transacties/anders/", StringComparison.Ordinal))
+            .ToList();
+        await using var browser = await Browser.Start();
+        await browser.SignIn(address);
+        await browser.Look(width, dark: false);
+
+        Assert.Equal(2, pages.Count);
+        foreach (var page in pages)
+        {
+            await browser.Open(address + page);
+            var found = await browser.Evaluate(
+                "({ top: [...document.querySelectorAll('h2')].find(h => h.textContent === 'Fits best').getBoundingClientRect().top + scrollY, " +
+                "bar: document.querySelector('.savebar').checkVisibility() })");
+
+            var top = found["top"]!.GetValue<double>();
+            Assert.True(top <= lowest, $"Fits best starts at {top} on {page}");
+            Assert.False(found["bar"]!.GetValue<bool>());
+        }
+    }
+
     [Fact]
     public void The_list_of_broken_pages_only_gets_shorter() => Assert.True(Broken.Length <= 6);
 

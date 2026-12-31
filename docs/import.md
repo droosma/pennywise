@@ -185,11 +185,17 @@ Each question has three answers:
 
 | Answer | Then |
 |---|---|
-| `On one or more budget lines` | Select the lines. A line that stopped on or before the date of the latest payment is not in the list |
+| A budget line | Press the line. A line that stopped on or before the date of the latest payment is not in the list |
 | `Transfer to or from an own account` | Select the account |
 | `Outside the budget` | Type a reason |
 
-`Save` places all payments of the question.
+A press on a budget line saves at once and places all payments of the question. `Undo` takes it back. For a transfer or a reason outside the budget, give the answer and select `Save and next`. The box `Do this by itself next time` stands beside `Fits best`. The bar at the bottom shows after `More lines`, or when an answer is not saved.
+
+### Choose a budget line
+
+`Fits best` has at most three large buttons. Below them are a search field, the tabs `Joint`, one for each person and `Not in the budget`, and all lines of the open tab by group. The tab of the person is open when the payment is from or to that person, or when an earlier payment of the same party went to a line of that person. Else `Joint` is open. The search looks in all tabs, and `Enter` takes the first result. A line with parts is one button, such as `Mortgage, all 2 parts`. The small arrow beside it shows the parts.
+
+Without script, all tabs are on the page below each other and there is no search field. The same choice is used on the page of a payment, on `What is in this bill?` and in the filter of `Transactions`.
 
 ### Answer many questions at once
 
@@ -217,7 +223,7 @@ The model never places a payment by itself and never changes an amount.
 
 ### Splits
 
-One payment can cover more than one budget line, for example one bill for two taxes. Select the lines and `Save`. Pennywise first shows the split and saves nothing yet.
+One payment can cover more than one budget line, for example one bill for two taxes. Select `More lines`, select the lines and `Save and next`. Pennywise saves the split at once and shows it, with `Change the split` and `Undo`.
 
 The split follows the budget: each line gets a share by its amount per year on the date of the payment, to the cent. When these amounts are all zero, the parts are equal.
 
@@ -230,7 +236,7 @@ You can change the parts. They must add up to the latest payment, or Pennywise r
 
 ## What is in a bill
 
-One payment can hold more than one thing, for example an insurance package. Select `There is more in this bill` at a question or on the page of a payment, or `What is in this bill` at a rule. The page starts with the lines that you chose before. Give each part its amount in this bill, add a part, or take one out. Without script, `Calculate` updates the sum and adds the part that you selected.
+One payment can hold more than one thing, for example an insurance package. Select `There is more in this bill` at a question or on the page of a payment, or `What is in this bill` at a rule. The page starts with the lines that you chose before. Give each part its amount in this bill, add a part, or take one out. A press on a line under `Add a part` adds it. Without script, `Calculate` updates the sum.
 
 `Use this for every bill from <date>` keeps the parts with the company and divides each next bill. The date is that of the first bill with this amount. The tick is on when you paid the company twice or more. Without the tick the parts count only for this payment.
 
@@ -270,7 +276,7 @@ When another rule also matches payments that went back to the questions, that ru
 
 ## Find and correct payments
 
-`Transactions` (`/transacties`) shows the payments in one line each, the newest first, under a heading for each month with what went out and what came in. These totals leave out moves between own accounts, except on `Own accounts` and on the list of one account. Select a payment, or press Enter, to open it: what the bank says, who or which rule placed it, the parts of a split, and `Change the budget line`, `Split` and `Give it a name`. The search field finds a name, an amount such as `58,40` or `58`, a budget line, the description, the other account, the reference, the mandate or the creditor ID. The chips show `All`, `To do`, the joint budget, each person, `Own accounts` or `Not in the budget`. `More filters` holds one budget line and the dates. A filtered list also shows the total of all payments that match. With a filter on a budget line or a person, only the part of a split payment that matches counts. A page has 100 payments; `Show earlier` goes back in time. The page of a budget line shows its 20 newest payments in the same way, with a link to all of them.
+`Transactions` (`/transacties`) shows the payments in one line each, the newest first, under a heading for each month with what went out and what came in. These totals leave out moves between own accounts, except on `Own accounts` and on the list of one account. Select a payment, or press Enter, to open it: what the bank says, who or which rule placed it, the parts of a split, and `Change the budget line`, `Split` and `Give it a name`. The search field finds a name, an amount such as `58,40` or `58`, a budget line, the description, the other account, the reference, the mandate or the creditor ID. The chips show `All`, `To do`, the joint budget, each person, `Own accounts` or `Not in the budget`. `More filters` holds one budget line and the dates: open `Budget line` and press a line; a line with parts counts all parts. A filtered list also shows the total of all payments that match. With a filter on a budget line or a person, only the part of a split payment that matches counts. A page has 100 payments; `Show earlier` goes back in time. The page of a budget line shows its 20 newest payments in the same way, with a link to all of them.
 
 ### Money that comes back on a cost
 
@@ -282,4 +288,4 @@ A repayment is never the last payment of a bill, so it does not change what must
 
 Each placed payment says who or what placed it: a person, a rule, or `Recognised as an own account`.
 
-To correct one, open it, select `Change the budget line`, give the new answer and select `Save`. Only this payment moves. With `Always do this from now on`, the new rule replaces a rule with the same conditions, and places open payments. Other payments that are already placed stay where they are. When the rule that placed the payment before still exists and says something else, the page tells you, with a link to it.
+To correct one, open it, select `Change the budget line` and press the new line, or give another answer and select `Save`. Only this payment moves. The message has `Undo`, which puts the payment back and takes the new rule away. When the rule that placed the payment before is removed in the meantime, `Undo` changes nothing and the page says so. There is no `Undo` for a payment that belonged together with another one. With `Always do this from now on`, the new rule replaces a rule with the same conditions, and places open payments. Other payments that are already placed stay where they are. When the rule that placed the payment before still exists and says something else, the page tells you, with a link to it.

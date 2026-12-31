@@ -8,8 +8,8 @@ namespace Pennywise.Host.Pages.Transactions;
 [ExpiredForm]
 public sealed class PlaceModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    BankNames names)
-    : AnswerPageModel(store, budget, rules, users, importer, names)
+    BankNames names, DepositReader deposits, PlacedAnswers placed)
+    : AnswerPageModel(store, budget, rules, users, importer, names, deposits)
 {
     private const string Changed =
         "This payment was placed differently in the meantime, so nothing is saved. Below is how it is placed now.";
@@ -88,18 +88,46 @@ public sealed class PlaceModel(
         if ((seen ?? "") != Seen)
             return Stale();
 
+        answer.Press();
+        if (answer.More)
+        {
+            Active = new Card(Question, answer, null, [], null) { Multi = true };
+            return Page();
+        }
+
         if (Read(Question, answer) is not var (target, placements))
             return Page();
 
         var (rule, replaces) = NewRule(Question, target, answer.Always);
         var previous = _payment.Parts.Select(part => part.RuleId).FirstOrDefault(ruleId => ruleId is not null);
-        if (!Store.Correct(_payment, placements[0].Placement, rule, UserId))
+        if (Store.CorrectAndKeep(_payment, placements[0].Placement, rule, UserId) is not { } correction)
         {
             Load(id, terug);
             return Stale();
         }
 
-        return Saved(id, target, rule, replaces, previous);
+        return Saved(id, target, rule, replaces, previous, correction);
+    }
+
+    public IActionResult OnPostUndo(long id, string? key, string? terug)
+    {
+        if (!Load(id, terug))
+            return Missing();
+
+        var text = "This answer can no longer be undone here. Nothing is changed.";
+        if (placed.Find(key) is { } saved)
+        {
+            text = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction) switch
+            {
+                PutBackResult.Done => "Undone: the payment is placed as before.",
+                PutBackResult.RuleRemoved =>
+                    "Not undone: the rule that placed this payment before is removed. Nothing is changed.",
+                _ => "Not undone: somebody changed this payment after it. Nothing is changed.",
+            };
+            placed.Remove(key!);
+        }
+
+        return Redirect($"{Back}{(Back.Contains('?') ? '&' : '?')}melding={notices.Add(new Notice([text]))}");
     }
 
     protected override IReadOnlyList<(long LineId, decimal Amount)> Suggested(
@@ -116,9 +144,11 @@ public sealed class PlaceModel(
             : base.Suggested(latest, chosen);
     }
 
-    private RedirectResult Saved(long id, RuleTarget target, Rule? rule, bool replaces, long? previous)
+    private RedirectResult Saved(
+        long id, RuleTarget target, Rule? rule, bool replaces, long? previous, Correction correction)
     {
-        var parts = Store.Payments().Single(payment => payment.Id == id).Parts;
+        var asSaved = Store.Payments().Single(payment => payment.Id == id);
+        var parts = asSaved.Parts;
         var row = _payment.Transaction;
         var now = parts.Count == 1 ? $": {Words.BelongsPersonFirst(parts[0])}" : $" {parts.Count} lines";
         var text = new List<string>
@@ -156,8 +186,12 @@ public sealed class PlaceModel(
             text.Add(string.Join(' ', then));
 
         var change = $"/transacties/anders/{id}?split=true&terug={Uri.EscapeDataString(Back)}";
+        var undo = correction.Reversible
+            ? $"/transacties/anders/{id}?handler=Undo&key={placed.Add(new PlacedAnswer(_payment, asSaved, correction))}&terug={Uri.EscapeDataString(Back)}"
+            : null;
         var key = notices.Add(new Notice(text, link)
         {
+            UndoUrl = undo,
             Split = parts.Count > 1
                 ? new SplitShown(parts.Select(part => (Words.BelongsPersonFirst(part), part.Amount)).ToList(), change)
                 : null,

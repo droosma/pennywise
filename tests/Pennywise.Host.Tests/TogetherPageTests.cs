@@ -43,7 +43,7 @@ public sealed class TogetherPageTests : IDisposable
         Assert.Contains("First your own accounts, then what belongs together, then the rest", imported);
         Assert.Contains("href=\"/transacties/samen\">Belongs together: 5</a>", imported);
         Assert.Contains("Other questions: 0", imported);
-        Assert.Contains("5 groups of payments belong together", await Read(await browser.GetAsync(QuestionsPage)));
+        Assert.Contains("Belong together <b>5</b></a>", await Read(await browser.GetAsync(QuestionsPage)));
 
         var listed = await Get(browser);
         var text = WebUtility.HtmlDecode(listed);

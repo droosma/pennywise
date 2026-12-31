@@ -28,6 +28,7 @@
 else
 {
 <form class="txf" method="get" action="/transacties">
+<button class="enter" tabindex="-1" aria-hidden="true" name="regel" value="@Model.ChosenLines">Show</button>
 <input type="search" name="zoek" value="@filter.Search" placeholder="Search a name, an amount or a budget line" aria-label="Search">
 <nav class="chips" aria-label="Show">
 @foreach (var chip in Model.Chips)
@@ -35,26 +36,17 @@ else
 <a class="chip@(chip.On ? " on" : "")" href="@chip.Url" aria-current="@(chip.On ? "true" : null)">@chip.Label@if (chip.Count is { } count) {<text> <b>@count</b></text>}</a>
 }
 </nav>
-<details class="filters" open="@(filter.LineId is not null || filter.From is not null || filter.Until is not null)">
+<details class="filters" open="@(filter.LineId is not null || filter.LineIds is not null || filter.From is not null || filter.Until is not null)">
 <summary>More filters</summary>
+<details class="byline">
+<summary>Budget line: @(Model.ChosenName ?? "All budget lines")</summary>
+<p><button class="plain" name="regel" value="">All budget lines</button></p>
+@{ await Html.RenderPartialAsync("/Pages/Shared/_ChooseLine.cshtml", Model.Chooser()); }
+</details>
 <div class="filter">
-<label>Budget line
-<select name="regel">
-<option value="">All budget lines</option>
-@foreach (var owner in Model.Words.Lines.GroupBy(line => Model.Words.Person(line) ?? "Joint"))
-{
-<optgroup label="@owner.Key">
-@foreach (var line in owner)
-{
-<option value="@line.Id" selected="@(line.Id == filter.LineId)">@line.Group · @Model.Words.Named(line)</option>
-}
-</optgroup>
-}
-</select>
-</label>
 <label>From <input type="date" name="van" value="@(filter.From is { } from ? BudgetForms.Input(from) : "")"></label>
 <label>Up to and including <input type="date" name="tot" value="@(filter.Until is { } until ? BudgetForms.Input(until) : "")"></label>
-<button class="plain">Show</button>
+<button class="plain" name="regel" value="@Model.ChosenLines">Show</button>
 </div>
 </details>
 @if (filter.RuleId is { } rule)
@@ -86,9 +78,7 @@ else
 {
 <div class="total">
 @{
-    var chosen = filter.LineId is { } chosenLine ? Model.Words.Find(chosenLine) : null;
-    var counted = AnswerPageModel.Count(Model.List.Rows.Count)
-        + (chosen is null ? "" : $" on {Model.Words.PersonFirst(chosen.Id)}");
+    var counted = AnswerPageModel.Count(Model.List.Rows.Count) + (Model.ChosenName is { } chosen ? $" on {chosen}" : "");
 }
 @if (Model.Costs is not { } costs)
 {
@@ -104,7 +94,7 @@ else
     await Html.RenderPartialAsync("/Pages/Shared/_Costs.cshtml",
         new CostsShown(costs, filter.LineId!.Value, null, Model.WholeLine));
 }
-@if (filter.LineId is not null || filter.Owner is not null)
+@if (filter.LineId is not null || filter.LineIds is not null || filter.Owner is not null)
 {
 <p class="hint">Of a split payment, only the part on @(filter.LineId is null ? "these budget lines" : "this budget line") counts.</p>
 }
@@ -136,3 +126,4 @@ else
 }
 }
 </div>
+<script src="/answer.js" defer></script>

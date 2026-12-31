@@ -25,8 +25,8 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     {
         var line = Lines.Single(line => line.Id == lineId);
         var name = line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
-        var owner = line.Owner == BudgetView.Joint ? "" : $" · {AccountForm.Label(owners, line.Owner)}";
-        return $"{line.Group} · {name}{owner}";
+        var owner = line.Owner == BudgetView.Joint ? "" : $"{AccountForm.Label(owners, line.Owner)} · ";
+        return $"{owner}{line.Group} · {name}";
     }
 
     public BudgetLine Find(long lineId) => Lines.Single(line => line.Id == lineId);
@@ -45,6 +45,13 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     }
 
     public string BelongsPersonFirst(PlacedPart part) => part.LineId is { } line ? PersonFirst(line) : Belongs(part);
+
+    public string WholeLine(IReadOnlyList<long> lineIds)
+    {
+        var line = Find(lineIds[0]);
+        var person = Person(line) is { } owner ? $"{owner}: " : "";
+        return $"{person}{line.Group} · {line.Name}, all {lineIds.Count} parts";
+    }
 
     public string Account(long accountId) => Accounts.Single(account => account.Id == accountId).Name;
 

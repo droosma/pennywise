@@ -104,6 +104,31 @@ public sealed class Browser : IAsyncDisposable
         await Loaded();
     }
 
+    public async Task Navigate(string expression)
+    {
+        _events.Clear();
+        await Evaluate(expression);
+        await Loaded();
+    }
+
+    public async Task Press(string key, int code, string? text = null, bool navigates = false)
+    {
+        _events.Clear();
+        var down = new JsonObject
+        {
+            ["type"] = text is null ? "rawKeyDown" : "keyDown", ["key"] = key, ["windowsVirtualKeyCode"] = code,
+        };
+        if (text is not null)
+            down["text"] = text;
+        await Send("Input.dispatchKeyEvent", down);
+        await Send("Input.dispatchKeyEvent",
+            new JsonObject { ["type"] = "keyUp", ["key"] = key, ["windowsVirtualKeyCode"] = code });
+        if (navigates)
+            await Loaded();
+    }
+
+    public Task ScriptOff() => Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = true });
+
     public async Task SignIn(string address)
     {
         await Open($"{address}/aanmelden");
@@ -198,7 +223,7 @@ public sealed class Browser : IAsyncDisposable
         await Send("Page.enable", []);
     }
 
-    private async Task<JsonNode> Evaluate(string expression)
+    public async Task<JsonNode> Evaluate(string expression)
     {
         var result = await Send("Runtime.evaluate",
             new JsonObject { ["expression"] = expression, ["returnByValue"] = true });

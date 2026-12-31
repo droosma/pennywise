@@ -84,7 +84,7 @@
 </details>
 }
 </div>
-<script src="/moved.js" defer></script>
+<script src="/answer.js" defer></script>
 
 @{
     async Task For(Guess guess, Moved moved, int index)
@@ -107,7 +107,7 @@
         else
         {
             var payments = TogetherWords.Payments(moved);
-            var ask = Model.AskFor(moved);
+            var ask = Model.AskFor(moved, index);
 <li class="pair moved" id="q@(index)" tabindex="-1">
 <div class="pays">
 @{ Problem(guess); Rows(payments); await Bank(payments); }
@@ -126,21 +126,7 @@
 }
 <details class="other">
 <summary>Another line</summary>
-@if (ask.All.Count == 0)
-{
-<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
-}
-else
-{
-<label hidden><input class="find" type="text" placeholder="Type to find it" aria-label="Find a budget line" autocomplete="off"></label>
-<div class="all">
-@foreach (var button in ask.All)
-{
-    Line(button);
-}
-</div>
-<p class="none muted" hidden>No line has that name.</p>
-}
+@{ await Html.RenderPartialAsync("/Pages/Shared/_ChooseLine.cshtml", ask.Chooser); }
 </details>
 <button class="plain" name="choice" value="outside">Not in the budget</button>
 @if (ask.Always is { } always)
@@ -154,7 +140,7 @@ else
 
     void Line(LineButton button)
     {
-<button class="plain line" name="choice" value="@button.Value" data-find="@button.Find">@button.Name<small class="muted">@button.Where</small></button>
+<button class="plain line" name="choice" value="@button.Value"><span>@if (button.Person is { } person) {<b class="person">@person</b>}@button.Name</span><small class="muted">@button.Group</small></button>
     }
 
     async Task Group(Guess guess, Together together, int index)

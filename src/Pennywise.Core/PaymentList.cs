@@ -17,7 +17,7 @@ internal static class Spending
 }
 
 public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, DateOnly? From = null, DateOnly? Until = null, string? Search = null, long? AccountId = null,
-    PaymentKind? Kind = null, string? Owner = null);
+    PaymentKind? Kind = null, string? Owner = null, IReadOnlyList<long>? LineIds = null);
 
 public enum PaymentKind { ToDo, OwnAccounts, NotInTheBudget }
 
@@ -69,13 +69,14 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
 
     private static ListedPayment? Listed(Payment payment, PaymentFilter filter, Dictionary<long, BudgetLine> lines)
     {
-        if (filter.LineId is null && filter.Owner is null)
+        var wanted = filter.LineIds ?? (filter.LineId is { } one ? [one] : null);
+        if (wanted is null && filter.Owner is null)
         {
             return new ListedPayment(payment, payment.Parts, payment.Transaction.Amount);
         }
 
         var parts = payment.Parts
-            .Where(part => filter.LineId is not { } line || part.LineId == line)
+            .Where(part => wanted is null || (part.LineId is { } chosen && wanted.Contains(chosen)))
             .Where(part => filter.Owner is not { } owner || part.DepositPerson == owner
                 || (part.LineId is { } id && lines.TryGetValue(id, out var line) && line.Owner == owner))
             .ToList();

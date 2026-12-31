@@ -1,0 +1,91 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model (AnswerPageModel Page, Card Card)
+@{
+    var (host, card) = Model;
+    var question = card.Question;
+    var answer = card.Answer;
+    var latest = question.Latest.Transaction;
+    var offer = host.OfferFor(question);
+    var deposit = host.DepositFor(question);
+}
+<div class="reasons">
+@{ Chip(Answer.Transfer, "Between our own accounts"); }
+@foreach (var reason in Answer.Reasons.Where(reason => reason != Answer.PaidBack || deposit is not { Fits.Count: > 0 }))
+{
+    Chip(reason, reason);
+}
+@{ Chip(Answer.Else, "Something else"); }
+@if (offer is not null && latest.Amount < 0)
+{
+    Chip(Answer.PaidFor, "Paid for somebody");
+}
+@foreach (var person in deposit?.Persons.Where(person => !deposit.Fits.Take(AnswerPageModel.MostFits).Contains(person)) ?? [])
+{
+    Chip(Answer.Deposit + person, $"Monthly deposit of {person}");
+}
+</div>
+@if (offer is not null && latest.Amount < 0)
+{
+<div class="for-paid" role="radiogroup" aria-label="Who was it for">
+@if (card.Wrong(Field.Person) is { } noPerson)
+{
+<p class="error" role="alert">@noPerson</p>
+}
+@foreach (var person in offer.Persons)
+{
+<label class="next"><input type="radio" name="Person" value="@person" checked="@(person == answer.Person)">@person</label>
+}
+<label>@(offer.Persons.Count == 0 ? "Who was it for" : "Or somebody else") <input type="text" name="PersonName" value="@answer.PersonName" placeholder=" "></label>
+</div>
+}
+@if (offer is { Back.Count: > 0 } && latest.Amount > 0)
+{
+<div class="for-back" role="radiogroup" aria-label="What is paid back">
+@if (card.Wrong(Field.Back) is { } noBack)
+{
+<p class="error" role="alert">@noBack</p>
+}
+@foreach (var offered in offer.Back)
+{
+<label class="next"><input type="radio" name="Back" value="@offered.Value" checked="@(offered.Value == answer.Back)">@offered.Text</label>
+<partial name="_BankSays" model="offered.Payment" />
+}
+<label class="next"><input type="radio" name="Back" value="" checked="@string.IsNullOrEmpty(answer.Back)">None of these: only mark it as paid back</label>
+</div>
+}
+<div class="for-own">
+@if (card.Wrong(Field.Account) is { } noAccount)
+{
+<p class="error" role="alert">@noAccount</p>
+}
+<label>Own account
+<select name="Account" autofocus="@(card.Wrong(Field.Account) is not null)" aria-invalid="@(card.Wrong(Field.Account) is null ? null : "true")">
+<option value="">Choose an account</option>
+@foreach (var account in host.Others(question))
+{
+    <option value="@account.Id" selected="@(account.Id == answer.Account)">@account.Name</option>
+}
+</select>
+</label>
+@if (host.OwnAccountNumber(question) is { } number)
+{
+<p><a class="button plain" href="/transacties/eigen-rekeningen?number=@number">Also an own account</a></p>
+}
+</div>
+<div class="for-else">
+@if (card.Wrong(Field.Reason) is { } noReason)
+{
+<p class="error" role="alert">@noReason</p>
+}
+<label>Reason <input type="text" name="Reason" value="@answer.Reason" placeholder=" " autofocus="@(card.Wrong(Field.Reason) is not null)" aria-invalid="@(card.Wrong(Field.Reason) is null ? null : "true")"></label>
+</div>
+<p class="outsave"><button>@host.SaveLabel</button></p>
+
+@{
+    void Chip(string value, string label)
+    {
+<label class="chip"><input type="checkbox" name="Other" value="@value" checked="@answer.Other.Contains(value)">@label</label>
+    }
+}

@@ -3,8 +3,9 @@
 @{
     var (host, card) = Model;
     var form = card.Unsaved ? "pending" : "answer";
+    var stays = card.Unsaved || card.Split.Count > 0;
 }
-<div class="savebar"><div class="wrap"><div>
+<div class="savebar" hidden="@(!stays && !host.SeveralLines(card))"><div class="wrap"><div>
 @if (card.Problem is { } problem)
 {
 <p><strong>@problem.Todo</strong></p>
@@ -12,13 +13,5 @@
 @if (card.Split.Count == 0)
 {
 <p hidden><strong class="chosen"></strong></p>
-@if (card.Question.Conditions is not null)
-{
-<label class="next"><input type="checkbox" name="Always" value="true" checked="@card.Answer.Always" form="@form"> Do this by itself next time</label>
-}
-else
-{
-<p class="muted">@host.NoRule</p>
-}
 }
 </div><button form="@form">@(card.Split.Count > 0 ? "Save this split" : host.SaveLabel)</button></div></div>

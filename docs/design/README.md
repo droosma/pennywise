@@ -57,11 +57,11 @@ Example: [question.html](question.html). Before, every question had the same lis
 
 1. **One question at a time**, with how many are left. `Save and next` goes on; `Skip` leaves it for later.
 2. **The payment first:** who, how much, when, and what the bank says about it. It stays the same size, whatever is chosen.
-3. **At most four lines that fit best**, on top, each with the reason in words: `same amount`, `chosen last time`, `the name fits`. The guess of the model is one of them.
+3. **At most three lines that fit best**, on top, each with the reason in words: `same amount`, `chosen last time`, `the name fits`. The guess of the model is one of them.
 4. **A line with parts is one choice:** `Local taxes, all 7 parts`. The parts themselves are in the full list.
-5. **Type to find** any other line. Enter takes the first one. Without script, the full list in closed groups does the same.
+5. **Type to find** any other line. Enter takes the first one. Without script, all lines are in sight below their headings, and each line is a button.
 6. **The whole row is the button.** What is chosen is a filled row with a check mark, not only a small box.
-7. What is chosen is repeated in the bar at the bottom, beside the button.
+7. One press saves and goes on. After `More lines`, what is chosen is repeated in the bar at the bottom, beside the button.
 
 ## Rules for guesses of the app
 

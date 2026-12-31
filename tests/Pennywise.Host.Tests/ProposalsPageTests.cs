@@ -542,7 +542,7 @@ public sealed partial class ProposalsPageTests : IDisposable
         var outside = await Read(await browser.GetAsync($"{QuestionsPage}?vraag={IdOf("X1")}"));
 
         Assert.DoesNotContain("(80%)", ready);
-        Assert.Contains("1 proposal to answer", ready);
+        Assert.Contains("Proposals <b>1</b></a>", ready);
         Assert.Contains("Qwen thinks: Wonen · Water (72%)", onLine);
         Assert.Contains("the guess of Qwen", onLine);
         Assert.DoesNotContain($"value=\"{line}\" checked=\"checked\"", onLine);

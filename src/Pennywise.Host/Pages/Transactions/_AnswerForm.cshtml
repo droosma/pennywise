@@ -11,17 +11,14 @@
     var handler = card.Change is null ? null : "Split";
     var choices = splitting ? [] : host.LineChoices(question);
     var fits = splitting ? [] : host.FitsFor(question);
-    var wholes = choices.Select(choice => choice.LineIds).Concat(fits.Select(fit => fit.LineIds))
-        .Where(ids => ids.Count > 1 && ids.All(answer.Lines.Contains))
-        .ToList();
-    var covered = wholes.SelectMany(ids => ids).ToHashSet();
-    var onTop = fits.Select(fit => string.Join(',', fit.LineIds)).ToHashSet();
-    var offer = splitting ? null : host.OfferFor(question);
-    const string ThroughJointHeading = "Personal, paid through joint";
     var fromJoint = host.Words.Accounts.Any(account =>
         account.Id == question.Latest.AccountId && account.Kind is AccountKind.Joint or AccountKind.Bills);
     var deposit = splitting ? null : host.DepositFor(question);
-    var paidBackOnTop = deposit is { Fits.Count: > 0 };
+    var deposits = deposit?.Fits.Take(AnswerPageModel.MostFits).ToList() ?? [];
+    var chooser = splitting ? null : host.Chooser(card);
+    var multi = chooser is { Multi: true };
+    var best = fits.Count > 0 || deposits.Count > 0;
+    const string ThroughJointHeading = "Personal, paid through joint";
 }
 <form id="@(card.Unsaved ? "pending" : "answer")" class="answer" method="post" asp-page-handler="@handler" asp-route-key="@card.Change">
 @if (host.Seen is { } seen)
@@ -70,6 +67,7 @@
 }
 else
 {
+<button class="enter" tabindex="-1" aria-hidden="true">@host.SaveLabel</button>
 @if (card.Wrong(Field.Kind) is { } which)
 {
 <p class="error" role="alert">@which</p>
@@ -78,127 +76,58 @@ else
 {
 <p class="error" role="alert">@noLines</p>
 }
+@if (!multi)
+{
+@foreach (var lineId in answer.Lines)
+{
+<input type="hidden" class="current" name="Current" value="@lineId">
+}
+}
 @if (latest.Amount > 0 && choices.Any(choice => choice.LineIds.Any(host.IsCost)))
 {
 <h2>Which cost does this pay back?</h2>
 }
-@if (fits.Count > 0 || paidBackOnTop)
+<div class="fitshead">
+<h2>@(best ? "Fits best" : "Or choose")</h2>
+@if (question.Conditions is not null)
 {
-<h2>Fits best</h2>
-@if (paidBackOnTop)
-{
-@foreach (var depositor in deposit!.Fits)
-{
-<label class="option deposit" data-name="Monthly deposit of @depositor"><input type="checkbox" name="Other" value="@(Answer.Deposit + depositor)" checked="@answer.Other.Contains(Answer.Deposit + depositor)"><span>Monthly deposit of <bdi>@depositor</bdi><small class="where muted">@deposit.Why</small></span><span class="n"></span></label>
+<label class="next"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Do this by itself next time</label>
 }
-<div class="reasons">
-@{ Chip(Answer.PaidBack, "Paid back"); }
+else
+{
+<p class="muted">@host.NoRule</p>
+}
 </div>
+@if (best)
+{
+<div class="best">
+@foreach (var depositor in deposits)
+{
+<button class="pick1 fit deposit" name="Pick" value="@("other:" + Answer.Deposit + depositor)" data-name="Monthly deposit of @depositor"><span>Monthly deposit of <bdi>@depositor</bdi><small class="where muted">@deposit!.Why</small></span></button>
 }
-@foreach (var fit in fits)
+@foreach (var fit in fits.Take(AnswerPageModel.MostFits - deposits.Count))
 {
     var choice = choices.FirstOrDefault(choice => choice.LineIds.SequenceEqual(fit.LineIds));
     var first = host.Words.Lines.First(line => line.Id == fit.LineIds[0]);
     var through = fromJoint && (choice?.ThroughJoint ?? false);
-    var where = through ? $"{ThroughJointHeading} · {Where(first.Group, first.Owner)}" : Where(first.Group, first.Owner);
-    Option(fit.LineIds, fit.Name, first.Group, $"{where} · {host.Why(fit)}", choice?.Amount);
+    var where = through ? $"{ThroughJointHeading} · {first.Group}" : first.Group;
+    var value = string.Join(',', fit.LineIds);
+    var on = !multi && fit.LineIds.Count == answer.Lines.Count && fit.LineIds.All(answer.Lines.Contains);
+<button class="pick1 fit@(on ? " on" : "")" name="Pick" value="@value" data-name="@(first.Owner == BudgetView.Joint ? fit.Name : $"{host.OwnerLabel(first.Owner)} · {fit.Name}")">@if (first.Owner != BudgetView.Joint) {<b class="person">@host.OwnerLabel(first.Owner)</b>}<span>@fit.Name</span><small class="where muted">@($"{where} · {host.Why(fit)}")</small></button>
 }
-}
-<h2>Not in the budget</h2>
+</div>
+@if (deposits.Count > 0)
+{
 <div class="reasons">
-@{ Chip(Answer.Transfer, "Between our own accounts"); }
-@foreach (var reason in Answer.Reasons.Where(reason => !paidBackOnTop || reason != Answer.PaidBack))
-{
-    Chip(reason, reason);
-}
-@{ Chip(Answer.Else, "Something else"); }
-@if (offer is not null && latest.Amount < 0)
-{
-    Chip(Answer.PaidFor, "Paid for somebody");
-}
-@foreach (var person in deposit?.Persons.Where(person => !deposit.Fits.Contains(person)) ?? [])
-{
-    Chip(Answer.Deposit + person, $"Monthly deposit of {person}");
-}
-</div>
-@if (offer is not null && latest.Amount < 0)
-{
-<div class="for-paid" role="radiogroup" aria-label="Who was it for">
-@if (card.Wrong(Field.Person) is { } noPerson)
-{
-<p class="error" role="alert">@noPerson</p>
-}
-@foreach (var person in offer.Persons)
-{
-<label class="next"><input type="radio" name="Person" value="@person" checked="@(person == answer.Person)">@person</label>
-}
-<label>@(offer.Persons.Count == 0 ? "Who was it for" : "Or somebody else") <input type="text" name="PersonName" value="@answer.PersonName" placeholder=" "></label>
+<label class="chip"><input type="checkbox" name="Other" value="@Answer.PaidBack" checked="@answer.Other.Contains(Answer.PaidBack)">Paid back</label>
 </div>
 }
-@if (offer is { Back.Count: > 0 } && latest.Amount > 0)
-{
-<div class="for-back" role="radiogroup" aria-label="What is paid back">
-@if (card.Wrong(Field.Back) is { } noBack)
-{
-<p class="error" role="alert">@noBack</p>
 }
-@foreach (var offered in offer.Back)
+@if (best)
 {
-<label class="next"><input type="radio" name="Back" value="@offered.Value" checked="@(offered.Value == answer.Back)">@offered.Text</label>
-<partial name="_BankSays" model="offered.Payment" />
+<h2>Or choose</h2>
 }
-<label class="next"><input type="radio" name="Back" value="" checked="@string.IsNullOrEmpty(answer.Back)">None of these: only mark it as paid back</label>
-</div>
-}
-<div class="for-own">
-@if (card.Wrong(Field.Account) is { } noAccount)
-{
-<p class="error" role="alert">@noAccount</p>
-}
-<label>Own account
-<select name="Account" autofocus="@(card.Wrong(Field.Account) is not null)" aria-invalid="@(card.Wrong(Field.Account) is null ? null : "true")">
-<option value="">Choose an account</option>
-@foreach (var account in host.Others(question))
-{
-    <option value="@account.Id" selected="@(account.Id == answer.Account)">@account.Name</option>
-}
-</select>
-</label>
-@if (host.OwnAccountNumber(question) is { } number)
-{
-<p><a class="button plain" href="/transacties/eigen-rekeningen?number=@number">Also an own account</a></p>
-}
-</div>
-<div class="for-else">
-@if (card.Wrong(Field.Reason) is { } noReason)
-{
-<p class="error" role="alert">@noReason</p>
-}
-<label>Reason <input type="text" name="Reason" value="@answer.Reason" placeholder=" " autofocus="@(card.Wrong(Field.Reason) is not null)" aria-invalid="@(card.Wrong(Field.Reason) is null ? null : "true")"></label>
-</div>
-<h2>Another budget line</h2>
-@if (choices.Count == 0)
-{
-<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
-}
-else
-{
-<label hidden><input class="find" type="text" placeholder="Type to find it, for example insurance" aria-label="Find a budget line" autocomplete="off"></label>
-<div class="lines">
-@foreach (var group in choices
-    .GroupBy(choice => fromJoint && choice.ThroughJoint ? ("", ThroughJointHeading) : (choice.Owner, choice.Group)))
-{
-<details open="@group.Any(choice => choice.LineIds.All(answer.Lines.Contains) && !onTop.Contains(string.Join(',', choice.LineIds)))">
-<summary><span>@(group.Key.Item1.Length == 0 ? group.Key.Item2 : Where(group.Key.Item2, group.Key.Item1))</span><span class="muted">@group.Count()</span></summary>
-@foreach (var choice in group)
-{
-    Option(choice.LineIds, choice.Name, choice.Group, Where(choice.Group, choice.Owner), choice.Amount, onTop.Contains(string.Join(',', choice.LineIds)));
-}
-</details>
-}
-</div>
-<p class="none muted" hidden>No line has that name.</p>
-}
+    await Html.RenderPartialAsync("/Pages/Shared/_ChooseLine.cshtml", chooser!);
 @if (question.Conditions is not null)
 {
 <details class="more">
@@ -213,19 +142,3 @@ else
 }
 </form>
 
-@{
-    string Where(string group, string owner) =>
-        owner == BudgetView.Joint ? group : $"{group} · {host.OwnerLabel(owner)}";
-
-    void Option(IReadOnlyList<long> ids, string name, string group, string where, AmountVersion? amount, bool shownOnTop = false)
-    {
-        var whole = ids.Count > 1;
-        var chosen = !shownOnTop && (whole ? ids.All(answer.Lines.Contains) : answer.Lines.Contains(ids[0]) && !covered.Contains(ids[0]));
-<label class="option" data-name="@name" data-find="@name @group"><input type="checkbox" name="@(whole ? "Whole" : "Lines")" value="@string.Join(',', ids)" checked="@chosen"><span>@name<small class="where muted">@where</small></span><span class="n">@if (amount is not null) {@Dutch.Amount(Math.Abs(amount.Amount))@(" " + Dutch.Rhythm(amount.Rhythm))}</span></label>
-    }
-
-    void Chip(string value, string label)
-    {
-<label class="chip"><input type="checkbox" name="Other" value="@value" checked="@answer.Other.Contains(value)">@label</label>
-    }
-}
