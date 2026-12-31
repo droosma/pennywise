@@ -832,6 +832,91 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Contains("This choice does not exist.", unknown);
     }
 
+    [Fact]
+    public async Task An_opened_split_payment_on_a_filtered_list_still_shows_every_part()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var sewer = AddLine("Riool");
+        Store.Place(Add("2026-03-01", -30m, "Gemeente Voorbeeld"),
+            new Placement.OnLines([(water, -10m), (sewer, -20m)]), new PlacedBy.Person(User));
+
+        var line = await Get(browser, $"/budget/regel/{water}");
+        var filtered = await Get(browser, $"{Page}?regel={water}");
+
+        foreach (var page in new[] { line, filtered })
+        {
+            Assert.Contains("<dt>Parts</dt>", page);
+            Assert.Equal(2, Regex.Count(page, "<li><span>"));
+            Assert.Contains("Water <small>Wonen</small>", page);
+            Assert.Contains("Riool <small>Wonen</small>", page);
+            Assert.Contains("<span class=\"n amount\">− € 10<small>,00</small>", page);
+        }
+    }
+
+    [Fact]
+    public async Task A_person_chip_shows_and_counts_the_deposit_of_that_person_only()
+    {
+        var browser = await SignedIn();
+        const string joint = "NL00TEST0000000009";
+        Store.AddAccount(joint, "Gezamenlijk", AccountKind.Joint, "joint");
+        foreach (var person in new[] { "Sam", "Kim" })
+        {
+            Budget.AddLine(new NewLine(person, "Sport", "Gym", null, LineKind.Bill,
+                new AmountVersion(10m, Rhythm.EveryMonths(1), null)), User);
+        }
+
+        var payment = Store.Import(
+            [new BankTransaction(joint, "D1", new DateOnly(2026, 3, 2), 1500m, Shop, "Sam Voorbeeld", "Overschrijving", "Inleg", null, null)],
+            "knab.csv", User).Added.Single().Id;
+        Store.Place(payment, new Placement.Deposit("Sam", new DateOnly(2026, 3, 1)), new PlacedBy.Person(User));
+
+        var all = await Get(browser, Page);
+        var sam = await Get(browser, $"{Page}?wie=Sam");
+        var kim = await Get(browser, $"{Page}?wie=Kim");
+
+        Assert.Contains("<b class=\"person\">Sam</b><span>Monthly deposit</span>", all);
+        Assert.Equal(1, Row().Count(sam));
+        Assert.Contains("<small>deposit for March</small>", sam);
+        Assert.Contains("<span>Monthly deposit</span>", sam);
+        Assert.DoesNotContain("<b class=\"person\">Sam</b>", sam);
+        Assert.Contains("1 payment</span><strong>Total € 1.500,00</strong>", sam);
+        Assert.Equal(0, Row().Count(kim));
+        Assert.Contains("0 payments</span><strong>Total € 0,00</strong>", kim);
+    }
+
+    [Fact]
+    public async Task A_filtered_list_does_not_repeat_its_filter_on_every_row()
+    {
+        const string savings = "NL00TEST0000000002";
+        var browser = await SignedIn();
+        Store.Place(Add("2026-03-01", -10m, "Kapper"), new Placement.Outside("cadeau"), new PlacedBy.Person(User));
+        var other = Store.AddAccount(savings, "Sparen", AccountKind.Pot, "joint");
+        Store.Place(Add("2026-03-03", -400m, "Sparen"), new Placement.Transfer(other), new PlacedBy.Person(User));
+
+        var moves = await Get(browser, $"{Page}?toon=eigen");
+        var outside = await Get(browser, $"{Page}?toon=buiten");
+
+        Assert.Equal(1, Row().Count(moves));
+        Assert.DoesNotContain("moved between own accounts", moves);
+        Assert.Equal(1, Row().Count(outside));
+        Assert.Contains("<span></span><small>cadeau</small>", outside);
+    }
+
+    [Fact]
+    public async Task A_row_that_is_asked_for_is_shown_even_when_it_moved_to_another_page()
+    {
+        var browser = await SignedIn();
+        var oldest = Add("2025-01-01", -1m, "Bakker Voorbeeld");
+        foreach (var number in Enumerable.Range(1, 100))
+            Add("2026-03-01", -1m, $"Winkel {number}");
+
+        var page = await Get(browser, $"{Page}?pagina=1&rij={oldest}");
+
+        Assert.Contains("Page 2 of 2", page);
+        Assert.Contains($"id=\"r{oldest}\" open", page);
+    }
+
     private long AddLine(string name) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
         new NewLine("joint", "Wonen", name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.EveryMonths(12), null)),
         User);

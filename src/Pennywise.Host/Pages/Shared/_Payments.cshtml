@@ -34,11 +34,11 @@ else
 <dl>
 <dt>Bank</dt>
 <dd><details class="behind bank" open><summary>What the bank says</summary><partial name="/Pages/Transactions/_BankText.cshtml" model="payment" /></details></dd>
-@if (row.Parts.Count > 1)
+@if (row.Payment.Parts.Count > 1)
 {
 <dt>Parts</dt>
 <dd><ul class="parted">
-@foreach (var part in row.Parts)
+@foreach (var part in row.Payment.Parts)
 {
     var line = part.LineId is { } lineId ? Model.Words.Find(lineId) : null;
 <li><span>@if (line is null)
@@ -56,7 +56,7 @@ else
 }
 </ul></dd>
 }
-else if (row.Parts is [{ LineId: null } only])
+else if (row.Payment.Parts is [{ LineId: null } only])
 {
 <dt>Counts as</dt>
 <dd>@Model.Words.Belongs(only)</dd>
