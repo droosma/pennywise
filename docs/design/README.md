@@ -15,6 +15,7 @@ Open the pages in a browser: [overview.html](overview.html), [budget.html](budge
 7. **Largest first**, with a thin bar for the proportion. The bar has no number: the number is beside it.
 8. **A sheet is at most 56rem wide**, so a name and its amount stay close.
 9. Show the summary first. Groups are closed on a phone and when a page is there to check something. A group opens to its lines.
+10. **Totals are exact, rows are rounded to the cent.** A table has no row for the difference. When the rows do not add up, one muted line below the table says so, once per page. More than one cent for each row is not rounding: that is an error, shown as such and logged.
 
 ## Rules for color
 

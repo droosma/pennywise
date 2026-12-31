@@ -205,7 +205,7 @@ public sealed partial class ScenarioLinesPageTests : IDisposable
     }
 
     [Fact]
-    public async Task Amounts_that_do_not_add_up_in_cents_show_the_rounding_difference()
+    public async Task Amounts_that_do_not_add_up_in_cents_get_one_line_below_the_table()
     {
         var browser = await SignedIn();
         var home = new[] { AddYearly("Home", "Insurance"), AddYearly("Home", "Tax"), AddYearly("Home", "Service") };
@@ -217,12 +217,11 @@ public sealed partial class ScenarioLinesPageTests : IDisposable
 
         Assert.All(home, line => Assert.Equal(["€ 8,33", "€ 8,33", "€ 0,00"], Amounts(Line(page, line))));
         Assert.Equal(["€ 25,00", "€ 25,00", "€ 0,00"], Group(page, "joint/Home"));
-        var inGroup = Between(Between(page, "data-group=\"joint/Home\"", "</details>"), "Rounding difference", "</div>");
-        Assert.Equal(["€ 0,01", "€ 0,01", "€ 0,00"], Amounts(inGroup));
         Assert.Equal(["€ 8,33", "€ 8,33", "€ 0,00"], Group(page, "joint/Hobby"));
         Assert.Equal(["€ 8,33", "€ 8,33", "€ 0,00"], Group(page, "joint/Travel"));
-        var underTotal = Between(page[page.LastIndexOf("</details>", StringComparison.Ordinal)..], "Rounding difference", "</div>");
-        Assert.Equal(["€ 0,01", "€ 0,01", "€ 0,00"], Amounts(underTotal));
+        Assert.DoesNotContain("Rounding difference", page);
+        Assert.Contains("</form>", page[..page.IndexOf("Rows are rounded to the cent, the total is exact.", StringComparison.Ordinal)]);
+        Assert.Single(Regex.Matches(page, "Rows are rounded"));
         Assert.Equal(["€ 41,67", "€ 41,67", "€ 0,00"], Total(page));
     }
 

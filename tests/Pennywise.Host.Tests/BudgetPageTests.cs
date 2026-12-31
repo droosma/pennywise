@@ -177,35 +177,35 @@ public sealed class BudgetPageTests : IDisposable
         Assert.Contains("<a href=\"/budget?van=Robin&datum=2999-01-01\" aria-current=\"page\">Robin</a>", page);
     }
 
-    [Fact]
-    public async Task Groups_that_do_not_add_up_to_the_total_show_the_rounding_difference()
+    [Theory]
+    [InlineData("Eerste", "Tweede", "Derde")]
+    [InlineData("Wonen", "Wonen", "Wonen")]
+    public async Task Rows_that_do_not_add_up_get_one_line_below_the_table_and_no_extra_row(params string[] groups)
     {
         var browser = await SignedIn();
-        Add("Eerste", "Een", 100, Rhythm.EveryMonths(12));
-        Add("Tweede", "Twee", 100, Rhythm.EveryMonths(12));
-        Add("Derde", "Drie", 100, Rhythm.EveryMonths(12));
+        foreach (var (group, index) in groups.Select((group, index) => (group, index)))
+            Add(group, $"Line {index}", 100, Rhythm.EveryMonths(12));
 
         var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
 
+        Assert.DoesNotContain("Rounding difference", page);
         Assert.Contains(
-            "</details><div class=\"r leaf\"><span class=\"name\">Rounding difference</span><span></span>" + Sums("€ 0,01", "€ 0,00") + "</div>"
-            + Total("€ 25,00", "€ 300,00"),
+            "</details>" + Total("€ 25,00", "€ 300,00") + "</div><p class=\"hint muted\">Rows are rounded to the cent, the total is exact.</p>",
             page);
+        Assert.Single(Regex.Matches(page, "Rows are rounded"));
     }
 
     [Fact]
-    public async Task Lines_that_do_not_add_up_to_their_group_show_the_rounding_difference_in_the_group()
+    public async Task Rows_that_add_up_exactly_get_no_line_below_the_table()
     {
         var browser = await SignedIn();
-        Add("Wonen", "Een", 100, Rhythm.EveryMonths(12));
-        Add("Wonen", "Twee", 100, Rhythm.EveryMonths(12));
-        Add("Wonen", "Drie", 100, Rhythm.EveryMonths(12));
+        Add("Wonen", "Een", 120, Rhythm.EveryMonths(12));
+        Add("Wonen", "Twee", 20, Rhythm.Monthly);
 
-        var page = WithoutSpaceAroundTags(await Page(browser, "/budget"));
+        var page = await Page(browser, "/budget");
 
-        Assert.Contains(
-            "<div class=\"r leaf\"><span class=\"name\">Rounding difference</span><span></span>" + Sums("€ 0,01", "€ 0,00") + "</div></details>",
-            page);
+        Assert.DoesNotContain("Rows are rounded", page);
+        Assert.DoesNotContain("do not add up", page);
     }
 
     [Fact]

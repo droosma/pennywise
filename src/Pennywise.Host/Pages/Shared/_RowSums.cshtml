@@ -1,0 +1,12 @@
+@using Pennywise.Host
+@model IReadOnlyList<RowSum>
+@inject ILogger<RowSum> Logger
+@if (Model.Where(sum => sum.Wrong).ToList() is { Count: > 0 } wrong)
+{
+    Logger.LogError("Rows differ from their total by more than rounding, in {Count} sums", wrong.Count);
+<p class="notice error" role="alert">The rows do not add up to the total. This is more than rounding: it is a fault in Pennywise.</p>
+}
+else if (Model.Any(sum => sum.Rounded))
+{
+<p class="hint muted">Rows are rounded to the cent, the total is exact.</p>
+}

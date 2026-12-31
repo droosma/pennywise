@@ -25,12 +25,9 @@
         await Line(part, "part");
     }
 
-    Difference(row.Rounding, "part");
 }
-@{ Difference(group.Rounding, "leaf"); }
 </details>
 }
-@{ Difference(Model.Rounding, "leaf"); }
 <div class="r sum"><span class="name">Total</span><span></span>@{ Sums(Model.Total); }</div>
 </div>
 
@@ -45,14 +42,6 @@
         var width = largest > 0 ? Math.Clamp(perYear / largest, 0m, 1m) * 100 : 0m;
         var share = Model.Total.PerYear > 0 ? Math.Max(0m, perYear / Model.Total.PerYear) : 0m;
 <svg class="share" role="img" aria-label="@Dutch.Percent(share) of the total" width="100%" height="6"><rect width="@(width.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%" height="6" rx="3"></rect></svg>
-    }
-
-    void Difference(Amounts difference, string level)
-    {
-        if (difference.PerMonth != 0 || difference.PerYear != 0)
-        {
-<div class="r @level"><span class="name">Rounding difference</span><span></span>@{ Sums(difference); }</div>
-        }
     }
 
     async Task Line(BudgetRow row, string level)
