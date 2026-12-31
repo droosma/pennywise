@@ -48,6 +48,10 @@
             new NoticeRows([new NoticeRow(Excel.FilePath, [])], "The file"),
             Tone: "trouble")));
     }
+    if (Model.LateDeposits.Count > 0)
+    {
+        messages.Add(Shown.Of(PageMessages.Late(Model.LateDeposits)));
+    }
     if (pot?.Doubts.OfType<Doubt.StartUnknown>().FirstOrDefault() is { } start)
     {
         messages.Add(Shown.Of(PageMessages.SetAside(start.Reserves.Select(reserve => reserve.Name).ToList())));
@@ -66,10 +70,6 @@
     if (Model.Orders.Count > 0)
     {
         messages.Add(Shown.Of(PageMessages.Orders(Model.Orders)));
-    }
-    if (Model.LateDeposits.Count > 0)
-    {
-        messages.Add(Shown.Of(PageMessages.Late(Model.LateDeposits)));
     }
     if (outlook is { Differs: true })
     {
