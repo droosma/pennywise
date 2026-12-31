@@ -165,7 +165,7 @@ public sealed class IndexModel(
             .ToList();
         Bills = joint
             .Where(line => Float.NeedsDueMonth(line, today) && !paid.Contains(line.Id))
-            .Select(line => new BillField(line, Title(line)))
+            .Select(line => new BillField(line, line.Title))
             .ToList();
     }
 
@@ -180,8 +180,6 @@ public sealed class IndexModel(
         var balance = Pennywise.Core.Reserves.On(line, start.Date, start.Amount, spent, today).Balance;
         var held = known?.Amount ?? Math.Floor(balance * 100) / 100;
 
-        return new ReserveField(line, Title(line), Pennywise.Core.Reserves.FullYear(line, today), known, held);
+        return new ReserveField(line, line.Title, Pennywise.Core.Reserves.FullYear(line, today), known, held);
     }
-
-    private static string Title(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
 }

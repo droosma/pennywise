@@ -5,6 +5,17 @@ public sealed record PlacedPart(decimal Amount, long? LineId, long? OtherAccount
 
 public sealed record Payment(long Id, long AccountId, BankTransaction Transaction, IReadOnlyList<PlacedPart> Parts);
 
+internal static class Spending
+{
+    public static ILookup<long, (DateOnly Date, decimal Amount)> SpentPerLine(this IEnumerable<Payment> payments, DateOnly until) =>
+        payments
+            .Where(payment => payment.Transaction.Date <= until)
+            .SelectMany(payment => payment.Parts
+                .Where(part => part.LineId is not null)
+                .Select(part => (LineId: part.LineId!.Value, payment.Transaction.Date, Amount: -part.Amount)))
+            .ToLookup(part => part.LineId, part => (part.Date, part.Amount));
+}
+
 public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, DateOnly? From = null, DateOnly? Until = null, string? Search = null, long? AccountId = null);
 
 public sealed record ListedPayment(Payment Payment, IReadOnlyList<PlacedPart> Parts, decimal Amount);

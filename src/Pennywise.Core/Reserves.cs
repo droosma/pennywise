@@ -73,12 +73,7 @@ public static class Reserves
     public static IReadOnlyDictionary<long, ReserveState> States(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
         ILookup<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date)
     {
-        var paid = payments
-            .Where(payment => payment.Transaction.Date <= date)
-            .SelectMany(payment => payment.Parts
-                .Where(part => part.LineId is not null)
-                .Select(part => (LineId: part.LineId!.Value, payment.Transaction.Date, Amount: -part.Amount)))
-            .ToLookup(part => part.LineId);
+        var paid = payments.SpentPerLine(date);
         var states = new Dictionary<long, ReserveState>();
         foreach (var line in lines.Where(line => line.Owner == BudgetView.Joint && line.Kind == LineKind.Reserve))
         {
@@ -88,7 +83,7 @@ public static class Reserves
                 continue;
             }
 
-            var spent = paid[line.Id].Select(part => (part.Date, part.Amount)).ToList();
+            var spent = paid[line.Id].ToList();
             var start = StartOf(line, known, spent, date);
             states.Add(line.Id, On(line, start.Date, start.Amount, spent, date));
         }

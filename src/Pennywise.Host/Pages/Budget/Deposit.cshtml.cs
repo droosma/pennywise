@@ -33,7 +33,7 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
         var added = book.Added(lines, next);
         FullNext = lines
             .Where(line => added.TryGetValue(line.Id, out var perMonth) && perMonth == 0m)
-            .Select(line => new FullReserve(line.Id, Title(line), line.PerMonth(next)))
+            .Select(line => new FullReserve(line.Id, line.Title, line.PerMonth(next)))
             .OrderBy(reserve => reserve.Name, StringComparer.Ordinal)
             .ToList();
 
@@ -42,10 +42,8 @@ public sealed class DepositModel(BudgetStore store, ReserveReader reserves, Time
             ? []
             : lines
                 .Where(line => added.TryGetValue(line.Id, out var perMonth) && perMonth == 0m && !starts.ContainsKey(line.Id))
-                .Select(Title)
+                .Select(line => line.Title)
                 .Order(StringComparer.Ordinal)
                 .ToList();
     }
-
-    private static string Title(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name} ({line.Part})";
 }
