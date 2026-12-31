@@ -305,6 +305,19 @@ public class FloatTests
     }
 
     [Theory]
+    [InlineData(5, 12, "2026-06-10", "2026-11-10")]
+    [InlineData(18, 12, "2028-06-10", "2029-12-10")]
+    public void A_bill_that_changes_month_counts_from_the_last_payment_and_not_from_the_typed_month(
+        int months, int dueMonth, string paid, string next)
+    {
+        var last = DateOnly.Parse(paid, CultureInfo.InvariantCulture);
+
+        var result = Float.For(Bill(600, Rhythm.EveryMonths(months)), last, dueMonth, last.AddDays(1));
+
+        Assert.Equal((DateOnly.Parse(next, CultureInfo.InvariantCulture), FloatBasis.SinceLastPayment), (result.Next!.Value, result.Basis));
+    }
+
+    [Theory]
     [InlineData("2027-05-31", FloatBasis.DueMonth)]
     [InlineData("2027-06-01", FloatBasis.Overdue)]
     public void A_bill_with_a_typed_month_is_late_when_that_month_has_passed(string today, FloatBasis basis)

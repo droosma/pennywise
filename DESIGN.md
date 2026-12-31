@@ -72,7 +72,7 @@ The same view is used later for the other pots.
 
 **Decided.** For each `bill` that does not come every month:
 
-A month that the user typed goes before the month of the last payment (2026-12-31). The last payment then pays the month of the bill that is nearest to it, the earlier one when two are as near. The float counts from one period before the next month of the bill.
+A month that the user typed goes before the month of the last payment (2026-12-31). The last payment then pays the month of the bill that is nearest to it, the earlier one when two are as near. The float counts from one period before the next month of the bill. A bill that does not come in the same month each time, such as every 5 or every 18 months, counts from its last payment; the typed month counts only while no payment is known.
 
     float = amount × months started since the last payment ÷ months between payments, at most the amount
 

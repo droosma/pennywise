@@ -228,7 +228,7 @@ public sealed class BudgetPotTests : IDisposable
         var month = await Read(await TemporaryHost.Submit(browser, "/budget", "/budget?van=joint&handler=Pot",
             ("Line", $"{bill}"), ("PotSeen", "0"), ("Month", "3")));
 
-        Assert.Contains("The amount was changed while you were busy. Nothing is saved.", buffer);
+        Assert.Contains("The amount was changed while you were busy, so nothing is saved.", buffer);
         Assert.Contains("value=\"300,00\"", Field(buffer, "buffer"));
         Assert.Contains("was changed while you were busy. Nothing is saved.", month);
         Assert.Equal(300m, Balances.Buffer);
@@ -373,6 +373,10 @@ public sealed class BudgetPotTests : IDisposable
         var refused = await Read(await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel", Line("Water", "months")));
         var added = await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel", Line("Birthday of Bo", "years"));
 
+        var wrong = await Read(await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel",
+            [.. Line("Water", "months").Select(field => field.Item1 == "Every" ? ("Every", "x") : field)]));
+
+        Assert.DoesNotContain(PotFields.MonthRefused, wrong);
         Assert.Contains(PotFields.MonthRefused, refused);
         Assert.Equal(HttpStatusCode.Redirect, added.StatusCode);
         Assert.Equal(4, Balances.DueMonths()[Budget.Lines().Single().Id]);
@@ -473,7 +477,7 @@ public sealed class BudgetPotTests : IDisposable
 
         var page = await Read(await SaveBuffer(browser, "0", "much"));
 
-        Assert.Contains("The amount was changed while you were busy. Nothing is saved.", page);
+        Assert.Contains("The amount was changed while you were busy, so nothing is saved.", page);
         Assert.Contains("value=\"300,00\"", Field(page, "buffer"));
     }
 
@@ -527,6 +531,144 @@ public sealed class BudgetPotTests : IDisposable
         Assert.DoesNotContain(">Settings</a>", page);
         Assert.DoesNotContain(">Access</a>", page);
         Assert.Contains("<a href=\"/instellingen/toegang\" title=\"Access\">", page);
+    }
+
+    [Fact]
+    public async Task The_row_of_a_calculated_reserve_saves_what_is_set_aside()
+    {
+        var browser = await SignedIn();
+        var reserve = Add("Repairs", LineKind.Reserve, 200m, Rhythm.Yearly);
+        Calculate(reserve);
+        var row = await Page(browser, $"/budget?regel={reserve}");
+        Assert.DoesNotContain("name=\"Amount\"", Block(row, reserve));
+
+        var saved = await PostPot(browser, reserve, ("SetAside", "150"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(new ReserveStart(Today, 150m), Balances.ReserveStarts()[reserve]);
+    }
+
+    [Fact]
+    public async Task The_row_of_a_calculated_reserve_refuses_a_wrong_set_aside_amount_at_its_field()
+    {
+        var browser = await SignedIn();
+        var reserve = Add("Repairs", LineKind.Reserve, 200m, Rhythm.Yearly);
+        Calculate(reserve);
+
+        var page = await Read(await PostPot(browser, reserve, ("SetAside", "much")));
+
+        Assert.Contains("aria-invalid=\"true\"", Field(page, "SetAside"));
+        Assert.Contains("<span class=\"error\">This is not an amount.", page);
+        Assert.Empty(Balances.ReserveStarts());
+    }
+
+    [Fact]
+    public async Task The_row_of_a_calculated_yearly_bill_saves_its_month()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+        Calculate(bill);
+
+        var saved = await PostPot(browser, bill, ("Month", "4"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(4, Balances.DueMonths()[bill]);
+    }
+
+    [Fact]
+    public async Task A_wrong_value_on_a_row_that_is_behind_shows_what_is_stored()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+        await Choose(browser, bill, "3");
+
+        var page = await Read(await TemporaryHost.Submit(browser, "/budget", "/budget?van=joint&handler=Pot",
+            ("Line", $"{bill}"), ("PotSeen", "0"), ("Month", "13")));
+
+        Assert.Contains("was changed while you were busy. Nothing is saved.", page);
+        Assert.Contains("<option value=\"3\" selected", page);
+    }
+
+    [Fact]
+    public async Task The_message_names_the_rhythm_that_is_saved_with_the_month()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+
+        var shown = await Page(browser, await SaveRow(browser, bill, ("Every", "2"), ("Month", "4")));
+
+        Assert.Contains("Every 2 years in April", shown);
+    }
+
+    [Fact]
+    public async Task A_row_says_that_only_the_amount_is_saved_when_the_month_changed_meanwhile()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+        Budget.Written += () => Balances.Save(
+            new PotSettings(300m, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?>()), Balances.Revision);
+
+        var shown = await Page(browser, await SaveRow(browser, bill, ("Amount", "660"), ("Month", "4")));
+
+        Assert.Contains("The month and the set aside amount were changed meanwhile and are not saved", shown);
+        Assert.Empty(Balances.DueMonths());
+        Assert.Equal(660m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
+    }
+
+    [Fact]
+    public async Task An_Undo_in_the_row_says_when_only_the_amount_is_undone()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+        var saved = await Page(browser, await SaveRow(browser, bill, ("Amount", "660"), ("Month", "4")));
+        ChooseDuringTheNextWrite(bill, 5);
+
+        var shown = await Page(browser, await Undo(browser, saved));
+
+        Assert.Contains("The month and the set aside amount were changed meanwhile and are not undone", shown);
+        Assert.Equal(5, Balances.DueMonths()[bill]);
+        Assert.Equal(600m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
+    }
+
+    [Fact]
+    public async Task An_Undo_of_Update_all_amounts_says_when_only_the_amounts_are_undone()
+    {
+        var browser = await SignedIn();
+        var bill = Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+        var saved = await Page(browser, (await UpdateBoth(browser, bill)).Headers.Location!.ToString());
+        ChooseDuringTheNextWrite(bill, 5);
+
+        var shown = await Page(browser, await Undo(browser, saved));
+
+        Assert.Contains("The amounts are undone. The months are not", shown);
+        Assert.Equal(5, Balances.DueMonths()[bill]);
+        Assert.Equal(600m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
+    }
+
+    private void ChooseDuringTheNextWrite(long line, int month) => Budget.Written += () => Balances.Save(
+        new PotSettings(null, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?> { [line] = month }),
+        Balances.Revision);
+
+    private void Calculate(long line) => Budget.UseCalculation(line,
+        new Calculation([new CalcRow("Water", "Supply", null, CalcKind.PerMonth, 25m, null, null, null, null)],
+            new Dictionary<string, decimal>()),
+        Rhythm.Yearly, new DateOnly(2026, 12, 1), User);
+
+    private async Task<HttpResponseMessage> PostPot(HttpClient browser, long line, params (string Name, string Value)[] changes)
+    {
+        var page = await Page(browser, $"/budget?van=joint&regel={line}");
+        var form = Regex.Match(Block(page, line), "<form method=\"post\" action=\"([^\"]*handler=Pot[^\"]*)\">(.*?)</form>",
+            RegexOptions.Singleline);
+        Assert.True(form.Success, "The row has no form for the month and what is set aside.");
+        var fields = Regex.Matches(form.Groups[2].Value, "<input[^>]*>")
+            .Select(input => input.Value)
+            .Where(input => !input.Contains("__Request") && !input.Contains("checkbox"))
+            .ToDictionary(input => Attribute(input, "name"), input => Attribute(input, "value"));
+        foreach (var (name, value) in changes)
+            fields[name] = value;
+
+        return await TemporaryHost.Submit(browser, "/budget", form.Groups[1].Value,
+            [.. fields.Select(field => (field.Key, field.Value))]);
     }
 
     private static string Block(string page, long line)

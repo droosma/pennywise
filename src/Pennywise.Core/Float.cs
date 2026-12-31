@@ -19,7 +19,7 @@ public static class Float
         var months = rhythm.Months;
         var (next, basis) = (lastPaid, dueMonth) switch
         {
-            ({ } paid, { } month) when months > 1 => (NextAfter(paid, month, months), FloatBasis.DueMonth),
+            ({ } paid, { } month) when months > 1 && ComesInTheSameMonth(months) => (NextAfter(paid, month, months), FloatBasis.DueMonth),
             ({ } paid, _) => (rhythm.Next(paid), FloatBasis.SinceLastPayment),
             (null, { } month) when months > 0 => (NextInMonth(month, months, today), FloatBasis.DueMonth),
             _ => ((DateOnly?)null, FloatBasis.NothingKnown),
@@ -101,6 +101,8 @@ public static class Float
 
         return due;
     }
+
+    private static bool ComesInTheSameMonth(int monthsBetween) => 12 % monthsBetween == 0 || monthsBetween % 12 == 0;
 
     private static DateOnly NextAfter(DateOnly paid, int month, int monthsBetween)
     {

@@ -339,7 +339,7 @@ public sealed class LineModel(
         }
 
         var month = PotFields.Month(Form.Month, Errors);
-        if (month is not null && (kind != LineKind.Bill || version.Rhythm.Months <= 1))
+        if (month is not null && !Errors.ContainsKey("Every") && (kind != LineKind.Bill || version.Rhythm.Months <= 1))
             Errors["Month"] = PotFields.MonthRefused;
 
         if (Errors.Count > 0)

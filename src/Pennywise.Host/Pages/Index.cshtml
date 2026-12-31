@@ -235,12 +235,12 @@ else
 <text><a href="/transacties?regel=@late.Bill.LineId">@late.Bill.Name</a> is late: it was expected around @Dutch.Date(late.Bill.Next!.Value). It counts in full.</text>
         break;
     case Doubt.NothingKnown { Bills.Count: <= 2 } unknown:
-<text>No payment or month is known for @for (var index = 0; index < unknown.Bills.Count; index++) {<a href="/transacties?regel=@unknown.Bills[index].LineId">@unknown.Bills[index].Name</a>@(index < unknown.Bills.Count - 1 ? " and " : "")}. @(unknown.Bills.Count == 1 ? "It counts" : "They count") in full. @if (Model.MonthLink(unknown.Bills) is { } month)
-{<a href="@month">Give the month</a>}</text>
+<text>No payment or month is known for @for (var index = 0; index < unknown.Bills.Count; index++) {<a href="/transacties?regel=@unknown.Bills[index].LineId">@unknown.Bills[index].Name</a>@(index < unknown.Bills.Count - 1 ? " and " : "")}. @(unknown.Bills.Count == 1 ? "It counts" : "They count") in full. @if (Model.MonthLink(unknown.Bills) is { } give)
+{<a href="@give">Give the month</a>}</text>
         break;
     case Doubt.NothingKnown unknown:
-<text>No payment or month is known for @unknown.Bills.Count bills. They count in full. @if (Model.MonthLink(unknown.Bills) is { } month)
-{<a href="@month">Give the month</a>}</text>
+<text>No payment or month is known for @unknown.Bills.Count bills. They count in full. @if (Model.MonthLink(unknown.Bills) is { } first)
+{<a href="@first">Give the month</a>}</text>
 <partial name="_Rows" model='new NoticeRows(unknown.Bills.Select(bill => new NoticeRow(bill.Name, [], Url: $"/transacties?regel={bill.LineId}")).ToList(), $"{unknown.Bills.Count} bills")' />
         break;
 }
