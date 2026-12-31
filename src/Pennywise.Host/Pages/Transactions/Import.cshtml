@@ -89,10 +89,6 @@ else
     {
         messages.Add(Shown.Of(new PageMessage(change, Status: true)));
     }
-    if (Model.BillsChange is { } change)
-    {
-        messages.Add(Shown.Of(new PageMessage(change)));
-    }
     var cutOff = Model.Files.Where(file => file.MayBeCutOff).Select(file => file.FileName).ToList();
     if (cutOff.Count > 0)
     {
@@ -200,13 +196,11 @@ else
 <form id="import" method="post" enctype="multipart/form-data">
 @if (Model.Unknown.Count > 0)
 {
-@{
     var (unknownSays, unknownAsks) = Model.Files.Any(file => file.Counts is not null)
         ? ("Some files are from an account that Pennywise does not know yet. Those are not saved yet.", "Fill in the details and choose them again.")
         : Model.Files.Count > 1
             ? ("Some files are from an account that Pennywise does not know yet. Nothing is saved yet.", "Fill in the details and choose the files again.")
             : ("This file is from an account that Pennywise does not know yet. Nothing is saved yet.", "Fill in the details and choose the file again.");
-}
 <div class="warning" role="alert">
 <p><strong>@unknownSays</strong></p>
 <p>@unknownAsks</p>

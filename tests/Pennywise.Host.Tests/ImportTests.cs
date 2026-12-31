@@ -459,6 +459,26 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Warnings_above_the_limit_of_messages_are_behind_one_click()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        var full = Csv([.. Enumerable.Range(1, 2000).Select(number => Row($"F{number}", "01-03-2026", "1,00"))]);
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page,
+        [
+            ("a.csv", Csv(Row("T1", "01-01-2026", "10,00"))),
+            ("full.csv", full),
+            ("b.csv", Csv(Row("T2", "01-05-2026", "20,00"))),
+        ]));
+
+        var more = page.IndexOf("<summary>1 more message</summary>", StringComparison.Ordinal);
+        Assert.InRange(page.IndexOf("Payments may be missing", StringComparison.Ordinal), 0, more);
+        Assert.Equal(2, Regex.Matches(page, "<h3>There is a gap between the files</h3>").Count);
+        Assert.True(page.LastIndexOf("There is a gap between the files", StringComparison.Ordinal) > more);
+    }
+
+    [Fact]
     public async Task A_name_with_HTML_is_shown_as_text()
     {
         var browser = await SignedIn();
