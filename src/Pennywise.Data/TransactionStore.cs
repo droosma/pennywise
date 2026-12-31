@@ -91,6 +91,36 @@ public sealed class TransactionStore(Database database)
         return true;
     });
 
+    public IReadOnlyList<PersonAccount> PersonAccounts()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT number, person FROM person_account ORDER BY number");
+        using var reader = command.ExecuteReader();
+        var accounts = new List<PersonAccount>();
+        while (reader.Read())
+            accounts.Add(new PersonAccount(reader.GetString(0), reader.GetString(1)));
+
+        return accounts;
+    }
+
+    public void KeepPersonAccount(string number, string person, string userId) => Write((connection, transaction) =>
+    {
+        var normalized = Account.Normalize(number);
+        if (normalized.Length == 0)
+            throw new ArgumentException("A person needs an account number.", nameof(number));
+        RequirePerson(person, nameof(person));
+        if (ReadAccounts(connection, transaction).Any(account => Account.Normalize(account.Number) == normalized))
+            throw new InvalidOperationException($"Account {normalized} is an own account.");
+
+        Execute(connection, transaction,
+            "INSERT INTO person_account(number, person, user_id, answered_at) " +
+            "VALUES ($number, $person, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) " +
+            "ON CONFLICT(number) DO UPDATE SET person = $person, user_id = $user, answered_at = excluded.answered_at",
+            ("$number", normalized), ("$person", person), ("$user", userId));
+        NotOwn(connection, transaction, normalized, userId);
+        return true;
+    });
+
     public IReadOnlySet<string> NotOwnAccounts()
     {
         using var connection = database.Open();
@@ -270,6 +300,7 @@ public sealed class TransactionStore(Database database)
                 ? throw new ArgumentException("A payment outside the budget needs a reason.", nameof(placement))
                 : [(null, null, outside.Reason, amount)],
             Placement.Settled => [(null, null, null, amount)],
+            Placement.Deposit deposit => [Deposit(connection, transaction, account, amount, deposit)],
             _ => throw new ArgumentOutOfRangeException(nameof(placement)),
         };
 
@@ -279,14 +310,18 @@ public sealed class TransactionStore(Database database)
             delete.ExecuteNonQuery();
         }
 
+        var month = placement is Placement.Deposit { Month: var of } ? new DateOnly(of.Year, of.Month, 1) : (DateOnly?)null;
         foreach (var part in parts)
             Insert(connection, transaction,
                 "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
-                "placed_by_rule, settlement_id) VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $settlement)",
+                "placed_by_rule, settlement_id, deposit_person, deposit_month) " +
+                "VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $settlement, $person, $month)",
                 ("$id", transactionId), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
                 ("$other", part.OtherAccountId), ("$reason", part.Reason),
                 ("$user", (by as PlacedBy.Person)?.UserId), ("$rule", (by as PlacedBy.Rule)?.RuleId),
-                ("$settlement", (placement as Placement.Settled)?.GroupId ?? settlement));
+                ("$settlement", (placement as Placement.Settled)?.GroupId ?? settlement),
+                ("$person", (placement as Placement.Deposit)?.Person),
+                ("$month", month is { } first ? Text(first) : null));
     }
 
     public Period? Stored(long accountId)
@@ -375,7 +410,7 @@ public sealed class TransactionStore(Database database)
     {
         using var command = Command(connection, transaction,
             "SELECT transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule, " +
-            "settlement_id FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
+            "settlement_id, deposit_person, deposit_month FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
         using var reader = command.ExecuteReader();
         var parts = new List<(long Transaction, PlacedPart Part)>();
         while (reader.Read())
@@ -386,7 +421,9 @@ public sealed class TransactionStore(Database database)
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetInt64(6),
-                reader.IsDBNull(7) ? null : reader.GetInt64(7))));
+                reader.IsDBNull(7) ? null : reader.GetInt64(7),
+                reader.IsDBNull(8) ? null : reader.GetString(8),
+                Date(reader, 9))));
         }
 
         return parts.ToLookup(part => part.Transaction, part => part.Part);
@@ -412,6 +449,8 @@ public sealed class TransactionStore(Database database)
             "INSERT INTO account(number, name, kind, owner) VALUES ($number, $name, $kind, $owner)",
             ("$number", number), ("$name", name), ("$kind", kind.ToString()), ("$owner", owner));
         Execute(connection, transaction, "DELETE FROM not_own_account WHERE number = $number", ("$number", number));
+        Execute(connection, transaction, "DELETE FROM person_account WHERE number = $number",
+            ("$number", Account.Normalize(number)));
         if (kind == AccountKind.Bills)
             MakeBillsAccount(connection, transaction, id);
 
@@ -508,6 +547,22 @@ public sealed class TransactionStore(Database database)
         return ReadAccounts(connection, transaction).Any(other => other.Id == transfer.OtherAccountId)
             ? transfer.OtherAccountId
             : throw new ArgumentException($"There is no account {transfer.OtherAccountId}.", nameof(transfer));
+    }
+
+    private static (long? LineId, long? OtherAccountId, string? Reason, decimal Amount) Deposit(
+        SqliteConnection connection, SqliteTransaction transaction, long account, decimal amount, Placement.Deposit deposit)
+    {
+        RequirePerson(deposit.Person, nameof(deposit));
+        if (amount <= 0 || ReadAccounts(connection, transaction).Single(other => other.Id == account).Kind != AccountKind.Joint)
+            throw new ArgumentException("A deposit is money that comes in on the joint account.", nameof(deposit));
+
+        return (null, null, null, amount);
+    }
+
+    private static void RequirePerson(string person, string argument)
+    {
+        if (string.IsNullOrWhiteSpace(person) || person == BudgetView.Joint)
+            throw new ArgumentException("A deposit is of one person.", argument);
     }
 
     internal static List<Account> ReadAccounts(SqliteConnection connection, SqliteTransaction? transaction)

@@ -27,9 +27,9 @@ public static class Questions
     public static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open) =>
         open
             .GroupBy(Alike)
-            .Select(group => new Question(
+            .SelectMany(party => ByAmount(party).Select(group => new Question(
                 group.OrderByDescending(payment => payment.Transaction.Date).ThenByDescending(payment => payment.Id).ToList(),
-                group.Key.Alone == 0 ? Rules.Suggest(group.First().Transaction, new RuleTarget.Outside("")) : null))
+                party.Key.Alone == 0 ? Rules.Suggest(group[0].Transaction, new RuleTarget.Outside("")) : null)))
             .OrderByDescending(question => Math.Abs(question.Total))
             .ThenByDescending(question => question.Latest.Transaction.Date)
             .ThenBy(question => question.Latest.Id)
@@ -37,13 +37,41 @@ public static class Questions
 
     public static string Key(Question question) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            Alike(question.Latest).ToString())));
+            Alike(question.Latest).ToString() + (DirectDebit(question.Latest) ? "" : question.Payments[^1].Id))));
+
+    internal static bool AmountsAlike(decimal amount, decimal middle) =>
+        Math.Abs(Math.Abs(amount) - Math.Abs(middle)) <= Math.Abs(middle) * 0.25m;
+
+    private static IEnumerable<List<OpenPayment>> ByAmount(IEnumerable<OpenPayment> party)
+    {
+        var left = party.OrderBy(payment => Math.Abs(payment.Transaction.Amount)).ThenBy(payment => payment.Id).ToList();
+        while (left.Count > 0)
+        {
+            var group = DirectDebit(left[0]) ? left : AroundMiddle(left);
+            while (!DirectDebit(group[0]) && AroundMiddle(group) is var closer && closer.Count < group.Count)
+            {
+                group = closer;
+            }
+
+            yield return group;
+            left = left.Except(group).ToList();
+        }
+    }
+
+    private static List<OpenPayment> AroundMiddle(List<OpenPayment> byAmount)
+    {
+        var middle = byAmount[byAmount.Count / 2].Transaction.Amount;
+        return byAmount.Where(payment => AmountsAlike(payment.Transaction.Amount, middle)).ToList();
+    }
+
+    private static bool DirectDebit(OpenPayment payment) =>
+        !string.IsNullOrWhiteSpace(payment.Transaction.CreditorId) || !string.IsNullOrWhiteSpace(payment.Transaction.Mandate);
 
     public static IReadOnlyList<PlacedExample> Examples(IReadOnlyList<Payment> payments)
     {
         var byUser = payments
             .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null
-                && part.SettlementId is null))
+                && part.SettlementId is null && part.DepositPerson is null))
             .ToDictionary(payment => payment.Id);
         return Group(byUser.Values.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
             .OrderByDescending(question => question.Latest.Transaction.Date)

@@ -201,7 +201,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var browser = await SignedIn();
         var property = AddLine("Onroerendezaakbelasting", 300m);
         var sewer = AddLine("Rioolheffing", 200m);
-        await Import(browser, Row("T1", "02-11-2026", "250,00", Town), Row("T2", "02-12-2026", "500,00", Town));
+        await Import(browser, Row("T1", "02-11-2026", "250,00", Town, "NL00ZZZ000000000000"), Row("T2", "02-12-2026", "500,00", Town, "NL00ZZZ000000000000"));
         var saved = await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Always", "true"));
         var key = Key(saved);
 
@@ -372,7 +372,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var property = AddLine("Onroerendezaakbelasting", 300m);
         var sewer = AddLine("Rioolheffing", 200m);
         var waste = AddLine("Afvalstoffenheffing", 100m);
-        await Import(browser, Row("T1", "02-11-2026", "330,00", Town), Row("T2", "02-12-2026", "660,00", Town));
+        await Import(browser, Row("T1", "02-11-2026", "330,00", Town, "NL00ZZZ000000000000"), Row("T2", "02-12-2026", "660,00", Town, "NL00ZZZ000000000000"));
 
         var saved = await Answer(browser, Ids(), ("Lines", $"{property}"), ("Lines", $"{sewer}"),
             ("Lines", $"{waste}"), ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"),
@@ -396,7 +396,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var waste = AddLine("Afvalstoffenheffing", 100m);
         _host.Services.GetRequiredService<BudgetStore>().ChangeAmount(
             property, new AmountVersion(600m, Rhythm.EveryMonths(12), new DateOnly(2026, 12, 1)), null, User);
-        await Import(browser, Row("T1", "02-11-2026", "660,00", Town), Row("T2", "02-12-2026", "900,00", Town));
+        await Import(browser, Row("T1", "02-11-2026", "660,00", Town, "NL00ZZZ000000000000"), Row("T2", "02-12-2026", "900,00", Town, "NL00ZZZ000000000000"));
         var ids = Ids();
         (string, string)[] chosen =
             [("Lines", $"{property}"), ("Lines", $"{sewer}"), ("Lines", $"{waste}")];

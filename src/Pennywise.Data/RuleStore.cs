@@ -17,8 +17,8 @@ public sealed class RuleStore(Database database)
     {
         var lines = Lines(connection, transaction);
         using var command = Command(connection, transaction,
-            "SELECT id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, outside_reason " +
-            "FROM rule ORDER BY id");
+            "SELECT id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, outside_reason, " +
+            "deposit_person, lowest_cents, highest_cents FROM rule ORDER BY id");
         using var reader = command.ExecuteReader();
         var rules = new List<Rule>();
         while (reader.Read())
@@ -26,9 +26,11 @@ public sealed class RuleStore(Database database)
             var id = reader.GetInt64(0);
             RuleTarget target = !reader.IsDBNull(6) ? new RuleTarget.Transfer(reader.GetInt64(6))
                 : !reader.IsDBNull(7) ? new RuleTarget.Outside(reader.GetString(7))
+                : !reader.IsDBNull(8) ? new RuleTarget.Deposit(reader.GetString(8))
                 : new RuleTarget.Lines(lines[id].ToList());
             rules.Add(new Rule(id, Optional(reader, 1), Optional(reader, 2), Optional(reader, 3), Optional(reader, 4),
-                reader.IsDBNull(5) ? null : reader.GetBoolean(5), target));
+                reader.IsDBNull(5) ? null : reader.GetBoolean(5), target,
+                reader.IsDBNull(9) ? null : new AmountRange(Euros(reader.GetInt64(9)), Euros(reader.GetInt64(10)))));
         }
 
         return rules;
@@ -49,14 +51,21 @@ public sealed class RuleStore(Database database)
     internal static long Add(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId,
         long? keptId = null, string? createdAt = null)
     {
+        if (rule.Target is RuleTarget.Deposit != rule.Amounts is not null)
+            throw new ArgumentException("A rule for a deposit, and only that, has an amount range.", nameof(rule));
+
         var id = Insert(connection, transaction,
             "INSERT INTO rule(id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +
-            "outside_reason, user_id, created_at) VALUES ($id, $counter, $creditor, $mandate, $text, $moneyIn, $other, " +
-            "$reason, $user, coalesce($at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))",
+            "outside_reason, user_id, created_at, deposit_person, lowest_cents, highest_cents) " +
+            "VALUES ($id, $counter, $creditor, $mandate, $text, $moneyIn, $other, $reason, $user, " +
+            "coalesce($at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), $person, $lowest, $highest)",
             ("$id", keptId), ("$at", createdAt), ("$counter", rule.CounterAccount), ("$creditor", rule.CreditorId), ("$mandate", rule.Mandate),
             ("$text", rule.TextContains), ("$moneyIn", rule.MoneyIn),
             ("$other", (rule.Target as RuleTarget.Transfer)?.AccountId),
-            ("$reason", (rule.Target as RuleTarget.Outside)?.Reason), ("$user", userId));
+            ("$reason", (rule.Target as RuleTarget.Outside)?.Reason), ("$user", userId),
+            ("$person", (rule.Target as RuleTarget.Deposit)?.Person),
+            ("$lowest", rule.Amounts is { } from ? Cents(from.Lowest) : null),
+            ("$highest", rule.Amounts is { } to ? Cents(to.Highest) : null));
         foreach (var line in (rule.Target as RuleTarget.Lines)?.Ids.Distinct() ?? [])
             Insert(connection, transaction, "INSERT INTO rule_line(rule_id, line_id) VALUES ($rule, $line)",
                 ("$rule", id), ("$line", line));

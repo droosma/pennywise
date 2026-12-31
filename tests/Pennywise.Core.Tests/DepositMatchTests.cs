@@ -1,0 +1,128 @@
+namespace Pennywise.Core.Tests;
+
+public sealed class DepositMatchTests
+{
+    private const string Joint = "NL00TEST0123456789";
+    private const string Kim = "NL00TEST0000000001";
+
+    private static readonly IReadOnlyList<PersonAccount> Persons = [new(Kim, "Kim")];
+
+    [Theory]
+    [InlineData("2026-12-20", "", "2027-01-01")]
+    [InlineData("2027-01-03", "", "2027-01-01")]
+    [InlineData("2026-12-20", "Inleg december", "2026-12-01")]
+    [InlineData("2026-12-15", "", "2026-12-01")]
+    [InlineData("2026-12-16", "", "2027-01-01")]
+    [InlineData("2027-01-03", "DECEMBER", "2026-12-01")]
+    [InlineData("2026-12-20", "inleg januari", "2027-01-01")]
+    [InlineData("2026-12-20", "januaricursus", "2027-01-01")]
+    [InlineData("2026-05-02", "maart", "2026-03-01")]
+    public void A_payment_of_the_share_is_a_deposit_for_its_month(string date, string description, string month)
+    {
+        var payment = Payment(1, Day(date), 1200m, description);
+
+        Assert.Equal(("Kim", Day(month)), DepositMatch.For(payment, [payment], Persons, Share(1200m)));
+    }
+
+    [Theory]
+    [InlineData(1080, true)]
+    [InlineData(1320, true)]
+    [InlineData(1079.99, false)]
+    [InlineData(1320.01, false)]
+    public void Near_the_share_is_at_most_ten_percent_away(decimal amount, bool deposit)
+    {
+        var payment = Payment(1, Day("2026-12-20"), amount);
+
+        Assert.Equal(deposit, DepositMatch.For(payment, [payment], Persons, Share(1200m)) is not null);
+    }
+
+    [Fact]
+    public void A_repayment_beside_twelve_deposits_is_not_a_deposit()
+    {
+        var deposits = Enumerable.Range(1, 12).Select(month => Payment(month, new DateOnly(2026, month, 1), 1200m)).ToList();
+        var repayment = Payment(13, Day("2026-06-02"), 80m);
+        IReadOnlyList<StoredTransaction> party = [.. deposits, repayment];
+
+        Assert.All(deposits, deposit => Assert.NotNull(DepositMatch.For(deposit, party, Persons, Share(1200m))));
+        Assert.Null(DepositMatch.For(repayment, party, Persons, Share(1200m)));
+    }
+
+    [Fact]
+    public void Both_amounts_are_deposits_when_the_share_changes_in_july()
+    {
+        var party = Enumerable.Range(1, 12)
+            .Select(month => Payment(month, new DateOnly(2026, month, 1), month < 7 ? 1200m : 1350m))
+            .ToList();
+        Func<DateOnly, IReadOnlyList<Share>> shares = month => Share(month.Month < 7 ? 1200m : 1350m)(month);
+
+        Assert.All(party, payment => Assert.NotNull(DepositMatch.For(payment, party, Persons, shares)));
+    }
+
+    [Fact]
+    public void Money_of_somebody_who_is_not_in_the_household_is_not_a_deposit()
+    {
+        var payment = Payment(1, Day("2026-12-20"), 1200m);
+        var stranger = payment with { Transaction = payment.Transaction with { CounterAccount = "NL00TEST0000000009" } };
+
+        Assert.Null(DepositMatch.For(stranger, [stranger], Persons, Share(1200m)));
+    }
+
+    [Fact]
+    public void Money_that_goes_out_is_not_a_deposit()
+    {
+        var payment = Payment(1, Day("2026-12-20"), -1200m);
+
+        Assert.Null(DepositMatch.For(payment, [payment], Persons, Share(1200m)));
+    }
+
+    [Fact]
+    public void Two_halves_in_one_month_are_both_deposits()
+    {
+        var first = Payment(1, Day("2026-12-01"), 600m);
+        var second = Payment(2, Day("2026-12-10"), 600m);
+
+        Assert.All([first, second], payment =>
+            Assert.Equal(("Kim", Day("2026-12-01")), DepositMatch.For(payment, [first, second], Persons, Share(1200m))));
+    }
+
+    [Theory]
+    [InlineData(3, 500, true)]
+    [InlineData(3, 505, true)]
+    [InlineData(3, 506, false)]
+    [InlineData(4, 500, false)]
+    public void The_same_amount_in_three_months_in_a_row_is_a_deposit(int lastMonth, decimal lastAmount, bool deposit)
+    {
+        var first = Payment(1, Day("2026-01-01"), 500m);
+        IReadOnlyList<StoredTransaction> party =
+            [first, Payment(2, Day("2026-02-01"), 500m), Payment(3, new DateOnly(2026, lastMonth, 1), lastAmount)];
+
+        Assert.Equal(deposit, DepositMatch.For(first, party, Persons, _ => []) is not null);
+    }
+
+    [Fact]
+    public void A_deposit_is_in_no_total_of_the_budget_lines()
+    {
+        var line = new BudgetLine(1, "joint", "House", "Water", null, LineKind.Bill,
+            [new AmountVersion(100m, Rhythm.EveryMonths(1), null)], null);
+        var paid = Listed(1, -100m, new PlacedPart(-100m, 1, null, null, "sam", null));
+        var deposit = Listed(2, 1200m,
+            new PlacedPart(1200m, null, null, null, "sam", null, DepositPerson: "Kim", DepositMonth: Day("2027-01-01")));
+        var list = PaymentList.Of([paid, deposit], new PaymentFilter(LineId: 1));
+
+        var costs = LineCosts.Of(list, line, null, null, Day("2026-12-31"))!;
+
+        Assert.Equal((100m, 0m), (costs.Paid, costs.CameBack));
+        Assert.Equal(-100m, list.Total);
+        Assert.Empty(Questions.Examples([deposit]));
+    }
+
+    private static Payment Listed(long id, decimal amount, PlacedPart part) =>
+        new(id, 1, Payment(id, Day("2026-12-01"), amount).Transaction, [part]);
+
+    private static Func<DateOnly, IReadOnlyList<Share>> Share(decimal perMonth) => _ => [new Share("Kim", 0.5m, perMonth)];
+
+    private static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd");
+
+    private static StoredTransaction Payment(long id, DateOnly date, decimal amount, string description = "") => new(id, 1,
+        new BankTransaction(Joint, $"T{id}", date, amount, Kim, "K. Example", "", description, null, null));
+}
