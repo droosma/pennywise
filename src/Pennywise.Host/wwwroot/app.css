@@ -666,8 +666,6 @@ button:disabled { opacity: .4; cursor: default; }
 /* news on the start page: one subject, one line, the numbers in columns */
 .news { margin: 0 0 14px; padding: 14px 16px 10px; border: 1px solid var(--rule); border-left: 4px solid var(--bill); border-radius: 10px; }
 .news h3 { margin: 0 0 6px; font-size: 1.0625rem; font-weight: 650; }
-.news.ask { border-left-color: var(--reserve); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; } .news.ask > * { margin: 0; }
-.news.trouble { border-left-color: var(--trouble); } .news.trouble h3 { color: var(--trouble); }
 .news .r { padding-inline: 0; }
 .news .was { color: var(--muted); }
 .news > details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
@@ -724,5 +722,5 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
 .card + .news { margin-top: 16px; }
 .news .why .name small { display: inline; }
 .news .why a { text-decoration: none; }
-.news .why a:hover { text-decoration: underline; }
+.news .why a:hover, .news .why a.person { text-decoration: underline; }
 .news h3 a { display: inline-block; padding-block: 4px; }

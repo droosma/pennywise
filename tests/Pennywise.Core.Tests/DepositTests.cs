@@ -25,6 +25,14 @@ public class DepositTests
     }
 
     [Fact]
+    public void A_small_payment_from_a_full_reserve_is_called_use_and_not_once()
+    {
+        var (_, november) = Months(10, [Rent, Pests], Incomes, [Paid(new(2027, 10, 10), 10)]);
+
+        Assert.Equal(["Pest control|WasUsed|10.00"], Told(november));
+    }
+
+    [Fact]
     public void A_higher_amount_of_a_full_reserve_is_not_called_use()
     {
         var higher = Pests with
@@ -245,6 +253,19 @@ public class DepositTests
         var january = Unsaid(1, Own(2, "Kim", "Phone", 20, 30, first), Own(3, "Sam", "Phone", 30, 20, first));
 
         Assert.Equal(["Phone|Kim|Amount|10.00", "Phone|Sam|Amount|-10.00"], Told(january));
+    }
+
+    [Fact]
+    public void Each_line_of_a_reason_belongs_to_the_person_at_the_same_place()
+    {
+        var first = new DateOnly(2027, 1, 1);
+
+        var january = Unsaid(1, Own(2, "Sam", "Phone", 20, 30, first), Own(3, "Kim", "Phone", 20, 30, first),
+            Own(4, "Sam", "Phone", 20, 30, first));
+
+        Assert.Equal(["Phone|Kim,Sam|Amount|20.00", "Phone|Sam|Amount|10.00"], Told(january));
+        Assert.Equal([3L, 2L], january.Reasons[0].LineIds);
+        Assert.Equal([4L], january.Reasons[1].LineIds);
     }
 
     private static BudgetLine Own(long id, string owner, string name, decimal? from, decimal to, DateOnly on) =>

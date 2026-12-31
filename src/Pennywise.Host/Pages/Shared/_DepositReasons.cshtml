@@ -4,7 +4,7 @@
 <div class="ledger why">
 @foreach (var reason in Model.Reasons)
 {
-<div class="r"><span class="name"><a href="@(reason.LineIds.Count == 0 ? "/budget/inkomen" : $"/budget/regel/{reason.LineIds[0]}")"><bdi>@DepositNews.Name(reason)</bdi></a>@if (Model.Word(reason) is { } word) {<text> </text><small>@word</small>}</span><span class="n diff">@(reason.PerMonth is { } perMonth ? Dutch.Signed(perMonth) : null)</span></div>
+<div class="r"><span class="name">@if (DepositNews.LinksPersons(reason)) {<bdi>@DepositNews.Subject(reason)</bdi>@for (var index = 0; index < reason.Persons.Count; index++) {@DepositNews.Between(index, reason.Persons.Count)<a class="person" href="/budget/regel/@reason.LineIds[index]"><bdi>@reason.Persons[index]</bdi></a>}} else {<a href="@(reason.LineIds.Count == 0 ? "/budget/inkomen" : $"/budget/regel/{reason.LineIds[0]}")"><bdi>@DepositNews.Name(reason)</bdi></a>}@if (Model.Word(reason) is { } word) {<text> </text><small>@word</small>}</span><span class="n diff">@(reason.PerMonth is { } perMonth ? Dutch.Signed(perMonth) : null)</span></div>
 }
 @if (Model.Summed)
 {
