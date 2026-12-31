@@ -214,6 +214,51 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_share_that_ends_says_to_stop_the_standing_order()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        await PressAll(browser);
+
+        Budget.AddIncome(new Income("Kim", 0, new(2027, 1, 1)), User);
+        const string sentence = "From January <bdi>Kim</bdi> deposits nothing in place of € 600,00: stop the standing order.";
+
+        Assert.Contains(sentence, await Get(browser, "/"));
+        Assert.Contains(sentence, await Get(browser, "/budget/inleg"));
+    }
+
+    [Fact]
+    public async Task A_year_without_deposits_between_two_years_can_be_opened()
+    {
+        var browser = await SignedIn();
+        Import([Row(new(2024, 3, 1), 600, "Kim Voorbeeld", Kim), Row(new(2026, 3, 1), 600, "Kim Voorbeeld", Kim)]);
+        await PressAll(browser);
+
+        Assert.Contains("href=\"/budget/inleg?jaar=2025\"", await Get(browser, "/budget/inleg"));
+        var empty = await Get(browser, "/budget/inleg?jaar=2025");
+
+        Assert.Contains("<h2>Deposits of 2025</h2>", empty);
+        Assert.Contains("not received yet", Between(empty, ">January 2025</a></h3>", "<h3>"));
+    }
+
+    [Theory]
+    [InlineData("Other", "deposit:Robin")]
+    [InlineData("Lines", "1")]
+    public async Task A_deposit_with_a_second_kind_of_answer_saves_nothing(string field, string value)
+    {
+        var browser = await SignedIn();
+        Import([Row(new(2026, 12, 2), 600, "K Voorbeeld", Kim)]);
+
+        var response = await TemporaryHost.Submit(browser, Questions, Questions,
+            ("ids", $"{Store.Unplaced().Single().Id}"), ("Other", "deposit:Kim"), (field, value));
+
+        Assert.Contains("You filled in more than one kind of payment.",
+            WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+        Assert.Single(Store.Unplaced());
+        Assert.Empty(Store.PersonAccounts());
+    }
+
+    [Fact]
     public async Task The_overview_names_a_late_deposit_but_not_one_that_waits_for_its_tick()
     {
         var browser = await SignedIn();
