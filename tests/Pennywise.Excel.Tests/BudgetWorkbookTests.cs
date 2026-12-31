@@ -86,6 +86,52 @@ public sealed class BudgetWorkbookTests
     }
 
     [Theory]
+    [InlineData(1, 0, 2027)]
+    [InlineData(3, 0, 2028)]
+    [InlineData(0, 4, 2027)]
+    public void The_formulas_of_a_calculation_give_the_amount_of_the_app(int months, int weeks, int year)
+    {
+        const string shared = "Kilometres a year";
+        var calculation = new Calculation(
+            [
+                new("Car", "Road tax", null, CalcKind.PerDay, 0.25317m, null, null, null, null),
+                new("Car", "Insurance", "=1+1", CalcKind.PerMonth, 41.17m, null, null, null, null),
+                new("Other", "Club", null, CalcKind.PerYear, 75m, null, null, null, null),
+                new("Car", "Charged at home", null, CalcKind.Usage, -0.06123m, 1500m, "kWh", null, null),
+                new("Car", "Fuel", null, CalcKind.Distance, 1.95m, null, "km", 18m, shared),
+                new("Car", "Tyres", null, CalcKind.Wear, 320m, null, "km", 40000m, shared),
+                new("Car", "Tax", null, CalcKind.Percent, 9m, null, null, null, null),
+            ],
+            new Dictionary<string, decimal> { [shared] = 5000m });
+        var rhythm = months > 0 ? Rhythm.EveryMonths(months) : Rhythm.EveryWeeks(weeks);
+        var amount = calculation.For(rhythm, year);
+        BudgetLine[] lines =
+        [
+            Line(1, "joint", "Car", "Car", null, amount, rhythm) with
+            {
+                Versions = [new(amount, rhythm, new DateOnly(year, 1, 1))],
+            },
+            Line(2, "joint", "Car", "Second car", null, 10m, Rhythm.Monthly),
+        ];
+        using var workbook = Written(new BudgetSnapshot(new DateOnly(2028, 3, 1), lines, [], [],
+            Calculations: new Dictionary<long, Calculation> { [1] = calculation }));
+        workbook.RecalculateAllFormulas();
+
+        var row = Row(workbook.Worksheet(BudgetWorkbook.BudgetSheet), 3, "Car");
+        Assert.Equal("'Berekening 1'!B", row.Cell(6).FormulaA1[..16]);
+        Assert.Equal(amount, Cents(row.Cell(6)));
+        var sheet = workbook.Worksheet("Berekening 1");
+        Assert.Equal(calculation.PerYear(year), Cents(Row(sheet, 1, "Totaal per jaar").Cell(2)));
+        Assert.Equal(BudgetWorkbook.Warning, sheet.Cell(1, 1).GetString());
+        Assert.False(Row(sheet, 2, "Insurance").Cell(9).HasFormula);
+
+        Row(sheet, 1, shared).Cell(2).Value = 10000;
+        workbook.RecalculateAllFormulas();
+
+        Assert.True(Cents(row.Cell(6)) > amount);
+    }
+
+    [Theory]
     [InlineData("=1+1")]
     [InlineData("+31")]
     [InlineData("-min")]

@@ -59,6 +59,27 @@ public sealed class ExcelFollowerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_calculated_amount_is_written_with_the_sheet_that_calculates_it()
+    {
+        using var follower = Follower();
+        await follower.StartAsync(CancellationToken.None);
+        var line = Add("Water");
+        var calculation = new Calculation(
+            [new CalcRow("Water", "Used", null, CalcKind.Usage, 1.50m, 100m, "m³", null, null)],
+            new Dictionary<string, decimal>());
+
+        _store.UseCalculation(line, calculation, Rhythm.Monthly, new DateOnly(2027, 1, 1), "Sam");
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        using var workbook = new XLWorkbook(Written);
+        Assert.Contains(workbook.Worksheet("Berekening 1").CellsUsed(), cell => cell.GetString() == "Used");
+        Assert.Contains(workbook.Worksheet("Budget").CellsUsed(),
+            cell => cell.HasFormula && cell.FormulaA1.StartsWith("'Berekening 1'!", StringComparison.Ordinal));
+        Assert.Contains(workbook.Worksheet("Geschiedenis").CellsUsed(),
+            cell => cell.GetString().StartsWith("Calculated: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_blocked_file_stays_whole_and_a_later_try_succeeds()
     {
         using var follower = Follower();

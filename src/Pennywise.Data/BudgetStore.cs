@@ -17,7 +17,7 @@ public sealed record ChangeValue(
     decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null, bool? ThroughJoint = null);
 
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
-    ChangeValue? Old, ChangeValue? New, string? Note, bool Undone = false);
+    ChangeValue? Old, ChangeValue? New, string? Note, bool Undone = false, bool Calculated = false);
 
 public sealed class ChangedMeanwhileException(long? lineId = null) : Exception("The budget changed after it was read.")
 {
@@ -29,6 +29,16 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    private static readonly JsonSerializerOptions DetailJson = new()
+    {
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) },
+    };
+
+    private const string NotUndone =
+        "NOT EXISTS (SELECT 1 FROM amount_change a WHERE a.version_id = v.id AND a.undone_by IS NOT NULL)";
 
     public event Action? Written;
 
@@ -72,6 +82,64 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         ChangeAmount(connection, transaction, lineId, version, note, userId);
         return lineId;
     });
+
+    public long UseCalculation(long lineId, Calculation calculation, Rhythm rhythm, DateOnly from, string userId)
+    {
+        var version = new AmountVersion(calculation.For(rhythm, from.Year), rhythm, from);
+        return Write((connection, transaction) =>
+        {
+            var change = ChangeAmount(connection, transaction, lineId, version, null, userId);
+            Insert(connection, transaction,
+                "INSERT INTO calculation(version_id, type, version, data) " +
+                "SELECT version_id, $type, $version, $data FROM amount_change WHERE change_id = $change",
+                ("$type", calculation.Type), ("$version", calculation.Version), ("$change", change),
+                ("$data", JsonSerializer.Serialize(new StoredCalculation(calculation.Rows, calculation.Shared), DetailJson)));
+            return change;
+        });
+    }
+
+    public ILineDetail? CalculationOf(long lineId, DateOnly date) => Detail(
+        "SELECT c.type, c.version, c.data FROM amount_version v " +
+        "JOIN budget_line l ON l.id = v.line_id LEFT JOIN calculation c ON c.version_id = v.id " +
+        "WHERE v.line_id = $line AND (v.from_date IS NULL OR v.from_date <= $date) " +
+        "AND (l.stopped_from IS NULL OR $date < l.stopped_from) AND " + NotUndone +
+        " ORDER BY v.from_date DESC, v.id DESC LIMIT 1",
+        ("$line", lineId), ("$date", Text(date)));
+
+    public ILineDetail? LastCalculationOf(long lineId) => Detail(
+        "SELECT c.type, c.version, c.data FROM amount_version v JOIN calculation c ON c.version_id = v.id " +
+        "WHERE v.line_id = $line AND " + NotUndone + " ORDER BY v.from_date DESC, v.id DESC LIMIT 1",
+        ("$line", lineId));
+
+    private ILineDetail? Detail(string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, sql, parameters);
+        using var reader = command.ExecuteReader();
+        return reader.Read() && !reader.IsDBNull(0)
+            ? Open(reader.GetString(0), reader.GetInt32(1), reader.GetString(2))
+            : null;
+    }
+
+    private static ILineDetail Open(string type, int version, string data)
+    {
+        var unknown = new UnknownDetail(type, version, data);
+        var empty = new Calculation([], new Dictionary<string, decimal>());
+        if (type != empty.Type || version != empty.Version)
+            return unknown;
+
+        try
+        {
+            return JsonSerializer.Deserialize<StoredCalculation>(data, DetailJson) is { } stored
+                && stored.Rows.All(row => row is not null)
+                    ? new Calculation(stored.Rows, stored.Shared)
+                    : unknown;
+        }
+        catch (JsonException)
+        {
+            return unknown;
+        }
+    }
 
     public IReadOnlyList<long> ChangeAmounts(IReadOnlyList<long> lineIds, IReadOnlyList<long> leftOut, AmountVersion version,
         string userId, long seen)
@@ -136,13 +204,26 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 lineId = line;
                 changes.Add(AddedVersion(connection, transaction, id) is { } version
                     ? Withdraw(connection, transaction, id, version, line, now, old with { From = now.From }, userId)
-                    : ChangeAmount(connection, transaction, line,
-                        new AmountVersion(old.Amount!.Value, old.Rhythm!.Value, now.From), null, userId));
+                    : Restore(connection, transaction, id, line,
+                        new AmountVersion(old.Amount!.Value, old.Rhythm!.Value, now.From), userId));
             }
 
             return lineId;
         });
         return changes;
+    }
+
+    private long Restore(SqliteConnection connection, SqliteTransaction transaction, long undoId, long lineId,
+        AmountVersion version, string userId)
+    {
+        var change = ChangeAmount(connection, transaction, lineId, version, null, userId);
+        Insert(connection, transaction,
+            "INSERT INTO calculation(version_id, type, version, data) " +
+            "SELECT added.version_id, c.type, c.version, c.data FROM amount_change added " +
+            "JOIN amount_change withdrawn ON withdrawn.undone_by = $undo " +
+            "JOIN calculation c ON c.version_id = withdrawn.version_id WHERE added.change_id = $change",
+            ("$undo", undoId), ("$change", change));
+        return change;
     }
 
     private static long? AddedVersion(SqliteConnection connection, SqliteTransaction transaction, long changeId)
@@ -336,7 +417,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         using var connection = database.Open();
         using var command = Command(connection, null,
             "SELECT id, at, user_id, kind, line_id, old_value, new_value, note, " +
-            "EXISTS (SELECT 1 FROM amount_change a WHERE a.undone_by IS NOT NULL AND c.id IN (a.change_id, a.undone_by)) " +
+            "EXISTS (SELECT 1 FROM amount_change a WHERE a.undone_by IS NOT NULL AND c.id IN (a.change_id, a.undone_by)), " +
+            "EXISTS (SELECT 1 FROM amount_change a JOIN calculation k ON k.version_id = a.version_id WHERE a.change_id = c.id) " +
             "FROM budget_change c ORDER BY id");
         using var reader = command.ExecuteReader();
         var changes = new List<Change>();
@@ -351,7 +433,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 reader.IsDBNull(5) ? null : Parse(reader.GetString(5)),
                 reader.IsDBNull(6) ? null : Parse(reader.GetString(6)),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
-                reader.GetInt64(8) != 0));
+                reader.GetInt64(8) != 0,
+                reader.GetInt64(9) != 0));
         }
 
         return changes;
@@ -425,8 +508,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         using var command = Command(connection, transaction,
             "SELECT l.id, l.owner, l.group_name, l.name, l.part, l.kind, l.stopped_from, v.cents, v.months, v.weeks, v.from_date, l.through_joint " +
             "FROM budget_line l JOIN amount_version v ON v.line_id = l.id " +
-            "WHERE NOT EXISTS (SELECT 1 FROM amount_change a WHERE a.version_id = v.id AND a.undone_by IS NOT NULL) " +
-            "ORDER BY l.id, v.id");
+            "WHERE " + NotUndone + " ORDER BY l.id, v.id");
         using var reader = command.ExecuteReader();
         var lines = new List<BudgetLine>();
         var versions = new List<AmountVersion>();
@@ -484,6 +566,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             stored.Kind is { } kind ? Enum.Parse<LineKind>(kind) : null,
             stored.ThroughJoint);
     }
+
+    private sealed record StoredCalculation(IReadOnlyList<CalcRow> Rows, IReadOnlyDictionary<string, decimal> Shared);
 
     private sealed record StoredValue(
         string? Owner, string? Group, string? Name, string? Part, long? Cents, int? Months, int? Weeks, DateOnly? From, string? Kind,

@@ -87,7 +87,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider ti
             case ChangeKind.AmountChanged:
                 return row with
                 {
-                    What = "amount changed",
+                    What = change.Calculated ? "calculated" : "amount changed",
                     Old = old is null ? None : Money(old),
                     New = Money(now),
                     PerYear = Difference(old is null ? null : BudgetLine.PerYear(line!.Kind, Version(old)),

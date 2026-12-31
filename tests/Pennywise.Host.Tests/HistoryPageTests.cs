@@ -44,6 +44,22 @@ public sealed partial class HistoryPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_calculated_amount_says_so_in_the_history()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 20);
+        var calculation = new Calculation(
+            [new CalcRow("Water", "Supply", null, CalcKind.PerMonth, 25m, null, null, null, null)],
+            new Dictionary<string, decimal>());
+        Store.UseCalculation(id, calculation, Rhythm.Monthly, new DateOnly(2027, 1, 1), User);
+
+        var rows = Rows(await Page(browser, $"/budget/geschiedenis?regel={id}"));
+
+        Assert.Contains("Sam: calculated", rows[0]);
+        Assert.Contains("<dt>New amount</dt><dd>€ 25<small>,00</small> per month</dd>", rows[0]);
+    }
+
+    [Fact]
     public async Task A_stopped_line_stays_with_the_amount_it_had_when_it_was_stopped()
     {
         var browser = await SignedIn();

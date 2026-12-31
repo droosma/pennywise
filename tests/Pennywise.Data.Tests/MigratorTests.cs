@@ -20,9 +20,9 @@ public sealed class MigratorTests : IDisposable
     {
         var ran = Migrator.Run(_database, development: true);
 
-        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person", "0007_signed_out", "0008_not_own_account", "0009_build", "0010_scenario", "0011_proposal", "0012_proposal_declined", "0013_together", "0014_amount_undo", "0015_one_bills_account", "0016_reserve_start_history", "0017_settlement", "0018_together_declined", "0019_deposit", "0020_through_joint"], ran);
+        Assert.Equal(["0001_user", "0002_budget", "0003_transactions", "0004_rules", "0005_free", "0006_person", "0007_signed_out", "0008_not_own_account", "0009_build", "0010_scenario", "0011_proposal", "0012_proposal_declined", "0013_together", "0014_amount_undo", "0015_one_bills_account", "0016_reserve_start_history", "0017_settlement", "0018_together_declined", "0019_deposit", "0020_through_joint", "0021_calculation"], ran);
         Assert.Equal(
-            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person,7 0007_signed_out,8 0008_not_own_account,9 0009_build,10 0010_scenario,11 0011_proposal,12 0012_proposal_declined,13 0013_together,14 0014_amount_undo,15 0015_one_bills_account,16 0016_reserve_start_history,17 0017_settlement,18 0018_together_declined,19 0019_deposit,20 0020_through_joint",
+            "1 0001_user,2 0002_budget,3 0003_transactions,4 0004_rules,5 0005_free,6 0006_person,7 0007_signed_out,8 0008_not_own_account,9 0009_build,10 0010_scenario,11 0011_proposal,12 0012_proposal_declined,13 0013_together,14 0014_amount_undo,15 0015_one_bills_account,16 0016_reserve_start_history,17 0017_settlement,18 0018_together_declined,19 0019_deposit,20 0020_through_joint,21 0021_calculation",
             Scalar("SELECT group_concat(number || ' ' || name) FROM migration"));
         Assert.Equal(0L, Scalar("SELECT count(*) FROM app_user"));
     }

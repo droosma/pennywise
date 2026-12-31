@@ -9,13 +9,15 @@ public sealed record SnapshotChange(string When, string Who, string? Line, strin
 public sealed record ReserveHolding(decimal Held, decimal? HeldForDeposit, decimal? PerYearForDeposit = null);
 
 public sealed record BudgetSnapshot(DateOnly Date, IReadOnlyList<BudgetLine> Lines, IReadOnlyList<Income> Incomes,
-    IReadOnlyList<SnapshotChange> History, IReadOnlyDictionary<long, ReserveHolding>? Reserves = null);
+    IReadOnlyList<SnapshotChange> History, IReadOnlyDictionary<long, ReserveHolding>? Reserves = null,
+    IReadOnlyDictionary<long, Calculation>? Calculations = null);
 
 public static class BudgetWorkbook
 {
     public const string BudgetSheet = StartSheet.BudgetSheet;
     public const string IncomeSheet = StartSheet.IncomeSheet;
     public const string HistorySheet = "Geschiedenis";
+    public const string CalculationSheet = "Berekening";
     public const string Warning =
         "Let op: Pennywise overschrijft dit bestand na elke wijziging. Wat je hier zelf verandert, gaat verloren.";
 
@@ -85,7 +87,10 @@ public static class BudgetWorkbook
                 foreach (var leaf in Leaves(group))
                 {
                     var id = leaf.LineId!.Value;
-                    Line(sheet, row++, lines[id], leaf.Version!, snapshot.Reserves?.GetValueOrDefault(id));
+                    Line(sheet, row, lines[id], leaf.Version!, snapshot.Reserves?.GetValueOrDefault(id));
+                    if (snapshot.Calculations?.GetValueOrDefault(id) is { } calculation)
+                        Calculated(sheet.Cell(row, 6), lines[id], leaf.Version!, calculation, snapshot.Date);
+                    row++;
                 }
 
                 Text(sheet.Cell(row, 1), Label(owner));
@@ -137,6 +142,100 @@ public static class BudgetWorkbook
         if (reserve is not null)
             Amount(sheet.Cell(row, 11), reserve.Held);
     }
+
+    private static void Calculated(IXLCell amount, BudgetLine line, AmountVersion version, Calculation calculation,
+        DateOnly date)
+    {
+        var workbook = amount.Worksheet.Workbook;
+        var number = workbook.Worksheets.Count(sheet => sheet.Name.StartsWith(CalculationSheet, StringComparison.Ordinal)) + 1;
+        var sheet = Sheet(workbook, $"{CalculationSheet} {number}");
+        Text(sheet.Cell(2, 1), "Regel");
+        Text(sheet.Cell(2, 2), string.Join(" / ",
+            new[] { Label(line.Owner), line.Group, line.Name, line.Part }.Where(text => text is not null)));
+        Text(sheet.Cell(3, 1), "Jaar");
+        sheet.Cell(3, 2).Value = (version.From ?? date).Year;
+
+        var row = 5;
+        var shared = new Dictionary<string, string>();
+        if (calculation.Shared.Count > 0)
+        {
+            Header(sheet, row++, "Gedeeld", "Aantal");
+            foreach (var (name, quantity) in calculation.Shared)
+            {
+                Text(sheet.Cell(row, 1), name);
+                sheet.Cell(row, 2).Value = quantity;
+                shared[name] = $"$B${row++}";
+            }
+
+            row++;
+        }
+
+        Header(sheet, row++, "Blok", "Naam", "Soort", "Prijs", "Aantal", "Eenheid", "Per eenheid", "Per jaar", "Notitie");
+        var first = row;
+        var blocks = new Dictionary<string, List<string>>();
+        foreach (var part in calculation.Rows)
+        {
+            Text(sheet.Cell(row, 1), part.Block);
+            Text(sheet.Cell(row, 2), part.Name);
+            Text(sheet.Cell(row, 3), Word(part.Kind));
+            sheet.Cell(row, 4).Value = part.Price;
+            sheet.Cell(row, 4).Style.NumberFormat.Format = "#,##0.00###";
+            if (part.SharedName is { } name && shared.TryGetValue(name, out var cell))
+                sheet.Cell(row, 5).FormulaA1 = cell;
+            else if (part.Quantity is { } quantity)
+                sheet.Cell(row, 5).Value = quantity;
+            Text(sheet.Cell(row, 6), part.Unit);
+            if (part.PerUnit is { } perUnit)
+                sheet.Cell(row, 7).Value = perUnit;
+            Text(sheet.Cell(row, 9), part.Note);
+
+            if (!blocks.TryGetValue(part.Block, out var above))
+                blocks[part.Block] = above = [];
+            sheet.Cell(row, 8).FormulaA1 = part.Kind switch
+            {
+                CalcKind.PerDay => $"D{row}*(DATE($B$3,12,31)-DATE($B$3,1,1)+1)",
+                CalcKind.PerMonth => $"D{row}*12",
+                CalcKind.PerYear => $"D{row}",
+                CalcKind.Usage => $"E{row}*D{row}",
+                CalcKind.Distance or CalcKind.Wear => $"E{row}*D{row}/G{row}",
+                CalcKind.Percent => $"({(above.Count == 0 ? "0" : string.Join('+', above))})*D{row}/100",
+                _ => throw new ArgumentOutOfRangeException(nameof(calculation), part.Kind, "Unknown kind of row."),
+            };
+            sheet.Cell(row, 8).Style.NumberFormat.Format = Money;
+            above.Add($"H{row++}");
+        }
+
+        var sum = calculation.Rows.Count == 0 ? "0" : $"SUM(H{first}:H{row - 1})";
+        var rhythm = version.Rhythm;
+        Text(sheet.Cell(++row, 1), "Totaal per jaar");
+        Rounded(sheet.Cell(row, 2), sum);
+        var (every, unit) = Every(rhythm);
+        Text(sheet.Cell(++row, 1), $"Bedrag elke {every} {unit}");
+        Rounded(sheet.Cell(row, 2), rhythm.Months > 0
+            ? $"{sum}*{rhythm.Months}/12"
+            : $"{sum}*7*{rhythm.Weeks}/365.25");
+        Widths(sheet, 24, 30, 14, 14, 14, 10, 14, 14, 40);
+
+        amount.FormulaA1 = $"'{sheet.Name}'!B{row}";
+    }
+
+    private static void Rounded(IXLCell cell, string amount)
+    {
+        cell.FormulaA1 = $"ROUND(ROUND({amount},9),2)";
+        cell.Style.NumberFormat.Format = Money;
+    }
+
+    private static string Word(CalcKind kind) => kind switch
+    {
+        CalcKind.PerDay => "per dag",
+        CalcKind.PerMonth => "per maand",
+        CalcKind.PerYear => "per jaar",
+        CalcKind.Usage => "verbruik",
+        CalcKind.Distance => "afstand",
+        CalcKind.Wear => "slijtage",
+        CalcKind.Percent => "percentage",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind of row."),
+    };
 
     private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
 

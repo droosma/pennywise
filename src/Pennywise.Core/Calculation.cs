@@ -7,6 +7,12 @@ public interface ILineDetail
     decimal PerYear(int year);
 }
 
+public sealed record UnknownDetail(string Type, int Version, string Data) : ILineDetail
+{
+    public decimal PerYear(int year) =>
+        throw new InvalidOperationException($"Details of type {Type}, version {Version}, cannot be opened.");
+}
+
 public enum CalcKind { PerDay, PerMonth, PerYear, Usage, Distance, Wear, Percent }
 
 public sealed record CalcRow(string Block, string Name, string? Note, CalcKind Kind, decimal Price, decimal? Quantity,

@@ -159,8 +159,13 @@ public sealed class ExcelFollower : IHostedService, IDisposable
                 change.LineId is { } id ? titles.GetValueOrDefault(id) : null, entry.What, entry.Note))
             .ToList();
 
-        Replace(new BudgetSnapshot(today, lines, incomes, history, Holdings(lines, today)));
+        Replace(new BudgetSnapshot(today, lines, incomes, history, Holdings(lines, today), Calculations(lines, today)));
     }
+
+    private Dictionary<long, Calculation> Calculations(IReadOnlyList<BudgetLine> lines, DateOnly today) => lines
+        .Select(line => (line.Id, Calculation: _store.CalculationOf(line.Id, today) as Calculation))
+        .Where(line => line.Calculation is not null)
+        .ToDictionary(line => line.Id, line => line.Calculation!);
 
     private Dictionary<long, ReserveHolding> Holdings(IReadOnlyList<BudgetLine> lines, DateOnly today)
     {
