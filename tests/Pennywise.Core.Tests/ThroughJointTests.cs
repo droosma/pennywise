@@ -48,6 +48,62 @@ public sealed class ThroughJointTests
     }
 
     [Fact]
+    public void A_bill_over_reserves_has_no_difference_to_say()
+    {
+        var joint = Line(4, "joint", "Repairs", 600m, rhythm: Rhythm.Yearly) with { Kind = LineKind.Reserve };
+        var own = Line(5, "Sam", "Glasses", 120m, through: true, rhythm: Rhythm.Yearly) with { Kind = LineKind.Reserve };
+
+        Assert.Null(Split.AboveLines(-200m, [joint, own], Month));
+    }
+
+    [Theory]
+    [InlineData(120, 0)]
+    [InlineData(115, 5)]
+    [InlineData(0, 10)]
+    public void A_marked_reserve_adds_only_what_it_still_needs_to_the_deposit(decimal setAside, decimal added)
+    {
+        var reserve = Line(4, "Sam", "Glasses", 120m, through: true, rhythm: Rhythm.Yearly) with { Kind = LineKind.Reserve };
+        var reserves = new Dictionary<long, ReserveState> { [4] = new(setAside, 120m, 10m, null, 0m) };
+        IReadOnlyList<BudgetLine> lines = [.. Package, reserve];
+
+        var own = Assert.Single(Deposits.Own(Month, lines, reserves));
+
+        Assert.Equal(25m + added, own.PerMonth);
+        Assert.Equal(added == 0m ? [3L] : [3L, 4L], own.Lines.Select(line => line.LineId).Order());
+        var month = Deposits.For(Month, lines, reserves, Incomes);
+        Assert.Equal(month.Shares.Single(share => share.Owner == "Sam").PerMonth + 25m + added, month.Should("Sam"));
+    }
+
+    [Theory]
+    [InlineData(25, "Bicycle insurance")]
+    [InlineData(26, "Glasses")]
+    [InlineData(51, "Glasses, Bicycle insurance")]
+    public void Of_two_lines_of_almost_the_same_amount_the_closest_is_missing(decimal missing, string named)
+    {
+        var costs = new OwnCosts("Sam", 51m, [new(4, "Glasses", 26m), new(3, "Bicycle insurance", 25m)]);
+
+        Assert.Equal(named, string.Join(", ", costs.Missing(1500m, 1500m + missing).Select(line => line.Name)));
+    }
+
+    [Fact]
+    public void The_total_is_missing_when_it_fits_better_than_one_line()
+    {
+        var costs = new OwnCosts("Sam", 11m, [new(3, "Bicycle insurance", 10m), new(4, "Glasses", 1m)]);
+
+        Assert.Equal(costs.Lines, costs.Missing(1500m, 1511m));
+    }
+
+    [Fact]
+    public void A_payment_that_names_a_line_without_its_part_is_a_deposit()
+    {
+        IReadOnlyList<BudgetLine> lines = [Package[2] with { Part = "Sam" }];
+        var extra = Payment(1, "2027-01-02", 80m, Sam, "Bicycle insurance");
+
+        Assert.Equal(("Sam", Month), DepositMatch.For(extra, [extra], Own, Persons,
+            _ => [new Share("Sam", 1m, 1500m)], month => Deposits.Own(month, lines, NoReserves)));
+    }
+
+    [Fact]
     public void The_mark_adds_to_the_deposit_of_its_person_and_changes_no_total_and_no_share()
     {
         IReadOnlyList<BudgetLine> without = [.. Package.Take(2), Package[2] with { ThroughJoint = false }];
