@@ -137,7 +137,7 @@ public sealed class DepositMatchTests
 
         Assert.Equal((100m, 0m), (costs.Paid, costs.CameBack));
         Assert.Equal(-100m, list.Total);
-        Assert.Empty(Questions.Examples([deposit]));
+        Assert.Empty(Questions.Examples([deposit], Naming.None));
     }
 
     private static Payment Listed(long id, decimal amount, PlacedPart part) =>
