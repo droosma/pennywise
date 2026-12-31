@@ -1,10 +1,59 @@
 @page "/transacties/vragen/lijst"
+@using Pennywise.Core
 @using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
 @model QuestionListModel
 @{
-    ViewData["Title"] = "All questions";
+    ViewData["Title"] = "Questions";
+    ViewData["OwnHead"] = true;
 }
-<div class="sheet narrow">
+<div class="sheet wide">
+<div class="head"><div><h1>Questions</h1></div>
+<p class="tools"><a class="button plain" href="/transacties/vragen">One at a time</a></p>
+</div>
+@if (Model.Saved is { } saved)
+{
+<section class="saved stays" id="saved" role="status">
+<div>
+<p class="what">@(saved.Questions == 1 ? "1 question" : $"{saved.Questions} questions"), @AnswerPageModel.Count(saved.Answered.Count) @if (saved.Line is { } line) {<text>on </text>if (line.Owner != BudgetView.Joint) {<b class="person">@Model.OwnerLabel(line.Owner)</b>}@line.Name} else {<text>not in the budget</text>}</p>
+@foreach (var sentence in saved.Done)
+{
+<p class="muted">@sentence</p>
+}
+</div>
+<form method="post" asp-page-handler="Undo">
+<input type="hidden" name="key" value="@Model.SavedKey">
+<input type="hidden" name="zoek" value="@Model.Search">
+<input type="hidden" name="rekening" value="@Model.Account">
+<button class="plain">Undo</button>
+</form>
+</section>
+}
+else if (Model.Notice is { } notice)
+{
+<section class="saved stays" id="saved" role="status">
+@foreach (var sentence in notice.Lines)
+{
+<p class="what">@sentence</p>
+}
+</section>
+}
+@if (Model.Message is { } message)
+{
+<section class="card" role="alert">
+<p><strong>@message</strong></p>
+</section>
+}
+<partial name="_OwnAccountsFirst" model="Model.Guessed" />
+@if (Model.Together > 0)
+{
+<p class="links"><a href="/transacties/samen">@(Model.Together == 1 ? "1 group of payments belongs" : $"{Model.Together} groups of payments belong") together</a></p>
+}
+<partial name="_ModelState" />
+@if (Model.Ready > 0)
+{
+<p class="links"><a href="/transacties/voorstellen">@(Model.Ready == 1 ? "1 proposal" : $"{Model.Ready} proposals") to answer</a></p>
+}
 @if (Model.Differences.Count > 0)
 {
 <ul class="rows">
@@ -14,18 +63,78 @@
 }
 </ul>
 }
-@if (Model.Questions.Count == 0 && Model.Differences.Count == 0)
+@if (Model.All == 0)
 {
-<p>There are no open questions.</p>
+if (Model.Differences.Count == 0)
+{
+<p>There are no open questions. <a href="/transacties/inlezen">Import a file</a></p>
 }
-else if (Model.Questions.Count > 0)
-{
-<p class="muted">The largest total is at the top. Pick one to answer it.</p>
-<ul class="rows">
-@foreach (var question in Model.Questions)
-{
-<li><a href="/transacties/vragen?vraag=@question.Latest.Id"><span>@Model.Naming.Of(question.Latest.Transaction).Title<small class="muted">@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments") · @Dutch.Date(question.Latest.Transaction.Date)</small></span><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span></a><partial name="_BankSays" model="question.Latest.Transaction" /></li>
 }
-</ul>
+else
+{
+<form class="txf" method="get" action="/transacties/vragen/lijst">
+<input type="search" name="zoek" value="@Model.Search" placeholder="Search, for example a shop" aria-label="Search">
+@if (Model.Account is not null)
+{
+<input type="hidden" name="rekening" value="@Model.Account">
+}
+<div class="chips">
+<a class="chip @(Model.Account is null ? "on" : null)" href="@Model.Link(Model.Search, null)">All <small>@Model.All</small></a>
+@foreach (var chip in Model.Chips)
+{
+<a class="chip @(Model.Account == chip.Id ? "on" : null)" href="@Model.Link(Model.Search, chip.Id)">@chip.Name <small>@chip.Questions</small></a>
 }
 </div>
+</form>
+if (Model.Rows.Count == 0)
+{
+<p>No question is shown here. <a href="/transacties/vragen/lijst">Show all</a></p>
+}
+else
+{
+<div class="mqh"><label class="allbelow" hidden><input type="checkbox" autocomplete="off"> All @Model.Rows.Count below</label><span>The largest total first</span></div>
+<form id="many" class="mqs" method="post" autocomplete="off">
+<input type="hidden" name="zoek" value="@Model.Search">
+<input type="hidden" name="rekening" value="@Model.Account">
+@foreach (var row in Model.Rows)
+{
+    var question = row.Question;
+    var total = question.Total;
+    var date = Dutch.Date(question.Latest.Transaction.Date);
+<label class="mq" id="r@(row.Id)" data-count="@question.Payments.Count" data-out="@((long)(question.Payments.Sum(payment => Math.Max(-payment.Transaction.Amount, 0)) * 100))" data-in="@((long)(question.Payments.Sum(payment => Math.Max(payment.Transaction.Amount, 0)) * 100))" data-fits="@string.Join('|', row.Fits)" data-repeats="@(ManyAnswers.Repeats(question) ? "true" : null)" data-rule="@(question.Conditions is null ? null : "true")"><input type="checkbox" name="Chosen" value="@row.Value" checked="@Model.Ticked.Contains(row.Value)"><span class="nm">@row.Title<small>@(question.Payments.Count == 1 ? date : $"last {date}")</small></span><span class="cnt">@AnswerPageModel.Count(question.Payments.Count)</span><span class="n">@(total < 0 ? "−" : "+") @Dutch.Amount(Math.Abs(total))</span><a class="open1" href="/transacties/vragen?vraag=@row.Id" aria-label="Open @row.Title">Open</a></label>
+}
+</form>
+}
+}
+</div>
+@if (Model.Rows.Count > 0)
+{
+@section Savebar {
+<div class="savebar many"><div class="wrap">
+<p class="sum" hidden><strong></strong> <span class="muted"></span></p>
+<div class="put">
+<span>Put on</span>
+<select name="Line" form="many" aria-label="Budget line">
+<option value="">Choose a budget line</option>
+@foreach (var owner in Model.Lines.GroupBy(line => line.Choice.Owner))
+{
+<optgroup label="@Model.OwnerLabel(owner.Key)">
+@foreach (var line in owner)
+{
+<option value="@line.Key" selected="@(line.Key == Model.Chosen)" data-name="@line.Choice.Name" data-group="@line.Choice.Group" data-person="@line.Person" data-words="@($"{line.Choice.Words} {line.Choice.Name} {line.Choice.Group} {line.Person ?? "Joint"}")" data-used="@line.Used">@line.Choice.Group · @line.Choice.Name</option>
+}
+</optgroup>
+}
+<option value="@QuestionListModel.Outside" selected="@(Model.Chosen == QuestionListModel.Outside)">Not in the budget</option>
+</select>
+<div class="find" hidden><div class="hits" id="hits" role="listbox" aria-label="Budget lines" hidden></div><input type="search" placeholder="Type a budget line" aria-label="Find a budget line" aria-controls="hits" autocomplete="off"></div>
+<div class="best" hidden></div>
+<button class="plain outside" name="Line" value="@QuestionListModel.Outside" form="many" hidden>Not in the budget</button>
+<button class="save" form="many">Save</button>
+</div>
+<label class="also"><input type="checkbox" name="always" value="true" form="many" checked="@Model.Always" autocomplete="off"> Also from now on <small class="muted rules">for questions with more payments of one company</small></label>
+<input type="hidden" name="every" value="true" form="many" disabled>
+</div></div>
+<script src="/many.js"></script>
+}
+}

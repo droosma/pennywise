@@ -402,7 +402,10 @@ public sealed partial class TransactionStore(Database database)
         return command.ExecuteScalar() as string;
     }
 
-    public int? Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) => Write<int?>((connection, transaction) =>
+    public int? Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) =>
+        UndoAll(asSaved, rule is null ? [] : [rule]);
+
+    public int? UndoAll(IReadOnlyList<Payment> asSaved, IReadOnlyList<MadeRule> rules) => Write<int?>((connection, transaction) =>
     {
         if (!Unchanged(connection, transaction, asSaved))
             return null;
@@ -414,7 +417,7 @@ public sealed partial class TransactionStore(Database database)
             Execute(connection, transaction, "DELETE FROM paid_with WHERE transaction_id = $id", ("$id", payment.Id));
         }
 
-        return asSaved.Count + (rule is null ? 0 : TakeBack(connection, transaction, rule));
+        return asSaved.Count + rules.Reverse().Sum(rule => TakeBack(connection, transaction, rule));
     });
 
     public bool PlaceAgain(IReadOnlyList<Payment> asSaved,
@@ -632,6 +635,20 @@ public sealed partial class TransactionStore(Database database)
             "SELECT DISTINCT line_id FROM allocation WHERE line_id IS NOT NULL AND cents < 0");
         using var reader = command.ExecuteReader();
         var lines = new HashSet<long>();
+        while (reader.Read())
+            lines.Add(reader.GetInt64(0));
+
+        return lines;
+    }
+
+    public IReadOnlyList<long> LastUsedLines()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT line_id FROM allocation WHERE line_id IS NOT NULL AND placed_by_user IS NOT NULL " +
+            "GROUP BY line_id ORDER BY max(id) DESC");
+        using var reader = command.ExecuteReader();
+        var lines = new List<long>();
         while (reader.Read())
             lines.Add(reader.GetInt64(0));
 

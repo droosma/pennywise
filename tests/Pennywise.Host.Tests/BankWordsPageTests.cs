@@ -278,25 +278,19 @@ public sealed partial class BankWordsPageTests : IDisposable
         Assert.Matches($"<bdi>Savings</bdi></p>\\s*<p>{words}</p>", page);
     }
 
-    [Theory]
-    [InlineData("/transacties/vragen/lijst")]
-    [InlineData("/transacties/voorstellen")]
-    public async Task The_original_text_is_next_to_the_title_of_a_payment(string path)
+    [Fact]
+    public async Task The_original_text_is_next_to_the_title_of_a_payment()
     {
         using var model = new FakeModelServer { Response = FakeModelServer.Http(503, "") };
         _host.Settings["Model:Url"] = model.Url.AbsoluteUri;
         _host.Settings["Model:Name"] = "Qwen";
         var browser = await SignedIn();
         await Import(browser, Row("REF-900001", Coded), Row("REF-900002", Coded));
-        ProposeOutside(path.EndsWith("lijst", StringComparison.Ordinal) ? 50 : 95);
+        ProposeOutside(95);
 
-        var page = await Get(browser, path);
+        var page = await Get(browser, "/transacties/voorstellen");
 
-        Assert.Matches(
-            path.EndsWith("lijst", StringComparison.Ordinal)
-                ? "</a>\\s*<details class=\"behind bank\">"
-                : "<small>due 1 December</small>\\s*<details class=\"behind bank\">",
-            page);
+        Assert.Matches("<small>due 1 December</small>\\s*<details class=\"behind bank\">", page);
     }
 
     [Fact]

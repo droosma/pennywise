@@ -191,6 +191,21 @@ Each question has three answers:
 
 `Save` places all payments of the question.
 
+### Answer many questions at once
+
+The page `/transacties/vragen/lijst` shows each question as one row. The menu item `Questions` opens this list when there are more than 10 questions. `One at a time` and `All in a list` go from the one page to the other. A search field and a chip for each account limit the list.
+
+1. Tick the rows. A click on a row sets the tick. A click with Shift sets a range. `All below` ticks only the rows that you see. No row is ticked before you do it.
+2. In the bar at the bottom, type a part of the name, the group or the person of a budget line. Then choose a result. You can also choose one of the two suggested lines or `Not in the budget`.
+
+The choice saves at once. A line with parts is one result, and the budgeted amounts divide each payment over the parts.
+
+With `Also from now on`, Pennywise makes a rule for each chosen question that has more payments of one company. When you set the tick yourself, each chosen question gets a rule. Remove the tick to make no rules.
+
+Pennywise saves all chosen questions or none. When a question changed or has an answer from another window, the page names it. `Undo` takes back all the payments and the rules of this save.
+
+Without script, tick the rows, choose a line in the list and select `Save`.
+
 ### Proposals of a model
 
 With a [local model](model.md), a question can have a proposal:

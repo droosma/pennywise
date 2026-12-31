@@ -18,3 +18,13 @@ public sealed record SavedAnswer(
 }
 
 public sealed class SavedAnswers : Kept<SavedAnswer>;
+
+public sealed record SavedBatch(
+    IReadOnlyList<long> Answered,
+    IReadOnlyList<Payment> AsSaved,
+    IReadOnlyList<MadeRule> Rules,
+    int Questions,
+    LineChoice? Line,
+    IReadOnlyList<string> Done);
+
+public sealed class SavedBatches : Kept<SavedBatch>;
