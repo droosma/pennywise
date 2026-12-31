@@ -93,7 +93,7 @@ else
 <section class="card" id="for-@asked.Form.Account.Id">
 <h2>@asked.Form.Account.Name</h2>
 <p><strong>What is this account for?</strong></p>
-<p class="muted">It gets money every month: @AccountWords.Transfers(asked.Counting.Count(payment => payment.Transaction.Amount < 0)) so far.</p>
+<p class="muted">It gets money every month: @AccountWords.Transfers(asked.Transfers.Count(payment => payment.Transaction.Amount < 0)) so far.</p>
 @await Html.PartialAsync("_AccountPurpose", asked.Form)
 </section>
 }
@@ -178,6 +178,15 @@ var purpose = Model.PurposeOf(account);
 </form>
 }
 </details>
+}
+else if (!Model.CanHaveLine(account) && Model.PurposeOf(account) is not null)
+{
+<form method="post" action="/transacties/rekeningen?handler=Purpose">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@account.Id">
+<input type="hidden" name="remove" value="true">
+<p><button class="plain">Take the answer away</button></p>
+</form>
 }
 </div>
 </details>

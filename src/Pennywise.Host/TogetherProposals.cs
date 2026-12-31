@@ -37,11 +37,11 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
     public Proposed Read()
     {
         var all = transactions.Payments();
-        var held = AccountPurposes.Held(all, transactions.Purposes());
+        var accounts = transactions.Accounts();
+        var held = AccountPurposes.Held(all, accounts, transactions.Purposes(), balances.BillsAccount);
         var payments = all.Where(payment => !held.Contains(payment.Id)).ToList();
         var advances = settlements.Open();
         var declined = settlements.Declined();
-        var accounts = transactions.Accounts();
         var linked = transactions.Linked();
         var list = Settlements.Propose(
             payments, settlements.Members(), advances, accounts, balances.BillsAccount, declined, linked);

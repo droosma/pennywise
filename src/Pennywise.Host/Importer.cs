@@ -7,7 +7,8 @@ public sealed record Gap(Account Account, Period Without);
 
 public sealed record Imported(ImportCounts Counts, IReadOnlyDictionary<long, Placement> Placed);
 
-public sealed class Importer(TransactionStore transactions, RuleStore rules, BudgetStore budget)
+public sealed class Importer(
+    TransactionStore transactions, RuleStore rules, BudgetStore budget, BalanceStore balances)
 {
     public event Action? FileImported;
 
@@ -35,7 +36,7 @@ public sealed class Importer(TransactionStore transactions, RuleStore rules, Bud
             placed.Add(stored.Id, placement);
         }
 
-        foreach (var (id, placement) in transactions.PlaceForAccounts(lines))
+        foreach (var (id, placement) in transactions.PlaceForAccounts(lines, balances.BillsAccount))
             placed.Add(id, placement);
 
         return placed;

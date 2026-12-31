@@ -104,16 +104,7 @@ public sealed partial class AccountPurposePageTests : IDisposable
         var line = Line("Food", LineKind.Saving);
         TransferTwelveMonths(50m);
         Store.SetPurpose(_food, new AccountPurpose(_food, [line]), User);
-        Import(
-            Row(Joint, 12, 20, -88m, "NL00TEST0900000001", "Made Up Shop"),
-            Row(Joint, 12, 21, 88m, Food, "Food account"));
-        var payments = Store.Payments();
-        var shop = payments.Single(payment => payment.Transaction.CounterName == "Made Up Shop");
-        var back = payments.Single(payment => payment.Transaction.Amount == 88m);
-        Assert.NotNull(Store.SayWhatFor(
-            new Moved(new StoredTransaction(shop.Id, shop.AccountId, shop.Transaction),
-                [(new StoredTransaction(back.Id, back.AccountId, back.Transaction), _food)]),
-            new Placement.OnLines([(line, -88m)]), null, User));
+        MoveBack(line);
 
         var page = await Read(browser, $"/budget/regel/{line}");
 
@@ -328,6 +319,182 @@ public sealed partial class AccountPurposePageTests : IDisposable
 
         Assert.Single(Store.Unplaced());
         Assert.Single(_host.Services.GetRequiredService<OpenQuestions>().Questions());
+    }
+
+    [Fact]
+    public async Task An_account_that_becomes_the_account_for_bills_places_nothing_and_the_answer_can_be_taken_away()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        await Shops(browser, "all");
+        Store.ChangeAccount(_food, "Food account", AccountKind.Bills, "joint");
+
+        Import(Row(Food, 12, 28, -10m, "", "Made Up Shop aa"));
+        var page = await Read(browser, Page);
+
+        Assert.Single(Store.Unplaced());
+        Assert.Single(_host.Services.GetRequiredService<OpenQuestions>().Questions());
+        Assert.Contains("Food account was for Food.", page);
+        Assert.Contains("Take the answer away", page);
+
+        await Answer(browser, ("remove", "true"));
+
+        Assert.Empty(Store.Purposes());
+        Assert.Equal(3, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task The_preview_leaves_out_money_moved_back_for_a_payment_on_the_saving_line()
+    {
+        var browser = await Start();
+        var line = Line("Food", LineKind.Saving);
+        TransferTwelveMonths(50m);
+        MoveBack(line);
+
+        var preview = await Answer(browser, ("lines", $"{line}"));
+        var saved = await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        Assert.Contains("12 transfers, together € 600,00, will count on Food.", preview);
+        Assert.DoesNotContain("back", preview[preview.IndexOf("What changes for", StringComparison.Ordinal)..]
+            .Split("<details")[0]);
+        Assert.DoesNotContain("lowers it", saved);
+    }
+
+    [Fact]
+    public async Task Undo_of_a_shop_answer_unplaces_its_payments_and_removes_its_rule()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var saved = await Shop(browser, Store.Unplaced()[0].Id, "another", ("another", $"{household}"));
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Contains("Undone: the payments of Made Up Shop aa are not placed again.", undone);
+        Assert.Equal(2, Store.Unplaced().Count);
+        Assert.Empty(_host.Services.GetRequiredService<RuleStore>().All());
+    }
+
+    [Fact]
+    public async Task Undo_of_a_shop_answer_is_refused_when_a_payment_changed_after_it()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var first = Store.Unplaced()[0].Id;
+        var saved = await Shop(browser, first, "another", ("another", $"{household}"));
+        Store.Place(first, new Placement.Outside("made up"), new PlacedBy.Person(User));
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Contains("Not undone: somebody changed a payment of this answer after it. Nothing is changed.", undone);
+        Assert.Empty(Store.Unplaced());
+        Assert.Single(_host.Services.GetRequiredService<RuleStore>().All());
+    }
+
+    [Fact]
+    public async Task A_shop_that_is_not_in_the_budget_gets_a_rule_for_later_payments()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+
+        var saved = await Shop(browser, Store.Unplaced()[0].Id, "outside");
+        Import(Row(Food, 12, 28, -10m, "", "Made Up Shop aa"));
+
+        Assert.Contains("2 payments of Made Up Shop aa are not in the budget.", saved);
+        Assert.Empty(Store.Unplaced());
+        Assert.Equal(0m, Spent(line));
+        var rule = Assert.Single(_host.Services.GetRequiredService<RuleStore>().All());
+        Assert.Equal(new RuleTarget.Outside("Paid from Food account"), rule.Target);
+    }
+
+    [Fact]
+    public async Task An_import_counts_the_payments_that_wait_apart_from_the_questions()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        Store.SetPurpose(_food, new AccountPurpose(_food, [line]), User);
+        var csv = string.Join('\n',
+            "Rekeningnummer;Transactiedatum;Valutacode;CreditDebet;Bedrag;Tegenrekeningnummer;Tegenrekeninghouder;" +
+            "Betaalwijze;Omschrijving;Machtigingsnummer;Incassant ID;Referentie",
+            $"{Food};01-12-2026;EUR;Afschrijvingen;10,00;;Made Up Shop;Betaalautomaat;made up;;;C1",
+            $"{Food};02-12-2026;EUR;Afschrijvingen;11,00;;Made Up Shop;Betaalautomaat;made up;;;C2",
+            $"{Joint};03-12-2026;EUR;Afschrijvingen;12,00;;Made Up Bakery;Betaalautomaat;made up;;;C3");
+
+        var response = await TemporaryHost.Upload(browser, "/transacties/inlezen", csv);
+        var page = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.Contains("<summary>Questions: 1</summary>", page);
+        Assert.Contains("<summary>Waiting for one answer about an own account: 2</summary>", page);
+    }
+
+    [Fact]
+    public async Task The_question_counts_the_transfers_also_after_the_statement_of_the_account()
+    {
+        var browser = await Start();
+        Line("Food");
+        TransferTwelveMonths(500m);
+        Import(Row(Food, 1, 1, -10m, "", "Made Up Shop"));
+
+        var asked = await Read(browser, Page);
+
+        Assert.Contains("12 transfers so far.", asked);
+    }
+
+    [Fact]
+    public async Task An_old_undo_of_all_payments_leaves_a_newer_answer_alone()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var old = await Shops(browser, "all");
+        await Answer(browser, ("lines", $"{household}"), ("confirmed", "true"));
+        await Shops(browser, "all");
+
+        var undone = await Undo(browser, old);
+
+        Assert.Contains("Not undone: the answer for this account changed after it. Nothing is changed.", undone);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task The_same_lines_again_keep_the_payments_on_the_line()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        await Shops(browser, "all");
+
+        var again = await Answer(browser, ("lines", $"{line}"));
+
+        Assert.Contains("Nothing is changed: Food account is already for Food.", again);
+        Assert.Empty(Store.Unplaced());
+        Assert.Equal(ShopsAnswer.All, Store.Purposes().Single().Shops);
+    }
+
+    private void MoveBack(long line)
+    {
+        Import(
+            Row(Joint, 12, 20, -88m, "NL00TEST0900000001", "Made Up Shop"),
+            Row(Joint, 12, 21, 88m, Food, "Food account"));
+        var payments = Store.Payments();
+        var shop = payments.Single(payment => payment.Transaction.CounterName == "Made Up Shop");
+        var back = payments.Single(payment => payment.Transaction.Amount == 88m);
+        Assert.NotNull(Store.SayWhatFor(
+            new Moved(new StoredTransaction(shop.Id, shop.AccountId, shop.Transaction),
+                [(new StoredTransaction(back.Id, back.AccountId, back.Transaction), _food)]),
+            new Placement.OnLines([(line, -88m)]), null, User));
     }
 
     private decimal Spent(long line, int? month = null) => _host.Services.GetRequiredService<LinePayments>().Read()

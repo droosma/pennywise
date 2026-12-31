@@ -7,7 +7,7 @@ public sealed record LineBox(long Id, string Name, bool Chosen);
 
 public sealed record PurposeForm(Account Account, IReadOnlyList<LineBox> Fitting, IReadOnlyList<LineBox> Other);
 
-public sealed record AskedPurpose(PurposeForm Form, IReadOnlyList<Payment> Counting);
+public sealed record AskedPurpose(PurposeForm Form, IReadOnlyList<Payment> Transfers);
 
 public sealed record Preview(Account Account, IReadOnlyList<long> LineIds, IReadOnlyList<string> Text, IReadOnlyList<Payment> Counting);
 
@@ -36,26 +36,38 @@ public sealed partial class AccountsModel
 
     public IActionResult OnPostPurpose(long id, List<long> lines, bool saving, bool remove, bool confirmed)
     {
-        if (Purposeful(id) is not { } account)
+        var before = store.Purposes().FirstOrDefault(purpose => purpose.AccountId == id);
+        var found = remove && before is not null
+            ? store.Accounts().FirstOrDefault(account => account.Id == id)
+            : Purposeful(id);
+        if (found is not { } account)
             return Refuse("This account cannot have a budget line. Nothing is saved.", null);
 
-        var before = store.Purposes().FirstOrDefault(purpose => purpose.AccountId == id);
         var chosen = budget.Lines().Where(line => lines.Contains(line.Id) && line.Kind != LineKind.Refund).ToList();
         if (!remove && !saving && chosen.Count == 0)
             return Refuse($"Choose a budget line for {account.Name}, or Only for saving. Nothing is saved.", null);
 
         var after = remove ? null : new AccountPurpose(id, saving ? [] : chosen.Select(line => line.Id).Order().ToList());
-        var counting = AccountPurposes.Counting(store.Payments(), store.Accounts(), id);
         var names = AccountWords.And(chosen.OrderBy(line => line.Id).Select(line => line.Title).ToList());
+        if (before is not null && after is not null && before.LineIds.SequenceEqual(after.LineIds))
+        {
+            var already = after.LineIds.Count == 0 ? "only for saving" : $"for {names}";
+            return RedirectToPage(new
+            {
+                melding = notices.Add(new Notice([$"Nothing is changed: {account.Name} is already {already}."])),
+            });
+        }
+
         var ownStatement = AccountWords.OwnStatement(account.Name, AccountPurposes.OwnFrom(store.Payments(), id));
         if (after is { LineIds.Count: > 0 } && !confirmed)
         {
-            List<string> preview = [AccountWords.Counts(counting, names, saved: false)];
+            var counted = Counted(after);
+            List<string> preview = [AccountWords.Counts(counted, id, names, saved: false)];
             if (chosen.Count > 1)
                 preview.Add("Each transfer is divided over these lines by the budgeted amounts.");
             if (ownStatement is not null)
                 preview.Add(ownStatement);
-            Shown = new Preview(account, after.LineIds, preview, counting);
+            Shown = new Preview(account, after.LineIds, preview, counted);
             Read();
             return Page();
         }
@@ -67,7 +79,7 @@ public sealed partial class AccountsModel
         {
             null => $"Saved: {account.Name} is not for a budget line any more. Its transfers count on no line.",
             { LineIds.Count: 0 } => $"Saved: {account.Name} is only for saving. Nothing changes in the budget.",
-            _ => $"Saved: {account.Name} is for {names}. {AccountWords.Counts(counting, names, saved: true)}",
+            _ => $"Saved: {account.Name} is for {names}. {AccountWords.Counts(Counted(after), id, names, saved: true)}",
         };
         List<string> said = [text];
         if (after is { LineIds.Count: > 0 } && ownStatement is not null)
@@ -94,7 +106,8 @@ public sealed partial class AccountsModel
 
         var userId = CurrentUser.From(User)!.Id;
         var name = held.Account.Name;
-        store.AnswerShops(id, answer == "all" ? ShopsAnswer.All : ShopsAnswer.No, userId);
+        var answered = answer == "all" ? ShopsAnswer.All : ShopsAnswer.No;
+        store.AnswerShops(id, answered, userId);
         var placed = importer.PlaceUnplaced().Keys.Intersect(held.Payments.Select(payment => payment.Id)).Count();
         var lines = AccountWords.Lines(held.LineIds, budget.Lines());
         var text = answer == "all"
@@ -104,6 +117,10 @@ public sealed partial class AccountsModel
 
         return SavedWithUndo([text], () =>
         {
+            var now = store.Purposes().FirstOrDefault(purpose => purpose.AccountId == id);
+            if (now is null || now.Shops != answered || !now.LineIds.SequenceEqual(held.LineIds))
+                return "Not undone: the answer for this account changed after it. Nothing is changed.";
+
             store.AnswerShops(id, ShopsAnswer.Unanswered, userId);
             return $"Undone: Pennywise asks again about the payments of {name}.";
         });
@@ -173,6 +190,16 @@ public sealed partial class AccountsModel
         return RedirectToPage(new { melding = notices.Add(new Notice([undo()])) });
     }
 
+    private IReadOnlyList<Payment> Counted(AccountPurpose purpose)
+    {
+        var payments = store.Payments();
+        var accounts = store.Accounts();
+        var transfers = AccountPurposes.Counting(payments, accounts, purpose.AccountId).Select(payment => payment.Id).ToHashSet();
+        return AccountPurposes.Counted(payments, accounts, [purpose], budget.Lines(), balances.BillsAccount, store.Linked())
+            .Where(payment => transfers.Contains(payment.Id))
+            .ToList();
+    }
+
     private Account? Purposeful(long id) => store.Accounts().FirstOrDefault(account =>
         account.Id == id && AccountPurposes.CanHaveOne(account, balances.BillsAccount));
 
@@ -221,8 +248,15 @@ public sealed partial class AccountsModel
 
     public IReadOnlyList<string> PurposeLines(Account account, IReadOnlyList<Payment> payments)
     {
-        if (PurposeOf(account) is not { LineIds.Count: > 0 } purpose || !CanHaveLine(account))
+        if (PurposeOf(account) is not { LineIds.Count: > 0 } purpose)
             return [];
+
+        if (!CanHaveLine(account))
+            return
+            [
+                $"{account.Name} was for {Lines(purpose.LineIds)}. The joint account and the account for bills " +
+                    "cannot be for a budget line, so this answer does nothing now.",
+            ];
 
         List<string> text = [$"{account.Name} is for {Lines(purpose.LineIds)}."];
         if (AccountWords.OwnStatement(account.Name, AccountPurposes.OwnFrom(payments, account.Id)) is { } own)
@@ -238,7 +272,7 @@ public sealed partial class AccountsModel
         Held = open.Held();
         ToAsk = AccountPurposes.ToAsk(payments, accounts, _purposes, balances.BillsAccount)
             .Where(_ => _lines.Count > 0)
-            .Select(account => new AskedPurpose(FormFor(account), AccountPurposes.Counting(payments, accounts, account.Id)))
+            .Select(account => new AskedPurpose(FormFor(account), AccountPurposes.Transfers(payments, accounts, account.Id)))
             .ToList();
     }
 }
