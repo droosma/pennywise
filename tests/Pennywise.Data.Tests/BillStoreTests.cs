@@ -142,6 +142,36 @@ public sealed class BillStoreTests : IDisposable
     }
 
     [Fact]
+    public void Dividing_again_leaves_a_payment_that_another_rule_of_the_company_placed()
+    {
+        var first = Import("T1", "2026-02-01", -117m, mandate: "PACKAGE");
+        _store.SayWhatIsInIt(first, Three(41.20m), new DateOnly(2026, 1, 1), Sam);
+        _rules.Add(new Rule(0, Insurer, null, "HEALTH", null, false, new RuleTarget.Lines([AddLine("Health")])), Sam);
+        var health = Import("T2", "2026-03-01", -300m, mandate: "HEALTH");
+        PlaceByRule(health);
+        var before = Placed(health);
+
+        Assert.Equal(0, _store.DivideAgain(Insurer, _budget.Lines(), Sam));
+
+        Assert.Equal(before, Placed(health));
+    }
+
+    [Fact]
+    public void Dividing_again_leaves_a_payment_when_a_line_of_the_bill_is_stopped_on_its_date()
+    {
+        var guessed = Import("T1", "2026-03-01", -117m);
+        _store.Place(guessed, new Placement.OnLines([(_building, -117m)]), new PlacedBy.Person(Sam));
+        var earlier = Import("T2", "2026-02-01", -117m);
+        _store.SayWhatIsInIt(earlier, Three(41.20m), new DateOnly(2026, 1, 1), Sam);
+        _budget.StopLine(_liability, new DateOnly(2026, 3, 1), Sam);
+        var before = Placed(guessed);
+
+        Assert.Equal(0, _store.DivideAgain(Insurer, _budget.Lines(), Sam));
+
+        Assert.Equal(before, Placed(guessed));
+    }
+
+    [Fact]
     public void Dividing_again_divides_a_guess_by_hand_over_the_lines_of_the_bill()
     {
         var guessed = Import("T1", "2026-02-01", -117m);
@@ -178,6 +208,22 @@ public sealed class BillStoreTests : IDisposable
         Assert.StartsWith("Parts for every time cannot start after the date of this payment.", error.Message);
         Assert.Empty(_rules.Bills());
         Assert.Single(_store.Unplaced());
+    }
+
+    [Fact]
+    public void A_correction_cannot_start_before_the_parts_that_already_count_for_the_payment()
+    {
+        var payment = Import("T1", "2026-02-01", -117m);
+        _store.SayWhatIsInIt(payment, Three(41.20m), new DateOnly(2026, 2, 1), Sam);
+        var before = Placed(payment);
+
+        var error = Assert.Throws<ArgumentException>(
+            () => _store.SayWhatIsInIt(payment, Three(43.30m), new DateOnly(2026, 1, 1), Sam));
+
+        Assert.StartsWith(
+            "Parts from 1 February 2026 already count for this payment. Start on or after that date.", error.Message);
+        Assert.Single(_rules.Bills());
+        Assert.Equal(before, Placed(payment));
     }
 
     [Theory]
@@ -222,10 +268,10 @@ public sealed class BillStoreTests : IDisposable
         _store.Place(id, placement, new PlacedBy.Rule(rule!.Value));
     }
 
-    private long Import(string reference, string date, decimal amount, string counter = Insurer) =>
+    private long Import(string reference, string date, decimal amount, string counter = Insurer, string? mandate = null) =>
         _store.Import(
             [new BankTransaction(Account, reference, DateOnly.Parse(date), amount, counter, "Voorbeeld Insurer",
-                "Incasso", "Package", null, null)], "knab.csv", Sam).Added.Single().Id;
+                "Incasso", "Package", mandate, null)], "knab.csv", Sam).Added.Single().Id;
 
     private long AddLine(string name) => _budget.AddLine(
         new NewLine("joint", "Home", name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.Yearly, null)), Sam);

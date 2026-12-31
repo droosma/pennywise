@@ -306,6 +306,11 @@ public sealed class TransactionStore(Database database)
             if (from > payment.Date)
                 throw new ArgumentException(
                     "Parts for every time cannot start after the date of this payment.", nameof(from));
+            if (from is not null && Bills.For(party!, payment.Date, RuleStore.Bills(connection, transaction)) is { From: { } counting }
+                && from < counting)
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"Parts from {counting:d MMMM yyyy} already count for this payment. Start on or after that date."),
+                    nameof(from));
 
             Place(connection, transaction, transactionId,
                 Bills.Place(payment.Amount, new BillParts(0, party ?? "", parts, from)), new PlacedBy.Person(userId));
@@ -335,6 +340,8 @@ public sealed class TransactionStore(Database database)
             .SelectMany(bill => bill.Parts.Select(part => part.LineId))
             .ToHashSet();
         var placed = Parts(connection, transaction, null);
+        var own = ReadAccounts(connection, transaction);
+        var rules = RuleStore.All(connection, transaction);
         var divided = 0;
         foreach (var (id, _, payment) in Transactions(connection, transaction, ""))
         {
@@ -343,6 +350,8 @@ public sealed class TransactionStore(Database database)
                 || parts.Any(part => part.LineId is null && !part.Unknown)
                 || parts.Any(part => part.UserId is not null && part.LineId is { } line && !billed.Contains(line))
                 || !string.Equals(Bills.PartyKey(payment), partyKey, StringComparison.OrdinalIgnoreCase)
+                || (parts.Any(part => part.RuleId is not null) && !(Rules.Match(payment, own, rules) is RuleTarget.Bill matched
+                    && string.Equals(matched.PartyKey, partyKey, StringComparison.OrdinalIgnoreCase)))
                 || Bills.For(partyKey, payment.Date, known) is not { } bill
                 || Rules.Running(bill.Parts.Select(part => part.LineId).ToList(), lines, payment.Date) is null)
                 continue;
