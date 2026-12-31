@@ -32,6 +32,10 @@ public sealed record MadeRule(long Id, IReadOnlyList<ReplacedRule> Replaced);
 
 public sealed record Answered(MadeRule? Rule);
 
+public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IReadOnlyList<PlacedPart> After);
+
+public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed, MadeRule? Rule);
+
 public sealed class TransactionStore(Database database)
 {
     public event Action? Written;
@@ -81,6 +85,7 @@ public sealed class TransactionStore(Database database)
 
         SettlementStore.TakeApartAll(connection, transaction,
             "SELECT transaction_id FROM allocation WHERE other_account_id = $id", ("$id", id));
+        Execute(connection, transaction, "DELETE FROM paid_with WHERE account_id = $id", ("$id", id));
         Execute(connection, transaction, "DELETE FROM allocation WHERE transaction_id IN " +
             "(SELECT transaction_id FROM allocation WHERE other_account_id = $id)", ("$id", id));
         Execute(connection, transaction, "DELETE FROM rule WHERE other_account_id = $id", ("$id", id));
@@ -260,6 +265,84 @@ public sealed class TransactionStore(Database database)
             return answered;
         });
 
+    public IReadOnlyList<Linked> Linked()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT transaction_id, transfer_id, account_id FROM paid_with ORDER BY transaction_id, transfer_id");
+        using var reader = command.ExecuteReader();
+        var linked = new List<Linked>();
+        while (reader.Read())
+            linked.Add(new Linked(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)));
+
+        return linked;
+    }
+
+    public SaidFor? SayWhatFor(Moved moved, Placement? placement, Rule? rule, string userId) =>
+        Write<SaidFor?>((connection, transaction) =>
+        {
+            var id = moved.Payment.Id;
+            var ids = moved.Transfers.Select(transfer => transfer.Payment.Id).Prepend(id).ToList();
+            var before = ids.ToDictionary(one => one, one => Parts(connection, transaction, one)[one].ToList());
+            using (var known = Command(connection, transaction,
+                "SELECT count(*) FROM paid_with WHERE transaction_id = $id", ("$id", id)))
+            {
+                var waiting = moved.Earlier
+                    ? before[id] is [{ LineId: null, SettlementId: not null }]
+                    : before[id].Count == 0 && placement is not null;
+                if ((long)known.ExecuteScalar()! > 0 || !waiting)
+                    return null;
+            }
+
+            if (placement is not null)
+            {
+                foreach (var (transfer, account) in moved.Transfers)
+                {
+                    if (before[transfer.Id].Count == 0)
+                        Place(connection, transaction, transfer.Id, new Placement.Transfer(account), new PlacedBy.OwnAccount());
+                    else
+                        Execute(connection, transaction,
+                            "UPDATE allocation SET other_account_id = $account " +
+                            "WHERE transaction_id = $id AND line_id IS NULL AND outside_reason IS NULL " +
+                            "AND other_account_id IS NULL AND deposit_person IS NULL",
+                            ("$account", account), ("$id", transfer.Id));
+                }
+
+                Unplace(connection, transaction, id);
+                Place(connection, transaction, id, placement, new PlacedBy.Person(userId));
+            }
+
+            foreach (var (transfer, account) in moved.Transfers)
+                Insert(connection, transaction,
+                    "INSERT INTO paid_with(transaction_id, transfer_id, account_id, user_id, answered_at) " +
+                    "VALUES ($id, $transfer, $account, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+                    ("$id", id), ("$transfer", transfer.Id), ("$account", account), ("$user", userId));
+
+            var made = rule is null ? null : Replace(connection, transaction, rule, userId);
+            return new SaidFor(id, ids
+                .Select(one => new ChangedParts(one, before[one], Parts(connection, transaction, one)[one].ToList()))
+                .ToList(), made);
+        });
+
+    public bool TakeBack(SaidFor said) => Write((connection, transaction) =>
+    {
+        if (said.Changed.Any(one => !Parts(connection, transaction, one.Id)[one.Id].SequenceEqual(one.After)))
+            return false;
+
+        Execute(connection, transaction, "DELETE FROM paid_with WHERE transaction_id = $id", ("$id", said.PaymentId));
+        foreach (var one in said.Changed.Where(one => !one.Before.SequenceEqual(one.After)))
+        {
+            Unplace(connection, transaction, one.Id);
+            foreach (var part in one.Before)
+                Keep(connection, transaction, one.Id, part);
+        }
+
+        if (said.Rule is not null)
+            TakeBack(connection, transaction, said.Rule);
+
+        return true;
+    });
+
     public int? Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) => Write<int?>((connection, transaction) =>
     {
         if (!Unchanged(connection, transaction, asSaved))
@@ -268,9 +351,8 @@ public sealed class TransactionStore(Database database)
         foreach (var payment in asSaved)
         {
             SettlementStore.TakeApartAll(connection, transaction, "$id", ("$id", payment.Id));
-            using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id",
-                ("$id", payment.Id));
-            unplace.ExecuteNonQuery();
+            Unplace(connection, transaction, payment.Id);
+            Execute(connection, transaction, "DELETE FROM paid_with WHERE transaction_id = $id", ("$id", payment.Id));
         }
 
         return asSaved.Count + (rule is null ? 0 : TakeBack(connection, transaction, rule));
@@ -406,6 +488,9 @@ public sealed class TransactionStore(Database database)
     {
         SettlementStore.TakeApartAll(connection, transaction,
             "SELECT transaction_id FROM allocation WHERE placed_by_rule = $rule", ("$rule", ruleId));
+        Execute(connection, transaction,
+            "DELETE FROM paid_with WHERE transaction_id IN (SELECT transaction_id FROM allocation WHERE placed_by_rule = $rule)",
+            ("$rule", ruleId));
         using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
             ("$rule", ruleId));
         unplace.ExecuteNonQuery();
@@ -449,6 +534,19 @@ public sealed class TransactionStore(Database database)
                 ("$month", month is { } first ? Text(first) : null),
                 ("$open", placement is Placement.OnLines && part.LineId is null ? "unknown" : null));
     }
+
+    private static void Unplace(SqliteConnection connection, SqliteTransaction transaction, long transactionId) =>
+        Execute(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id", ("$id", transactionId));
+
+    private static void Keep(SqliteConnection connection, SqliteTransaction transaction, long transactionId, PlacedPart part) =>
+        Insert(connection, transaction,
+            "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
+            "placed_by_rule, settlement_id, deposit_person, deposit_month, open_reason) " +
+            "VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $settlement, $person, $month, $open)",
+            ("$id", transactionId), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
+            ("$other", part.OtherAccountId), ("$reason", part.Reason), ("$user", part.UserId), ("$rule", part.RuleId),
+            ("$settlement", part.SettlementId), ("$person", part.DepositPerson),
+            ("$month", part.DepositMonth is { } month ? Text(month) : null), ("$open", part.Unknown ? "unknown" : null));
 
     public Period? Stored(long accountId)
     {

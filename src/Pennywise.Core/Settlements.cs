@@ -13,7 +13,15 @@ public sealed record Advance(long Id, long PaymentId, string For, decimal Amount
     public decimal Difference => Settlements.Closes(Amount, Back) ? Amount - Back : 0;
 }
 
-public sealed record TogetherList(IReadOnlyList<Together> ToSettle, IReadOnlyList<Together> Bills);
+public sealed record Moved(
+    StoredTransaction Payment, IReadOnlyList<(StoredTransaction Payment, long AccountId)> Transfers, bool Earlier = false);
+
+public sealed record Linked(long PaymentId, long TransferId, long AccountId);
+
+public sealed record SettledGroup(PaidWith With, IReadOnlyList<long> Members);
+
+public sealed record TogetherList(
+    IReadOnlyList<Together> ToSettle, IReadOnlyList<Together> Bills, IReadOnlyList<Moved> Moved);
 
 public static partial class Settlements
 {
@@ -161,25 +169,44 @@ public static partial class Settlements
 
     public static TogetherList Propose(
         IReadOnlyList<Payment> payments, IReadOnlySet<long> settled, IReadOnlyList<Advance> advances,
-        IReadOnlyList<Account> own, long? billsAccount, IReadOnlySet<string> declined)
+        IReadOnlyList<Account> own, long? billsAccount, IReadOnlySet<string> declined,
+        IReadOnlyList<Linked>? linked = null)
     {
         var unplaced = payments.Where(payment => payment.Parts.Count == 0).Select(Stored).ToList();
         var waiting = unplaced.Select(payment => payment.Id).ToHashSet();
+        var byId = payments.ToDictionary(payment => payment.Id);
+        var links = (linked ?? []).GroupBy(link => link.TransferId).ToList();
+        var partly = links
+            .Where(link => !Closes(
+                Math.Abs(byId[link.Key].Transaction.Amount),
+                link.Sum(one => Math.Abs(byId[one.PaymentId].Transaction.Amount))))
+            .ToList();
+        var again = partly.SelectMany(link => link.Select(one => one.PaymentId).Append(link.Key)).ToHashSet();
+        var used = links.Select(link => link.Key).Except(partly.Select(link => link.Key)).ToHashSet();
         var recognised = payments
-            .Where(payment => payment.Parts is [{ OtherAccountId: not null, UserId: null, RuleId: null, SettlementId: null }]
-                && !settled.Contains(payment.Id))
+            .Where(payment => payment.Parts.Count > 0 && (again.Contains(payment.Id)
+                || (payment.Parts is [{ OtherAccountId: not null, UserId: null, RuleId: null, SettlementId: null }]
+                    && !settled.Contains(payment.Id) && !used.Contains(payment.Id))))
             .Select(Stored);
         var repaid = Repayments(advances, payments.Select(Stored).ToList(), unplaced, own, declined);
-        var used = repaid.SelectMany(together => together.Others).Select(other => other.Id).ToHashSet();
-        var free = unplaced.Concat(recognised).Where(payment => !used.Contains(payment.Id)).ToList();
+        var back = repaid.SelectMany(together => together.Others).Select(other => other.Id).ToHashSet();
+        var free = unplaced.Concat(recognised).Where(payment => !back.Contains(payment.Id)).ToList();
         var suggested = Suggest(free, own, billsAccount, declined);
+        var moved = suggested.Where(IsMoved).ToList();
 
         return new TogetherList(
-            repaid.Concat(suggested.Where(Places)).ToList(),
+            repaid.Concat(suggested.Where(together => !IsMoved(together) && Places(together))).ToList(),
             suggested
                 .Where(together => together.With == PaidWith.FromBills && !Places(together)
                     && Members(together.Payment, together.Others).Any(waiting.Contains))
-                .ToList());
+                .ToList(),
+            moved.SelectMany(Asked).Where(one => waiting.Contains(one.Payment.Id)).ToList());
+
+        bool IsMoved(Together together) =>
+            together.With != PaidWith.FromBills
+            && together.Others.Prepend(together.Payment).Any(member => OwnCounter(member, own) is not null);
+
+        IEnumerable<Moved> Asked(Together together) => Split(together.Others.Prepend(together.Payment), own);
 
         bool Places(Together together)
         {
@@ -194,6 +221,44 @@ public static partial class Settlements
         }
 
         static StoredTransaction Stored(Payment payment) => new(payment.Id, payment.AccountId, payment.Transaction);
+    }
+
+    public static IReadOnlyList<Moved> Earlier(
+        IReadOnlyList<SettledGroup> groups, IReadOnlyList<Payment> payments, IReadOnlyList<Account> own,
+        IReadOnlyList<Linked> linked)
+    {
+        var byId = payments.ToDictionary(payment => payment.Id);
+        var answered = linked.Select(link => link.PaymentId).ToHashSet();
+        return groups
+            .Where(group => group.With is not PaidWith.FromBills)
+            .SelectMany(group => Split(
+                group.Members.Select(id => byId[id])
+                    .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction)),
+                own))
+            .Where(one => !answered.Contains(one.Payment.Id))
+            .DistinctBy(one => one.Payment.Id)
+            .Select(one => one with { Earlier = true })
+            .OrderBy(one => one.Payment.Transaction.Date)
+            .ThenBy(one => one.Payment.Id)
+            .ToList();
+    }
+
+    private static IEnumerable<Moved> Split(IEnumerable<StoredTransaction> members, IReadOnlyList<Account> own)
+    {
+        var all = members.OrderBy(member => member.Transaction.Date).ThenBy(member => member.Id).ToList();
+        var transfers = all
+            .Where(member => OwnCounter(member, own) is not null)
+            .Select(member => (member, OwnCounter(member, own)!.Value))
+            .ToList();
+        return transfers.Count == 0
+            ? []
+            : all.Where(member => OwnCounter(member, own) is null).Select(member => new Moved(member, transfers));
+    }
+
+    private static long? OwnCounter(StoredTransaction row, IReadOnlyList<Account> own)
+    {
+        var number = Account.Normalize(row.Transaction.CounterAccount);
+        return own.FirstOrDefault(account => account.Id != row.AccountId && Account.Normalize(account.Number) == number)?.Id;
     }
 
     public static string Key(Together together) => Key(together.With, together.Payment, together.Others);

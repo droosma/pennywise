@@ -6,7 +6,7 @@
         ? $"{Dutch.Euro(-costs.OwnCosts)} more came back than was paid"
         : Dutch.Euro(costs.OwnCosts);
 }
-<div class="row"><span>Paid</span>@Amount(Dutch.Euro(costs.Paid))</div>
+<div class="row"><span>@(costs.Kind == Pennywise.Core.LineKind.Saving ? "Used" : "Paid")</span>@Amount(Dutch.Euro(costs.Paid))</div>
 @if (costs.CameBack != 0)
 {
 <div class="row"><span>Came back</span>@Amount(Dutch.Euro(costs.CameBack))</div>

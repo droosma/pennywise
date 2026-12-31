@@ -31,6 +31,22 @@ public sealed class PlaceModel(
     public Payment Payment => _payment;
 
     public bool OwnAccount => _ownAccount;
+    public string? PaidWith
+    {
+        get
+        {
+            var accounts = Store.Linked()
+                .Where(link => link.PaymentId == _payment.Id)
+                .Select(link => Words.Account(link.AccountId))
+                .Distinct()
+                .ToList();
+            if (accounts.Count == 0 || !_payment.Parts.Any(part => part.LineId is not null))
+                return null;
+
+            var named = string.Join(" and ", accounts);
+            return _payment.Transaction.Amount < 0 ? $"Paid with money from {named}" : $"Moved to {named}";
+        }
+    }
 
     public override string? Seen => string.Join(';', _payment.Parts);
 

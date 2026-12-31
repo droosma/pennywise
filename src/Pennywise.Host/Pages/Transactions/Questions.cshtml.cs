@@ -143,6 +143,9 @@ public sealed class QuestionsModel(
         return Core.Questions.Group(open.Unplaced().Where(payment => payment.Id == id)) is [var alone] ? alone : null;
     }
 
+    public bool MovedBetweenAccounts(Question question) =>
+        _together.Moved.Any(moved => Holds(question, moved.Payment.Id));
+
     private Together? PairOf(Question question) => _together.ToSettle.FirstOrDefault(together =>
         TogetherWords.Payments(together).Any(payment => Holds(question, payment.Id)));
 

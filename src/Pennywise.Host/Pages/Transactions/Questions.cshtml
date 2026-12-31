@@ -112,6 +112,10 @@ var words = Model.PairWords;
 </ul>
 </section>
 }
+@if (!active.Unsaved && active.Change is null && Model.MovedBetweenAccounts(active.Question))
+{
+<p class="notice">This money moved between your accounts. <a href="/transacties/samen">Say what it was for beside that transfer</a></p>
+}
 <section class="question" id="@(active.Change is null ? null : "split")">
 <partial name="_PaidFor" model="(Model.Words.Naming, active.Question)" />
 @if (active.Change is null && active.Question.Latest.Transaction.Amount < 0 && Model.OwnAccountNumber(active.Question) is null)

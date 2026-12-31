@@ -114,7 +114,21 @@ A question about money of a person of the household that comes in on the joint a
 
 ## Payments that belong together
 
-The same page asks about money that was paid back, paid from your savings or passed on. Nothing is chosen beforehand. Select `Yes` or `No` for each group. The answer is saved at once and stays on the page with `Undo` until you open the page again. `No` makes the payments questions. When somebody else answered a group first, the page says so and changes nothing.
+The same page asks about money that was paid back or passed on. Nothing is chosen beforehand. Select `Yes` or `No` for each group. The answer is saved at once and stays on the page with `Undo` until you open the page again. `No` makes the payments questions. When somebody else answered a group first, the page says so and changes nothing.
+
+### Money moved between your accounts
+
+A transfer between your own accounts says where money is, never what it was for. Under `Moved between your accounts`, Pennywise shows a payment beside the transfer that goes with it, for example a vet and the same amount from your savings, or money from an employer that you moved to your savings the next days. There is no `Yes` or `No`. You answer `What was it for?` with one button:
+
+- one of at most three budget lines that fit best, or any line under `Another line` (type to find it);
+- `Monthly deposit of <person>`, for money that came in on the joint account;
+- `Not in the budget`.
+
+With a budget line, the payment counts on that line like any other payment, and money that came in lowers what was spent on it. The transfer is in no line. The page of the payment says `Paid with money from <account>` or `Moved to <account>`. With `Do this by itself next time`, the next payment to this party gets the line. `Undo` takes back the answer. Without an answer, the payment stays on this page and is not outside the budget.
+
+If you answered such a pair before, with `Yes`, the page asks once more under `What was this for?`. `Not in the budget` keeps it as it is. Nothing changes until you answer.
+
+Money from the savings account for bills that pays a bill works as before: the bill is an ordinary question.
 
 A payment of one of these groups is not a question until you answer the group. When you open it as a question, the group is on top with `Yes` and `No`.
 

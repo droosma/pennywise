@@ -31,6 +31,22 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
         };
     }
 
+    public static IReadOnlyList<StoredTransaction> Payments(Moved moved) =>
+        moved.Transfers.Select(transfer => transfer.Payment).Prepend(moved.Payment)
+            .OrderBy(payment => payment.Transaction.Date)
+            .ThenBy(payment => payment.Id)
+            .ToList();
+
+    public string Accounts(Moved moved) =>
+        string.Join(" and ", moved.Transfers.Select(transfer => NameOf(transfer.AccountId)).Distinct());
+
+    public string Outside(Moved moved) =>
+        $"{(moved.Payment.Transaction.Amount < 0 ? "Paid from" : "Moved to")} {Accounts(moved)}";
+
+    public string Sentence(Moved moved) =>
+        $"{Who(moved.Payment)} {Dutch.Euro(Math.Abs(moved.Payment.Transaction.Amount))}, " +
+        $"{(moved.Payment.Transaction.Amount < 0 ? "paid with money from" : "moved to")} {Accounts(moved)}";
+
     public string? Difference(Together together)
     {
         var account = NameOf(together.Payment.AccountId);

@@ -11,13 +11,14 @@ public sealed record PersonDeposits(string Person, IReadOnlyList<FoundDeposit> D
 }
 
 public sealed record Proposed(IReadOnlyList<Together> ToSettle, IReadOnlyList<Together> Bills,
-    IReadOnlyList<PersonDeposits> Deposits)
+    IReadOnlyList<PersonDeposits> Deposits, IReadOnlyList<Moved> Moved, IReadOnlyList<Moved> Earlier)
 {
-    public int Count => ToSettle.Count + Deposits.Count;
+    public int Count => ToSettle.Count + Deposits.Count + Moved.Count + Earlier.Count;
 
     public IEnumerable<long> Payments => ToSettle
         .SelectMany(together => together.Others.Prepend(together.Payment))
         .Concat(Deposits.SelectMany(person => person.Deposits).Select(deposit => deposit.Payment))
+        .Concat(Moved.SelectMany(moved => moved.Transfers.Select(transfer => transfer.Payment).Prepend(moved.Payment)))
         .Select(payment => payment.Id);
 
     public IReadOnlyList<PaidDeposit> Arrived(IReadOnlyList<PaidDeposit> paid)
@@ -38,8 +39,10 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
         var payments = transactions.Payments();
         var advances = settlements.Open();
         var declined = settlements.Declined();
+        var accounts = transactions.Accounts();
+        var linked = transactions.Linked();
         var list = Settlements.Propose(
-            payments, settlements.Members(), advances, transactions.Accounts(), balances.BillsAccount, declined);
+            payments, settlements.Members(), advances, accounts, balances.BillsAccount, declined, linked);
 
         var paidFor = advances.Select(advance => advance.PaymentId).ToHashSet();
         var repaid = list.ToSettle
@@ -60,7 +63,9 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
                 .OrderBy(person => person.Key, StringComparer.Ordinal)
                 .Select(person => new PersonDeposits(person.Key, person
                     .OrderBy(deposit => deposit.Month).ThenBy(deposit => deposit.Payment.Id).ToList()))
-                .ToList());
+                .ToList(),
+            list.Moved.Where(moved => !deposited.Contains(moved.Payment.Id)).ToList(),
+            Settlements.Earlier(settlements.Answered(), payments, accounts, linked));
 
         bool Free(Together together) =>
             !together.Others.Prepend(together.Payment).Any(payment => deposited.Contains(payment.Id));

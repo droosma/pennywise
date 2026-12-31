@@ -88,6 +88,25 @@ public sealed class SettlementStore(Database database)
         return members;
     }
 
+    public IReadOnlyList<SettledGroup> Answered()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT s.id, s.kind, m.transaction_id FROM settlement s JOIN (" +
+            "SELECT settlement_id, transaction_id FROM allocation WHERE settlement_id IS NOT NULL " +
+            "UNION SELECT settlement_id, transaction_id FROM settlement_member) m ON m.settlement_id = s.id " +
+            "WHERE s.kind <> $paidFor AND s.advance_id IS NULL ORDER BY s.id, m.transaction_id",
+            ("$paidFor", PaidForKind));
+        using var reader = command.ExecuteReader();
+        var rows = new List<(long Id, PaidWith With, long Member)>();
+        while (reader.Read())
+            rows.Add((reader.GetInt64(0), Enum.Parse<PaidWith>(reader.GetString(1)), reader.GetInt64(2)));
+
+        return rows.GroupBy(row => (row.Id, row.With))
+            .Select(group => new SettledGroup(group.Key.With, group.Select(row => row.Member).ToList()))
+            .ToList();
+    }
+
     public IReadOnlyList<long> Behind(long advanceId)
     {
         using var connection = database.Open();

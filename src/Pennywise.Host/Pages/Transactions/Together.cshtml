@@ -10,7 +10,7 @@
     var questions = visit.Guesses.Count(guess => Model.Open(guess).Count > 0);
     var shown = new HashSet<long>();
     var sections = visit.Guesses.Select((guess, index) => (guess, index))
-        .GroupBy(item => item.guess.Group?.With);
+        .GroupBy(item => Section(item.guess));
 }
 <div class="sheet">
 <div class="head"><div><h1>Do these belong together?</h1>
@@ -28,21 +28,26 @@
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @foreach (var section in sections)
 {
-    var (heading, yes) = section.Key switch
+    var (heading, intro) = section.Key switch
     {
-        null => ("Monthly deposit", "it counts as what this person had to deposit."),
-        PaidWith.PaidBack => ("Paid back", "both stay out of the budget."),
-        PaidWith.FromPot => ("Paid from your savings", "the pot paid it, not the budget."),
-        PaidWith.PassedOn => ("Passed on", "it only came through the joint account."),
-        _ => ($"Paid with money from {Model.Words.NameOf(section.First().guess.Group!.AccountId)}", "the transfer is placed, and the bill still gets its budget line."),
+        "earlier" => ("What was this for?", "You said before that these were paid from your savings or passed on. Nothing changes until you answer."),
+        "deposit" => ("Monthly deposit", "Yes: it counts as what this person had to deposit."),
+        "back" => ("Paid back", "Yes: both stay out of the budget."),
+        "moved" => ("Moved between your accounts", "The transfer is clear. What was the other payment for?"),
+        "on" => ("Passed on", "Yes: it only came through the joint account."),
+        _ => ($"Paid with money from {Model.Words.NameOf(section.First().guess.Group!.AccountId)}", "Yes: the transfer is placed, and the bill still gets its budget line."),
     };
 <section class="pairs">
 <h2>@heading</h2>
-<p class="muted">Yes: @yes</p>
+<p class="muted">@intro</p>
 <ul>
 @foreach (var (guess, index) in section)
 {
-    if (guess.Group is { } together)
+    if (guess.Moved is { } moved)
+    {
+        await For(guess, moved, index);
+    }
+    else if (guess.Group is { } together)
     {
         await Group(guess, together, index);
     }
@@ -79,8 +84,79 @@
 </details>
 }
 </div>
+<script src="/moved.js" defer></script>
 
 @{
+    async Task For(Guess guess, Moved moved, int index)
+    {
+        var names = Model.Words.Sentence(moved);
+        if (visit.AnswerFor(guess, moved.Payment.Id) is { } answer)
+        {
+<li class="pair done" id="q@(index)" tabindex="-1">
+@{ Problem(guess); }
+<p><span aria-hidden="true">✓</span> <bdi>@names</bdi>: @answer.Meaning</p>
+@{ await Undo(answer, names); }
+</li>
+        }
+        else if (Model.Open(guess).Count == 0)
+        {
+<li class="pair done" id="q@(index)" tabindex="-1">
+<p role="status"><bdi>@names</bdi>: answered already. Nothing is changed.</p>
+</li>
+        }
+        else
+        {
+            var payments = TogetherWords.Payments(moved);
+            var ask = Model.AskFor(moved);
+<li class="pair moved" id="q@(index)" tabindex="-1">
+<div class="pays">
+@{ Problem(guess); Rows(payments); await Bank(payments); }
+</div>
+<form class="for" method="post" asp-page-handler="For" aria-label="@names: what was it for?">
+<input type="hidden" name="visit" value="@Model.VisitKey">
+<input type="hidden" name="item" value="@guess.Key">
+<p><strong>What was it for?</strong></p>
+@foreach (var button in ask.Best)
+{
+    Line(button);
+}
+@foreach (var person in ask.Deposits)
+{
+<button class="plain" name="choice" value="deposit:@person">Monthly deposit of <bdi>@person</bdi></button>
+}
+<details class="other">
+<summary>Another line</summary>
+@if (ask.All.Count == 0)
+{
+<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
+}
+else
+{
+<label hidden><input class="find" type="text" placeholder="Type to find it" aria-label="Find a budget line" autocomplete="off"></label>
+<div class="all">
+@foreach (var button in ask.All)
+{
+    Line(button);
+}
+</div>
+<p class="none muted" hidden>No line has that name.</p>
+}
+</details>
+<button class="plain" name="choice" value="outside">Not in the budget</button>
+@if (ask.Always is { } always)
+{
+<label class="next"><input type="checkbox" name="always" value="true" checked="@always"> Do this by itself next time</label>
+}
+</form>
+</li>
+        }
+    }
+
+    void Line(LineButton button)
+    {
+<button class="plain line" name="choice" value="@button.Value" data-find="@button.Find">@button.Name<small class="muted">@button.Where</small></button>
+    }
+
     async Task Group(Guess guess, Together together, int index)
     {
         var names = Model.Words.Names(together);
@@ -259,6 +335,15 @@ else
 }
 
 @functions {
+    static string Section(Guess guess) => guess.Moved is { } moved ? moved.Earlier ? "earlier" : "moved"
+        : guess.Group?.With switch
+        {
+            null => "deposit",
+            PaidWith.PaidBack => "back",
+            PaidWith.PassedOn => "on",
+            _ => "bills",
+        };
+
     static IHtmlContent Signed(decimal amount) =>
         new Microsoft.AspNetCore.Html.HtmlContentBuilder()
             .Append(amount < 0 ? "− " : "+ ")
