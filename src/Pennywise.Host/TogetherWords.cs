@@ -40,6 +40,8 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
     public string Accounts(Moved moved) =>
         string.Join(" and ", moved.Transfers.Select(transfer => NameOf(transfer.AccountId)).Distinct());
 
+    public string OutsideAlways => "Not in the budget";
+
     public string Outside(Moved moved) =>
         $"{(moved.Payment.Transaction.Amount < 0 ? "Paid from" : "Moved to")} {Accounts(moved)}";
 

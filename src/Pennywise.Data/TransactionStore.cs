@@ -300,8 +300,7 @@ public sealed class TransactionStore(Database database)
             var was = moved.Transfers.ToDictionary(
                 transfer => transfer.Payment.Id,
                 transfer => TransferWas(connection, transaction, transfer.Payment.Id)
-                    ?? (placement is null ? null
-                        : before[transfer.Payment.Id] is [] ? WasUnplaced
+                    ?? (before[transfer.Payment.Id] is [] ? WasUnplaced
                         : before[transfer.Payment.Id].Any(IsBare) ? WasWithoutAccount
                         : null));
 
@@ -338,8 +337,15 @@ public sealed class TransactionStore(Database database)
 
     public bool TakeBack(SaidFor said) => Write((connection, transaction) =>
     {
-        if (said.Changed.Any(one => !Parts(connection, transaction, one.Id)[one.Id].SequenceEqual(one.After)))
-            return false;
+        var paidFrom = PaidFrom(connection, transaction, said.PaymentId);
+        foreach (var one in said.Changed)
+        {
+            var now = Parts(connection, transaction, one.Id)[one.Id].ToList();
+            var account = paidFrom.GetValueOrDefault(one.Id);
+            if (!now.SequenceEqual(one.After) && !now.SequenceEqual(one.After.Select(part =>
+                    account is not null && IsBare(part) ? part with { OtherAccountId = account } : part)))
+                return false;
+        }
 
         var transfers = said.Changed.Where(one => one.Id != said.PaymentId)
             .Select(one => (one.Id, Was: TransferWas(connection, transaction, one.Id)))
@@ -375,6 +381,18 @@ public sealed class TransactionStore(Database database)
 
     private static bool IsBare(PlacedPart part) =>
         part is { LineId: null, Reason: null, OtherAccountId: null, DepositPerson: null };
+
+    private static Dictionary<long, long?> PaidFrom(SqliteConnection connection, SqliteTransaction transaction, long paymentId)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT transfer_id, account_id FROM paid_with WHERE transaction_id = $id", ("$id", paymentId));
+        using var reader = command.ExecuteReader();
+        var accounts = new Dictionary<long, long?>();
+        while (reader.Read())
+            accounts.Add(reader.GetInt64(0), reader.GetInt64(1));
+
+        return accounts;
+    }
 
     private static string? TransferWas(SqliteConnection connection, SqliteTransaction transaction, long transferId)
     {
