@@ -133,6 +133,57 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_second_undo_of_the_same_month_changes_nothing()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        var one = await TogetherForms.No(browser, TogetherForms.Ask(await Get(browser, Together), "Kim, March"));
+        var rest = await TogetherForms.Yes(browser, TogetherForms.Ask(one, "Kim: 11 deposits"));
+        await TogetherForms.Undo(browser, rest, "Kim, April");
+
+        var twice = await TogetherForms.Undo(browser, rest, "Kim, April");
+
+        Assert.Equal(2, Store.Unplaced().Count);
+        Assert.Equal("Kim, April", Assert.Single(TogetherForms.Asks(twice), ask => ask.Month is not null).Label);
+        Assert.Contains("aria-label=\"Undo Kim, May\"", twice);
+    }
+
+    [Theory]
+    [InlineData("yes", "monthly deposit")]
+    [InlineData("no", "back to the questions")]
+    public async Task A_second_click_on_the_answer_for_all_months_shows_no_alert(string answer, string meaning)
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        var all = TogetherForms.Ask(await Get(browser, Together), "Kim: 12");
+        Task<string> Click() => answer == "yes" ? TogetherForms.Yes(browser, all) : TogetherForms.No(browser, all);
+        await Click();
+
+        var twice = await Click();
+
+        Assert.Contains($"<bdi>Kim, 12 months: {meaning}</bdi>", twice);
+        Assert.DoesNotContain("role=\"alert\"", twice);
+    }
+
+    [Fact]
+    public async Task A_month_that_another_window_answered_first_says_so()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        var march = TogetherForms.Ask(await Get(browser, Together), "Kim, March");
+        await TogetherForms.No(browser, TogetherForms.Ask(await Get(browser, Together), "Kim, March"));
+
+        var response = await TemporaryHost.Submit(browser, Together, $"{Together}?handler=Answer",
+            ("visit", march.Visit), ("item", march.Item), ("answer", "yes"), ("month", march.Month!));
+
+        Assert.Equal($"{Together}?bezoek={march.Visit}#q0", response.Headers.Location!.ToString());
+        var late = await Follow(browser, response);
+
+        Assert.Equal(12, Store.Unplaced().Count);
+        Assert.Contains("<p role=\"alert\"><strong>Nothing is saved: March was answered already.</strong></p>", late);
+    }
+
+    [Fact]
     public async Task A_person_with_a_no_is_not_listed_again()
     {
         var browser = await SignedIn();

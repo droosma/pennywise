@@ -260,6 +260,7 @@ input.n { font-weight: 650; }
 .yn { display: flex; gap: 10px; justify-content: flex-end; } .yn button { min-width: 4.5rem; min-height: 44px; }
 .pair.done { color: var(--muted); padding: 4px 0; } .pair.done p { margin: 0; }
 .pair.done > form { grid-column: -2; justify-self: end; }
+.pair.done > [role=alert] { grid-column: 1 / -1; }
 .pair:has(details[open] > .each) { align-items: start; }
 .undo { justify-self: end; min-height: 44px; padding: 0 8px; border: 0; background: none; color: inherit; font-weight: 400; text-decoration: underline; cursor: pointer; }
 .more > summary, .quiet > summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; color: var(--muted); font-size: .875rem; text-decoration: underline; }
@@ -269,4 +270,8 @@ input.n { font-weight: 650; }
   .pair { grid-template-columns: minmax(0, 1fr); } .pair.done { grid-template-columns: minmax(0, 1fr) auto; }
   .pair .r { grid-template-columns: minmax(0, 1fr) 4rem 7.5rem; gap: 0 8px; } .pair > .yn button { flex: 1; }
   .each li { grid-template-columns: minmax(0, 1fr) 5.5rem auto; gap: 8px; } .each .yn { gap: 6px; } .each .yn button { min-width: 3.25rem; padding-inline: 8px; }
+  .pair:has(details[open] > .each) > .pays { display: contents; }
+  .pair:has(details[open] > .each) .more { justify-self: start; }
+  .pair:has(details[open] > .each) > .pays > :is(.r, [role=alert]) { order: -2; }
+  .pair:has(details[open] > .each) > .yn { order: -1; }
 }
