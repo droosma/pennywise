@@ -37,6 +37,7 @@
 @await Html.PartialAsync("_Result", result)
 }
 </div>
+@await Html.PartialAsync("_RowSums", Model.Sums.ToList())
 <section>
 <h2>What is not counted</h2>
 <ul>

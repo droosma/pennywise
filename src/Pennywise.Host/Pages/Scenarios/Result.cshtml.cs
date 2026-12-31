@@ -13,7 +13,12 @@ public sealed record ResultLine(long Id, string Name, Monthly Total);
 public sealed record ResultGroup(string Owner, string Name, Monthly Total, IReadOnlyList<ResultLine> Lines);
 
 public sealed record ResultPhase(DateOnly From, string Label, IReadOnlyList<(string Owner, Monthly Total)> Incomes, Monthly Income,
-    IReadOnlyList<ResultGroup> Groups, Monthly Costs, Monthly Left, IReadOnlyList<PersonShare> Shares);
+    IReadOnlyList<ResultGroup> Groups, Monthly Costs, Monthly Left, IReadOnlyList<PersonShare> Shares)
+{
+    public IEnumerable<RowSum> Sums => Groups
+        .Select(group => group.Total.Sum(group.Lines.Select(line => line.Total).ToList()))
+        .Append(Costs.Sum(Groups.Select(group => group.Total).ToList()));
+}
 
 public sealed record ResultCut(long LineId, string Group, string Name, decimal SavesPerMonth, string Longer);
 
@@ -47,6 +52,7 @@ public sealed class ResultModel(ScenarioStore store, BudgetStore budget, Reserve
 {
     public long Id { get; private set; }
     public IReadOnlyList<ScenarioResult> Results { get; private set; } = [];
+    public IEnumerable<RowSum> Sums => Results.SelectMany(result => result.Phases).SelectMany(phase => phase.Sums);
     public IReadOnlyList<Scenario> Others { get; private set; } = [];
     public long? With { get; private set; }
     public bool NoLines { get; private set; }

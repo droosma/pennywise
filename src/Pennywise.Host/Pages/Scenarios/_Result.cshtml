@@ -42,11 +42,9 @@ foreach (var group in owners)
 {
 <div class="r part"><span class="name"><a href="/budget/regel/@line.Id">@line.Name</a></span>@{ Sums(line.Total, false); }</div>
 }
-@{ Rounding(group.Total.Rounding(group.Lines.Select(line => line.Total).ToList()), "part"); }
 </details>
 }
 }
-@{ Rounding(phase.Costs.Rounding(phase.Groups.Select(group => group.Total).ToList()), "leaf"); }
 <div class="r leaf total-row"><span class="name">Costs</span>@{ Sums(phase.Costs, false); }</div>
 <div class="r leaf total-row left"><span class="name">Left or short per month</span>@{ Sums(phase.Left, true); }</div>
 <h4>Share in the joint costs</h4>
@@ -137,14 +135,6 @@ var below = Runways.IsBelow(month.Left, scenario.Savings);
         else
         {
 <span class="n">@Dutch.Amount(share.PerMonth)<span class="percent muted">@Dutch.Percent(share.Fraction)</span></span>
-        }
-    }
-
-    void Rounding(Monthly amounts, string level)
-    {
-        if (amounts.Now != 0 || amounts.Then != 0)
-        {
-<div class="r @level"><span class="name">Rounding difference</span>@{ Sums(amounts, false); }</div>
         }
     }
 }

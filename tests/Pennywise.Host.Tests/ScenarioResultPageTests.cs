@@ -48,6 +48,23 @@ public sealed partial class ScenarioResultPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Amounts_that_do_not_add_up_in_cents_get_one_line_below_both_scenarios()
+    {
+        var browser = await SignedIn();
+        foreach (var name in new[] { "Insurance", "Tax", "Service" })
+            Budget.AddLine(new NewLine("joint", "Home", name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.Yearly, null)), User);
+        var id = Scenario(1000m, 0m);
+        var other = Store.Add("Other", January, User);
+
+        var page = await Page(browser, id, $"?met={other}");
+
+        Assert.Equal(["€ 25,00", "€ 25,00"], Summary(page, "Home"));
+        Assert.DoesNotContain("Rounding difference", page);
+        Assert.DoesNotContain("a fault in Pennywise", page);
+        Assert.Single(Regex.Matches(page, "Rows are rounded to the cent, the total is exact."));
+    }
+
+    [Fact]
     public async Task No_savings_and_a_shortage_is_said_from_the_first_month()
     {
         var browser = await SignedIn();
