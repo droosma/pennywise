@@ -43,12 +43,22 @@ public static class BalanceWords
                 .Select(gap => $"no payments from {Short(gap.First, end)} to {Short(gap.Last, end)}"));
         }
 
-        if (words.Count == 0 && now.Coverage.Cover != StatementCover.Whole)
-            words.Add(now.From.Date < end
-                ? $"transfers only since {Short(now.From.Date, end)}"
-                : $"transfers only, counted back from {Short(now.From.Date, end)}");
+        var unsaid = words.Count == 0 || now.From.Date > end;
+        if (year is { HasYear: true, Start: { } start } && start.Coverage.Cover != StatementCover.Whole
+            && (start.From.Date != before.AddDays(1) || start.Transfers.Count > 0))
+            words.Add($"1 January: {Transfers(start, before, end)}");
+        if (unsaid && now.Coverage.Cover != StatementCover.Whole)
+            words.Add(Transfers(now, end, end));
 
         return words;
+    }
+
+    private static string Transfers(CountedBalance balance, DateOnly on, DateOnly end)
+    {
+        var only = balance.Coverage.Cover == StatementCover.None ? "transfers only" : "in part transfers only";
+        var from = Short(balance.From.Date, end);
+
+        return balance.From.Date < on ? $"{only} since {from}" : $"{only}, counted back from {from}";
     }
 
     private static string Short(DateOnly date, DateOnly end) =>

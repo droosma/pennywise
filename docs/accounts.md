@@ -11,7 +11,7 @@ An account has a year only when its payments are known from 1 January until the 
 
 The large number and the row `Together` add up only these accounts. Each other account shows only the balance now, with `payments not known` and, for an account that can be imported, `Import`. The row `Not in the year` adds up these balances.
 
-The row of an account says when a part of its amount comes from transfers only, for example `payments from 1 March`, `statement until 27 November` or `transfers only since 1 July`.
+The row of an account says when a part of its amount comes from transfers only, for example `payments from 1 March`, `statement until 27 November`, `transfers only since 1 July` or `1 January: transfers only since 24 December 2025`.
 
 ## Type a balance
 
@@ -26,7 +26,7 @@ A balance counts as the balance at the end of that day. Pennywise adds the payme
 - Where the statement does not cover the period, or has a gap, Pennywise uses the transfers in the other statements there, and names the gap.
 - Of two balances of one date, the one that you typed last counts.
 
-An open row says from which typed balance the newest amount is counted, and from which the 1 January amount is counted. When that is a balance of an earlier year, the statement must also cover the time since then, or the row names what is missing. Pennywise keeps the first and last date of each imported file for this. A time without payments inside one file is not a gap.
+An open row says from which typed balance the newest amount is counted, and from which the 1 January amount is counted. When that is a balance of an earlier year, the statement must also cover the time since then, or the row names what is missing. When the statement covers 1 January until a later balance, Pennywise counts from that later balance. Pennywise keeps the first and last date of each imported file for this. A time without payments inside one file is not a gap.
 
 ## A second balance
 

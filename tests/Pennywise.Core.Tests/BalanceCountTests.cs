@@ -104,7 +104,7 @@ public class BalanceCountTests
     public void A_1_January_counted_from_an_earlier_year_is_covered_only_with_a_statement_of_that_time()
     {
         var year = Year([Typed(1, new(2025, 3, 1), 1000), Typed(1, new(2026, 7, 1), 900)], [],
-            new() { [1] = [new(new(2026, 1, 2), Today)] });
+            new() { [1] = [new(new(2026, 3, 1), Today)] });
 
         var joint = year.Accounts[0];
         Assert.Equal(new DateOnly(2025, 3, 1), joint.Start!.From.Date);
@@ -208,6 +208,38 @@ public class BalanceCountTests
 
         Assert.False(open.Accounts[0].HasYear);
         Assert.Equal((100m, 180m), (closed.Start, closed.Now));
+    }
+
+    [Fact]
+    public void One_balance_of_1_January_and_a_statement_of_last_year_is_not_a_year()
+    {
+        var year = Year([Typed(1, new(2026, 1, 1), 300)], [],
+            new() { [1] = [new(new(2025, 1, 2), new(2026, 1, 1))] });
+
+        Assert.False(year.Accounts[0].HasYear);
+    }
+
+    [Fact]
+    public void An_older_balance_does_not_take_away_the_year_of_a_statement()
+    {
+        var year = Year([Typed(1, new(2025, 3, 1), 900), Typed(1, Today, 1000)], [Own(1, 1, 2, 300), Own(2, 3, 3, -120)]);
+
+        var joint = year.Accounts[0];
+        Assert.True(joint.HasYear);
+        Assert.Equal((820m, Today), (joint.Start!.Amount, joint.Start.From.Date));
+        Assert.Equal(StatementCover.Whole, joint.Coverage.Cover);
+    }
+
+    [Fact]
+    public void An_older_balance_does_not_take_away_a_year_that_is_over()
+    {
+        var files = new Dictionary<long, IReadOnlyList<Period>> { [1] = [new(new(2025, 1, 2), new(2026, 12, 31))] };
+        Balance[] typed = [Typed(1, new(2024, 3, 1), 900), Typed(1, Today, 1000)];
+
+        var joint = Overview.Of([Joint], [], files, typed, 2025, Today).Accounts[0];
+
+        Assert.True(joint.HasYear);
+        Assert.Equal((1000m, 1000m), (joint.Start!.Amount, joint.End!.Amount));
     }
 
     private static Dictionary<long, IReadOnlyList<Period>> Stated(params long[] accounts) =>

@@ -182,12 +182,18 @@ public sealed record Overview(int Year, DateOnly End, IReadOnlyList<int> Years, 
         var opening = Near(own, before);
         var closing = running ? [] : Near(own, end);
         var typedBoth = opening.Count > 0 && (running ? last?.From.Date > before.AddDays(1) : closing.Count > 0);
-        var stated = false;
-        if (first is not null && last is not null)
+        bool Known(DateOnly from, DateOnly newest)
         {
-            var newest = last.From.Date;
-            var until = running && newest > before ? newest : Later(newest, end);
-            stated = BalanceCount.Cover(history, Earlier(first.From.Date, before), until).Cover == StatementCover.Whole;
+            var until = running && newest > before.AddDays(1) ? newest : Later(newest, end);
+            return BalanceCount.Cover(history, Earlier(from, before), until).Cover == StatementCover.Whole;
+        }
+        var stated = first is not null && last is not null && Known(first.From.Date, last.From.Date);
+        var later = own.Where(balance => balance.Date > before).ToList();
+        var recent = BalanceCount.On(later, history, end);
+        if (!stated && recent is not null && Known(before, recent.From.Date))
+        {
+            (first, last) = (BalanceCount.On(later, history, before), recent);
+            stated = true;
         }
 
         if (typedBoth)
