@@ -66,18 +66,27 @@ public sealed class TogetherModel(
             var payments = month is { } one
                 ? guess.Payments.Select(payment => payment.Id).Where(id => id == one).ToList()
                 : found.Unanswered(guess).Where(id => guess.Group is not null || Open(guess, id)).ToList();
+            var repeated = payments.Count == 0
+                && found.Answers.Any(given => given.Guess == guess.Key && given.Shown == months);
             var asShown = guess.Group is not null || month is not null || payments.Count == months;
-            if (!asShown)
+            if (!asShown && !repeated)
             {
                 found.Refused = (guess.Key, "Nothing is saved: a month was answered already.");
                 return Back(visit!, Anchor(found, guess, month));
+            }
+
+            if (guess.Person?.Deposits.FirstOrDefault(deposit => deposit.Payment.Id == month) is { } asked
+                && found.AnswerFor(guess, asked.Payment.Id) is null && !Open(guess, asked.Payment.Id))
+            {
+                found.Refused = (guess.Key, $"Nothing is saved: {Dutch.Month(asked.Month.Month)} was answered already.");
+                return Back(visit!, Anchor(found, guess, null));
             }
 
             if (payments.Count > 0 && payments.All(id => Open(guess, id)))
             {
                 try
                 {
-                    found.Answers.Add(Save(guess, answer == "yes", payments));
+                    found.Answers.Add(Save(guess, answer == "yes", payments) with { Shown = months });
                 }
                 catch (InvalidOperationException refused)
                 {
@@ -102,9 +111,10 @@ public sealed class TogetherModel(
                 return Old();
 
             var guess = found.Guesses.Single(guess => guess.Key == given.Guess);
-            var undone = guess.Group is null && month is { } one && given.Payments.Contains(one)
-                ? Only(given, one)
-                : given;
+            if (month is { } asked && !given.Payments.Contains(asked))
+                return Back(visit!, Anchor(found, guess, asked));
+
+            var undone = guess.Group is null && month is { } one ? Only(given, one) : given;
             var at = guess.Group is null && undone.Payments.Count < guess.Payments.Count()
                 ? undone.Payments[0]
                 : (long?)null;

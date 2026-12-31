@@ -11,7 +11,7 @@ public sealed record Guess(string Key, Together? Group, PersonDeposits? Person)
 
 public sealed record GroupAnswer(
     string Id, string Guess, bool Yes, IReadOnlyList<long> Payments, IReadOnlyList<long> Groups,
-    IReadOnlyList<string> Declined, IReadOnlyList<Payment> Saved);
+    IReadOnlyList<string> Declined, IReadOnlyList<Payment> Saved, int? Shown = null);
 
 public sealed class TogetherVisit(
     IReadOnlyList<Guess> guesses, IReadOnlyList<Together> bills, IReadOnlySet<long> waiting)
