@@ -57,7 +57,7 @@ For each group of open payments that look alike, Pennywise sends:
 - the number of payments;
 - at most 24 amounts, the months, and at most 5 different descriptions;
 - the budget lines that have an amount today, also the personal ones: their number in Pennywise, kind, group, name, part, amount and how often it comes;
-- at most ten groups that somebody placed before, each with the same data, where it belongs, and whether it has the same creditor as the group that is asked about.
+- at most ten groups that somebody placed before, each with the same data, where it belongs, and whether it has the same creditor as the group that is asked about. Money that comes in from a person of the household is not one of them.
 
 Pennywise sends no account numbers. It does not send the account number, the creditor ID, the mandate or the reference of a payment. It cannot know all that the bank or you wrote in a text, so before it sends a name or description it replaces what looks like an account number, and each number of four digits or more, with `#`. Years and dates stay. A text is at most 300 characters.
 
@@ -74,7 +74,7 @@ The server sees all of this. Its logs and its storage are under the control of t
 
 ## Proposals
 
-Pennywise asks the model about the groups of the questions page in the background: at the start, after an import and after a change of the budget. It asks about four groups at the same time, and keeps the answers as proposals. A proposal places nothing until somebody approves it. Pennywise asks for the reason in English, the language of the screens. A proposal that was made for another language is not shown, and Pennywise asks again.
+Pennywise asks the model about the groups of the questions page in the background: at the start, after an import, after a change of the budget, after `No` on a group in `What belongs together` and after `Undo` of such a group. It asks about four groups at the same time, and keeps the answers as proposals. A proposal places nothing until somebody approves it. Pennywise asks for the reason in English, the language of the screens. A proposal that was made for another language is not shown, and Pennywise asks again.
 
 A group that is in this list is not a question too. The page `Proposals from your own model` (`/transacties/voorstellen`) lists each group with a proposal of `Model__Limit` or more, with a tick. `Everything ticked is right` places the payments of the ticked groups as your answer and makes their rules. A group with one payment outside the budget makes no rule. A group without a tick stays a question and is not in the list again. When the list changed after you opened it, nothing is saved.
 

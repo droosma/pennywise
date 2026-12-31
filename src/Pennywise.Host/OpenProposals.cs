@@ -11,11 +11,22 @@ public sealed class OpenProposals(
 
     public IReadOnlyList<Question> Askable(IReadOnlyList<Question> questions)
     {
-        var payers = deposits.Payers();
+        var household = FromHousehold();
         return questions
-            .Where(question => !question.Payments.Any(payment =>
-                payment.Transaction.Amount > 0 && payers(payment.Transaction).Count > 0))
+            .Where(question => !question.Payments.Any(payment => household(payment.Transaction)))
             .ToList();
+    }
+
+    public IReadOnlyList<Payment> Sendable(IReadOnlyList<Payment> placed)
+    {
+        var household = FromHousehold();
+        return placed.Where(payment => !household(payment.Transaction)).ToList();
+    }
+
+    private Func<BankTransaction, bool> FromHousehold()
+    {
+        var payers = deposits.Payers();
+        return row => row.Amount > 0 && payers(row).Count > 0;
     }
 
     public IReadOnlyDictionary<string, Proposal> For(IReadOnlyList<Question> questions)

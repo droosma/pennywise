@@ -286,6 +286,76 @@ public sealed class ProposalWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refused_guess_in_Dutch_stays_refused_and_is_not_asked_again()
+    {
+        Import(1);
+        var key = Questions.Key(Assert.Single(Questions.Group(Open().Payments())));
+        _proposals.Save(key, new Proposal(ProposalKind.Outside, [], 90, "Dit is een cadeau."), "test-model",
+            DateTimeOffset.UnixEpoch, _budget.LastLineAddedOrStopped(), "nl");
+        _proposals.Decline([key]);
+        using var worker = Worker();
+
+        await worker.StartAsync(CancellationToken.None);
+        Import(1, from: 2);
+        await Until(() => Proposals().Count == 2 && worker.State is ModelState.Ready);
+
+        Assert.Single(_model.Questions);
+        Assert.True(_proposals.Stored([key])[key].Declined);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Undoing_a_group_settled_by_hand_asks_the_model_about_its_payments()
+    {
+        Import(1);
+        var settlements = Settlement();
+        var payment = Assert.Single(_transactions.Unplaced());
+        settlements.PaidFor(payment.Id, "Noor", User);
+        using var worker = Worker(settlements: settlements);
+        await worker.StartAsync(CancellationToken.None);
+        await Until(() => worker.State is ModelState.Ready);
+        Assert.Empty(_model.Questions);
+        var group = Assert.Single(_transactions.Payments()).Parts[0].SettlementId!.Value;
+
+        settlements.Undo(group);
+
+        await Until(() => _model.Answered.Count == 1);
+        Assert.Contains("Made Up 1", Assert.Single(_model.Questions));
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Money_in_of_the_household_is_not_given_as_an_example()
+    {
+        var users = new Users(_database!);
+        users.Add(User, "Sam Voorbeeld", _time.GetUtcNow());
+        users.SetPerson(User, "Sam");
+        var day = new DateOnly(2026, 12, 1);
+        _importer.Import(
+            [
+                new BankTransaction(Bills, "P1", day, 45m, "NL00TEST0000000002", "Hr S Voorbeeld", "Overboeking", "", null, null),
+                new BankTransaction(Bills, "P2", day, -20m, "NL00TEST0000000003", "Made Up Water", "Overboeking", "", null, null),
+                new BankTransaction(Bills, "P3", day, -30m, "NL00TEST0000000004", "Made Up Power", "Overboeking", "", null, null),
+            ],
+            "knab.csv", User);
+        _transactions.Answer(
+            _transactions.Unplaced()
+                .Where(payment => payment.Transaction.CounterName != "Made Up Power")
+                .Select(payment => (payment.Id, (Placement)new Placement.Outside("made-up reason")))
+                .ToList(),
+            null, User);
+        using var worker = Worker();
+
+        await worker.StartAsync(CancellationToken.None);
+        await Until(() => _model.Answered.Count == 1);
+
+        var asked = Assert.Single(_model.Questions);
+        Assert.Contains("Made Up Water", asked);
+        Assert.DoesNotContain("Hr S Voorbeeld", asked);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task Without_a_model_the_service_does_nothing()
     {
         Import(2);
@@ -344,8 +414,8 @@ public sealed class ProposalWorkerTests : IDisposable
         Assert.Empty(proposals.For([key]));
     }
 
-    private ProposalWorker Worker(string name = "test-model") => new(
-        Open(), _transactions, _budget, _proposals, _importer, _time, _log, Names(), Settlement(),
+    private ProposalWorker Worker(string name = "test-model", SettlementStore? settlements = null) => new(
+        Open(), _transactions, _budget, _proposals, _importer, _time, _log, Names(), settlements ?? Settlement(),
         new ProposingModel(name, 80, _model.Ask));
 
     private SettlementStore Settlement() => new(_database!);

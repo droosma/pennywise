@@ -44,27 +44,29 @@ public static partial class DepositFind
         if (known.FirstOrDefault(account => account.Number == number) is { } kept)
             return [kept.Person];
 
-        var named = persons.Where(person => Settlements.Mentions(row.CounterName, person)).ToList();
-        if (named.Count > 0)
-            return named;
+        var names = Couple().Split(row.CounterName).Select(Spaced).ToList();
+        var shared = SurnamesOf(names[^1]).FirstOrDefault();
+        var found = new HashSet<string>();
+        var named = false;
+        var unread = false;
+        foreach (var name in names)
+        {
+            var mentioned = persons.Where(person => Settlements.Mentions(name, person)).ToList();
+            if (mentioned.Count > 0)
+            {
+                named = true;
+                found.UnionWith(mentioned);
+                continue;
+            }
 
-        return ByInitials(row.CounterName, persons, surnames);
-    }
+            var full = Initials().IsMatch(name) ? $"{name} {shared}" : name;
+            if (Settlements.ByInitial(full, persons) is not { } written)
+                unread = true;
+            else if (Parts(written.Surname).Any(surnames.Contains))
+                found.UnionWith(written.Persons);
+        }
 
-    private static IReadOnlyList<string> ByInitials(
-        string holder, IReadOnlyList<string> persons, IReadOnlySet<string> surnames)
-    {
-        var names = Couple().Split(holder).Select(Spaced).ToList();
-        var shared = Settlements.ByInitial(names[^1], persons)?.Surname;
-        var read = names
-            .Select(name => Settlements.ByInitial(Initials().IsMatch(name) ? $"{name} {shared}" : name, persons))
-            .ToList();
-        return read.Contains(null)
-            ? []
-            : read.Where(written => Parts(written!.Value.Surname).Any(surnames.Contains))
-                .SelectMany(written => written!.Value.Persons)
-                .Distinct()
-                .ToList();
+        return unread && !named ? [] : persons.Where(found.Contains).ToList();
     }
 
     public static IReadOnlySet<string> Surnames(
@@ -104,7 +106,7 @@ public static partial class DepositFind
     [GeneratedRegex(@"\s*-\s*")]
     private static partial Regex Hyphen();
 
-    [GeneratedRegex(@"^(?:(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+)?\p{Lu}(?:\.\s*\p{Lu})*\.?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+)?\p{Lu}(?:(?:\.\s*|\s+)\p{Lu})*\.?$", RegexOptions.IgnoreCase)]
     private static partial Regex Initials();
 
     [GeneratedRegex(@"\ben/of\b|\ben\b|&|\be/o\b", RegexOptions.IgnoreCase)]

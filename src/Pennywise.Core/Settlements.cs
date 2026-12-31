@@ -360,7 +360,8 @@ public static partial class Settlements
         household.Where(person => Mentions(text, person)).ToList() is [var only] ? only : null;
 
     private static string? HouseholdInitial(string name, IReadOnlyList<string> household) =>
-        ByInitial(name, household.Where(person => !person.Contains(' ')).ToList()) is { Persons: [var only] }
+        !DottedInitialsWithoutTitle().IsMatch(name)
+        && ByInitial(name, household.Where(person => !person.Contains(' ')).ToList()) is { Persons: [var only] }
             ? only
             : null;
 
@@ -396,4 +397,7 @@ public static partial class Settlements
         @"^(?:(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+)?(?<initial>\p{Lu})(?:\.\s*|\s+)(?:\p{Lu}(?:\.\s*|\s+))*(?!.*(?:\ben\b|&|\be/o\b))(?<surname>\p{L}[\p{L}' -]+)$",
         RegexOptions.IgnoreCase)]
     private static partial Regex InitialAndSurname();
+
+    [GeneratedRegex(@"^\p{Lu}\.\s*\p{Lu}\.")]
+    private static partial Regex DottedInitialsWithoutTitle();
 }

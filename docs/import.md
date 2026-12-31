@@ -112,11 +112,11 @@ After an import, `Do these belong together?` (`/transacties/samen`) has one row 
 
 A question about money of a person of the household that comes in on the joint account has `Monthly deposit of <person>` on top, under `Fits best`, and `Paid back` below it. When more persons fit, it offers each of them. Your answer also tells Pennywise whose account it is. With `Do this by itself next time`, Pennywise makes a rule for amounts near this one.
 
-A payment of a group in `What belongs together` is not a question until you answer the group. When you open it as a question, the group is on top with `Yes` and `No`.
-
 ## Payments that belong together
 
 The same page asks about money that was paid back, paid from your savings or passed on. Nothing is chosen beforehand. Select `Yes` or `No` for each group. The answer is saved at once and stays on the page with `Undo` until you open the page again. `No` makes the payments questions. When somebody else answered a group first, the page says so and changes nothing.
+
+A payment of one of these groups is not a question until you answer the group. When you open it as a question, the group is on top with `Yes` and `No`.
 
 Bills that were paid from the bills account are one closed line at the end. They need no answer.
 
