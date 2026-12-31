@@ -1,4 +1,5 @@
 @page "/transacties/eigen-rekeningen"
+@using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Transactions
 @model OwnAccountsModel
@@ -46,12 +47,7 @@ else
 <small>@guess.Number@(guess.Holder.Length > 0 ? $" · {guess.Holder}" : "")</small>
 <details>
 <summary>@OwnAccountsModel.Count(guess.Payments, "payment"): <span class="n">@Dutch.Euro(guess.In)</span> in, <span class="n">@Dutch.Euro(guess.Out)</span> out</summary>
-<ul>
-@foreach (var payment in line.Payments)
-{
-    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @payment.Transaction.Description</li>
-}
-</ul>
+@await Html.PartialAsync("_PaymentLinks", line.Payments)
 </details>
 @if (placed > 0)
 {

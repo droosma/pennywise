@@ -28,21 +28,22 @@ else
 {
     var question = approval.Question;
     var latest = question.Latest.Transaction;
-    var who = PlacementWords.Who(latest);
+    var read = Model.Words.Read(latest);
+    var who = read.Title;
     var value = Pennywise.Host.Pages.Transactions.ProposalsModel.Value(approval);
 <tr>
 <td><input type="hidden" name="shown" value="@value"><input type="checkbox" name="ticked" value="@value" checked="@(!Model.Unticked(approval))" aria-label="@who is right"></td>
 <td>@who
-@if (latest.Description.Length > 0 && latest.Description != who)
+@if (read.Line.Length > 0)
 {
-<small>@latest.Description</small>
+<small>@read.Line</small>
 }
 <details class="behind">
 <summary>@Pennywise.Host.Pages.Transactions.ProposalsModel.Payments(question)</summary>
 <ul>
 @foreach (var payment in question.Payments)
 {
-    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @payment.Transaction.Description</li>
+    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
 </details></td>

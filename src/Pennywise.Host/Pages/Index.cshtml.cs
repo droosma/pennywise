@@ -6,12 +6,14 @@ using Pennywise.Data;
 namespace Pennywise.Host.Pages;
 
 public sealed record ToCome(
-    long PaymentId, string What, string For, DateOnly Since, decimal Open, IReadOnlyList<BankTransaction> Behind);
+    long PaymentId, string What, string For, DateOnly Since, decimal Open,
+    IReadOnlyList<(BankTransaction Payment, string Who)> Behind);
 
 [ExpiredForm]
 public sealed class IndexModel(
     BalanceStore balances, BudgetStore budget, TransactionStore transactions, OpenQuestions questions, SavedNotices notices,
-    ReserveReader reserves, SettlementStore settlements, TimeProvider time) : PageModel
+    ReserveReader reserves, SettlementStore settlements, BankNames names,
+    TimeProvider time) : PageModel
 {
     private ReserveBook? _book;
 
@@ -67,10 +69,11 @@ public sealed class IndexModel(
             return;
 
         var payments = transactions.Payments().ToDictionary(payment => payment.Id, payment => payment.Transaction);
+        var naming = names.Read();
         StillToCome = open
             .Select(advance => new ToCome(
-                advance.PaymentId, PlacementWords.Who(payments[advance.PaymentId]), advance.For, advance.Date,
-                advance.Amount - advance.Back, settlements.Behind(advance.Id).Select(id => payments[id]).ToList()))
+                advance.PaymentId, naming.Of(payments[advance.PaymentId]).Title, advance.For, advance.Date,
+                advance.Amount - advance.Back, settlements.Behind(advance.Id).Select(id => (payments[id], naming.Of(payments[id]).Title)).ToList()))
             .ToList();
     }
 

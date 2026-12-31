@@ -54,7 +54,7 @@ else if (Model.Notice is { } notice)
 @if (Model.Active is { } active)
 {
 <section class="question" id="@(active.Change is null ? null : "split")">
-<partial name="_PaidFor" model="active.Question" />
+<partial name="_PaidFor" model="(Model.Words.Naming, active.Question)" />
 @if (!active.Unsaved && active.Change is null && Model.Thought(active.Question) is { } thought)
 {
 <p>@Model.Thinks(thought)<br><small>@thought.Reason</small></p>

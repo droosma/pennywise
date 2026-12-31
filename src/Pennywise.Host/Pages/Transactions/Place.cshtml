@@ -20,7 +20,7 @@
 }
 <div class="sheet narrow">
 <section class="question">
-<partial name="_PaidFor" model="Model.Question" />
+<partial name="_PaidFor" model="(Model.Words.Naming, Model.Question)" />
 <table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {

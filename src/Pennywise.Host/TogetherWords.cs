@@ -2,7 +2,7 @@ using Pennywise.Core;
 
 namespace Pennywise.Host;
 
-public sealed class TogetherWords(IReadOnlyList<Account> own)
+public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
 {
     public static IReadOnlyList<StoredTransaction> Payments(Together together) =>
         together.Others.Prepend(together.Payment)
@@ -14,7 +14,7 @@ public sealed class TogetherWords(IReadOnlyList<Account> own)
     {
         var number = Account.Normalize(payment.Transaction.CounterAccount);
         return own.FirstOrDefault(account => Account.Normalize(account.Number) == number)?.Name
-            ?? PlacementWords.Who(payment.Transaction);
+            ?? naming.Of(payment.Transaction).Title;
     }
 
     public string Sentence(Together together)

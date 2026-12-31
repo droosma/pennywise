@@ -1,44 +1,51 @@
 @using Pennywise.Core
 @using Pennywise.Host
-@model Question
+@model (Naming Naming, Question Question)
 @{
-    var latest = Model.Latest.Transaction;
-    var amounts = Model.Payments.Select(payment => payment.Transaction.Amount).Distinct().ToList();
+    var (naming, question) = Model;
+    var latest = question.Latest.Transaction;
+    var read = naming.Of(latest);
+    var amounts = question.Payments.Select(payment => payment.Transaction.Amount).Distinct().ToList();
     var moved = latest.Amount > 0 ? "received" : "paid";
 }
 <div class="paidfor">
-<strong>@PlacementWords.Who(latest)</strong><span class="n">@Dutch.Amount(Math.Abs(Model.Total))</span>
-@if (Model.Payments.Count == 1)
+<strong>@read.Title</strong><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span>
+@if (question.Payments.Count == 1)
 {
-<span class="muted">@latest.Description</span><span class="n muted">@moved on @Dutch.Date(latest.Date)</span>
+<span class="muted">@read.Line</span><span class="n muted">@moved on @Dutch.Date(latest.Date)</span>
 }
 else
 {
-<span class="muted">@(amounts.Count == 1 ? $"{Model.Payments.Count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{Model.Payments.Count} payments")</span><span class="n muted">last @moved on @Dutch.Date(latest.Date)</span>
+<span class="muted">@(amounts.Count == 1 ? $"{question.Payments.Count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{question.Payments.Count} payments")</span><span class="n muted">last @moved on @Dutch.Date(latest.Date)</span>
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var payment in Model.Payments.Take(3))
+@foreach (var payment in question.Payments.Take(3))
 {
-    Row(payment.Transaction);
+    await Row(payment.Transaction);
 }
 </tbody></table>
 }
 </div>
-@if (Model.Payments.Count > 3)
+@if (question.Payments.Count == 1)
+{
+<partial name="_BankSays" model="latest" />
+}
+@if (question.Payments.Count > 3)
 {
 <details class="more">
-<summary>Earlier payments: @(Model.Payments.Count - 3)</summary>
+<summary>Earlier payments: @(question.Payments.Count - 3)</summary>
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var payment in Model.Payments.Skip(3))
+@foreach (var payment in question.Payments.Skip(3))
 {
-    Row(payment.Transaction);
+    await Row(payment.Transaction);
 }
 </tbody></table>
 </details>
 }
 
 @{
-    void Row(BankTransaction row)
+    async Task Row(BankTransaction row)
     {
-    <tr><td class="what">@Dutch.Date(row.Date)@if (row.Description.Length > 0) {<small>@row.Description</small>}</td><td class="n amount">@Dutch.Amount(Math.Abs(row.Amount))</td></tr>
+        var words = BankWords.ShortWords(row);
+    <tr><td class="what">@Dutch.Date(row.Date)@if (words.Length > 0) {<small>@words</small>}<partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(Math.Abs(row.Amount))</td></tr>
     }
 }

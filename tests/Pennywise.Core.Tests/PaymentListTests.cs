@@ -53,6 +53,26 @@ public sealed class PaymentListTests
             Assert.Equal((long)found, Assert.Single(list.Rows).Payment.Id);
     }
 
+    [Theory]
+    [InlineData("REF-900001")]
+    [InlineData("MND-TEST-001")]
+    [InlineData("NL00ZZZ000000000000")]
+    public void A_search_looks_in_the_reference_the_mandate_and_the_creditor_id(string search)
+    {
+        var coded = Payment(1, new DateOnly(2026, 1, 1), -1m, "Water");
+        coded = coded with
+        {
+            Transaction = coded.Transaction with
+            {
+                Reference = "REF-900001", Mandate = "MND-TEST-001", CreditorId = "NL00ZZZ000000000000",
+            },
+        };
+
+        var list = PaymentList.Of([coded, Payment(2, new DateOnly(2026, 1, 1), -1m, "Water")], new PaymentFilter(Search: search));
+
+        Assert.Equal(1, Assert.Single(list.Rows).Payment.Id);
+    }
+
     [Fact]
     public void The_list_of_a_rule_has_only_the_payments_that_the_rule_placed()
     {

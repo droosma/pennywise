@@ -9,7 +9,8 @@ public sealed record UsedRule(Rule Rule, string Sentence, int Used);
 
 [ExpiredForm]
 public sealed class RulesModel(
-    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices) : PageModel
+    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices,
+    BankNames names) : PageModel
 {
     public IReadOnlyList<UsedRule> Rules { get; private set; } = [];
 
@@ -59,16 +60,35 @@ public sealed class RulesModel(
 
     private void Read()
     {
-        var words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
-        var used = store.Payments()
+        var words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
+        var payments = store.Payments();
+        var used = payments
             .SelectMany(payment => payment.Parts.Select(part => part.RuleId).Distinct())
             .OfType<long>()
             .CountBy(id => id)
             .ToDictionary();
-        Rules = rules.All()
-            .Select(rule => new UsedRule(rule,
-                $"{PlacementWords.Sentence(PlacementWords.Conditions(rule))}, {words.Goes(rule.Target)}.",
-                used.GetValueOrDefault(rule.Id)))
+        var described = rules.All()
+            .Select(rule => (Rule: rule, Conditions: words.Conditions(rule, Example(rule, payments))))
+            .ToList();
+        var alike = described
+            .Where(one => one.Rule.Mandate is not null)
+            .GroupBy(one => one.Conditions, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .SelectMany(group => group.Select((one, index) =>
+                (one.Rule.Id, Mark: $" ({index + 1} of {group.Count()} that read the same)")))
+            .ToDictionary(one => one.Id, one => one.Mark);
+        Rules = described
+            .Select(one => new UsedRule(one.Rule,
+                $"{PlacementWords.Sentence(one.Conditions)}{alike.GetValueOrDefault(one.Rule.Id)}, {words.Goes(one.Rule.Target)}.",
+                used.GetValueOrDefault(one.Rule.Id)))
             .ToList();
     }
+
+    private static BankTransaction? Example(Rule rule, IReadOnlyList<Payment> payments) =>
+        payments
+            .Select(payment => payment.Transaction)
+            .Where(row => Core.Rules.Match(row, [], [rule]) is not null)
+            .OrderBy(row => BankWords.WordsWithoutDue(row).Length > 0)
+            .ThenBy(row => row.Date)
+            .LastOrDefault();
 }

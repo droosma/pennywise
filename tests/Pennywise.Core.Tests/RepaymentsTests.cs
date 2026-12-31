@@ -98,7 +98,7 @@ public sealed class RepaymentsTests
         var settled = new Payment(1, 1, Paid.Transaction,
             [new PlacedPart(-100m, null, null, "Paid from Savings", "aad:t:sam", null, 5)]);
 
-        Assert.Empty(Questions.Examples([settled]));
+        Assert.Empty(Questions.Examples([settled], Naming.None));
     }
 
     private static StoredTransaction Payment(
