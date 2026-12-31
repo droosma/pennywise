@@ -244,6 +244,45 @@ public sealed class DepositPageTests : IDisposable
         Assert.All(taxes.Append(kim).Append(sam), id => Assert.Contains($"id=\"regel-{id}\"", budget));
     }
 
+    [Fact]
+    public async Task Two_persons_with_two_parts_each_get_a_link_to_their_own_budget()
+    {
+        var browser = await SignedIn();
+        var amount = new AmountVersion(5, Rhythm.Monthly, new DateOnly(2027, 1, 1));
+        var sam = OwnPart("Sam", "Phone", "Home", amount);
+        OwnPart("Sam", "Phone", "Work", amount);
+        var kim = OwnPart("Kim", "Phone", "Home", amount);
+        OwnPart("Kim", "Phone", "Work", amount);
+
+        var start = await Get(browser, "/");
+        var page = await Get(browser, "/budget/inleg");
+
+        foreach (var shown in new[] { start, page })
+        {
+            Assert.Contains($"<bdi>Phone</bdi>, <a class=\"person\" href=\"/budget?van=Kim&open=Care&datum=2027-01-01#regel-{kim}\"><bdi>Kim</bdi></a> and <a class=\"person\" href=\"/budget?van=Sam&open=Care&datum=2027-01-01#regel-{sam}\"><bdi>Sam</bdi></a> <small>new</small></span><span class=\"n diff\">+ € 20<small>,00</small></span>", shown);
+        }
+    }
+
+    [Fact]
+    public async Task One_person_with_two_parts_gets_a_row_that_opens_their_budget_at_the_line()
+    {
+        var browser = await SignedIn();
+        var amount = new AmountVersion(5, Rhythm.Monthly, new DateOnly(2027, 1, 1));
+        var home = OwnPart("Kim", "Phone", "Home", amount);
+        OwnPart("Kim", "Phone", "Work", amount);
+
+        var start = await Get(browser, "/");
+        var page = await Get(browser, "/budget/inleg");
+
+        foreach (var shown in new[] { start, page })
+        {
+            Assert.Contains($"<a href=\"/budget?van=Kim&open=Care&datum=2027-01-01#regel-{home}\"><bdi>Phone</bdi></a>, <bdi>Home</bdi> and <bdi>Work</bdi>, <bdi>Kim</bdi> <small>new</small></span><span class=\"n diff\">+ € 10<small>,00</small></span>", shown);
+        }
+    }
+
+    private long OwnPart(string owner, string name, string part, AmountVersion amount) =>
+        Budget.AddLine(new NewLine(owner, "Care", name, part, LineKind.Bill, amount, true), User);
+
     private long Part(string name, string part, AmountVersion amount) =>
         Budget.AddLine(new NewLine("joint", "Care", name, part, LineKind.Bill, amount), User);
 
