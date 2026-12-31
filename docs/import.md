@@ -101,9 +101,15 @@ Pennywise keeps the name with the creditor ID, or with the account number when t
 
 A deposit is money of one person that comes in on the joint account, for one month. Pennywise finds it when the account of that person is known, or when the name of the other party holds the name of one person. The amount must be at most 10% from the share of that month, or the same amount must come three months in a row. A payment also counts when it fits the costs of the person that are [paid through the joint account](budget.md#paid-through-the-joint-account).
 
-After an import, `What belongs together` (`/transacties/samen`) has one row for each person, for example `Kim: 12 deposits, January to December`. Remove the tick where it is wrong. Those payments become questions, and Pennywise does not propose them again.
+After an import, `Do these belong together?` (`/transacties/samen`) has one row for each person under `Monthly deposit`, with the number of months and the amount. `Yes, all 12` places all months, `No` makes them questions, and Pennywise does not propose them again. Under `Answer for each month` you answer one month alone.
 
 In a question about money that comes in on the joint account, `Monthly deposit of <person>` is under `Fits best` when Pennywise finds it, and otherwise under `Not in the budget`. Your answer also tells Pennywise whose account it is. With `Do this by itself next time`, Pennywise makes a rule for amounts near this one.
+
+## Payments that belong together
+
+The same page asks about money that was paid back, paid from your savings or passed on. Nothing is chosen beforehand. Select `Yes` or `No` for each group. The answer is saved at once and stays on the page with `Undo` until you open the page again. `No` makes the payments questions. When somebody else answered a group first, the page says so and changes nothing.
+
+Bills that were paid from the bills account are one closed line at the end. They need no answer.
 
 ## Questions
 

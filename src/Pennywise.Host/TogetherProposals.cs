@@ -66,9 +66,3 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
             !together.Others.Prepend(together.Payment).Any(payment => deposited.Contains(payment.Id));
     }
 }
-
-public sealed record SavedTogether(
-    IReadOnlyList<long> Groups, IReadOnlyList<string> Declined, IReadOnlyList<string> Lines,
-    IReadOnlyList<Payment> Deposits);
-
-public sealed class SavedSettlements : Kept<SavedTogether>;

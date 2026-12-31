@@ -1,17 +1,22 @@
 @page "/transacties/samen"
+@using Microsoft.AspNetCore.Html
 @using Pennywise.Core
 @using Pennywise.Host
 @model Pennywise.Host.Pages.Transactions.TogetherModel
 @{
-    ViewData["Title"] = "What belongs together";
+    ViewData["Title"] = "Do these belong together?";
     ViewData["OwnHead"] = true;
-    var list = Model.List;
+    var visit = Model.Visit;
+    var questions = visit.Guesses.Count(guess => Model.Open(guess).Count > 0);
+    var shown = new HashSet<long>();
+    var sections = visit.Guesses.Select((guess, index) => (guess, index))
+        .GroupBy(item => item.guess.Group?.With);
 }
 <div class="sheet">
-<div class="head"><div><h1>What belongs together</h1>
-@if (list.Count > 0)
+<div class="head"><div><h1>Do these belong together?</h1>
+@if (questions > 0)
 {
-<p class="muted">Remove the tick where it is wrong. Those come back as a question.</p>
+<p class="muted">@(questions == 1 ? "1 question" : $"{questions} questions"). Every answer is saved at once.</p>
 }
 </div></div>
 @if (Model.Message is { } message)
@@ -21,119 +26,259 @@
 </section>
 }
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
-@if (Model.Saved is { } saved)
+@foreach (var section in sections)
 {
-<section class="saved" id="saved" role="status">
-<div>
-@foreach (var line in saved.Lines)
+    var (heading, yes) = section.Key switch
+    {
+        null => ("Monthly deposit", "it counts as what this person had to deposit."),
+        PaidWith.PaidBack => ("Paid back", "both stay out of the budget."),
+        PaidWith.FromPot => ("Paid from your savings", "the pot paid it, not the budget."),
+        PaidWith.PassedOn => ("Passed on", "it only came through the joint account."),
+        _ => ("Paid from the bills account", "the transfer is placed, and the bill still gets its budget line."),
+    };
+<section class="pairs">
+<h2>@heading</h2>
+<p class="muted">Yes: @yes</p>
+<ul>
+@foreach (var (guess, index) in section)
 {
-<p>@line</p>
+    if (guess.Group is { } together)
+    {
+        await Group(guess, together, index);
+    }
+    else
+    {
+        await Person(guess, guess.Person!, index);
+    }
 }
-<form class="links" method="post" asp-page-handler="Undo">
-<input type="hidden" name="key" value="@Model.SavedKey">
-<a href="/transacties/vragen">Go to the questions</a>
-<button class="linkbutton">Undo</button>
-</form>
-</div>
+</ul>
 </section>
 }
-@if (list.Count == 0)
+@if (questions == 0)
 {
 <section class="card">
-<p>There is nothing to put together. <a href="/transacties/vragen">Go to the questions</a></p>
+<p>@(visit.Guesses.Count == 0 ? "There is nothing to put together." : "Nothing is left to answer here.") <a href="/transacties/vragen">Go to the questions</a></p>
 </section>
+}
+@if (visit.Bills.Count > 0)
+{
+<details class="quiet">
+<summary>@(visit.Bills.Count == 1 ? "1 bill was" : $"{visit.Bills.Count} bills were") paid from the bills account. Nothing to answer.</summary>
+<section class="pairs">
+<ul>
+@foreach (var bill in visit.Bills)
+{
+<li class="pair">
+<div class="pays">
+@{ Rows(TogetherWords.Payments(bill)); await Bank(TogetherWords.Payments(bill)); }
+</div>
+</li>
+}
+</ul>
+</section>
+</details>
+}
+</div>
+
+@{
+    async Task Group(Guess guess, Together together, int index)
+    {
+        var names = Model.Words.Names(together);
+        if (visit.AnswerFor(guess, together.Payment.Id) is { } answer)
+        {
+            var meaning = !answer.Yes ? "back to the questions"
+                : together.With switch
+                {
+                    PaidWith.PaidBack => "paid back",
+                    PaidWith.PassedOn => "passed on",
+                    _ => $"paid from {Model.Words.NameOf(together.AccountId)}",
+                };
+<li class="pair done" id="q@(index)" tabindex="-1">
+@{ Problem(guess); }
+<p><span aria-hidden="true">✓</span> <bdi>@names</bdi>: @meaning</p>
+@{ await Undo(answer, $"{names}: {meaning}"); }
+</li>
+        }
+        else if (Model.Open(guess).Count == 0)
+        {
+<li class="pair done" id="q@(index)" tabindex="-1">
+<p role="status"><bdi>@names</bdi>: answered already. Nothing is changed.</p>
+</li>
+        }
+        else
+        {
+            var payments = TogetherWords.Payments(together);
+<li class="pair" id="q@(index)" tabindex="-1">
+<div class="pays">
+@{ Problem(guess); Rows(payments); }
+@if (Model.Words.Difference(together) is { } difference)
+{
+<p class="note">@difference</p>
+}
+@{ await Bank(payments); }
+</div>
+<form class="yn" method="post" asp-page-handler="Answer" aria-label="@Model.Words.Sentence(together)">
+<input type="hidden" name="visit" value="@Model.VisitKey">
+<input type="hidden" name="item" value="@guess.Key">
+<button class="plain" name="answer" value="yes">Yes</button>
+<button class="plain" name="answer" value="no">No</button>
+</form>
+</li>
+        }
+    }
+
+    async Task Person(Guess guess, PersonDeposits person, int index)
+    {
+        var left = visit.Unanswered(guess);
+        var open = person.Deposits.Where(deposit => Model.Open(guess, deposit.Payment.Id)).ToList();
+        var whole = visit.Answers.FirstOrDefault(answer =>
+            answer.Guess == guess.Key && answer.Payments.Count == person.Deposits.Count);
+        if (whole is not null)
+        {
+            var line = $"{person.Person}, {Months(person.Deposits.Count)}: {Meaning(whole)}";
+<li class="pair done" id="q@(index)" tabindex="-1">
+@{ Problem(guess); }
+<p><span aria-hidden="true">✓</span> <bdi>@line</bdi></p>
+@{ await Undo(whole, line); }
+</li>
+            return;
+        }
+
+        var several = person.Deposits.Count > 1;
+        var amounts = (open.Count > 0 ? open : person.Deposits.ToList())
+            .Select(deposit => deposit.Payment.Transaction.Amount).ToList();
+<li class="pair" id="q@(index)" tabindex="-1">
+<div class="pays">
+@{ Problem(guess); }
+@if (open.Count > 0)
+{
+<div class="r"><span class="name"><bdi>@person.Person</bdi></span><span class="when">@(several ? Months(open.Count) : Dutch.Date(open[0].Payment.Transaction.Date))</span><span class="n">@if (amounts.Min() == amounts.Max()) {@Signed(amounts[0])} else {<text>from @Dutch.Amount(amounts.Min()) to @Dutch.Amount(amounts.Max())</text>}</span></div>
 }
 else
 {
-<form id="together" method="post">
-@if (list.Deposits.Count > 0)
+<p class="muted"><bdi>@person.Person</bdi>: @(left.Count == 0 ? "every month is answered." : "answered already. Nothing is changed.")</p>
+}
+@if (several)
 {
-<h2>Deposits</h2>
-<table class="pick together"><thead><tr><th><span aria-hidden="true">Right</span></th><th>Payments</th><th class="n">It means</th></tr></thead><tbody>
-@foreach (var person in list.Deposits)
-{
-    var sentence = Pennywise.Host.Pages.Transactions.TogetherModel.Sentence(person);
-<tr>
-<td><input type="hidden" name="shown" value="@person.Key"><input type="checkbox" name="ticked" value="@person.Key" checked="@Model.Ticked(person)" aria-label="@sentence: deposits"></td>
-<td><bdi>@sentence</bdi>
-<details class="behind">
-<summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(person.Deposits.Count)</summary>
-<ul>
+<details class="more" open="@(left.Count < person.Deposits.Count)">
+<summary>Answer for each month</summary>
+<ul class="each">
 @foreach (var deposit in person.Deposits)
 {
-    <li>@Dutch.Date(deposit.Payment.Transaction.Date) · <span class="n">@Dutch.Euro(deposit.Payment.Transaction.Amount)</span> for @Dutch.MonthYear(deposit.Month) <bdi>@Model.Words.Who(deposit.Payment)</bdi><partial name="_BankSays" model="deposit.Payment.Transaction" /></li>
-}
-</ul>
-</details>
-</td>
-<td class="n">Deposit</td>
-</tr>
-}
-</tbody></table>
-}
-@if (list.ToSettle.Count > 0)
+    var id = deposit.Payment.Id;
+    var month = MonthOf(person, deposit);
+<li id="m@(id)" tabindex="-1">
+@if (visit.AnswerFor(guess, id) is { } answer)
 {
-<table class="pick together"><thead><tr><th><span aria-hidden="true">Right</span></th><th>Payments</th><th class="n">It means</th></tr></thead><tbody>
-@foreach (var together in list.ToSettle)
+<span class="done"><span aria-hidden="true">✓</span> @month: @Meaning(answer)</span><span class="n done">@Dutch.Amount(deposit.Payment.Transaction.Amount)</span>
+await Undo(answer, $"{person.Person}, {month}");
+}
+else if (Model.Open(guess, id))
 {
-    var key = Settlements.Key(together);
-    var sentence = Model.Words.Sentence(together);
-<tr>
-<td><input type="hidden" name="shown" value="@key"><input type="checkbox" name="ticked" value="@key" checked="@Model.Ticked(together)" aria-label="@sentence belongs together"></td>
-<td>@sentence
-@if (Model.Words.Difference(together) is { } difference)
-{
-<small>@difference</small>
-}
-@{ await Behind(together); }
-</td>
-<td class="n">@Model.Words.Meaning(together)</td>
-</tr>
-}
-</tbody></table>
-}
+<span>@month</span><span class="n">@Dutch.Amount(deposit.Payment.Transaction.Amount)</span>
+<form class="yn" method="post" asp-page-handler="Answer" aria-label="@person.Person, @month">
+<input type="hidden" name="visit" value="@Model.VisitKey">
+<input type="hidden" name="item" value="@guess.Key">
+<input type="hidden" name="month" value="@id">
+<button class="plain" name="answer" value="yes">Yes</button>
+<button class="plain" name="answer" value="no">No</button>
 </form>
 }
-@if (list.Bills.Count > 0)
+else
 {
-<section class="bills">
-<h2>From the bills account</h2>
-<p class="muted">These are ordinary bills. The transfer is placed, and the bill still gets its budget line.</p>
-<table class="pick paid"><thead><tr><th>Payments</th><th class="n">It means</th></tr></thead><tbody>
-@foreach (var together in list.Bills)
-{
-<tr>
-<td class="what">@Model.Words.Sentence(together)
-@{ await Behind(together); }
-</td>
-<td class="n amount">@Model.Words.Meaning(together)</td>
-</tr>
+<span class="done">@month: answered already</span><span class="n done">@Dutch.Amount(deposit.Payment.Transaction.Amount)</span>
 }
-</tbody></table>
-</section>
-}
-</div>
-
-@section Savebar {
-@if (Model.List.Count > 0)
-{
-var payments = Model.List.Payments.Count();
-<div class="savebar"><div class="wrap"><p><strong>@Pennywise.Host.Pages.Transactions.TogetherModel.Groups(Model.List.Count), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments) in this list.</strong> <span class="muted">You can undo this.</span></p><button form="together">These belong together</button></div></div>
-}
-}
-
-@{
-    async Task Behind(Together together)
-    {
-        var payments = TogetherWords.Payments(together);
-<details class="behind" open>
-<summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments.Count)</summary>
-<ul>
-@foreach (var payment in payments)
-{
-    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @Model.Words.Who(payment)@(Model.Words.Line(payment) is { Length: > 0 } line ? $" · {line}" : "")<partial name="_BankSays" model="payment.Transaction" /></li>
+</li>
 }
 </ul>
 </details>
+}
+@{ await Bank(person.Deposits.Select(deposit => deposit.Payment).ToList()); }
+</div>
+@if (open.Count > 0)
+{
+<form class="yn" method="post" asp-page-handler="Answer" aria-label="@Sentence(person)">
+<input type="hidden" name="visit" value="@Model.VisitKey">
+<input type="hidden" name="item" value="@guess.Key">
+<input type="hidden" name="months" value="@open.Count">
+<button class="plain" name="answer" value="yes">@(several && open.Count > 1 ? $"Yes, all {open.Count}" : "Yes")</button>
+<button class="plain" name="answer" value="no">No</button>
+</form>
+}
+</li>
+    }
+
+    void Rows(IReadOnlyList<StoredTransaction> payments)
+    {
+        foreach (var payment in payments)
+        {
+            if (shown.Add(payment.Id))
+            {
+<div class="r"><span class="name"><bdi>@Model.Words.Who(payment)</bdi></span><span class="when">@Dutch.Date(payment.Transaction.Date)</span><span class="n">@Signed(payment.Transaction.Amount)</span></div>
+            }
+            else
+            {
+<p class="note">Also for <bdi>@Model.Words.Who(payment)</bdi> above</p>
+            }
+        }
+    }
+
+    void Problem(Guess guess)
+    {
+        if (Model.Refused is { } refused && refused.Guess == guess.Key)
+        {
+<p role="alert"><strong>@refused.Message</strong></p>
+        }
+    }
+
+    async Task Bank(IReadOnlyList<StoredTransaction> payments)
+    {
+<details class="behind bank more">
+<summary>What the bank says</summary>
+@foreach (var payment in payments)
+{
+<p>@Dutch.Date(payment.Transaction.Date), <bdi>@Model.Words.Who(payment)</bdi></p>
+<partial name="_BankText" model="payment.Transaction" />
+}
+</details>
+    }
+
+    async Task Undo(GroupAnswer answer, string label)
+    {
+<form method="post" asp-page-handler="Undo">
+<input type="hidden" name="visit" value="@Model.VisitKey">
+<input type="hidden" name="answer" value="@answer.Id">
+<button class="undo" aria-label="Undo @label">Undo</button>
+</form>
+    }
+}
+
+@functions {
+    static IHtmlContent Signed(decimal amount) =>
+        new Microsoft.AspNetCore.Html.HtmlContentBuilder()
+            .Append(amount < 0 ? "− " : "+ ")
+            .AppendHtml(Dutch.Amount(Math.Abs(amount)));
+
+    static string Months(int count) => count == 1 ? "1 month" : $"{count} months";
+
+    static string Meaning(GroupAnswer answer) => answer.Yes ? "monthly deposit" : "back to the questions";
+
+    static string MonthOf(PersonDeposits person, FoundDeposit deposit)
+    {
+        var oneYear = person.Deposits.Select(other => other.Month.Year).Distinct().Count() == 1;
+        var month = oneYear ? Dutch.Month(deposit.Month.Month) : Dutch.MonthYear(deposit.Month);
+        return person.Deposits.Count(other => other.Month == deposit.Month) == 1
+            ? month
+            : $"{month}, paid {Dutch.Date(deposit.Payment.Transaction.Date)}";
+    }
+
+    static string Sentence(PersonDeposits person)
+    {
+        var (first, last) = (person.Deposits[0].Month, person.Deposits[^1].Month);
+        var count = person.Deposits.Count == 1 ? "1 deposit" : $"{person.Deposits.Count} deposits";
+        var period = first == last ? Dutch.Month(first.Month)
+            : first.Year == last.Year ? $"{Dutch.Month(first.Month)} to {Dutch.Month(last.Month)}"
+            : $"{Dutch.MonthYear(first)} to {Dutch.MonthYear(last)}";
+        return $"{person.Person}: {count}, {period}";
     }
 }
