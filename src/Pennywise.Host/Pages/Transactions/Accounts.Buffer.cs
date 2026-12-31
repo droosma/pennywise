@@ -66,8 +66,15 @@ public sealed partial class AccountsModel
 
     public string JointStaysShown => BudgetForms.Input(balances.Stays);
 
-    public IActionResult OnPostJointStays(long id, string? stays)
+    public IActionResult OnPostJointStays(long id, string? stays, string? was)
     {
+        if (!Dutch.TryAmount(was ?? "", out var seen) || seen != balances.Stays)
+        {
+            ModelState.Clear();
+            return Refuse("The amount was changed while you were busy, so nothing is saved. You now see what is saved.",
+                $"joint-stays-{id}");
+        }
+
         TypedJoint = stays;
         var amount = 0m;
         if (BudgetForms.Clean(stays) is null)
@@ -83,7 +90,7 @@ public sealed partial class AccountsModel
         if (amount == balances.Stays)
             return Saved(null, ["Saved. Nothing changed."], tellChange: false);
 
-        balances.SetStays(amount);
+        balances.SetStays(amount, BudgetForms.Today(time));
         return Saved(null, [$"Saved: {Dutch.Euro(amount)} always stays on the joint account."], tellChange: false);
     }
 }

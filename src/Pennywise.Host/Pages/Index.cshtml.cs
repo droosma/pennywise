@@ -105,6 +105,6 @@ public sealed class IndexModel(
         var today = BudgetForms.Today(time);
         Pot = Pots.Contents(input, today);
         Forecast = Forecasts.Next12(Pot, lines, new DepositInput(Book.On(lines, today)), today);
-        Move = counted.Move(account, input.Balance?.Amount, lines, Book.Payments, today);
+        Move = counted.Move(account, lines, Book.Payments, today);
     }
 }
