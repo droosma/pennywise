@@ -34,7 +34,7 @@
 }
 @if (parts.Count > 1)
 {
-<a href="/transacties/vragen?split=@(key)#split">Change the split</a>
+<a href="/transacties/vragen?split=@(key)@(later is null ? "" : $"&later={later}")#split">Change the split</a>
 }
 <button class="linkbutton">Undo</button>
 </form>

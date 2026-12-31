@@ -219,6 +219,22 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Placing_differently_does_not_make_a_rule_unless_it_is_ticked()
+    {
+        var browser = await SignedIn();
+        AddLine("Water");
+        Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        var row = new BankTransaction(Bills, "C1", new DateOnly(2026, 3, 2), -20m, Shop, "Gemeente Voorbeeld",
+            "Incasso", "Termijn", null, "NL00ZZZ000000000000");
+        var payment = Store.Import([row], "knab.csv", User).Added.Single().Id;
+
+        var form = await Get(browser, $"/transacties/anders/{payment}");
+
+        Assert.Contains("name=\"Always\" value=\"true\"", form);
+        Assert.DoesNotContain("name=\"Always\" value=\"true\" checked", form);
+    }
+
+    [Fact]
     public async Task The_correction_form_keeps_the_address_to_go_back_to()
     {
         var browser = await SignedIn();

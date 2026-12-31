@@ -539,7 +539,7 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_line_that_fits_is_on_top_with_its_reason_and_one_press_saves_it()
+    public async Task A_line_that_fits_is_on_top_with_its_reason_and_one_tick_and_one_press_save_it()
     {
         var browser = await SignedIn();
         var line = AddLine("<b>Water</b>", 20m);
@@ -554,6 +554,10 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains($"<input type=\"checkbox\" name=\"Lines\" value=\"{line}\"", asked);
         Assert.Contains("<small>,00</small> per year</span></label>", asked);
         Assert.Contains("Save and next</button>", asked);
+
+        await Answer(browser, Ids(), ("Lines", $"{line}"));
+
+        Assert.Equal(line, Assert.Single(Assert.Single(Store.Payments()).Parts).LineId);
     }
 
     [Fact]
@@ -644,6 +648,39 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains($"name=\"later\" value=\"{town}\"", skipped);
         Assert.True(list.IndexOf($"?vraag={town}", StringComparison.Ordinal)
             < list.IndexOf($"?vraag={water}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_field_that_still_has_a_value_stays_in_sight_when_its_chip_is_not_ticked()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 20m);
+        await Import(browser, Row("T1", "02-12-2026", "5,00", Town));
+
+        var asked = await Answer(browser, Ids(), ("Lines", $"{line}"), ("Reason", "cadeau"));
+        var styles = await browser.GetStringAsync("/app.css");
+        var script = await browser.GetStringAsync("/answer.js");
+
+        Assert.Contains("name=\"Reason\" value=\"cadeau\" placeholder=\" \"", asked);
+        Assert.Contains(".for-own:has(option[value=\"\"]:checked)", styles);
+        Assert.Contains(".for-else:has(input:placeholder-shown)", styles);
+        Assert.Contains("if (!ticked('transfer'))", script);
+        Assert.Contains("if (!ticked('else'))", script);
+    }
+
+    [Fact]
+    public async Task Changing_the_split_keeps_the_skipped_questions()
+    {
+        var browser = await SignedIn();
+        var property = AddLine("Property", 300m);
+        var sewer = AddLine("Sewer", 200m);
+        await Import(browser, Row("T1", "02-12-2026", "500,00", Town), Row("W1", "01-12-2026", "20,00", Water));
+        var town = Store.Unplaced().Single(row => row.Transaction.Reference == "T1").Id;
+        var water = Store.Unplaced().Single(row => row.Transaction.Reference == "W1").Id;
+
+        var saved = await Answer(browser, [water], ("Lines", $"{property}"), ("Lines", $"{sewer}"), ("later", $"{town}"));
+
+        Assert.Contains($"?split={Key(saved)}&later={town}#split", saved);
     }
 
     private long AddLine(string name, decimal yearly, string part) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
