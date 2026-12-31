@@ -13,7 +13,7 @@
     var payment = row.Payment.Transaction;
     var id = row.Payment.Id;
     var read = Model.Words.Read(payment);
-    var shown = Model.Show(row);
+    var shown = Model.Show(row, read);
     var open = id != 0 && id == Model.Open;
     if (open && Model.Notice is { } notice)
     {
@@ -79,7 +79,7 @@ else if (row.Payment.Parts is [{ LineId: null } only])
 {
 <a class="button plain" href="@split">Split</a>
 }
-@{ await Html.RenderPartialAsync("/Pages/Transactions/_CallThis.cshtml", (Model.Words.Naming, id, payment, Model.Back), new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["Summary"] = "Give it a name", ["SummaryClass"] = "button plain" }); }
+@{ await Html.RenderPartialAsync("/Pages/Transactions/_CallThis.cshtml", (Model.Words.Naming, id, payment, Model.Back), new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["Summary"] = "Give it a name", ["SummaryClass"] = "button plain", ["ShownTitle"] = read.Title }); }
 </div>
 }
 </div>
