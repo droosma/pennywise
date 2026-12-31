@@ -386,10 +386,14 @@ public sealed partial class QuestionListPageTests : IDisposable
         AddLine("Energy and water", "Chimney sweep");
         AddLine("Garden", "Pond", part: "Water");
         AddLine("Garden", "Pond", part: "Pump");
+        AddLine("Food", "Bread, milk");
+        AddLine("Food", "Bread");
         AddLine("Household", "Fresh water");
+        AddLine("Pool", "Chlorine");
         AddLine("Taxes", "Water board levy");
         var water = AddLine("Utilities", "Water", part: "Fixed");
         var used = AddLine("Utilities", "Water", part: "Used");
+        AddLine("Zoo", "Big pool");
         AddLine("Zoo", "Filter", "Sam");
         Import([.. Shop("Voorbeeld Loket", 1, 1)]);
         await using var chrome = await Browse();
@@ -408,6 +412,8 @@ public sealed partial class QuestionListPageTests : IDisposable
         Assert.Equal("Water board levy", await Marked("water b"));
         Assert.Equal("Fresh water", await Marked("esh"));
         Assert.Equal("Pond, Pump", await Marked("pump"));
+        Assert.Equal("Big pool", await Marked("pool"));
+        Assert.Equal("Bread", await Marked("bread"));
         Assert.Contains("Filter", await Marked("sam"), StringComparison.Ordinal);
         Assert.Equal("", await Marked("zzz"));
         Assert.Equal("Water, all 2 parts", await Marked("water"));

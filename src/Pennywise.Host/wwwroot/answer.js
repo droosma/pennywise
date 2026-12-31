@@ -17,10 +17,10 @@
     find.closest('label').hidden = false;
     const name = pick => plain(pick.querySelector(':scope > span').textContent).trim();
     // What Enter takes: a line with exactly this name, then a name that starts with it, then a name that has it, and only then a line whose person or group has it.
-    // The name of a line with parts has a comma behind it (`Water, all 2 parts`). With the same score a whole line goes before a part.
+    // A whole line has its parts behind its name (`Water, all 2 parts`). With the same score a whole line goes before a part.
     const score = (pick, words) => {
-      const line = name(pick), text = words.join(' '), part = pick.closest('.partlist') ? 1 : 0;
-      return part + 2 * (line === text || line.startsWith(`${text},`) ? 0 : line.startsWith(text) ? 1 : words.every(w => line.includes(w)) ? 2 : 3);
+      const line = name(pick), text = words.join(' '), part = pick.closest('.partlist') ? 1 : 0, whole = pick.parentElement.matches('.withparts');
+      return part + 2 * (line === text || whole && line.startsWith(`${text},`) ? 0 : line.startsWith(text) ? 1 : words.every(w => line.includes(w)) ? 2 : 3);
     };
     const said = find.closest('label').appendChild(Object.assign(document.createElement('span'), { className: 'unseen' }));
     said.setAttribute('role', 'status');
