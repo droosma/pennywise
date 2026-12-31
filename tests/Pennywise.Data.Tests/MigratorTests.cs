@@ -57,6 +57,28 @@ public sealed class MigratorTests : IDisposable
         Assert.Equal("1 2026-05-01 15000", Scalar("SELECT line_id || ' ' || date || ' ' || cents FROM reserve_start"));
     }
 
+    [Fact]
+    public void A_placed_payment_of_an_older_version_keeps_its_values()
+    {
+        Migrator.Run(_database, [.. Migrator.Embedded().Where(script => script.Number < 19)]);
+        Scalar(
+            "INSERT INTO account(id, number, name, kind, owner) VALUES (1, '1000001', 'A', 'Joint', 'joint'); " +
+            "INSERT INTO import_file(id, name, user_id, imported_at) VALUES (1, 'one.csv', 'Sam', '2026-05-01'); " +
+            "INSERT INTO bank_transaction(id, account_id, reference, date, cents, counter_account, counter_name, method, " +
+            "description, import_id) VALUES (1, 1, 'T1', '2026-05-01', -15000, '1000002', 'Water', '', '', 1); " +
+            "INSERT INTO settlement(id, kind, payment_id, difference_cents, user_id, settled_at) " +
+            "VALUES (7, 'PaidBack', 1, 0, 'Sam', '2026-05-01'); " +
+            "INSERT INTO allocation(id, transaction_id, cents, outside_reason, placed_by_user, settlement_id) " +
+            "VALUES (3, 1, -15000, 'A gift', 'Sam', 7)");
+
+        Migrator.Run(_database, development: false);
+
+        Assert.Equal("3 1 -15000 A gift Sam 7 1", Scalar(
+            "SELECT id || ' ' || transaction_id || ' ' || cents || ' ' || outside_reason || ' ' || placed_by_user || ' ' " +
+            "|| settlement_id || ' ' || (line_id IS NULL AND other_account_id IS NULL AND placed_by_rule IS NULL " +
+            "AND deposit_person IS NULL AND deposit_month IS NULL) FROM allocation"));
+    }
+
     [Theory]
     [InlineData(1, "1 Bills,2 Pot,3 Pot,4 Joint")]
     [InlineData(3, "1 Pot,2 Pot,3 Pot,4 Joint")]

@@ -126,6 +126,8 @@ For each payment, Pennywise follows this order:
 3. When two such rules say different things, it is a question.
 4. When no rule matches, it is a question.
 
+A rule that you make from a question does not look at the amount. It applies to all amounts of that party, also to those of another question with other amounts. A later rule with the same conditions replaces it.
+
 A rule that puts a payment on more than one line always divides it by the budgeted amounts. Changed parts apply only to the answer that you give now.
 
 A rule stops placing payments that are dated on or after the stop of one of its lines. Such a payment is a question. Answer it with `Always do this from now on`: a rule with the same conditions replaces the old one.

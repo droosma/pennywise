@@ -11,23 +11,24 @@ public static partial class DepositMatch
     private const decimal SameAmount = 0.01m;
 
     public static (string Person, DateOnly Month)? For(StoredTransaction payment, IReadOnlyList<StoredTransaction> sameParty,
-        IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares)
+        IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares)
     {
         var row = payment.Transaction;
         var number = Account.Normalize(row.CounterAccount);
-        if (row.Amount <= 0 || persons.FirstOrDefault(account => account.Number == number) is not { } from)
+        if (!OnJoint(row) || row.Amount <= 0 || persons.FirstOrDefault(account => account.Number == number) is not { } from)
         {
             return null;
         }
 
         var month = MonthOf(row.Date, row.Description);
         var others = sameParty
-            .Where(other => other.Id != payment.Id && other.Transaction.Amount > 0)
+            .Where(other => other.Id != payment.Id && other.Transaction.Amount > 0 && OnJoint(other.Transaction))
             .Select(other => (other.Transaction.Amount, Month: MonthOf(other.Transaction.Date, other.Transaction.Description)))
             .ToList();
         var share = shares(month).FirstOrDefault(share => share.Owner == from.Person)?.PerMonth ?? 0m;
         var together = row.Amount + others
-            .Where(other => other.Month == month && Questions.AmountsAlike(other.Amount, row.Amount))
+            .Where(other => other.Month == month && Questions.AmountsAlike(
+                Math.Min(other.Amount, row.Amount), Math.Max(other.Amount, row.Amount)))
             .Sum(other => other.Amount);
 
         var months = others
@@ -40,6 +41,9 @@ public static partial class DepositMatch
 
         var nearShare = share > 0 && (Within(row.Amount, share, NearShare) || Within(together, share, NearShare));
         return nearShare || everyMonth ? (from.Person, month) : null;
+
+        bool OnJoint(BankTransaction received) => own.Any(account => account.Kind == AccountKind.Joint
+            && Account.Normalize(account.Number) == Account.Normalize(received.Account));
     }
 
     public static DateOnly MonthOf(DateOnly date, string description)

@@ -30,7 +30,8 @@ CREATE TABLE allocation_new(
         OR (other_account_id IS NOT NULL AND placed_by_user IS NULL AND placed_by_rule IS NULL))
 );
 
-INSERT INTO allocation_new SELECT *, NULL, NULL FROM allocation;
+INSERT INTO allocation_new(id, transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule, settlement_id)
+SELECT id, transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule, settlement_id FROM allocation;
 DROP TABLE allocation;
 ALTER TABLE allocation_new RENAME TO allocation;
 CREATE INDEX allocation_transaction ON allocation(transaction_id);
