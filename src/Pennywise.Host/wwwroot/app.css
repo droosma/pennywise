@@ -895,7 +895,7 @@ form > .first { position: absolute; left: -9999px; }
 .pick1 { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; min-height: 40px; padding: 6px 14px; border: 1px solid var(--rule); border-radius: 9px; background: none; color: var(--ink); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 .pick1:hover { background: var(--band); border-color: var(--ink); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.pick1.at { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chooser:has(.find:focus) .pick1.at { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pick1.on, .pick1:has(:checked) { color: var(--on-action); background: var(--action); border-color: var(--action); }
 .pick1.on small, .pick1:has(:checked) small { color: inherit; }
 .pick1.on .person, .pick1:has(:checked) .person { color: var(--action); background: var(--on-action); }
