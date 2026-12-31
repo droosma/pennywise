@@ -6,7 +6,7 @@ using Pennywise.Data;
 namespace Pennywise.Host.Pages;
 
 public sealed record ToCome(
-    long PaymentId, string What, string For, DateOnly Since, decimal Open,
+    long PaymentId, BankTransaction Payment, string What, string For, DateOnly Since, decimal Open,
     IReadOnlyList<(BankTransaction Payment, string Who)> Behind);
 
 [ExpiredForm]
@@ -72,7 +72,7 @@ public sealed class IndexModel(
         var naming = names.Read();
         StillToCome = open
             .Select(advance => new ToCome(
-                advance.PaymentId, naming.Of(payments[advance.PaymentId]).Title, advance.For, advance.Date,
+                advance.PaymentId, payments[advance.PaymentId], naming.Of(payments[advance.PaymentId]).Title, advance.For, advance.Date,
                 advance.Amount - advance.Back, settlements.Behind(advance.Id).Select(id => (payments[id], naming.Of(payments[id]).Title)).ToList()))
             .ToList();
     }

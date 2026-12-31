@@ -73,6 +73,20 @@ public sealed class PaymentListTests
         Assert.Equal(1, Assert.Single(list.Rows).Payment.Id);
     }
 
+    [Theory]
+    [InlineData("Diverse verzekeringen")]
+    [InlineData("due 1 December")]
+    public void A_search_looks_in_the_readable_title_and_line(string search)
+    {
+        var list = PaymentList.Of(
+        [
+            Payment(1, new DateOnly(2026, 1, 1), -1m, "Diverse 1000001 verzekeringen Vvd. 01-12-2026"),
+            Payment(2, new DateOnly(2026, 1, 1), -1m, "gewoon"),
+        ], new PaymentFilter(Search: search), new Naming(["Winkel"]));
+
+        Assert.Equal(1, Assert.Single(list.Rows).Payment.Id);
+    }
+
     [Fact]
     public void The_list_of_a_rule_has_only_the_payments_that_the_rule_placed()
     {

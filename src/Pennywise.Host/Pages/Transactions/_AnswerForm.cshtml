@@ -119,6 +119,7 @@ else
 @foreach (var offered in offer.Back)
 {
 <label class="next"><input type="radio" name="Back" value="@offered.Value" checked="@(offered.Value == answer.Back)">@offered.Text</label>
+<partial name="_BankSays" model="offered.Payment" />
 }
 <label class="next"><input type="radio" name="Back" value="" checked="@string.IsNullOrEmpty(answer.Back)">None of these: only mark it as paid back</label>
 </div>
