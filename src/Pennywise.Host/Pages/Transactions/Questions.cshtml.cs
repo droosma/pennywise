@@ -278,7 +278,7 @@ public sealed class QuestionsModel(
 
         var ids = question.Payments.Select(payment => payment.Id).ToList();
         settlements.PaidFor(ids, person, UserId);
-        return Settled(question, ids, ids,
+        return Settled(question, answer, ids, ids,
             $"Still to come back from {person}: {Dutch.Euro(Math.Abs(question.Total))}.");
     }
 
@@ -295,7 +295,7 @@ public sealed class QuestionsModel(
             settlements.Settle(
                 [new Together(new StoredTransaction(paid.Id, paid.AccountId, paid.Transaction), incoming,
                     PaidWith.PaidBack, null, 0, open.For)], UserId);
-            return Settled(question, ids, ids,
+            return Settled(question, answer, ids, ids,
                 $"Paid back by {open.For}: {PlacementWords.Who(paid.Transaction)}.");
         }
 
@@ -304,7 +304,7 @@ public sealed class QuestionsModel(
             settlements.Settle(
                 [new Together(near, incoming, PaidWith.PaidBack, null,
                     -(near.Transaction.Amount + question.Total))], UserId);
-            return Settled(question, ids, [.. ids, near.Id],
+            return Settled(question, answer, ids, [.. ids, near.Id],
                 $"Also settled: {PlacementWords.Who(near.Transaction)}, {Dutch.Euro(near.Transaction.Amount)}.");
         }
 
@@ -312,11 +312,13 @@ public sealed class QuestionsModel(
         return null;
     }
 
-    private RedirectResult Settled(Question question, List<long> answered, List<long> changed, string done)
+    private RedirectResult Settled(
+        Question question, Answer answer, List<long> answered, List<long> changed, string done)
     {
+        List<string> lines = answer.Always ? [done, "No rule is made for this kind of answer."] : [done];
         proposals.Forget(Core.Questions.Key(question));
         var asSaved = Store.Payments().Where(payment => changed.Contains(payment.Id)).ToList();
-        return ToSaved(answers.Add(new SavedAnswer(Core.Questions.Key(question), answered, asSaved, null, [done])));
+        return ToSaved(answers.Add(new SavedAnswer(Core.Questions.Key(question), answered, asSaved, null, lines)));
     }
 
     private void ShowSplit(string key)

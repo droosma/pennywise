@@ -22,7 +22,8 @@ public static partial class Settlements
     private const int Standing = 3;
 
     public static IReadOnlyList<Together> Suggest(
-        IReadOnlyList<StoredTransaction> open, IReadOnlyList<Account> own, long? billsAccount)
+        IReadOnlyList<StoredTransaction> open, IReadOnlyList<Account> own, long? billsAccount,
+        IReadOnlySet<string>? declined = null)
     {
         var household = Household(own);
         var numbers = own.ToDictionary(account => Account.Normalize(account.Number), account => account.Id);
@@ -37,7 +38,8 @@ public static partial class Settlements
                 .GroupBy(payment => payment.AccountId)
                 .SelectMany(account => Groups(account.ToList(), count))
                 .Select(group => (group.Payment, group.Others, Source: Source(group.Payment, group.Others)))
-                .Where(group => group.Source is not null)
+                .Where(group => group.Source is { } source
+                    && !Refused(declined, source.With, group.Payment, group.Others))
                 .GroupBy(group => (Days: group.Others.Sum(other => Days(group.Payment, other)),
                     Difference: Math.Abs(Difference(group.Payment, group.Others))))
                 .OrderBy(tier => tier.Key.Days)
@@ -108,7 +110,7 @@ public static partial class Settlements
 
     public static IReadOnlyList<Together> Repayments(
         IReadOnlyList<Advance> advances, IReadOnlyList<StoredTransaction> paid, IReadOnlyList<StoredTransaction> open,
-        IReadOnlyList<Account> own)
+        IReadOnlyList<Account> own, IReadOnlySet<string>? declined = null)
     {
         var numbers = own.Select(account => Account.Normalize(account.Number)).ToHashSet();
         var names = Household(own)
@@ -129,6 +131,8 @@ public static partial class Settlements
             var advance = advances
                 .Where(advance => advance.For.Equals(person, StringComparison.OrdinalIgnoreCase)
                     && advance.Date <= incoming.Transaction.Date
+                    && !Refused(declined, PaidWith.PaidBack,
+                        paid.Single(payment => payment.Id == advance.PaymentId), [incoming])
                     && !Closes(advance.Amount, back[advance.Id])
                     && (amount <= advance.Amount - back[advance.Id] || Near(amount, advance.Amount - back[advance.Id])))
                 .OrderByDescending(advance => Near(amount, advance.Amount - back[advance.Id]))
@@ -158,13 +162,13 @@ public static partial class Settlements
             .Where(payment => payment.Parts is [{ OtherAccountId: not null, UserId: null, RuleId: null, SettlementId: null }]
                 && !settled.Contains(payment.Id))
             .Select(Stored);
-        var repaid = Repayments(advances, payments.Select(Stored).ToList(), unplaced, own);
+        var repaid = Repayments(advances, payments.Select(Stored).ToList(), unplaced, own, declined);
         var used = repaid.SelectMany(together => together.Others).Select(other => other.Id).ToHashSet();
         var free = unplaced.Concat(recognised).Where(payment => !used.Contains(payment.Id)).ToList();
-        var suggested = Suggest(free, own, billsAccount);
+        var suggested = Suggest(free, own, billsAccount, declined);
 
         return new TogetherList(
-            repaid.Concat(suggested.Where(Places)).Where(together => !declined.Contains(Key(together))).ToList(),
+            repaid.Concat(suggested.Where(Places)).ToList(),
             suggested
                 .Where(together => together.With == PaidWith.FromBills && !Places(together)
                     && Members(together.Payment, together.Others).Any(waiting.Contains))
@@ -185,8 +189,14 @@ public static partial class Settlements
         static StoredTransaction Stored(Payment payment) => new(payment.Id, payment.AccountId, payment.Transaction);
     }
 
-    public static string Key(Together together) =>
-        $"{together.With}:{together.Payment.Id}:{string.Join(',', together.Others.Select(other => other.Id))}";
+    public static string Key(Together together) => Key(together.With, together.Payment, together.Others);
+
+    private static string Key(PaidWith with, StoredTransaction payment, IReadOnlyList<StoredTransaction> others) =>
+        $"{with}:{payment.Id}:{string.Join(',', others.Select(other => other.Id))}";
+
+    private static bool Refused(IReadOnlySet<string>? declined, PaidWith with, StoredTransaction payment,
+        IReadOnlyList<StoredTransaction> others) =>
+        declined?.Contains(Key(with, payment, others)) == true;
 
     public static IReadOnlyList<StoredTransaction> PaidNear(
         IReadOnlyList<StoredTransaction> incoming, IReadOnlyList<StoredTransaction> open)

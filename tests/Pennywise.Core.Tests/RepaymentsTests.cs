@@ -69,6 +69,30 @@ public sealed class RepaymentsTests
     }
 
     [Fact]
+    public void A_refused_repayment_claims_neither_the_payment_nor_the_advance()
+    {
+        var other = Payment(3, -60m, "Cinema", 40);
+        var back = Payment(2, 60m, "Kim Voorbeeld", 40);
+        var later = Payment(4, 100m, "Kim Voorbeeld", 41);
+        var refused = new HashSet<string>
+        {
+            Settlements.Key(Assert.Single(Settlements.Repayments([ForKim], [Paid], [back], Own))),
+        };
+        Payment[] payments =
+        [
+            new(Paid.Id, 1, Paid.Transaction, [new PlacedPart(-100m, null, null, "Paid for Kim", "aad:t:sam", null, 7)]),
+            new(back.Id, 1, back.Transaction, []), new(other.Id, 1, other.Transaction, []),
+        ];
+
+        var found = Assert.Single(
+            Settlements.Propose(payments, new HashSet<long>(), [ForKim], Own, null, refused).ToSettle);
+        var next = Settlements.Repayments([ForKim], [Paid], [back, later], Own, refused);
+
+        Assert.Equal((other.Id, back.Id), (found.Payment.Id, Assert.Single(found.Others).Id));
+        Assert.Equal(later.Id, Assert.Single(Assert.Single(next).Others).Id);
+    }
+
+    [Fact]
     public void A_settled_payment_is_no_example_for_the_model()
     {
         var settled = new Payment(1, 1, Paid.Transaction,
