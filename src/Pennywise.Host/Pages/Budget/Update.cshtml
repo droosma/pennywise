@@ -1,0 +1,112 @@
+@page "/budget/bijwerken"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@model UpdateModel
+@{
+    ViewData["Title"] = "Update all amounts";
+    ViewData["OwnHead"] = true;
+    var any = Model.Budgets.Any(budget => budget.Groups.Count > 0);
+    var back = $"/budget?van={Uri.EscapeDataString(Model.Tab)}";
+}
+<div class="sheet">
+@await Html.PartialAsync("_Notice", Model.Notice)
+<div class="head">
+<div>
+<h1>Update all amounts</h1>
+<p class="muted">Type what changes. Each amount is as the bill has it: per month, per year. What you leave alone stays as it is.</p>
+</div>
+</div>
+@if (Model.Messages.Count > 0)
+{
+<section class="card" role="alert">
+@foreach (var message in Model.Messages)
+{
+<p>@message</p>
+}
+</section>
+}
+@if (!any)
+{
+<p>There are no amounts to update on this date. <a href="/budget">Back to the budget</a></p>
+}
+else
+{
+<form id="update" method="post" action="/budget/bijwerken" data-update class="update" novalidate>
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@Model.Seen">
+<input type="hidden" name="Shown" value="@BudgetForms.Input(Model.Shown)">
+<p><label class="muted">Counts from <input type="date" name="From" value="@Model.From" aria-invalid="@(Model.FromError is null ? null : "true")" autofocus="@(Model.FromError is not null)"></label></p>
+@if (Model.FromError is not null)
+{
+<p class="error">@Model.FromError</p>
+}
+<div class="switch">
+@for (var index = 0; index < Model.Budgets.Count; index++)
+{
+    var budget = Model.Budgets[index];
+<input type="radio" name="Tab" id="tab@(index)" value="@budget.Owner" checked="@(budget.Owner == Model.Tab)">
+<label for="tab@(index)">@IndexModel.Label(budget.Owner)</label>
+<section aria-label="@IndexModel.Label(budget.Owner)">
+<div class="ledger update">
+<div class="r cap"><span>Line</span><span class="n">now</span><span class="n">from @Model.Shown.Day @Dutch.Month(Model.Shown.Month)</span><span></span></div>
+@foreach (var group in budget.Groups)
+{
+<details open="open">
+<summary class="r"><span class="name">@group.Name</span><span></span><span></span><span></span></summary>
+@foreach (var row in group.Rows)
+{
+<label class="r leaf@(row.Value == BudgetForms.Input(row.Was.Amount) ? "" : " changed")">
+<span class="name">@row.Name</span>
+<span class="n">@if (row.Now is { } now)
+{
+@Dutch.Amount(now.Amount)
+}
+else
+{
+@:—
+}</span>
+<input class="n" name="a@(row.Id)" inputmode="decimal" autocomplete="off" value="@row.Value" data-owner="@budget.Owner" data-old="@UpdateModel.Cents(row.Was.Amount)" data-times="@row.Times" data-over="@row.Over" data-twin="@(row.Twins.Count == 0 ? null : string.Join(",", row.Twins))" aria-invalid="@(row.Error is null ? null : "true")" autofocus="@(Model.Focus == row.Id)">
+<span class="how">@row.How@if (row.Twins.Count > 0)
+{
+<button type="button" class="plain same" hidden>Same for @row.Part</button>
+}</span>
+@if (row.Error is not null)
+{
+<span class="error">@row.Error</span>
+}
+</label>
+<input type="hidden" name="w@(row.Id)" value="@UpdateModel.Was(row.Was)">
+}
+</details>
+}
+</div>
+@if (budget.Groups.Count == 0)
+{
+<p>This budget has nothing on this date.</p>
+}
+</section>
+}
+</div>
+</form>
+}
+</div>
+@if (any)
+{
+@section Savebar {
+<div class="savebar"><div class="wrap">
+<p><strong data-count>@(Model.Unreadable > 0 ? $"{BudgetForms.Count(Model.Unreadable, "amount")} cannot be read" : Model.ChangedCount > 0 ? $"{BudgetForms.Count(Model.ChangedCount, "amount")} changed" : "Nothing changed yet")</strong>
+@foreach (var budget in Model.Budgets)
+{
+<span class="budget muted" data-budget="@budget.Owner">@IndexModel.Label(budget.Owner): <span data-total>@Dutch.Euro(budget.PerMonth) per month@(budget.Changed ? $", {Dutch.MoreOrLess(budget.Difference)}" : "")</span></span>
+}
+</p>
+<div class="tools">
+<a class="button plain" href="@back">Cancel</a>
+<button class="plain" form="update" data-check>Check</button>
+<button form="update" formaction="/budget/bijwerken?handler=Save">Save all</button>
+</div>
+</div></div>
+<script src="/edit.js" defer></script>
+}
+}

@@ -480,3 +480,24 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
   .ledger.deposit .r > :nth-child(2) { display: block; }
   .ledger .r.full > .how { display: block; grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Go through all amounts at once */
+.update { --cols: minmax(0, 1fr) 8.5rem 9.5rem 10rem; }
+.update .r { min-height: 44px; }
+.update input.n { width: 100%; min-height: 36px; border-color: var(--rule); font-weight: 400; }
+.update input.n:focus { border-color: var(--focus); }
+.update .changed { background: var(--band); } .update .changed .name { font-weight: 650; }
+.update .changed input.n { font-weight: 650; border-color: var(--ink); }
+.update .changed .name::after { content: " changed"; font-size: .8125rem; font-weight: 400; color: var(--muted); }
+@media (max-width: 44rem) {
+  .update { --cols: minmax(0, 1fr) 7.5rem; } .update .r > :nth-child(2) { display: none; } .update .r > :nth-child(3) { display: block; } .update .cap > :nth-child(4), .update summary > :nth-child(4) { display: none; }
+  .update .leaf { padding-block: 6px; } .update .leaf .how { display: block; grid-column: 1; grid-row: 2; } .update .leaf input { grid-column: 2; grid-row: 1 / span 2; }
+  .update .leaf .error { grid-row: 3; }
+}
+.update input.n[aria-invalid="true"] { border: 2px solid var(--trouble); }
+.update .leaf .error { grid-column: 1 / -1; }
+.update button.same { display: flex; min-height: 36px; margin-top: 2px; padding: 0 10px; font-size: .875rem; }
+.update .switch > label { margin-bottom: 8px; }
+.savebar .budget { display: block; }
+.update button.same[hidden], .savebar [hidden] { display: none; }
+.update > p { margin: 0 0 12px; }

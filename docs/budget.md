@@ -4,7 +4,7 @@ This page is about the budget and income in Pennywise, their history, and the Ex
 
 There is one joint budget (`Joint`, in the Excel files `Gezamenlijk`) and one for each person. A budget has groups, a group has lines, and a line can have parts, for example the interest and the repayment of a mortgage.
 
-The menu item `Budget` (`/budget`) shows one budget with the totals per month and per year. The tabs select the joint budget or the budget of a person. The groups are from large to small. Select a group to see its lines, and select a line to change its amount [in its row](#change-an-amount-in-its-row). Under the budget, `Income and share` shows the income of each person and their share of the joint costs. The share follows the income.
+The menu item `Budget` (`/budget`) shows one budget with the totals per month and per year. The tabs select the joint budget or the budget of a person. The groups are from large to small. Select a group to see its lines, and select a line to change its amount [in its row](#change-an-amount-in-its-row). `Update all amounts` changes [many amounts in one save](#update-all-amounts). Under the budget, `Income and share` shows the income of each person and their share of the joint costs. The share follows the income.
 
 To fill an empty budget, use the [start sheet](#start-sheet) or add the lines yourself with `Add a line` and `Enter an income`.
 
@@ -55,6 +55,23 @@ The last choice goes before this table. Lines that changed together are ticked, 
 `Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too.
 
 A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. When the yearly amount changed after the first day of the month and the reserve does not hold the new amount, the page shows `does not count this month`. What a reserve needs is decided on the last day of the month before. So a reserve that fills, or that you use, changes the deposit from the first day of the next month. An amount that you type on the settings page as already set aside counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
+
+## Update all amounts
+
+The page `/budget/bijwerken` has a field for each amount of the budget, with the amount of today and the rhythm beside it. On a phone, the amount of today is not shown. The tabs select the joint budget or the budget of a person. What you type on one tab stays when you open another tab. `Counts from` is one date for all amounts, with the same default as in the row of a line. Enter goes to the next amount. You cannot change a rhythm, a name or a new line on this page.
+
+The bar at the bottom shows how many amounts changed, the new total per month and the difference. After you change the date, select `Check` to see the total of that date. Without script, `Check` shows the count and the total. When one of two persons has the same amount for a line, the other row has the button `Same for` with the name of that person. The browser warns you when you leave the page with changes that are not saved.
+
+`Save all` saves only the changed amounts, all together or not at all. `Undo` in the message takes all of them back. Pennywise refuses it when somebody changed one of these lines after your save.
+
+Nothing is saved, and what you typed stays, in these cases:
+
+| Case | What the page shows |
+|---|---|
+| A wrong amount | A message at the field. The cursor goes to the first wrong field |
+| Somebody changed a line after you opened the page | The name of the line and what you typed for it. The field shows the new amount |
+| A line is different on the chosen date | The amount and rhythm of that date. Check what you typed, and save again |
+| A line does not count on the chosen date | A message at the field |
 
 ## Start dates and changes
 
