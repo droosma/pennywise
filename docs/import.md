@@ -39,7 +39,7 @@ Do the open work in this order. Each step leaves less for the next one. The resu
 
 1. **[Own accounts](#own-accounts).** Confirm the accounts that look like your own (`Confirm own accounts`). Their transfers then need no answer.
 2. **What belongs together.** Check the payments that were paid back and the deposits (`Belongs together`).
-3. **Proposals.** Only with a [local model](model.md). Approve at once the proposals that are sure enough (`Proposals to approve`).
+3. **Proposals.** Only with a [local model](model.md). Answer the proposals that are sure enough, one by one (`Proposals to approve`).
 4. **[Questions](#questions).** Answer the rest (`Other questions`).
 
 The model works in the background, so just after an import there can be fewer proposals than later. While it works, the pages say `Model: busy`. Open `Questions` again to see the new proposals. You do not have to wait: an answer of yours wins over an answer of the model that comes later.
@@ -138,7 +138,7 @@ Each question has three answers:
 
 With a [local model](model.md), a question can have a proposal:
 
-- A proposal with a chance of `Model__Limit` or more is on the page `Proposals from your own model` (`/transacties/voorstellen`). The page `Questions` links to it. Remove the tick where it is wrong and select `Everything ticked is right`. The ticked groups are placed as your answer, and most of them make a rule. The others stay questions.
+- A proposal with a chance of `Model__Limit` or more is on the page `Proposals from your own model` (`/transacties/voorstellen`). The page `Questions` links to it. Answer each proposal with `Yes`, `No` or `Something else`. See [model.md](model.md).
 - A lower proposal is filled in on the question, with the name of the model, the chance and the reason. Change it if it is wrong, and select `Save`.
 
 The model never places a payment by itself and never changes an amount.
