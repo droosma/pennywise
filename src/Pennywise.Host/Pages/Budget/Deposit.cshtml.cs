@@ -81,7 +81,8 @@ public sealed class DepositModel(
     {
         var paid = deposits.Paid();
         var shares = deposits.Shares();
-        Years = paid.Select(deposit => deposit.Month.Year).Append(Today.Year).Distinct().Order().ToList();
+        var years = paid.Select(deposit => deposit.Month.Year).Append(Today.Year).ToList();
+        Years = Enumerable.Range(years.Min(), years.Max() - years.Min() + 1).ToList();
         Year = asked is { } year && Years.Contains(year) ? year : Today.Year;
         Cells = DepositLedger.Year(Year, paid, shares, Today);
         Totals = DepositLedger.Totals(Cells);

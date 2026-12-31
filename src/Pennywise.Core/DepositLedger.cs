@@ -67,19 +67,30 @@ public static class DepositLedger
         foreach (var person in paid.GroupBy(deposit => deposit.Person).OrderBy(person => person.Key, StringComparer.Ordinal))
         {
             var last = person.Max(deposit => deposit.Month);
-            var amount = person.Where(deposit => deposit.Month == last).Sum(deposit => deposit.Payment.Transaction.Amount);
+            var before = last.AddMonths(-1);
+            if (last >= FirstOf(today) && Came(last) < Of(last) - Named && Math.Abs(Came(before) - Of(before)) <= Named)
+                last = before;
+
+            var amount = Came(last);
             var share = Of(next);
-            if (last > next || share == 0 || !Changed(share))
+            if (last > next || !Changed(share))
                 continue;
 
-            var from = next;
-            while (from.AddMonths(-1) > last && Math.Abs(Of(from.AddMonths(-1)) - share) <= Named)
-                from = from.AddMonths(-1);
+            if (share == 0 && (!person.Any(deposit => Of(deposit.Month) > 0) || paid.Max(deposit => deposit.Month) > Later(last.AddMonths(1), Since())))
+                continue;
 
-            orders.Add(new StandingOrder(person.Key, from, share, amount));
+            orders.Add(new StandingOrder(person.Key, Since(), share, amount));
 
             decimal Of(DateOnly month) => shares(month).FirstOrDefault(share => share.Owner == person.Key)?.PerMonth ?? 0m;
-            bool Changed(decimal should) => should > 0 && Math.Abs(should - amount) > Named;
+            decimal Came(DateOnly month) => person.Where(deposit => deposit.Month == month).Sum(deposit => deposit.Payment.Transaction.Amount);
+            bool Changed(decimal should) => Math.Abs(should - amount) > Named;
+            DateOnly Since()
+            {
+                var from = next;
+                while (from.AddMonths(-1) > last && Math.Abs(Of(from.AddMonths(-1)) - share) <= Named)
+                    from = from.AddMonths(-1);
+                return from;
+            }
         }
 
         return orders;

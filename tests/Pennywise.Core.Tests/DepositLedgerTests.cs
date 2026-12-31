@@ -83,6 +83,38 @@ public sealed class DepositLedgerTests
         Assert.Equal(50, cells.Single(cell => cell.Person == "Noor").Difference);
     }
 
+    [Fact]
+    public void A_share_that_drops_to_zero_stops_the_standing_order_until_the_deposits_have_stopped()
+    {
+        Func<DateOnly, IReadOnlyList<Share>> shares = month =>
+            [new Share("Kim", 1, month.Month >= 7 ? 0 : 600), new Share("Robin", 1, 400)];
+        var today = new DateOnly(2026, 8, 10);
+        var stop = new StandingOrder("Kim", new DateOnly(2026, 7, 1), 0, 600);
+
+        Assert.Equal(stop, Assert.Single(DepositLedger.StandingOrders([Paid(6, 600)], shares, today)));
+        Assert.Equal(stop with { From = new DateOnly(2026, 9, 1) },
+            Assert.Single(DepositLedger.StandingOrders([Paid(6, 600), Paid(8, 600)], shares, today)));
+        Assert.Empty(DepositLedger.StandingOrders([Paid(6, 600), Paid(8, 400, "Robin")], shares, today));
+    }
+
+    [Fact]
+    public void Somebody_who_never_had_a_share_has_no_standing_order_to_stop()
+    {
+        Assert.Empty(DepositLedger.StandingOrders([Paid(12, 50, "Noor")], Always(1200), Today));
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(1)]
+    public void The_first_of_two_parts_does_not_change_the_standing_order(int month)
+    {
+        var second = Paid(month, 600) with { Month = new DateOnly(month == 1 ? 2027 : 2026, month, 1) };
+
+        var orders = DepositLedger.StandingOrders([Paid(month == 1 ? 12 : 11, 1200), second], Always(1200), Today);
+
+        Assert.Empty(orders);
+    }
+
     private static Func<DateOnly, IReadOnlyList<Share>> Always(decimal perMonth) => _ => [new Share("Kim", 1, perMonth)];
 
     private static PaidDeposit Paid(int month, decimal amount, string person = "Kim") => new(
