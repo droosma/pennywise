@@ -1024,6 +1024,6 @@ body:has(.savebar:not([hidden])) .outsave { display: none; }
 .hist .part { padding-top: 0; }
 .hist .part .in { grid-column: 2 / -1; }
 .hist .sum { border-top: 2px solid var(--rule-strong); font-weight: 700; }
-.others { margin-top: 20px; }
+.otherchanges { margin-top: 20px; }
 @media (max-width: 700px) { .hist .h { grid-template-columns: 56px minmax(0, 1fr) auto; } .hist .was, .hist .is { display: none; } .hist .cap .day { visibility: hidden; } .hist .nm .wi { display: block; margin: 2px 0 0; } .hist .wi i { font-style: normal; margin-left: 4px; } }
 @media (min-width: 701px) { .hist .wi { display: none; } }
