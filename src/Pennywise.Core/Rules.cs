@@ -2,7 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace Pennywise.Core;
 
-public sealed record Rule(long Id, string? CounterAccount, string? CreditorId, string? Mandate, string? TextContains, bool? MoneyIn, RuleTarget Target);
+public sealed record Rule(long Id, string? CounterAccount, string? CreditorId, string? Mandate, string? TextContains, bool? MoneyIn, RuleTarget Target,
+    AmountRange? Amounts = null);
+
+public sealed record AmountRange(decimal Lowest, decimal Highest);
 
 public abstract record RuleTarget
 {
@@ -20,6 +23,8 @@ public abstract record RuleTarget
     public sealed record Transfer(long AccountId) : RuleTarget;
 
     public sealed record Outside(string Reason) : RuleTarget;
+
+    public sealed record Deposit(string Person) : RuleTarget;
 }
 
 public static partial class Rules
@@ -41,6 +46,8 @@ public static partial class Rules
                 return (new Placement.Transfer(transfer.AccountId), ruleId);
             case RuleTarget.Outside outside:
                 return (new Placement.Outside(outside.Reason), ruleId);
+            case RuleTarget.Deposit deposit:
+                return (new Placement.Deposit(deposit.Person, DepositMatch.MonthOf(transaction.Date, transaction.Description)), ruleId);
             case RuleTarget.Lines named:
                 var chosen = lines.Where(line => named.Ids.Contains(line.Id)).ToList();
                 return chosen.Count == 0 || chosen.Any(line => transaction.Date >= line.StoppedFrom)
@@ -62,9 +69,9 @@ public static partial class Rules
             return (new RuleTarget.Transfer(other.Id), null);
         }
 
-        var self = own.FirstOrDefault(account => Same(AccountNumber(account.Number), paidFrom))?.Id;
+        var self = own.FirstOrDefault(account => Same(AccountNumber(account.Number), paidFrom));
         var best = rules
-            .Where(rule => Fits(rule, transaction) && !(rule.Target is RuleTarget.Transfer transfer && transfer.AccountId == self))
+            .Where(rule => Fits(rule, transaction) && Possible(rule.Target, self, transaction))
             .GroupBy(Fields)
             .MaxBy(group => group.Key);
         if (best is null)
@@ -75,6 +82,13 @@ public static partial class Rules
         var targets = best.Select(rule => rule.Target).Distinct().ToList();
         return targets.Count == 1 ? (targets[0], best.Min(rule => rule.Id)) : null;
     }
+
+    private static bool Possible(RuleTarget target, Account? self, BankTransaction transaction) => target switch
+    {
+        RuleTarget.Transfer transfer => transfer.AccountId != self?.Id,
+        RuleTarget.Deposit => self?.Kind == AccountKind.Joint && transaction.Amount > 0,
+        _ => true,
+    };
 
     public static Rule Suggest(BankTransaction transaction, RuleTarget target)
     {
@@ -94,11 +108,14 @@ public static partial class Rules
         && Same(AccountNumber(one.CounterAccount ?? ""), AccountNumber(other.CounterAccount ?? ""))
         && Same(one.CreditorId ?? "", other.CreditorId)
         && Same(one.Mandate ?? "", other.Mandate)
-        && Same(one.TextContains ?? "", other.TextContains ?? "");
+        && Same(one.TextContains ?? "", other.TextContains ?? "")
+        && one.Amounts == other.Amounts;
 
     private static bool Fits(Rule rule, BankTransaction transaction) =>
         Identifiers(rule) > 0
         && (rule.MoneyIn is not { } moneyIn || moneyIn == transaction.Amount > 0)
+        && (rule.Amounts is not { } range
+            || (Math.Abs(transaction.Amount) >= range.Lowest && Math.Abs(transaction.Amount) <= range.Highest))
         && (Optional(rule.CounterAccount) is not { } counter
             || Same(AccountNumber(counter), AccountNumber(transaction.CounterAccount)))
         && (Optional(rule.CreditorId) is not { } creditor || Same(creditor, transaction.CreditorId))
@@ -113,7 +130,7 @@ public static partial class Rules
     private static int Identifiers(Rule rule) =>
         new[] { rule.CounterAccount, rule.CreditorId, rule.Mandate, rule.TextContains }.Count(field => Optional(field) is not null);
 
-    private static int Fields(Rule rule) => Identifiers(rule) + (rule.MoneyIn is null ? 0 : 1);
+    private static int Fields(Rule rule) => Identifiers(rule) + (rule.MoneyIn is null ? 0 : 1) + (rule.Amounts is null ? 0 : 1);
 
     private static bool Same(string one, string? other) => string.Equals(one, other ?? "", StringComparison.OrdinalIgnoreCase);
 

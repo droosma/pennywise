@@ -1,3 +1,4 @@
+using System.Globalization;
 using Pennywise.Core;
 using Pennywise.Data;
 
@@ -35,8 +36,11 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     public string Belongs(PlacedPart part) =>
         part.LineId is { } line ? Line(line)
         : part.OtherAccountId is { } account ? $"Transfer, own account {Account(account)}"
+        : part.DepositPerson is { } person ? $"Deposit of {person} for {Month(part.DepositMonth!.Value)}"
         : part.Reason is null && part.SettlementId is not null ? "Settled, outside the budget"
         : $"Outside the budget: {part.Reason}";
+
+    public static string Month(DateOnly month) => month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
 
     public string? Lowered(SavedAnswer saved)
     {
@@ -65,6 +69,9 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         if (rule.TextContains is { } text)
             conditions.Add($"with ‘{text}’ in the name or description");
 
+        if (rule.Amounts is { } range)
+            conditions.Add($"from {Dutch.Euro(range.Lowest)} up to and including {Dutch.Euro(range.Highest)}");
+
         var money = rule.MoneyIn switch
         {
             true => "money you receive",
@@ -82,6 +89,7 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
             $"is divided over {Listed(many.Ids.Select(Line).ToList())}, by the budgeted amounts",
         RuleTarget.Transfer transfer => $"counts as a transfer between own accounts ({Account(transfer.AccountId)})",
         RuleTarget.Outside outside => $"is outside the budget ({outside.Reason})",
+        RuleTarget.Deposit deposit => $"is a deposit of {deposit.Person}",
         _ => "goes to what you choose here. With more lines, Pennywise divides by the budgeted amounts",
     };
 

@@ -13,4 +13,6 @@ public abstract record Placement
     public sealed record Outside(string Reason) : Placement;
 
     public sealed record Settled(long GroupId) : Placement;
+
+    public sealed record Deposit(string Person, DateOnly Month) : Placement;
 }

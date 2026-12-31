@@ -1,0 +1,67 @@
+using System.Text.RegularExpressions;
+
+namespace Pennywise.Core;
+
+public sealed record PersonAccount(string Number, string Person);
+
+public static partial class DepositMatch
+{
+    private const int NextMonthFrom = 16;
+    private const decimal NearShare = 0.10m;
+    private const decimal SameAmount = 0.01m;
+
+    public static (string Person, DateOnly Month)? For(StoredTransaction payment, IReadOnlyList<StoredTransaction> sameParty,
+        IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares)
+    {
+        var row = payment.Transaction;
+        var number = Account.Normalize(row.CounterAccount);
+        if (row.Amount <= 0 || persons.FirstOrDefault(account => account.Number == number) is not { } from)
+        {
+            return null;
+        }
+
+        var month = MonthOf(row.Date, row.Description);
+        var others = sameParty
+            .Where(other => other.Id != payment.Id && other.Transaction.Amount > 0)
+            .Select(other => (other.Transaction.Amount, Month: MonthOf(other.Transaction.Date, other.Transaction.Description)))
+            .ToList();
+        var share = shares(month).FirstOrDefault(share => share.Owner == from.Person)?.PerMonth ?? 0m;
+        var together = row.Amount + others
+            .Where(other => other.Month == month && Questions.AmountsAlike(other.Amount, row.Amount))
+            .Sum(other => other.Amount);
+
+        var months = others
+            .Where(other => Within(other.Amount, row.Amount, SameAmount))
+            .Select(other => other.Month)
+            .Append(month)
+            .ToHashSet();
+        var everyMonth = new[] { -2, -1, 0 }
+            .Any(start => Enumerable.Range(start, 3).All(offset => months.Contains(month.AddMonths(offset))));
+
+        var nearShare = share > 0 && (Within(row.Amount, share, NearShare) || Within(together, share, NearShare));
+        return nearShare || everyMonth ? (from.Person, month) : null;
+    }
+
+    public static DateOnly MonthOf(DateOnly date, string description)
+    {
+        var usual = new DateOnly(date.Year, date.Month, 1).AddMonths(date.Day >= NextMonthFrom ? 1 : 0);
+        if (MonthName().Match(description) is not { Success: true } named)
+        {
+            return usual;
+        }
+
+        var month = int.Parse(named.Groups.Keys.Skip(1).First(key => named.Groups[key].Success)[1..]);
+        return new[] { -1, 0, 1 }
+            .Select(years => new DateOnly(usual.Year + years, month, 1))
+            .OrderBy(candidate => Math.Abs((candidate.Year - usual.Year) * 12 + candidate.Month - usual.Month))
+            .ThenByDescending(candidate => candidate)
+            .First();
+    }
+
+    private static bool Within(decimal amount, decimal of, decimal fraction) => Math.Abs(amount - of) <= of * fraction;
+
+    [GeneratedRegex(@"\b(?:(?<m1>januari|january)|(?<m2>februari|february)|(?<m3>maart|march)|(?<m4>april)|(?<m5>mei|may)|" +
+        @"(?<m6>juni|june)|(?<m7>juli|july)|(?<m8>augustus|august)|(?<m9>september)|(?<m10>oktober|october)|" +
+        @"(?<m11>november)|(?<m12>december))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MonthName();
+}

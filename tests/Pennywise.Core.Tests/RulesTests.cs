@@ -170,4 +170,39 @@ public class RulesTests
     private static BankTransaction Payment(decimal amount, string counter = Company, string? creditor = null,
         string? mandate = null, string description = "Betaling") =>
         new(Bills, "T1", new DateOnly(2026, 12, 1), amount, counter, "Voorbeeld BV", "Incasso", description, mandate, creditor);
+
+    [Theory]
+    [InlineData(1200, AccountKind.Joint, true)]
+    [InlineData(1350, AccountKind.Joint, true)]
+    [InlineData(80, AccountKind.Joint, false)]
+    [InlineData(-1200, AccountKind.Joint, false)]
+    [InlineData(1200, AccountKind.Pot, false)]
+    public void A_rule_for_a_deposit_places_only_money_in_on_the_joint_account_within_its_amounts(
+        decimal amount, AccountKind kind, bool deposit)
+    {
+        var own = new Account(1, "NL00TEST0123456789", "Joint", kind, "joint");
+        var rule = new Rule(7, "NL00TEST0000000001", null, null, null, null, new RuleTarget.Deposit("Kim"),
+            new AmountRange(1080m, 1485m));
+        var transaction = new BankTransaction(own.Number, "T1", new DateOnly(2026, 12, 20), amount,
+            "NL00TEST0000000001", "K. Example", "", "", null, null);
+
+        var placed = Rules.Place(transaction, [own], [rule], []);
+
+        Assert.Equal(deposit ? new Placement.Deposit("Kim", new DateOnly(2027, 1, 1)) : null, placed?.Placement);
+    }
+
+    [Fact]
+    public void A_rule_with_amounts_wins_over_a_rule_for_the_same_party_without_them()
+    {
+        var own = new Account(1, "NL00TEST0123456789", "Joint", AccountKind.Joint, "joint");
+        var deposit = new Rule(1, "NL00TEST0000000001", null, null, null, true, new RuleTarget.Deposit("Kim"),
+            new AmountRange(1080m, 1320m));
+        var other = new Rule(2, "NL00TEST0000000001", null, null, null, true, new RuleTarget.Outside("repayment"));
+        var transaction = new BankTransaction(own.Number, "T1", new DateOnly(2026, 12, 20), 1200m,
+            "NL00TEST0000000001", "K. Example", "", "", null, null);
+
+        Assert.Equal(deposit.Target, Rules.Match(transaction, [own], [other, deposit]));
+        Assert.Equal(other.Target, Rules.Match(transaction with { Amount = 80m }, [own], [other, deposit]));
+        Assert.False(Rules.SameConditions(deposit, other));
+    }
 }

@@ -301,6 +301,76 @@ public sealed class TransactionStoreTests : IDisposable
         Assert.Equal(["NL00TEST0000000002"], _store.NotOwnAccounts());
     }
 
+    [Fact]
+    public void A_deposit_is_kept_with_its_person_and_month_and_is_on_no_line()
+    {
+        var joint = _store.AddAccount("NL00TEST0000000099", "Joint", AccountKind.Joint, "joint");
+        _store.Import([Payment("T1", 1200m) with { Account = "NL00TEST0000000099" }], "one.csv", Sam);
+        var id = Assert.Single(_store.Unplaced()).Id;
+
+        _store.Place(id, new Placement.Deposit("Kim", new DateOnly(2027, 1, 20)), new PlacedBy.Person(Sam));
+
+        var part = Assert.Single(Assert.Single(_store.Payments()).Parts);
+        Assert.Equal(new PlacedPart(1200m, null, null, null, Sam, null,
+            DepositPerson: "Kim", DepositMonth: new DateOnly(2027, 1, 1)), part);
+        Assert.Empty(_store.PaidLines());
+        Assert.Empty(_store.Unplaced());
+    }
+
+    [Theory]
+    [InlineData(true, 1200, "joint")]
+    [InlineData(true, 1200, "")]
+    [InlineData(true, -1200, "Kim")]
+    [InlineData(false, 1200, "Kim")]
+    public void A_deposit_is_money_of_one_person_that_comes_in_on_the_joint_account(bool joint, decimal amount, string person)
+    {
+        var account = joint ? _store.AddAccount("NL00TEST0000000099", "Joint", AccountKind.Joint, "joint") : _bills;
+        _store.Import([Payment("T1", amount) with { Account = _store.Accounts().Single(a => a.Id == account).Number }],
+            "one.csv", Sam);
+        var id = Assert.Single(_store.Unplaced()).Id;
+
+        Assert.Throws<ArgumentException>(() =>
+            _store.Place(id, new Placement.Deposit(person, new DateOnly(2027, 1, 1)), new PlacedBy.Person(Sam)));
+        Assert.Single(_store.Unplaced());
+    }
+
+    [Fact]
+    public void The_account_of_a_person_is_kept_and_is_not_an_own_account()
+    {
+        _store.Import([Payment("T1", 1200m)], "one.csv", Sam);
+
+        _store.KeepPersonAccount("nl00 test 0000 0000 02", "Kim", Sam);
+
+        Assert.Equal([new PersonAccount("NL00TEST0000000002", "Kim")], _store.PersonAccounts());
+        Assert.Equal(["NL00TEST0000000002"], _store.NotOwnAccounts());
+
+        _store.AddAccount("NL00TEST0000000002", "Own after all", AccountKind.Pot, "joint");
+
+        Assert.Empty(_store.PersonAccounts());
+    }
+
+    [Fact]
+    public void An_own_account_is_not_the_account_of_a_person()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => _store.KeepPersonAccount(Savings, "Kim", Sam));
+
+        Assert.Equal($"Account {Savings} is an own account.", error.Message);
+        Assert.Empty(_store.PersonAccounts());
+    }
+
+    [Fact]
+    public void A_rule_for_a_deposit_is_read_back_with_its_amounts()
+    {
+        var rules = new RuleStore(_database);
+        var rule = new Rule(0, "NL00TEST0000000002", null, null, null, true, new RuleTarget.Deposit("Kim"),
+            new AmountRange(1080m, 1320.50m));
+
+        var id = rules.Add(rule, Sam);
+
+        Assert.Equal(rule with { Id = id }, Assert.Single(rules.All()));
+        Assert.Throws<ArgumentException>(() => rules.Add(rule with { Amounts = null }, Sam));
+    }
+
     private static BankTransaction Payment(string reference, decimal amount) => new(
         Bills, reference, new DateOnly(2026, 12, 1), amount, "NL00TEST0000000002", "Voorbeeld Water", "Incasso",
         "Termijn december", null, null);

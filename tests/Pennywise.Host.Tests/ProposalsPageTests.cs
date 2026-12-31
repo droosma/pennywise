@@ -360,11 +360,15 @@ public sealed partial class ProposalsPageTests : IDisposable
 
     private static string Counter(int party) => $"NL00TEST{party:0000000000}";
 
-    private static string Key(int party) => Questions.Key(Assert.Single(Questions.Group(
-    [
-        new OpenPayment(1, 1, new BankTransaction(Bills, "K", new DateOnly(2026, 11, 1), -1m, Counter(party),
-            $"Made Up {party}", "Incasso", "Term", null, null)),
-    ])));
+    private string Key(int party)
+    {
+        var open = _host.Services.GetRequiredService<OpenQuestions>().Payments()
+            .Where(payment => payment.Transaction.CounterAccount == Counter(party))
+            .DefaultIfEmpty(new OpenPayment(1, 1, new BankTransaction(Bills, "K", new DateOnly(2026, 11, 1), -1m,
+                Counter(party), $"Made Up {party}", "Incasso", "Term", null, null)));
+
+        return Questions.Key(Assert.Single(Questions.Group(open!)));
+    }
 
     private void Propose(int party, int chance, params long[] lines) => Propose(Key(party), chance, "made up", lines);
 

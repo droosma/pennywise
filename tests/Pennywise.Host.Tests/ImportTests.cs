@@ -64,6 +64,27 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_payment_that_a_rule_places_as_a_deposit_is_counted_and_named_on_every_page()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Bills, "Joint", AccountKind.Joint, "joint");
+        _host.Services.GetRequiredService<RuleStore>().Add(new Rule(0, "NL00TEST0000000003", null, null, null, true,
+            new RuleTarget.Deposit("Kim"), new AmountRange(1080m, 1320m)), User);
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(
+            Row("T1", "20-12-2026", "1200,00").Replace("Afschrijvingen", "Bijschrijvingen"),
+            Row("T2", "21-12-2026", "80,00").Replace("Afschrijvingen", "Bijschrijvingen"))));
+
+        Assert.Contains("<summary>Deposits: 1</summary>", page);
+        Assert.Contains("<summary>Questions: 1</summary>", page);
+        Assert.Contains("Deposit of Kim for January 2027", page);
+        Assert.Contains("Deposit of Kim for January 2027", await Read(await browser.GetAsync("/transacties")));
+        var rules = Text(await Read(await browser.GetAsync("/transacties/regels")));
+        Assert.Contains("from € 1.080,00 up to and including € 1.320,00", rules.Replace('\u00a0', ' '));
+        Assert.Contains("is a deposit of Kim.", rules);
+    }
+
+    [Fact]
     public async Task The_same_file_again_adds_nothing_and_says_so()
     {
         var browser = await SignedIn();

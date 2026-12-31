@@ -35,6 +35,7 @@
     var onLines = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.OnLines).ToList();
     var transfers = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.Transfer).ToList();
     var outside = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.Outside).ToList();
+    var deposits = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.Deposit).ToList();
     var questions = added.Where(row => !result.Placed.ContainsKey(row.Id)).ToList();
 
 <partial name="_NextSteps" model="Model.Next" />
@@ -68,7 +69,7 @@
 <p>Rows in the file: <strong>@Model.Rows</strong>. That is new, already known and errors together.</p>
 <details>
 <summary>New: @result.Counts.New</summary>
-<p>New is budget lines, transfers, outside the budget and questions together.</p>
+<p>New is budget lines, transfers, outside the budget, deposits and questions together.</p>
 </details>
 <div class="parts">
 <details>
@@ -83,6 +84,13 @@
 <summary>Outside the budget: @outside.Count</summary>
 @{ await Payments(outside); }
 </details>
+@if (deposits.Count > 0)
+{
+<details>
+<summary>Deposits: @deposits.Count</summary>
+@{ await Payments(deposits); }
+</details>
+}
 <details>
 <summary>Questions: @questions.Count</summary>
 @if (questions.Count > 0)
@@ -149,6 +157,9 @@ var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
         break;
     case Placement.Outside other:
         @($"Outside the budget: {other.Reason}")
+        break;
+    case Placement.Deposit deposit:
+        @($"Deposit of {deposit.Person} for {PlacementWords.Month(deposit.Month)}")
         break;
     default:
         @("Question")

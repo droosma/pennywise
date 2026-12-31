@@ -81,7 +81,7 @@ Pennywise keeps each payment as it was imported. You can change where it belongs
 
 ## Questions
 
-A payment that is not a transfer and that no rule places is a question. Payments that look alike are one question: the same other account, creditor ID and mandate, and the same direction (money in or out). Without those three, the name of the other party or else the description decides. Numbers of four digits or more do not count. The question with the largest total is at the top.
+A payment that is not a transfer and that no rule places is a question. Payments that look alike are one question: the same other account, creditor ID and mandate, and the same direction (money in or out). Without those three, the name of the other party or else the description decides. Numbers of four digits or more do not count. Payments of one party with clearly different amounts are separate questions: a question holds the amounts that are at most 25% from the middle one. Direct debits stay one question. The question with the largest total is at the top.
 
 Each question has three answers:
 
