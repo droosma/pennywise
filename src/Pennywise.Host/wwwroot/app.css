@@ -754,6 +754,7 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
   .news .why .name a { min-height: 0; padding-block: 10px; margin-block: -10px; }
 }
 .news h3 a { display: inline-block; padding-block: 4px; }
+.news.move h3 { text-wrap: balance; }
 .pairs.above { margin: 0 0 28px; } .pairs.above .pair { grid-template-columns: minmax(0, 1fr); } .pairs.above .yn { justify-content: flex-start; }
 
 /* What is in one bill */

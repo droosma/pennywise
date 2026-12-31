@@ -24,6 +24,7 @@ public sealed class IndexModel(
     public IReadOnlyList<ForecastMonth> Forecast { get; private set; } = [];
     public long AccountId { get; private set; }
     public Notice? Notice { get; private set; }
+    public Move? Move { get; private set; }
     public IReadOnlyList<ToCome> StillToCome { get; private set; } = [];
     public IReadOnlyList<DepositCell> LateDeposits { get; private set; } = [];
     public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
@@ -104,5 +105,6 @@ public sealed class IndexModel(
         var today = BudgetForms.Today(time);
         Pot = Pots.Contents(input, today);
         Forecast = Forecasts.Next12(Pot, lines, new DepositInput(Book.On(lines, today)), today);
+        Move = counted.Move(account, input.Balance?.Amount, lines, Book.Payments, today);
     }
 }

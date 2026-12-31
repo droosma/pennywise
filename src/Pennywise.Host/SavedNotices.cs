@@ -18,13 +18,18 @@ public sealed record PageMessage(
     string Title, IReadOnlyList<string>? Lines = null, NoticeRows? Rows = null, NoticeLink? Link = null,
     string Tone = "", bool Button = false, bool Status = false);
 
-public sealed record Shown(string Partial, object Model)
+public sealed record Shown(string Partial, object Model, bool Pinned = false)
 {
     public static Shown Of(PageMessage message) => new("/Pages/Shared/_Message.cshtml", message);
 
-    public int Rank => Model is PageMessage message
-        ? message.Tone switch { "trouble" => 0, "ask" => 1, _ => 2 }
-        : 2;
+    public int Rank => Model switch
+    {
+        PageMessage message => RankOf(message.Tone),
+        MoveNews move => RankOf(move.Tone),
+        _ => 2,
+    };
+
+    private static int RankOf(string tone) => tone switch { "trouble" => 0, "ask" => 1, _ => 2 };
 }
 
 public sealed record Messages(IReadOnlyList<Shown> Items, int Limit = Messages.Most)
@@ -32,6 +37,15 @@ public sealed record Messages(IReadOnlyList<Shown> Items, int Limit = Messages.M
     public const int Most = 3;
 
     public IReadOnlyList<Shown> Ordered { get; } = Items.OrderBy(item => item.Rank).ToList();
+
+    public IReadOnlyList<Shown> Visible
+    {
+        get
+        {
+            var room = Limit - Ordered.Count(item => item.Pinned);
+            return Ordered.Where(item => item.Pinned || room-- > 0).ToList();
+        }
+    }
 }
 
 public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null)

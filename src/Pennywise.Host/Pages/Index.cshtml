@@ -75,6 +75,10 @@
     {
         messages.Add(new Shown("_DepositNews", DepositNews.Of(outlook)));
     }
+    if (Model.Move is { } found && MoveNews.Of(found) is { } move)
+    {
+        messages.Add(new Shown("_Move", move, Pinned: move.Why is not null));
+    }
     var taken = (Model.Notice is null ? 0 : 1)
         + (pot is not null && Model.Forecast.Count > 0 && Forecasts.Lowest(Model.Forecast)!.Missing > 0 ? 1 : 0);
 }

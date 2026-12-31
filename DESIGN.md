@@ -117,11 +117,15 @@ A new monthly deposit counts from the first day of the next month. The app says 
 
 ### Monthly routine
 
-**Decided:** on a fixed day the app shows how much to move from the joint account to the savings for bills:
+**Decided.** The start page says how much can move between the joint account and the savings for bills. The app only says it: the user makes the transfer, and after an import the transfer is recognised. It is not shown when the joint account is chosen as the place where the money for bills waits. Example: [docs/design/move.html](docs/design/move.html). Chosen while building, for the owner to check: the bill that is paid in pieces, the 60 days, and how a transfer is matched to a bill.
 
-    joint account − buffer − expected costs until the next deposit
-
-When a non-monthly bill is paid from the joint account, the app shows how much to move back.
+- **Can go to the savings** = balance of the joint account − what always stays there (a setting at the account, € 250 to start with) − what it still pays until the next deposit. Not below zero, rounded down to whole tens. When there is too little, the page says how much is missing.
+- **What it still pays:** bills of every month or every few weeks that did not come yet, on the usual day of their earlier payments, and bills that do not come every month and are due before the next deposit, at the amount of the budget, which is what is left after money that comes back. A monthly bill that is usually paid in more than one payment, such as groceries, counts with what is left of its amount since the last deposit. A bill without a known payment counts once.
+- **The next deposit** is the usual day of the monthly deposits, else the first day of the month.
+- **May come back** = bills that do not come every month, and used reserves, that the joint account paid in the last 60 days, without a transfer from the savings that belongs to them, less what came back on them. Never more than the savings hold.
+- **A transfer belongs to a bill** when the user said so (paid with saved money), when it is the move that the page showed at that moment, or else in the order of time: transfers from the savings cover the oldest bills first.
+- When both are above zero, only the difference is shown as one move, with both parts behind `Why`.
+- **No amount on an old balance.** The balance of the joint account is typed at the account and counted from there. It is known up to the day it was typed, or up to the last day of a statement that counts on from it. When that is more than 7 days ago, or before the newest payment, the page asks for the balance.
 
 ### Where does the extra come from?
 
