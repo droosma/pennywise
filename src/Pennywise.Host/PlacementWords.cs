@@ -65,7 +65,7 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         if (rule.CounterAccount is not null && rule.CreditorId is not null && called is not null)
             conditions.Add("on the same account");
         if (rule.Mandate is not null)
-            conditions.Add("under the same mandate");
+            conditions.Add($"under the same mandate{OfMandate(rule, example)}");
         if (rule.TextContains is { } text)
         {
             string?[] codes = [rule.Mandate, rule.CreditorId, .. example is null ? [] : BankWords.Codes(example)];
@@ -94,11 +94,25 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         _ => "goes to what you choose here. With more lines, Pennywise divides by the budgeted amounts",
     };
 
-    private string? Called(Rule rule, BankTransaction? example)
+    private string? GivenTo(Rule rule)
     {
         var key = BankWords.PartyKey(new BankTransaction("", "", default, 0m, rule.CounterAccount ?? "", "", "", "",
             null, rule.CreditorId));
-        if (key is not null && Naming.Given.TryGetValue(key, out var given))
+        return key is null ? null : Naming.Given.GetValueOrDefault(key);
+    }
+
+    private string OfMandate(Rule rule, BankTransaction? example)
+    {
+        if (example is null || GivenTo(rule) is null)
+            return "";
+
+        var words = BankWords.Cut(BankWords.WordsWithoutDue(example), BankWords.LongestTitle);
+        return words.Length > 0 ? $" as ‘{words}’" : "";
+    }
+
+    private string? Called(Rule rule, BankTransaction? example)
+    {
+        if (GivenTo(rule) is { } given)
             return given;
 
         if (rule.CreditorId is null || example is null)

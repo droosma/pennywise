@@ -25,12 +25,12 @@ public sealed class NameModel(TransactionStore store, SavedNotices notices) : Pa
         }
         else
         {
-            var keys = BankWords.KeysToName(payment.Transaction, given, store.PartyNames(),
-                payments.Select(known => known.Transaction).ToList());
-            foreach (var key in keys)
+            var known = payments.Select(other => other.Transaction).ToList();
+            foreach (var key in BankWords.KeysToName(payment.Transaction, given, store.PartyNames(), known))
                 store.NameParty(key, given);
+            var where = BankWords.SeveralCompaniesShare(payment.Transaction, known) ? "" : ", on every payment";
             text = given.Length > 0
-                ? $"Saved: this company is now called {given}, on every payment."
+                ? $"Saved: this company is now called {given}{where}."
                 : "Saved: the name is taken away. The text of the bank is used again.";
         }
 

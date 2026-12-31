@@ -103,14 +103,26 @@ public static partial class BankWords
             return [];
 
         var account = CompaniesByAccount(payments).FirstOrDefault(account => account.Key == key);
-        if (account is null || SharedName(given, account) is null)
+        if (account is null)
             return [key];
 
-        if (string.IsNullOrWhiteSpace(name))
-            return [key, .. account.Distinct()];
+        var companies = account.Distinct().ToList();
+        var blank = string.IsNullOrWhiteSpace(name);
+        if (companies.Count == 1)
+            return blank || given.ContainsKey(key) ? [key, .. companies] : companies;
 
-        return given.ContainsKey(key) ? [key] : account.Distinct().ToList();
+        if (SharedName(given, companies) is null)
+            return [key];
+
+        if (blank)
+            return [key, .. companies];
+
+        return given.ContainsKey(key) ? [key] : companies;
     }
+
+    public static bool SeveralCompaniesShare(BankTransaction payment, IReadOnlyList<BankTransaction> payments) =>
+        CompaniesByAccount(payments)
+            .Any(account => account.Key == PartyKey(payment) && account.Distinct().Count() > 1);
 
     private static IEnumerable<IGrouping<string, string>> CompaniesByAccount(IReadOnlyList<BankTransaction> payments) =>
         payments

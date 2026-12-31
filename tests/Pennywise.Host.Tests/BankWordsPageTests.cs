@@ -125,6 +125,52 @@ public sealed partial class BankWordsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_mandates_of_a_company_with_a_given_name_stay_apart()
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            $"{Bills};01-11-2026;EUR;Afschrijvingen;20,00;{Company};Sam Voorbeeld;Incasso;Zorgpremie;MND-TEST-001;{Creditor};R1",
+            $"{Bills};01-12-2026;EUR;Afschrijvingen;30,00;{Company};Sam Voorbeeld;Incasso;Autoverzekering;MND-TEST-002;{Creditor};R2");
+        var rules = _host.Services.GetRequiredService<RuleStore>();
+        foreach (var mandate in new[] { "MND-TEST-001", "MND-TEST-002" })
+            rules.Add(new Rule(0, null, Creditor, mandate, null, false, new RuleTarget.Outside("gift")), "aad:test:sam");
+        Store.NameParty($"creditor:{Creditor}", "Insurance package");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/regels"));
+
+        Assert.Contains("Money you pay to Insurance package, under the same mandate as ‘Zorgpremie’", page);
+        Assert.Contains("Money you pay to Insurance package, under the same mandate as ‘Autoverzekering’", page);
+    }
+
+    [Fact]
+    public async Task A_name_given_on_a_refund_first_is_also_used_on_the_direct_debit()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", "Premium"), Refund("R2"));
+
+        var saved = await Call(browser, "/transacties/vragen", RefundId(), "Insurer", "/transacties");
+
+        var page = await Get(browser, saved);
+        Assert.Contains("Saved: this company is now called Insurer, on every payment.", page);
+        Assert.Equal(2, Regex.Matches(page, "<strong>Insurer</strong>").Count);
+    }
+
+    [Fact]
+    public async Task A_name_on_a_refund_of_an_account_with_several_companies_does_not_claim_every_payment()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", "Premium"),
+            $"{Bills};01-12-2026;EUR;Afschrijvingen;8,00;{Company};Sam Voorbeeld;Incasso;Gym;MND-TEST-002;NL00ZZZ000000000009;R3",
+            Refund("R2"));
+
+        var saved = await Call(browser, "/transacties/vragen", RefundId(), "Collector", "/transacties");
+
+        var page = await Get(browser, saved);
+        Assert.Contains("Saved: this company is now called Collector.", page);
+        Assert.Single(Regex.Matches(page, "<strong>Collector</strong>"));
+    }
+
+    [Fact]
     public async Task A_rule_on_a_text_keeps_its_numbers_and_capitals()
     {
         var browser = await SignedIn();
@@ -245,9 +291,8 @@ public sealed partial class BankWordsPageTests : IDisposable
     public async Task A_name_of_a_company_is_also_used_and_taken_away_on_its_refund()
     {
         var browser = await SignedIn();
-        await Import(browser, Row("R1", "Premium"),
-            $"{Bills};02-12-2026;EUR;Bijschrijvingen;5,00;{Company};Sam Voorbeeld;Overschrijving;Refund;;;R2");
-        var refund = Store.Payments().Single(payment => payment.Transaction.CreditorId is null or "").Id;
+        await Import(browser, Row("R1", "Premium"), Refund("R2"));
+        var refund = RefundId();
         Store.NameParty($"creditor:{Creditor}", "Insurer");
         Assert.Equal(2, Regex.Matches(await Get(browser, "/transacties"), "<strong>Insurer</strong>").Count);
 
@@ -285,6 +330,11 @@ public sealed partial class BankWordsPageTests : IDisposable
 
     private static string Row(string reference, string text, string account = Company) =>
         $"{Bills};01-12-2026;EUR;Afschrijvingen;20,00;{account};Sam Voorbeeld;Incasso;{text};MND-TEST-001;{Creditor};{reference}";
+
+    private static string Refund(string reference) =>
+        $"{Bills};02-12-2026;EUR;Bijschrijvingen;5,00;{Company};Sam Voorbeeld;Overschrijving;Refund;;;{reference}";
+
+    private long RefundId() => Store.Payments().Single(payment => payment.Transaction.CreditorId is null or "").Id;
 
     private async Task<string> Call(HttpClient browser, string page, long id, string name, string back)
     {
