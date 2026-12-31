@@ -390,6 +390,22 @@ public sealed class BudgetStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_calculation_made_on_a_line_that_changed_meanwhile_is_not_saved()
+    {
+        var line = AddInsurance();
+        var seen = _store.Changes()[^1].Id;
+        _store.ChangeAmount(line, Yearly(660m, March1), null, Kim);
+        var changes = _store.Changes();
+
+        Assert.Throws<ChangedMeanwhileException>(
+            () => _store.UseCalculation(line, PerMonth(193m), Rhythm.Monthly, July1, Sam, seen));
+
+        Assert.Equal([Yearly(600m, null), Yearly(660m, March1)], Assert.Single(_store.Lines()).Versions);
+        Assert.Empty(_store.CalculationsOf(line));
+        Assert.Equal(changes, _store.Changes());
+    }
+
+    [Fact]
     public void A_calculation_is_read_back_as_it_was_made()
     {
         var line = AddInsurance();
