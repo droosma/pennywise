@@ -1,0 +1,20 @@
+{
+  "name": "Car",
+  "blocks": [
+    {
+      "name": "Fixed costs",
+      "rows": [
+        { "name": "Insurance", "kind": "PerMonth" },
+        { "name": "Road tax", "kind": "PerMonth" },
+        { "name": "Maintenance and inspection", "kind": "PerYear" }
+      ]
+    },
+    {
+      "name": "Driving",
+      "rows": [
+        { "name": "Fuel", "kind": "Distance", "unit": "km", "shared": "Kilometres a year", "hint": "kilometres per litre and the price of a litre" },
+        { "name": "Tyres", "kind": "Wear", "unit": "km", "shared": "Kilometres a year", "hint": "the price of a set and the kilometres it lasts" }
+      ]
+    }
+  ]
+}

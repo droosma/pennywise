@@ -1,0 +1,13 @@
+{
+  "name": "Water",
+  "blocks": [
+    {
+      "name": "Water",
+      "rows": [
+        { "name": "Fixed charge", "kind": "PerYear" },
+        { "name": "Used", "kind": "Usage", "unit": "m³" },
+        { "name": "VAT", "kind": "Percent", "hint": "percentage of the rows above" }
+      ]
+    }
+  ]
+}
