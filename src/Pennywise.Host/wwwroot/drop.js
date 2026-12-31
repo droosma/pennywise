@@ -67,10 +67,16 @@
     else take(files);
   };
   input?.addEventListener('change', () => receive([...input.files]));
-  form?.addEventListener('submit', () => {
+  form?.addEventListener('submit', event => {
+    if (running) {
+      event.preventDefault();
+      return;
+    }
+
     running = true;
     if (waiting.length) list.lastChild.remove();
     if (waiting.length || !list.children.length) list.append(...[...input.files].map(importing));
+    waiting = [];
   });
   addEventListener('pageshow', event => {
     if (!event.persisted || !form) return;

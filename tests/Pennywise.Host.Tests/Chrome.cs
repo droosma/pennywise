@@ -80,7 +80,12 @@ public sealed class Chrome : IAsyncDisposable
 
     public async Task Drop(double x, double y, params string[] files)
     {
-        foreach (var type in new[] { "dragEnter", "dragOver", "drop" })
+        await Drag(x, y, files, "dragEnter", "dragOver", "drop");
+    }
+
+    public async Task Drag(double x, double y, string[] files, params string[] types)
+    {
+        foreach (var type in types)
         {
             await Send("Input.dispatchDragEvent", new
             {
