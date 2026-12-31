@@ -1,0 +1,45 @@
+@page "/rekeningen/saldi"
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Accounts
+@model TypeModel
+@inject TimeProvider Time
+@{
+    ViewData["Title"] = "What is on your accounts?";
+    ViewData["OwnHead"] = true;
+}
+<div class="sheet">
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+<p class="links"><a href="/rekeningen">Accounts</a></p>
+<div class="head"><div><h1>What is on your accounts?</h1><p class="muted">From the app of your bank. Leave one empty when you do not know it.</p></div></div>
+@if (Model.Error is { } error)
+{
+<p><span class="state">Not saved</span></p>
+<p class="error" role="alert">@error</p>
+}
+@if (Model.Fields.Count == 0)
+{
+<p>There is no account yet. <a href="/transacties/rekeningen#account">Add an account</a></p>
+}
+else
+{
+<form id="balances" method="post" action="/rekeningen/saldi">
+@Html.AntiForgeryToken()
+<button class="first" tabindex="-1" aria-hidden="true">Save</button>
+<p class="sentence on-date">Balance on <input type="date" name="date" value="@Model.Date" max="@BudgetForms.Input(BudgetForms.Today(Time))" aria-label="date" required> <button class="plain" formaction="/rekeningen/saldi?handler=Count" formnovalidate>Count for this date</button></p>
+<p class="muted">Counted is what Pennywise counts for @Dutch.Date(Model.CountedOn).</p>
+<div class="rows">
+@foreach (var field in Model.Fields)
+{
+<div class="fr"><label class="nm" for="a@(field.Account.Id)">@field.Account.Name@if (field.Counted is { } amount)
+{<small>counted: @Dutch.Euro(amount)</small>}</label><span class="f"><input class="n" type="text" inputmode="decimal" id="a@(field.Account.Id)" name="amounts[@field.Account.Id]" value="@field.Typed" aria-invalid="@(field.Wrong ? "true" : null)" autofocus="@(Model.Focus == field.Account.Id)"></span></div>
+}
+</div>
+</form>
+}
+</div>
+@section Savebar {
+@if (Model.Fields.Count > 0)
+{
+<div class="savebar"><div class="wrap"><p><strong>Empty fields are left out.</strong></p><button form="balances">Save</button></div></div>
+}
+}

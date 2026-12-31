@@ -67,7 +67,7 @@ A payment to or from one of your own accounts is a transfer. It does not count a
 
 Add your other accounts on `Own accounts` (`/transacties/rekeningen`), also each savings account, with the short number that Knab uses for it. When you add an account, Pennywise places the open payments again. Payments that are already placed stay where they are.
 
-The page has one row for each account. Open a row to change the name, the kind and the owner. The number does not change. Select `This is not my account` to remove an account. Pennywise first says how many payments become a question again, and which of your rules are removed. You cannot remove an account with an imported statement or a typed balance.
+The page has one row for each account. Open a row to change the name, the kind and the owner. The number does not change. Select `This is not my account` to remove an account. Pennywise first says how many payments become a question again, and which of your rules are removed. You cannot remove an account with an imported statement or a typed balance, also when that balance was removed later. For the balances see [accounts.md](accounts.md).
 
 On the same page, under `Where does the money for bills wait?`, choose the savings account that holds the money for bills that do not come every month. Only one account can have the kind `Savings for bills`. A household with one account can choose the joint account.
 

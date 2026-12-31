@@ -44,6 +44,23 @@ public sealed class BalanceStoreTests : IDisposable
         Assert.Equal([entered[2], entered[0], entered[1]], _store.All(_account));
     }
 
+    [Fact]
+    public void A_removed_balance_no_longer_counts_and_can_be_put_back()
+    {
+        var day = new DateOnly(2026, 12, 29);
+        var ids = _store.AddAll([new(_account, day, 10m, Sam), new(_account, day, 20m, Sam)]);
+
+        _store.Remove([ids[1]], Sam);
+
+        Assert.Equal(10m, _store.Last(_account)!.Amount);
+        Assert.Single(_store.Typed());
+        Assert.True(_store.EverTyped(_account));
+
+        _store.PutBack([ids[1]]);
+
+        Assert.Equal(20m, _store.Last(_account)!.Amount);
+    }
+
     [Theory]
     [InlineData("UPDATE balance SET cents = 0")]
     [InlineData("DELETE FROM balance")]

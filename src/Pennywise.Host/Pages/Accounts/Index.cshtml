@@ -1,0 +1,112 @@
+@page "/rekeningen"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Accounts
+@using Pennywise.Host.Pages.Transactions
+@model Pennywise.Host.Pages.Accounts.IndexModel
+@{
+    ViewData["Title"] = "Accounts";
+    ViewData["OwnHead"] = true;
+    var overview = Model.Overview;
+    var end = Model.Running ? "now" : "31 December";
+    var during = Model.Running ? "this year" : $"in {overview.Year}";
+    var known = overview.Known.Any();
+}
+<div class="sheet wide">
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.UndoKey is { } undoKey)
+{
+<form class="tools" method="post" action="/rekeningen?handler=Undo">
+@Html.AntiForgeryToken()
+<input type="hidden" name="key" value="@undoKey">
+<button class="plain">Undo</button>
+</form>
+}
+<div class="head"><div><h1>Accounts</h1></div>
+<p class="tools">@if (Model.Rows.Count > 0)
+{<a class="button" href="/rekeningen/saldi">Type balances</a>}<a class="button plain" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/rekeningen#account">Add an account</a></p></div>
+@if (overview.Years.Count > 1)
+{
+<nav class="chips years" aria-label="Year">
+@foreach (var year in overview.Years)
+{
+<a class="chip@(year == overview.Year ? " on" : "")" href="/rekeningen?jaar=@year" aria-current="@(year == overview.Year ? "page" : null)">@year</a>
+}
+</nav>
+}
+@if (Model.Rows.Count == 0)
+{
+<p>There is no account yet.</p>
+}
+else
+{
+@if (known)
+{
+<div class="year-sum"><p class="muted">Together, @during</p><p class="big">@Dutch.Signed(overview.Difference)</p><p class="muted">@Dutch.Amount(overview.Start) on 1 January, @Dutch.Amount(overview.Now) @(Model.Running ? "now" : "on 31 December")</p></div>
+}
+else
+{
+<p>Type a balance of an account to see how the year went.</p>
+}
+@if (overview.Unknown > 0 && known)
+{
+<p class="muted">@(overview.Unknown == 1 ? "1 account has no balance and is" : $"{overview.Unknown} accounts have no balance and are") not in the sum.</p>
+}
+<div class="bals">
+<div class="balh"><span>Account</span><span class="n was">1 January</span><span class="n now">@end</span><span class="n diff">@during</span></div>
+@foreach (var row in Model.Rows)
+{
+    var year = row.Year;
+    var account = year.Account;
+if (year.End is not { } now)
+{
+<div class="bal none" id="account-@account.Id"><span class="nm">@account.Name<small>@row.Role</small></span><span class="type"><a href="/rekeningen/saldi?rekening=@account.Id">Type a balance</a></span></div>
+}
+else
+{
+<details class="bal" id="account-@account.Id" open="@(Model.Open == account.Id)">
+<summary><span class="nm">@account.Name<small>@row.Role</small></span><span class="n was">@Dutch.Amount(year.Start!.Amount)</span><span class="n now">@Dutch.Amount(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span></summary>
+<div class="txmore">
+<p>@BalanceWords.Counted(now, year.Payments.Count, year.Transfers.Count)</p>
+@foreach (var said in BalanceWords.Statement(year.Coverage))
+{
+<p>@said</p>
+}
+<div class="rows small">
+@foreach (var typed in row.Typed)
+{
+    var check = typed.Check;
+<div class="fr long"><span class="nm">@Dutch.Date(check.Typed.Date)<small>typed by <bdi>@typed.Who</bdi>@(typed.EnteredOn == check.Typed.Date ? "" : $" on {Dutch.Date(typed.EnteredOn)}")@if (check.Replaced)
+{<text>, replaced by a later one of this date</text>}
+else if (check.Counted is { } expected)
+{
+    if (check.Unexplained == 0m)
+    {<text>, as counted</text>}
+    else
+    {<text>, counted @Dutch.Euro(expected), so @Dutch.Euro(Math.Abs(check.Unexplained)) has no payment</text>}
+}</small></span><span class="f"><span class="n">@Dutch.Amount(check.Typed.Amount)</span><form method="post" action="/rekeningen?handler=Remove">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@typed.Id"><button class="plain" aria-label="Remove the balance of @Dutch.Date(check.Typed.Date)">Remove</button></form></span></div>
+}
+</div>
+@if (row.Transfers.Count > 0)
+{
+<details class="moves"><summary>@row.Transfers.Count @(row.Transfers.Count == 1 ? "transfer" : "transfers")</summary>
+@await Html.PartialAsync("/Pages/Transactions/_PaymentLinks.cshtml", (Model.Naming, row.Transfers))
+</details>
+}
+<p class="tools"><a class="button plain" href="/rekeningen/saldi?rekening=@account.Id">Type a balance</a>@if (year.Payments.Count > 0)
+{
+    var first = year.Payments.Min(movement => movement.Date);
+    var last = year.Payments.Max(movement => movement.Date);
+<a class="button plain" href="/transacties?rekening=@account.Id&van=@BudgetForms.Input(first)&tot=@BudgetForms.Input(last)">@year.Payments.Count @(year.Payments.Count == 1 ? "payment" : "payments")</a>
+}<a class="button plain" href="/transacties/rekeningen#account-@account.Id">Change the account</a></p>
+</div>
+</details>
+}
+}
+@if (known)
+{
+<div class="balh sum"><span>Together</span><span class="n was">@Dutch.Amount(overview.Start)</span><span class="n now">@Dutch.Amount(overview.Now)</span><span class="n diff">@Dutch.Signed(overview.Difference)</span></div>
+}
+</div>
+}
+</div>

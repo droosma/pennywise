@@ -1,0 +1,40 @@
+using Pennywise.Core;
+
+namespace Pennywise.Host;
+
+public static class BalanceWords
+{
+    public const string NotInIt = "interest and other payments are not in it";
+
+    public static IReadOnlyList<string> Statement(Coverage coverage)
+    {
+        if (coverage.Cover == StatementCover.None)
+            return
+            [
+                "There is no statement of this account for this period. Pennywise counts the transfers that the other " +
+                    $"statements show, so {NotInIt}.",
+            ];
+
+        List<string> words = [];
+        if (coverage is { Cover: StatementCover.Part, Stated: { } stated })
+            words.Add($"The statement of this account does not cover the whole period: it runs from {Dutch.Date(stated.First)} " +
+                $"to {Dutch.Date(stated.Last)}. Outside it Pennywise counts the transfers that the other statements show, " +
+                $"so {NotInIt}.");
+        words.AddRange(coverage.Gaps.Select(gap =>
+            $"The statement has no payments from {Dutch.Date(gap.First)} to {Dutch.Date(gap.Last)}."));
+
+        return words;
+    }
+
+    public static string Counted(CountedBalance balance, int payments, int transfers)
+    {
+        List<string> counted = [];
+        if (payments > 0)
+            counted.Add($"{payments} {(payments == 1 ? "payment" : "payments")} of the statement");
+        if (transfers > 0)
+            counted.Add($"{transfers} {(transfers == 1 ? "transfer" : "transfers")} in the other statements");
+
+        var from = $"Counted from the balance of {Dutch.Date(balance.From.Date)}";
+        return counted.Count == 0 ? $"{from}. No payment is counted with it." : $"{from} and {Dutch.Names(counted)}.";
+    }
+}

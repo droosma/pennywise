@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Pennywise.Core;
 using static Pennywise.Data.Sql;
@@ -9,37 +10,74 @@ public sealed record PotSettings(
     IReadOnlyDictionary<long, ReserveStart> ReserveStarts,
     IReadOnlyDictionary<long, int?> DueMonths);
 
+public sealed record TypedBalance(long Id, Balance Balance, DateTimeOffset EnteredAt);
+
 public sealed class BalanceStore(Database database)
 {
     internal const decimal DefaultBuffer = 250m;
 
     public event Action? Written;
 
-    public void Add(Balance balance)
+    public void Add(Balance balance) => AddAll([balance]);
+
+    public IReadOnlyList<long> AddAll(IReadOnlyList<Balance> balances)
     {
         using var connection = database.Open();
-        using var command = Command(connection, null,
+        using var transaction = connection.BeginTransaction();
+        var ids = balances.Select(balance => Insert(connection, transaction,
             "INSERT INTO balance(account_id, date, cents, user_id, entered_at) " +
             "VALUES ($account, $date, $cents, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
             ("$account", balance.AccountId), ("$date", Text(balance.Date)), ("$cents", Cents(balance.Amount)),
-            ("$user", balance.UserId));
-        command.ExecuteNonQuery();
+            ("$user", balance.UserId))).ToList();
+        transaction.Commit();
+        return ids;
+    }
+
+    public void Remove(IReadOnlyList<long> ids, string userId)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var id in ids)
+            Execute(connection, transaction,
+                "INSERT OR IGNORE INTO balance_removed(balance_id, user_id, removed_at) " +
+                "SELECT id, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM balance WHERE id = $id",
+                ("$id", id), ("$user", userId));
+        transaction.Commit();
+    }
+
+    public void PutBack(IReadOnlyList<long> ids)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var id in ids)
+            Execute(connection, transaction, "DELETE FROM balance_removed WHERE balance_id = $id", ("$id", id));
+        transaction.Commit();
     }
 
     public Balance? Last(long accountId) => All(accountId).LastOrDefault();
 
-    public IReadOnlyList<Balance> All(long accountId)
+    public IReadOnlyList<Balance> All(long accountId) =>
+        Typed().Where(typed => typed.Balance.AccountId == accountId).Select(typed => typed.Balance).ToList();
+
+    public IReadOnlyList<TypedBalance> Typed()
     {
         using var connection = database.Open();
         using var command = Command(connection, null,
-            "SELECT date, cents, user_id FROM balance WHERE account_id = $account ORDER BY date, id", ("$account", accountId));
+            "SELECT id, account_id, date, cents, user_id, entered_at FROM balance " +
+            "WHERE id NOT IN (SELECT balance_id FROM balance_removed) ORDER BY date, id");
         using var reader = command.ExecuteReader();
-        var balances = new List<Balance>();
+        var balances = new List<TypedBalance>();
         while (reader.Read())
-            balances.Add(new Balance(accountId, Date(reader, 0)!.Value, Euros(reader.GetInt64(1)), reader.GetString(2)));
+            balances.Add(new TypedBalance(
+                reader.GetInt64(0),
+                new Balance(reader.GetInt64(1), Date(reader, 2)!.Value, Euros(reader.GetInt64(3)), reader.GetString(4)),
+                DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture)));
 
         return balances;
     }
+
+    public bool EverTyped(long accountId) =>
+        Scalar("SELECT EXISTS (SELECT 1 FROM balance WHERE account_id = $account)", ("$account", accountId)) is 1L;
 
     public decimal Buffer => Scalar("SELECT buffer_cents FROM pot_setting") is long cents ? Euros(cents) : DefaultBuffer;
 

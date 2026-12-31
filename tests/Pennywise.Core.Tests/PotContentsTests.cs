@@ -52,20 +52,19 @@ public class PotContentsTests
     [InlineData(15, true)]
     public void A_balance_older_than_14_days_is_a_doubt(int age, bool doubt)
     {
-        var input = Sample(balance: 5000) with { Balance = new Balance(1, Today.AddDays(-age), 5000, "user") };
+        var input = Sample(balance: 5000) with { Balance = CountedBalance.Typed(new Balance(1, Today.AddDays(-age), 5000, "user")) };
 
         var pot = Pots.Contents(input, Today);
 
         Assert.Equal(doubt, pot.Doubts.Contains(new Doubt.OldBalance(age)));
-        Assert.Equal(!doubt, pot.Fresh);
     }
 
     [Fact]
-    public void Later_payments_open_questions_late_and_unknown_bills_are_doubts()
+    public void Open_questions_late_and_unknown_bills_are_doubts()
     {
         var input = Sample(balance: 5000) with
         {
-            Balance = new Balance(1, Today.AddDays(-2), 5000, "user"),
+            Balance = CountedBalance.Typed(new Balance(1, Today.AddDays(-2), 5000, "user")),
             Lines = [Line(1, "Insurance", LineKind.Bill, 600), Line(2, "Tax", LineKind.Bill, 300)],
             Payments = [Paid(1, new(2025, 11, 1), 600), Paid(null, Today.AddDays(-1), 10)],
             ReserveStarts = new Dictionary<long, ReserveStart>(),
@@ -74,7 +73,6 @@ public class PotContentsTests
 
         var doubts = Pots.Contents(input, Today).Doubts;
 
-        Assert.Contains(new Doubt.PaymentsAfterBalance(1, Today.AddDays(-2)), doubts);
         Assert.Contains(new Doubt.OpenQuestions(3), doubts);
         Assert.Equal("Insurance", Assert.Single(doubts.OfType<Doubt.Late>()).Bill.Name);
         Assert.Equal("Tax", Assert.Single(Assert.Single(doubts.OfType<Doubt.NothingKnown>()).Bills).Name);
@@ -207,7 +205,7 @@ public class PotContentsTests
 
     private static PotInput Sample(decimal? balance) => new(
         Bills,
-        balance is { } amount ? new Balance(1, Today, amount, "user") : null,
+        balance is { } amount ? CountedBalance.Typed(new Balance(1, Today, amount, "user")) : null,
         250,
         [
             Line(1, "Insurance", LineKind.Bill, 600),

@@ -153,23 +153,14 @@ else
 @if (pot.Balance is { } balance)
 {
 <p class="big">@Dutch.Amount(balance)</p>
-<p class="muted">Balance of @Dutch.Date(pot.BalanceDate!.Value).</p>
+<p class="links muted"><a href="/rekeningen?open=@Model.AccountId#account-@Model.AccountId">Counted from the balance of @Dutch.Date(pot.BalanceDate!.Value)</a></p>
 }
 else
 {
-<p>There is no balance yet. Type the balance of today to see what is left.</p>
+<p>There is no balance yet. Type one balance of this account to see what is left.</p>
 <p>Must stay in this account: <strong>@Dutch.Euro(pot.MustStay)</strong></p>
+<p><a class="button" href="/rekeningen/saldi?rekening=@Model.AccountId">Type the balance</a></p>
 }
-<form class="balance" method="post" action="/?handler=Balance">
-@Html.AntiForgeryToken()
-<label for="balance">Balance of today</label>
-<input type="text" inputmode="decimal" id="balance" name="balance" value="@Model.Typed" aria-invalid="@(Model.Error is null ? null : "true")">
-<button class="@(pot.Fresh ? "plain" : null)">Save</button>
-@if (Model.Error is { } error)
-{
-<p class="error" role="alert">@error</p>
-}
-</form>
 @await Html.PartialAsync("_Pot", pot)
 @if (Model.Forecast.Count > 0)
 {
@@ -226,10 +217,10 @@ else
 @switch (doubt)
 {
     case Doubt.OldBalance old:
-<text>The balance is @old.Days days old. Type the balance of today.</text>
+<text>The balance is @old.Days days old. <a href="/transacties/inlezen">Import a newer bank file</a></text>
         break;
-    case Doubt.PaymentsAfterBalance after:
-<text><a href="/transacties?rekening=@Model.AccountId&van=@BudgetForms.Input(after.BalanceDate.AddDays(1))">@after.Count @(after.Count == 1 ? "payment is" : "payments are") dated after the balance</a> of @Dutch.Date(after.BalanceDate), so the balance does not count @(after.Count == 1 ? "it" : "them").</text>
+    case Doubt.Uncovered uncovered:
+<text>@string.Join(" ", BalanceWords.Statement(uncovered.Coverage))</text>
         break;
     case Doubt.Grouped grouped:
 <text>@grouped.Count @(grouped.Count == 1 ? "group of payments may belong" : "groups of payments may belong") together. <a href="/transacties/samen">Check @(grouped.Count == 1 ? "it" : "them")</a></text>
@@ -256,7 +247,7 @@ else
 </ul>
 </section>
 }
-<p class="tools"><a class="button @(pot.Fresh ? null : "plain")" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
+<p class="tools"><a class="button @(pot.Balance is null ? "plain" : null)" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
 </div>
 </div>
 }

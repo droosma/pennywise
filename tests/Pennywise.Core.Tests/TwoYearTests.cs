@@ -36,7 +36,7 @@ public class TwoYearTests
             .ToList();
         var starts = new Dictionary<long, ReserveStart> { [6] = new(Start, 120), [7] = new(Start, 600) };
         PotContents Pot(decimal? balance, DateOnly day) => Pots.Contents(new PotInput(Account,
-            balance is { } amount ? new Balance(1, day, amount, "user") : null, Buffer, lines, payments,
+            balance is { } amount ? CountedBalance.Typed(new Balance(1, day, amount, "user")) : null, Buffer, lines, payments,
             new Dictionary<long, int>(), starts, 0), day);
         var balance = Pot(null, Start).MustStay;
         Assert.Equal(2297m, balance);

@@ -1,6 +1,6 @@
 namespace Pennywise.Core;
 
-public sealed record PotInput(Account Account, Balance? Balance, decimal Buffer, IReadOnlyList<BudgetLine> Lines,
+public sealed record PotInput(Account Account, CountedBalance? Balance, decimal Buffer, IReadOnlyList<BudgetLine> Lines,
     IReadOnlyList<Payment> Payments, IReadOnlyDictionary<long, int> DueMonths,
     IReadOnlyDictionary<long, ReserveStart> ReserveStarts, int OpenQuestions,
     int Groups = 0, int Proposals = 0);
@@ -18,7 +18,7 @@ public abstract record Doubt
 
     public sealed record OldBalance(int Days) : Doubt;
 
-    public sealed record PaymentsAfterBalance(int Count, DateOnly BalanceDate) : Doubt;
+    public sealed record Uncovered(Coverage Coverage) : Doubt;
 
     public sealed record OpenQuestions(int Count) : Doubt;
 
@@ -40,8 +40,6 @@ public sealed record PotContents(string Name, decimal? Balance, DateOnly? Balanc
     internal const int FreshDays = 14;
 
     private const int ComingUpCount = 3;
-
-    public bool Fresh => BalanceDate is { } date && Today.DayNumber - date.DayNumber <= FreshDays;
 
     public decimal MustStay => Bills + ReservesHeld + Buffer;
 
@@ -93,7 +91,7 @@ public static class Pots
         var billsTotal = bills.Sum(bill => bill.MustStay);
         var held = reserves.Sum(reserve => reserve.Held);
         var balance = input.Balance?.Amount;
-        return new PotContents(input.Account.Name, balance, input.Balance?.Date, billsTotal, held, input.Buffer,
+        return new PotContents(input.Account.Name, balance, input.Balance?.From.Date, billsTotal, held, input.Buffer,
             balance - billsTotal - held - input.Buffer, bills, reserves, Doubts(input, bills, startUnknown, today), today);
     }
 
@@ -126,17 +124,20 @@ public static class Pots
         var doubts = new List<Doubt>();
         if (input.Balance is { } balance)
         {
-            var days = today.DayNumber - balance.Date.DayNumber;
+            var newest = input.Payments
+                .Select(payment => payment.Transaction.Date)
+                .Where(date => date <= today)
+                .Append(balance.From.Date)
+                .Max();
+            var days = today.DayNumber - newest.DayNumber;
             if (days > PotContents.FreshDays)
             {
                 doubts.Add(new Doubt.OldBalance(days));
             }
 
-            var after = input.Payments.Count(payment =>
-                payment.AccountId == input.Account.Id && payment.Transaction.Date > balance.Date);
-            if (after > 0)
+            if (balance.Coverage.Cover != StatementCover.Whole)
             {
-                doubts.Add(new Doubt.PaymentsAfterBalance(after, balance.Date));
+                doubts.Add(new Doubt.Uncovered(balance.Coverage));
             }
         }
 

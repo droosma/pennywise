@@ -131,3 +131,12 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
     [GeneratedRegex("<input (?:type=\"hidden\" )?name=\"(?<name>__RequestVerificationToken)\" (?:type=\"hidden\" )?value=\"(?<value>[^\"]+)\"")]
     private static partial Regex HiddenToken();
 }
+
+public sealed class TestClock : TimeProvider
+{
+    public DateTimeOffset? Fixed { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => Fixed ?? base.GetUtcNow();
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+}

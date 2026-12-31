@@ -1,0 +1,152 @@
+namespace Pennywise.Core.Tests;
+
+public class BalanceCountTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 31);
+    private static readonly DateOnly NewYear = new(2025, 12, 31);
+    private static readonly Account Joint = new(1, "NL00TEST0123456789", "Joint account", AccountKind.Joint, "joint");
+    private static readonly Account Savings = new(2, "1000001", "Savings", AccountKind.Pot, "joint");
+    private static readonly Account Food = new(3, "1000002", "Food", AccountKind.Pot, "joint");
+
+    [Fact]
+    public void One_balance_gives_the_balance_of_1_January_and_the_year()
+    {
+        var year = Year([Typed(1, Today, 1000)], [Own(1, 2, 2, 300), Own(2, 3, 3, -120)]);
+
+        var joint = year.Accounts[0];
+        Assert.Equal((820m, 1000m, 180m), (joint.Start!.Amount, joint.End!.Amount, joint.Difference!.Value));
+        Assert.Equal(Today, joint.Start.From.Date);
+        Assert.Equal(2, joint.Payments.Count);
+    }
+
+    [Fact]
+    public void A_payment_after_the_typed_date_counts_and_one_on_that_date_is_already_in_it()
+    {
+        var history = new AccountHistory([new(new(2026, 3, 1), -40), new(new(2026, 3, 2), -50)], [], []);
+
+        var counted = BalanceCount.On([Typed(1, new(2026, 3, 1), 1000)], history, Today)!;
+
+        Assert.Equal(950m, counted.Amount);
+        Assert.Equal(new DateOnly(2026, 3, 1), counted.From.Date);
+    }
+
+    [Fact]
+    public void A_second_balance_shows_the_difference_and_counts_from_the_typed_one()
+    {
+        Balance[] typed = [Typed(1, NewYear, 1000), Typed(1, new(2026, 7, 1), 1112.40m)];
+        var history = new AccountHistory([new(new(2026, 3, 1), 100), new(new(2026, 8, 1), 10)], [], []);
+
+        var check = BalanceCount.Checks(typed, history)[1];
+
+        Assert.Equal((1100m, 12.40m), (check.Counted, check.Unexplained));
+        Assert.Equal(1122.40m, BalanceCount.On(typed, history, Today)!.Amount);
+        Assert.Equal(1000m, BalanceCount.On(typed, history, new(2026, 1, 31))!.Amount);
+        Assert.Null(BalanceCount.Checks(typed, history)[0].Counted);
+    }
+
+    [Fact]
+    public void An_account_without_a_statement_is_counted_from_the_transfers_of_another_account()
+    {
+        var year = Year([Typed(2, Today, 500)],
+        [
+            Transfer(1, Joint, Savings, new(2026, 2, 1), -100),
+            Transfer(2, Joint, Savings, new(2026, 6, 1), 30),
+        ]);
+
+        var savings = year.Accounts[1];
+        Assert.Equal((430m, 500m), (savings.Start!.Amount, savings.End!.Amount));
+        Assert.Equal(StatementCover.None, savings.Coverage.Cover);
+        Assert.Equal((0, 2), (savings.Payments.Count, savings.Transfers.Count));
+    }
+
+    [Fact]
+    public void A_transfer_that_is_in_two_statements_counts_once_for_each_account()
+    {
+        var year = Year([Typed(1, Today, 900), Typed(2, Today, 600)],
+        [
+            Transfer(1, Joint, Savings, new(2026, 2, 1), -100),
+            Transfer(2, Savings, Joint, new(2026, 2, 1), 100),
+        ], new() { [2] = [new(new(2026, 1, 3), new(2026, 12, 28))] });
+
+        Assert.Equal((1000m, 900m), (year.Accounts[0].Start!.Amount, year.Accounts[0].End!.Amount));
+        Assert.Equal((500m, 600m), (year.Accounts[1].Start!.Amount, year.Accounts[1].End!.Amount));
+        Assert.Equal(StatementCover.Whole, year.Accounts[1].Coverage.Cover);
+    }
+
+    [Fact]
+    public void A_gap_in_the_statements_is_named_and_filled_from_the_other_statements()
+    {
+        var year = Year([Typed(2, Today, 600)],
+        [
+            Transfer(1, Savings, Joint, new(2026, 1, 5), 100),
+            Transfer(2, Joint, Savings, new(2026, 5, 1), -40),
+            Transfer(3, Savings, Joint, new(2026, 12, 28), 10),
+        ], new() { [2] = [new(new(2026, 1, 2), new(2026, 3, 1)), new(new(2026, 9, 1), new(2026, 12, 28))] });
+
+        var savings = year.Accounts[1];
+        Assert.Equal(StatementCover.Part, savings.Coverage.Cover);
+        Assert.Equal(new Period(new(2026, 3, 1), new(2026, 9, 1)), Assert.Single(savings.Coverage.Gaps));
+        Assert.Equal(450m, savings.Start!.Amount);
+    }
+
+    [Fact]
+    public void A_statement_that_ends_before_today_does_not_cover_the_whole_period()
+    {
+        var history = new AccountHistory([], [new(new(2026, 1, 1), new(2026, 11, 1))], []);
+
+        var counted = BalanceCount.On([Typed(1, NewYear, 10)], history, Today)!;
+
+        Assert.Equal(StatementCover.Part, counted.Coverage.Cover);
+        Assert.Equal(new Period(new(2026, 1, 1), new(2026, 11, 1)), counted.Coverage.Stated);
+    }
+
+    [Fact]
+    public void Of_two_balances_for_one_date_the_last_typed_one_counts()
+    {
+        Balance[] typed = [Typed(1, Today, 100), Typed(1, Today, 120)];
+
+        Assert.Equal(120m, BalanceCount.On(typed, AccountHistory.Empty, Today)!.Amount);
+        Assert.Equal([true, false], BalanceCount.Checks(typed, AccountHistory.Empty).Select(check => check.Replaced));
+    }
+
+    [Fact]
+    public void The_sum_holds_only_the_accounts_with_a_balance_and_says_how_many_it_does_not()
+    {
+        var year = Year([Typed(1, Today, 100), Typed(2, Today, 50)], []);
+
+        Assert.Equal((2, 1), (year.Known.Count(), year.Unknown));
+        Assert.Equal((150m, 150m, 0m), (year.Start, year.Now, year.Difference));
+        Assert.Null(year.Accounts[2].End);
+    }
+
+    [Fact]
+    public void A_year_can_be_chosen_when_there_is_more_than_one()
+    {
+        var payments = new[] { Own(1, 3, 1, 10, 2025), Own(2, 3, 1, 5) };
+
+        var last = Overview.Of([Joint], payments, new Dictionary<long, IReadOnlyList<Period>>(), [Typed(1, Today, 100)], 2025, Today);
+
+        Assert.Equal([2025, 2026], last.Years);
+        Assert.Equal((2025, new DateOnly(2025, 12, 31)), (last.Year, last.End));
+        Assert.Equal((85m, 95m), (last.Start, last.Now));
+        Assert.Equal([2026], Year([Typed(1, Today, 100)], []).Years);
+    }
+
+    private static Overview Year(
+        IReadOnlyList<Balance> typed, IReadOnlyList<Payment> payments, Dictionary<long, IReadOnlyList<Period>>? files = null)
+    {
+        files ??= [];
+        if (payments.Any(payment => payment.AccountId == 1))
+            files.TryAdd(1, [new(new(2026, 1, 1), Today)]);
+
+        return Overview.Of([Joint, Savings, Food], payments, files, typed, null, Today);
+    }
+
+    private static Balance Typed(long account, DateOnly date, decimal amount) => new(account, date, amount, "Sam");
+
+    private static Payment Own(long id, int month, int day, decimal amount, int year = 2026) =>
+        new(id, 1, new BankTransaction(Joint.Number, $"{id}", new(year, month, day), amount, "", "Sample shop", "Card", "", null, null), []);
+
+    private static Payment Transfer(long id, Account from, Account counter, DateOnly date, decimal amount) =>
+        new(id, from.Id, new BankTransaction(from.Number, $"{id}", date, amount, counter.Number, counter.Name, "Transfer", "", null, null), []);
+}
