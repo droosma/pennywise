@@ -38,7 +38,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
         {
             var amounts = month.Select(row => withTransfers
                 ? row.Amount
-                : row.Amount - row.Parts.Where(part => part.OtherAccountId is not null).Sum(part => part.Amount)).ToList();
+                : row.Amount - row.Parts.Where(part => part is { OtherAccountId: not null, LineId: null }).Sum(part => part.Amount)).ToList();
             return new MonthTotal(month.Key, amounts.Where(amount => amount < 0).Sum(), amounts.Where(amount => amount > 0).Sum());
         })
         .ToList();

@@ -47,7 +47,7 @@ public sealed record PaymentRows(
         if (parts.Count == 0)
             return new RowShown("todo", note, null, "", "");
 
-        if (parts.All(part => part.OtherAccountId is not null))
+        if (parts.All(part => part is { OtherAccountId: not null, LineId: null }))
         {
             var others = parts.Select(part => Words.Account(part.OtherAccountId!.Value)).Distinct();
             return new RowShown("move", HiddenKind == PaymentKind.OwnAccounts ? note : "moved between own accounts", null, string.Join(", ", others), "");
@@ -109,7 +109,7 @@ public sealed record PaymentRows(
     {
         var payment = row.Payment;
         var back = Uri.EscapeDataString(Back);
-        if (payment.Parts.Count > 1 && payment.Parts.All(part => part.LineId is not null))
+        if (payment.Parts.Count > 1 && payment.Parts.All(part => part is { LineId: not null, OtherAccountId: null }))
             return $"/transacties/anders/{payment.Id}?split=true&terug={back}";
 
         var own = Core.Rules.Match(payment.Transaction, Words.Accounts, []) is RuleTarget.Transfer;
