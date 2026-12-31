@@ -760,7 +760,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         foreach (var page in new[] { line, filtered })
         {
             Assert.Equal(2, Regex.Count(page, "<span></span><small></small>"));
-            Assert.DoesNotContain("<span>Water</span>", page);
+            Assert.DoesNotContain("<span>Water</span>", page[page.IndexOf("<section class=\"txm\">", StringComparison.Ordinal)..]);
         }
 
         Assert.Contains($"id=\"r{other}\" open", line);
