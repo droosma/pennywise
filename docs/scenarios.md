@@ -12,6 +12,7 @@ A new scenario starts with the real income of each person, without an end. The s
 |---|---|
 | End a salary | Enter the last month and select `Salary stops after this month`. It ends the first income of that person |
 | Add a benefit | Select `Add a benefit` and type the net amount per month. For a benefit that goes down, add a step for each amount |
+| Add a later income, such as a new job | Select `Add an income`, then type the net amount per month. The row is called `New job`, and you can change the name. It starts in the month after the last month of the row above it. If that row has no last month, type the start month, and give the earlier income a last month when it stops |
 | Add severance pay or holiday pay | Select `One-off amount` |
 | Add a large bill that is coming | Select `One-off amount` and type the amount with a minus, for example `-2.500` |
 | Type the savings | `Savings that count`, and under `Of this, do not touch` the part that must stay |
@@ -81,6 +82,12 @@ The savings are used up in September 2030, after 42 months. At the end of that m
 | Holiday | € 200 | 9 months longer |
 | Groceries | € 100 | 5 months longer |
 | Streaming | € 30 | 1 month longer |
+
+### A new job later
+
+Alex finds a job of € 2.500 net per month that starts when the benefit ends. On the form, select `Add an income` under the income of Alex. The new row is called `New job` and starts in March 2028. Type `2500` and select `Save`.
+
+From March 2028 the money in is € 4.500 per month and € 1.800 is left each month. The savings are not used up within 5 years.
 
 ## What is counted
 

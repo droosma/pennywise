@@ -100,6 +100,56 @@ public sealed class ScenarioPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_job_after_a_benefit_is_a_new_period_in_the_result()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+        (string, string, string, string, string)[] rows =
+            [("Sam", "Income", "2027-01", "2027-03", "3000"), ("Sam", "Benefit", "2027-04", "2027-09", "2100")];
+
+        var added = await Send(browser, id, [.. Fields(rows), ("add", "job:1")]);
+        var saved = await Post(browser, id, Fields([.. rows, ("Sam", "New job", "2027-10", "", "2800")]));
+        var result = await Read(await browser.GetAsync($"/scenarios/{id}/uitkomst"));
+
+        Assert.Contains("name=\"Incomes[2].Name\" value=\"New job\"", added);
+        Assert.Contains("name=\"Incomes[2].From\" value=\"2027-10\"", added);
+        Assert.Contains("name=\"Incomes[2].Amount\">", added);
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Contains(new IncomePeriod("Sam", "New job", 2800m, new(2027, 10, 1), null), Scenario(id).Incomes);
+        Assert.Contains("October 2027", result);
+    }
+
+    [Fact]
+    public async Task A_person_without_any_income_can_get_one()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+
+        var page = await Send(browser, id,
+            [.. Fields(("Sam", "Income", "2027-01", "", "3000")), ("add", "job:0")]);
+
+        Assert.Contains("name=\"Incomes[1].Owner\" value=\"Kim\"", page);
+        Assert.Contains("name=\"Incomes[1].Name\" value=\"New job\"", page);
+        Assert.Contains("name=\"Incomes[1].From\" placeholder", page);
+    }
+
+    [Fact]
+    public async Task A_new_job_without_an_amount_is_refused_at_the_field()
+    {
+        var browser = await WithIncomes();
+        var id = Store.Add("Job loss", January, User);
+        var before = Scenario(id);
+
+        var page = await Send(browser, id, Fields(("Sam", "Night shifts", "2027-10", "", "")));
+
+        Assert.Contains("name=\"Incomes[0].Amount\" aria-invalid=\"true\"", page);
+        Assert.Contains("<span class=\"error\">", page);
+        Assert.Contains("name=\"Incomes[0].Name\" value=\"Night shifts\"", page);
+        Assert.Contains("name=\"Incomes[0].From\" value=\"2027-10\"", page);
+        Assert.Equivalent(before, Scenario(id), strict: true);
+    }
+
+    [Fact]
     public async Task A_large_bill_is_a_one_off_amount_below_zero()
     {
         var browser = await WithIncomes();

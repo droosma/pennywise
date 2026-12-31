@@ -78,9 +78,10 @@ var key = $"Incomes[{i}]";
 </label>
 <button class="secondary" name="add" value="stop:@p" formaction="@action#person-@p">Salary stops after this month</button>
 <button class="secondary" name="add" value="benefit:@p" formaction="@action#person-@p">Add a benefit</button>
+<button class="secondary" name="add" value="job:@p" formaction="@action#person-@p">Add an income</button>
 </div>
 @{ Error($"Stops[{p}].Month"); }
-<p class="hint muted">Benefit: type the net amount per month. The amount and the duration for your situation come from UWV. Pennywise does not calculate them. For a benefit that goes down, add a step for each amount.</p>
+<p class="hint muted">Benefit: type the net amount per month. The amount and the duration for your situation come from UWV. Pennywise does not calculate them. For a benefit that goes down, add a step for each amount. For a new job, select Add an income. Give the benefit a last month, or both count.</p>
 </section>
 }
 
