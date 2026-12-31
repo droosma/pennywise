@@ -294,6 +294,17 @@ public sealed class DepositPageTests : IDisposable
         Assert.Equal([("Robin", 450m), ("Sam", -450m)], news.Rows.Select(row => (row.Name, row.Difference!.Value)));
     }
 
+    [Theory]
+    [InlineData(DepositChange.Stops, "stops")]
+    [InlineData(DepositChange.WasUsed, "was used")]
+    public void A_line_that_stops_or_was_used_says_so(DepositChange change, string word)
+    {
+        var month = new DepositMonth(new(2027, 1, 1), 0, [], [], []);
+        var news = DepositNews.Of(new DepositOutlook(month, month));
+
+        Assert.Equal(word, news.Word(new DepositReason([2], "Pest control", [], change, -10)));
+    }
+
     private long Personal(string owner, string name, AmountVersion amount) =>
         Budget.AddLine(new NewLine(owner, "Care", name, null, LineKind.Bill, amount, true), User);
 

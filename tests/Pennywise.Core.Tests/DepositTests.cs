@@ -192,6 +192,20 @@ public class DepositTests
     }
 
     [Fact]
+    public void A_raise_in_the_month_after_the_last_part_of_a_reserve_is_not_called_once()
+    {
+        var line = Raised(2, "Pest control", 360, 384);
+        var starts = Starts(new ReserveStart(new(2026, 11, 30), 330));
+        var december = Reserves.States([line], [], starts, true, new(2026, 11, 30));
+
+        var january = Deposits.For(new(2027, 1, 1), [line], Reserves.States([line], [], starts, true, new(2026, 12, 31)),
+            Incomes, new DepositBasis(new(2026, 12, 1), december, []));
+
+        Assert.Equal(24m, january.Total);
+        Assert.Equal(["Pest control|Amount|-6.00"], Told(january));
+    }
+
+    [Fact]
     public void A_large_raise_of_a_full_reserve_fills_it_month_by_month()
     {
         var line = Raised(2, "Pest control", 200, 400);
