@@ -91,13 +91,8 @@ public sealed class QuestionsModel(
     private Card Fresh(Question question)
     {
         var answer = new Answer { Always = ByItself(question) };
-        if (Thought(question) is { } proposal)
-        {
-            if (proposal.Kind == ProposalKind.Outside)
-                answer.Outside(proposal.Reason);
-            else
-                answer.Lines = [.. proposal.LineIds];
-        }
+        if (Thought(question) is { Kind: ProposalKind.Outside } proposal)
+            answer.Outside(proposal.Reason);
 
         return new Card(question, answer, null, [], null);
     }

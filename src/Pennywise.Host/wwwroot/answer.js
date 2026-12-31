@@ -29,8 +29,11 @@
       if (chips.includes(target) && target.checked) {
         for (const c of chips) c.checked = c === target;
         for (const r of rows) box(r).checked = false;
-        if (target.value !== 'transfer') form.querySelector('select[name=Account]').value = '';
-        if (target.value !== 'else') form.querySelector('input[name=Reason]').value = '';
+      }
+      if (chips.includes(target)) {
+        const ticked = value => chips.some(c => c.value === value && c.checked);
+        if (!ticked('transfer')) form.querySelector('select[name=Account]').value = '';
+        if (!ticked('else')) form.querySelector('input[name=Reason]').value = '';
       }
       show();
     });

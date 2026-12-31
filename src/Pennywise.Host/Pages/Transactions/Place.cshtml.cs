@@ -151,7 +151,6 @@ public sealed class PlaceModel(
         {
             Lines = _payment.Parts.Where(part => part.LineId is not null).Select(part => part.LineId!.Value).ToList(),
             Account = first?.OtherAccountId,
-            Always = ByItself(Question),
         };
         if (first?.OtherAccountId is not null)
             answer.Other = [Answer.Transfer];

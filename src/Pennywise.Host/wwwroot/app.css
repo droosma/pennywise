@@ -255,7 +255,7 @@ fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--rule); borde
 .question fieldset { padding-bottom: 12px; }
 .answer fieldset label, .for-own label, .for-else label { display: grid; gap: 2px; margin: 12px 0; }
 .answer label[hidden], .savebar [hidden] { display: none; }
-.answer:not(:has(input[value="transfer"]:checked)) .for-own, .answer:not(:has(input[value="else"]:checked)) .for-else { display: none; }
+.answer:not(:has(input[value="transfer"]:checked)) .for-own:has(option[value=""]:checked), .answer:not(:has(input[value="else"]:checked)) .for-else:has(input:placeholder-shown) { display: none; }
 .answer .more { margin-top: 16px; }
 .more summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
 .paidfor > * { overflow-wrap: anywhere; }

@@ -255,7 +255,7 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task The_questions_page_fills_in_a_proposal_below_the_limit_and_saves_nothing()
+    public async Task The_questions_page_offers_a_proposal_below_the_limit_and_saves_nothing()
     {
         var browser = await SignedIn();
         var line = AddLine("Water", 240m);
@@ -273,11 +273,30 @@ public sealed partial class ProposalsPageTests : IDisposable
         Assert.Contains("1 proposal to approve at once", ready);
         Assert.Contains("Qwen thinks: Wonen · Water (72%)", onLine);
         Assert.Contains("the guess of Qwen", onLine);
-        Assert.Contains($"value=\"{line}\" checked=\"checked\"", onLine);
+        Assert.DoesNotContain($"value=\"{line}\" checked=\"checked\"", onLine);
         Assert.Contains("Qwen thinks: Outside the budget (60%)", outside);
         Assert.Contains("name=\"Reason\" value=\"A made-up gift\"", outside);
         Assert.Equal(3, Store.Unplaced().Count);
         Assert.Empty(Rules);
+    }
+
+    [Fact]
+    public async Task A_line_that_fits_beside_a_wrong_guess_is_saved_alone()
+    {
+        var browser = await SignedIn();
+        var guessed = AddLine("Water", 900m);
+        var right = AddLine("Energy", 20m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 72, guessed);
+
+        var asked = await Read(await browser.GetAsync(QuestionsPage));
+        var id = IdOf("W1");
+        await TemporaryHost.Submit(browser, QuestionsPage, QuestionsPage, ("ids", $"{id}"), ("Lines", $"{right}"));
+
+        Assert.Contains("the guess of Qwen", asked);
+        Assert.Contains("same amount", asked);
+        Assert.DoesNotContain("checked=\"checked\"", asked[..asked.IndexOf("Not in the budget", StringComparison.Ordinal)]);
+        Assert.Equal(right, Assert.Single(Assert.Single(Store.Payments()).Parts).LineId);
     }
 
     private long IdOf(string reference) => Store.Unplaced().Single(row => row.Transaction.Reference == reference).Id;

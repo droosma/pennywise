@@ -110,7 +110,7 @@ else
 {
 <p class="error" role="alert">@noReason</p>
 }
-<label>Reason <input type="text" name="Reason" value="@answer.Reason" autofocus="@(card.Wrong(Field.Reason) is not null)" aria-invalid="@(card.Wrong(Field.Reason) is null ? null : "true")"></label>
+<label>Reason <input type="text" name="Reason" value="@answer.Reason" placeholder=" " autofocus="@(card.Wrong(Field.Reason) is not null)" aria-invalid="@(card.Wrong(Field.Reason) is null ? null : "true")"></label>
 </div>
 <h2>Another budget line</h2>
 @if (choices.Count == 0)
