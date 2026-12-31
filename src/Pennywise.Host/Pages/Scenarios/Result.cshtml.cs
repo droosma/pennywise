@@ -20,7 +20,7 @@ public sealed record ResultPhase(DateOnly From, string Label, IReadOnlyList<(str
         .Append(Costs.Sum(Groups.Select(group => group.Total).ToList()));
 }
 
-public sealed record ResultCut(long LineId, string Group, string Name, decimal SavesPerMonth, string Longer);
+public sealed record ResultCut(long LineId, string Group, string? Whose, string Name, decimal SavesPerMonth, string Longer);
 
 public sealed record SavingsChart(string Savings, string Keep, string? Zero, decimal Highest, decimal Lowest)
 {
@@ -113,7 +113,8 @@ public sealed class ResultModel(ScenarioStore store, BudgetStore budget, Reserve
             .Select(effect =>
             {
                 var line = names[effect.Cut.LineId];
-                return new ResultCut(line.Id, $"{line.Owner}/{line.Group}", Name(line), effect.SavesPerMonth, Longer(effect));
+                return new ResultCut(line.Id, $"{line.Owner}/{line.Group}",
+                    line.Owner == BudgetView.Joint ? null : line.Owner, BudgetForms.Named(line), effect.SavesPerMonth, Longer(effect));
             })
             .ToList();
 
@@ -130,7 +131,7 @@ public sealed class ResultModel(ScenarioStore store, BudgetStore budget, Reserve
             .GroupBy(cost => (cost.Line.Owner, cost.Line.Group))
             .Select(group =>
             {
-                var rows = group.Select(cost => new ResultLine(cost.Line.Id, Name(cost.Line),
+                var rows = group.Select(cost => new ResultLine(cost.Line.Id, BudgetForms.Named(cost.Line),
                         Monthly.Of(now[cost.Line.Id], cost.Then)))
                     .Where(row => row.Total != Monthly.Of(0m, 0m))
                     .ToList();
@@ -204,6 +205,4 @@ public sealed class ResultModel(ScenarioStore store, BudgetStore budget, Reserve
     }
 
     private static string Months(int count) => count == 1 ? "1 month" : $"{count} months";
-
-    private static string Name(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
 }

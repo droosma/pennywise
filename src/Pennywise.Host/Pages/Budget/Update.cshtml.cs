@@ -328,8 +328,6 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
 
     private BudgetLine Line(long id) => _lines.Single(line => line.Id == id);
 
-    private static string Named(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
-
     private IReadOnlyList<HistoryEntry> History(long id) =>
         BudgetForms.History(store.Changes().Where(change => change.LineId == id), users, time);
 

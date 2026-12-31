@@ -570,6 +570,7 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 .ledger.phases .hint { padding: 4px 12px; }
 .ledger.effects .r { border-bottom: 1px solid var(--rule); }
 .ledger.months-table .r { gap: 0 8px; }
+.ledger.effects .name small { display: block; }
 .ledger.months-table .name small { display: block; color: var(--trouble); }
 .ledger.months-table .below > .n:last-child { color: var(--trouble); font-weight: 650; }
 .by-month > summary { min-height: 44px; padding-top: 10px; cursor: pointer; font-weight: 600; }

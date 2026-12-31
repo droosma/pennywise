@@ -80,7 +80,7 @@ else
 <div class="r cap"><span class="name">Cut</span><span class="n">Per month</span><span class="n">Savings last</span></div>
 @foreach (var cut in Model.Cuts)
 {
-<div class="r"><span class="name"><a href="/scenarios/@scenario.Id/kosten?open=@Uri.EscapeDataString(cut.Group)#line-@cut.LineId">@cut.Name</a></span><span class="n">@Dutch.Amount(cut.SavesPerMonth)</span><span class="n">@cut.Longer</span></div>
+<div class="r"><span class="name"><a href="/scenarios/@scenario.Id/kosten?open=@Uri.EscapeDataString(cut.Group)#line-@cut.LineId">@cut.Name</a>@if (cut.Whose is not null) {<small><bdi>@cut.Whose</bdi></small>}</span><span class="n">@Dutch.Amount(cut.SavesPerMonth)</span><span class="n">@cut.Longer</span></div>
 }
 </div>
 }
