@@ -52,6 +52,41 @@ public sealed class BrowserDropTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_that_are_chosen_are_imported_without_the_Import_button()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")), Write("b.csv", Csv("B1")));
+        await chrome.WaitFor("document.querySelector('.files') !== null");
+
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task A_drop_before_the_new_account_is_filled_in_waits_and_still_names_the_left_out_file()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        var file = Write("new.csv", Csv("N1").Replace(Bills + ";", "NL00TEST0000000006;"));
+        await chrome.Drop(5, 300, file);
+        await chrome.WaitFor("document.querySelector('fieldset') !== null && document.readyState === 'complete'");
+
+        await chrome.Drop(5, 300, file, Write("photo.jpg", "not a statement"));
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('Fill in')");
+        var progress = await chrome.Evaluate("[...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|')");
+
+        Assert.Equal("photo.jpg: not a CSV file, left out|1 file chosen. Fill in the account and press Import.", progress);
+        Assert.Empty(Store.Unplaced());
+
+        await chrome.Evaluate("document.querySelector('input[name=\"accounts[0].Name\"]').value = 'Sparen'");
+        await chrome.Evaluate("document.querySelector('select[name=\"accounts[0].Kind\"]').value = 'Pot'");
+        await chrome.Evaluate("document.querySelector('button[form=import]').click()");
+        await chrome.WaitFor("document.querySelector('.files') !== null");
+
+        Assert.Contains("photo.jpg", await chrome.Evaluate("document.querySelector('.files').textContent"));
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
     public async Task More_than_30_MB_in_one_go_is_read()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");

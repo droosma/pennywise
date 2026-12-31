@@ -16,12 +16,16 @@
 
   const take = files => {
     for (const field of form.querySelectorAll('input[data-left]')) field.remove();
-    const chosen = new DataTransfer(), lines = [], left = [];
+    const chosen = new DataTransfer(), lines = [], left = [], refused = [];
     for (const file of files) {
       const reason = !/\.csv$/i.test(file.name) ? 'notCsv' : file.size > limit ? 'tooLarge' : null;
-      if (reason) left.push([reason, file.name]);
+      const item = line(`${file.name}: ${reason === 'notCsv' ? 'not a CSV file, left out' : reason ? 'larger than 10 MB, left out' : 'importing…'}`);
+      lines.push(item);
+      if (reason) {
+        left.push([reason, file.name]);
+        refused.push(item);
+      }
       else chosen.items.add(file);
-      lines.push(line(`${file.name}: ${reason === 'notCsv' ? 'not a CSV file, left out' : reason ? 'larger than 10 MB, left out' : 'importing…'}`));
     }
 
     if (files.length > most) {
@@ -45,7 +49,7 @@
 
     if (form.checkValidity()) form.requestSubmit();
     else {
-      list.replaceChildren(line(`${plural(chosen.files.length)} chosen. Fill in the account and press Import.`));
+      list.replaceChildren(...refused, line(`${plural(chosen.files.length)} chosen. Fill in the account and press Import.`));
       form.reportValidity();
     }
   };

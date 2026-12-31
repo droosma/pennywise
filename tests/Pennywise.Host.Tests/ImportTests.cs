@@ -61,8 +61,24 @@ public sealed partial class ImportTests : IDisposable
 
         Assert.Contains("Rows in the file: <strong>3</strong>", page);
         AssertCounts(page, added: 1, onLines: 0, transfers: 0, outside: 0, questions: 1, known: 1, errors: 1);
+        Assert.DoesNotContain("File: <bdi>", page);
         Assert.Contains("<dt>Reference</dt>\n<dd>T2</dd>", page);
         Assert.Equal(3, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task A_file_with_only_known_and_changed_rows_is_not_saved_and_named()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "10,00")));
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page,
+            [("changed.csv", Csv(Row("T1", "01-12-2026", "15,00")))]));
+
+        Assert.Equal(["Not saved"], Statuses(page));
+        Assert.Contains("1 row is not saved.", page);
+        Assert.Contains("File: <bdi>changed.csv</bdi>", page);
     }
 
     [Fact]
