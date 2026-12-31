@@ -41,4 +41,61 @@ Select `Result` (`/scenarios/{id}/uitkomst`). The first sentence says in which m
 
 `Now` is what the budget page shows today. A reserve that is already set aside takes a smaller deposit there, or none. The scenario counts the average cost of every reserve, and the page says so.
 
-Interest, tax and bills in their real month are not counted. Every cost counts as its average per month.
+## A worked example
+
+All names and amounts are made up. Alex has € 3.000 net per month and Sam € 2.000. The budget costs € 3.030 per month:
+
+| Budget line | Per month |
+|---|---|
+| Rent | € 1.600 |
+| Groceries | € 600 |
+| Power | € 200 |
+| Holiday (a saving line) | € 200 |
+| Phone and sport of Alex | € 150 |
+| Phone and sport of Sam | € 150 |
+| Municipal taxes, € 600 per year | € 50 |
+| Home repairs, a reserve of € 600 per year | € 50 |
+| Streaming | € 30 |
+
+The scenario `Alex loses the job` starts in March 2027:
+
+- The salary of Alex stops after March 2027.
+- A benefit of € 2.000 follows in April and May 2027, then € 1.800 from June 2027 up to and including February 2028.
+- Severance pay of € 4.000 is a one-off amount in April 2027.
+- The savings that count are € 6.000, of which € 3.000 must not be touched.
+- `Streaming` can go and `Groceries` can be cheaper, € 500, both from April 2027. `Holiday` is a saving line, so it starts as `Can go`.
+
+| Period | In per month | Out per month | Left or short | Savings at the end |
+|---|---|---|---|---|
+| March 2027 | € 5.000 | € 2.830 | € 2.170 | € 8.170 |
+| April and May 2027 | € 4.000, and € 4.000 once in April | € 2.700 | € 1.300 | € 14.770 |
+| June 2027 up to and including February 2028 | € 3.800 | € 2.700 | € 1.100 | € 24.670 |
+| March 2028 and later | € 2.000 | € 2.700 | -€ 700 | € 700 less each month |
+
+The savings are used up in September 2030, after 42 months. At the end of that month they are € 2.970, which is below the € 3.000 that must not be touched.
+
+`The largest cuts first` shows what each cut does:
+
+| Cut | Per month | Savings last |
+|---|---|---|
+| Holiday | € 200 | 9 months longer |
+| Groceries | € 100 | 5 months longer |
+| Streaming | € 30 | 1 month longer |
+
+## What is counted
+
+- Each joint and personal budget line, as its average per month. A yearly bill of € 600 counts as € 50 each month.
+- A reserve at its average cost, also when it is already full.
+- A refund as money that lowers the costs.
+- The incomes and one-off amounts of the scenario, as you typed them.
+- The savings that you typed. Pennywise does not read them from an account or from the pot.
+
+The scenario follows later changes of the budget. A line without a choice costs what the budget says, and a line with `Can be cheaper` keeps your amount. A new saving line starts as `Can go`, every other new line as `Stays`. The incomes are copied when you make the scenario, so a later change of the real income does not change them.
+
+## What is not counted
+
+- Interest on the savings.
+- Tax. Type net amounts, also for a benefit or severance pay.
+- Bills in their real month. A large yearly bill can leave less in one month than the result shows.
+- The amount and the duration of a benefit or of severance pay. You type them.
+- Your payments from bank files.
