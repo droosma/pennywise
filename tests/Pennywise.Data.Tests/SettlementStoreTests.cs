@@ -402,6 +402,23 @@ public sealed class SettlementStoreTests : IDisposable
         Assert.Equal(1L, Scalar("SELECT count(*) FROM settlement"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Removing_the_account_of_a_settled_transfer_takes_the_group_apart(bool recognisedBefore)
+    {
+        var paid = Pay(-500m);
+        var own = Pay(500m, Savings);
+        if (recognisedBefore)
+            _transactions.Place(own.Id, new Placement.Transfer(_savings), new PlacedBy.OwnAccount());
+        _store.Settle([new Together(paid, [own], PaidWith.FromPot, _savings, 0m)], Sam);
+
+        Assert.True(_transactions.RemoveAccount(_savings, Sam));
+
+        Assert.Equal([paid.Id, own.Id], _transactions.Unplaced().Select(payment => payment.Id));
+        Assert.Equal(0L, Scalar("SELECT count(*) FROM settlement"));
+    }
+
     private (StoredTransaction Paid, StoredTransaction Own) SettledFromSavings(PlacedBy by)
     {
         var paid = Pay(-500m);
