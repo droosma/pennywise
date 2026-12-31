@@ -9,7 +9,7 @@
     ViewData["OwnHead"] = true;
 }
 <div class="sheet choose">
-<div class="head"><h1>Place differently</h1><p class="links"><a href="@Model.Back">Back to the list</a></p></div>
+<div class="head"><h1>@ViewData["Title"]</h1><p class="links"><a href="@Model.Back">Back to the list</a></p></div>
 @if (Model.Notice is { } notice)
 {
 <div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>

@@ -134,6 +134,15 @@ public static class Fits
         return found.Take(Most).ToList();
     }
 
+    public static IReadOnlyList<Fit> Shown(IReadOnlyList<Fit> fits, int room)
+    {
+        var shown = fits.Take(room).ToList();
+        if (shown.Count > 0 && fits.Skip(room).FirstOrDefault(fit => fit.Why == Guess) is { } guess)
+            shown[^1] = guess;
+
+        return shown;
+    }
+
     private static void AddSameAmount(List<Fit> found, IReadOnlyList<LineChoice> choices, decimal amount, int order)
     {
         var paid = Math.Abs(amount);

@@ -244,6 +244,7 @@ public sealed partial class ChooseLinePageTests : IDisposable
         Assert.Matches($"<button class=\"pick1\" name=\"regel\" value=\"{interest},{repayment}\"", all);
         Assert.DoesNotContain("<select name=\"regel\">", all);
         Assert.Contains("1 payment on Home · Mortgage, all 2 parts", filtered);
+        Assert.Contains($"href=\"/transacties?regel={interest},{repayment}&toon=te-doen\"", filtered);
         Assert.Contains("Total € 30,00", filtered.Replace("-€", "€"));
     }
 

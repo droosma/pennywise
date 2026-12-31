@@ -69,6 +69,22 @@ public sealed class FitsTests
     }
 
     [Theory]
+    [InlineData(3, "A,B,Guess")]
+    [InlineData(1, "Guess")]
+    [InlineData(4, "A,B,C,Guess")]
+    [InlineData(0, "")]
+    public void The_guess_of_the_model_stays_when_the_list_is_cut(int room, string shown)
+    {
+        List<Fit> fits =
+        [
+            new([1], "A", Fits.LastTime, 1), new([2], "B", Fits.SameAmount, 3), new([3], "C", Fits.NameFits, 4),
+            new([4], "Guess", Fits.Guess, 2),
+        ];
+
+        Assert.Equal(shown, string.Join(',', Fits.Shown(fits, room).Select(fit => fit.Name)));
+    }
+
+    [Theory]
     [InlineData("tax and dog", false)]
     [InlineData("Assurantie CAFÉ", true)]
     public void A_name_fits_on_a_whole_word_of_four_letters_or_more(string description, bool fits)
