@@ -1,0 +1,59 @@
+@using System.Globalization
+@using Pennywise.Core
+@using Pennywise.Host
+@model IReadOnlyList<ForecastMonth>
+@{
+    var lowest = Forecasts.Lowest(Model)!;
+    var bottom = Math.Min(0m, Model.Min(month => Math.Min(month.Balance, month.MustStay)));
+    var top = Math.Max(bottom + 1, Model.Max(month => Math.Max(month.Balance, month.MustStay)));
+}
+<section class="coming-year">
+<h2>The next 12 months</h2>
+@if (lowest.Missing > 0)
+{
+<p class="warning"><strong>@Dutch.Euro(lowest.Missing) is missing</strong> in @Dutch.Month(lowest.Month.Month)@After(lowest). The balance is then @Dutch.Euro(lowest.Balance) and @Dutch.Euro(lowest.MustStay) must stay.</p>
+}
+else
+{
+<p>Lowest: <strong>@Dutch.Euro(lowest.Balance)</strong> in @Dutch.Month(lowest.Month.Month)@After(lowest)</p>
+}
+<svg class="year" viewBox="0 0 110 100" preserveAspectRatio="none" role="img" aria-label="Balance of the next 12 months, and what must stay">
+<polyline class="must" vector-effect="non-scaling-stroke" points="@Points(Model, month => month.MustStay, bottom, top)" />
+<polyline vector-effect="non-scaling-stroke" points="@Points(Model, month => month.Balance, bottom, top)" />
+</svg>
+<details>
+<summary>Each month</summary>
+<table class="months">
+<thead><tr><th scope="col">Month</th><th scope="col" class="n"><a href="/budget?van=joint">In</a></th><th scope="col" class="n">Out</th><th scope="col" class="n">Balance</th></tr></thead>
+<tbody>
+@foreach (var month in Model)
+{
+<tr>
+<td>@Dutch.MonthYear(month.Month)<small>@foreach (var bill in month.Bills) {<a href="/transacties?regel=@bill.LineId">@bill.Name @Dutch.Euro(bill.Amount)</a>}</small></td>
+<td class="n">@Dutch.Amount(month.In)</td>
+<td class="n">@Dutch.Amount(month.Out)</td>
+<td class="n @(month.Missing > 0 ? "short" : null)">@Dutch.Amount(month.Balance)</td>
+</tr>
+}
+</tbody>
+</table>
+<p class="muted">The dashed line is what must stay: the buffer, the reserves and each bill without a known month. Reserves are not spent here.</p>
+</details>
+</section>
+
+@functions {
+    static string After(ForecastMonth month)
+    {
+        var names = month.Bills.Select(bill => bill.Name).ToList();
+        return names.Count switch
+        {
+            0 => "",
+            1 => $", after {names[0]}",
+            _ => $", after {string.Join(", ", names.SkipLast(1))} and {names[^1]}",
+        };
+    }
+
+    static string Points(IReadOnlyList<ForecastMonth> months, Func<ForecastMonth, decimal> value, decimal bottom, decimal top) =>
+        string.Join(" ", months.Select((month, index) =>
+        string.Create(CultureInfo.InvariantCulture, $"{index * 10},{Math.Round(100 - (value(month) - bottom) / (top - bottom) * 100, 2)}")));
+}

@@ -144,6 +144,10 @@ else
 }
 </form>
 @await Html.PartialAsync("_Pot", pot)
+@if (Model.Forecast.Count > 0)
+{
+@await Html.PartialAsync("_Forecast", Model.Forecast)
+}
 </div>
 <div>
 @if (pot.ComingUp.Count > 0)
