@@ -163,6 +163,64 @@ public sealed partial class BankWordsPageTests
     }
 
     [Fact]
+    public async Task The_payments_of_an_account_that_is_not_mine_show_the_given_name()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Debit("R1", "Premie"), Debit("R2", "Premie"));
+        Store.ConfirmOwnAccounts([], [Company], "aad:test:sam");
+
+        await Name(browser, FirstId(), "Insurance package");
+        var page = await Get(browser, "/transacties/rekeningen");
+
+        Assert.Equal(2, Count(page, "<strong>Insurance package</strong>"));
+    }
+
+    [Fact]
+    public async Task The_payments_of_an_offered_own_account_show_the_given_name()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Refund("R1"), Refund("R2"));
+
+        await Name(browser, FirstId(), "Insurance package");
+        var page = await Get(browser, $"/transacties/eigen-rekeningen?number={Company}");
+
+        Assert.Equal(2, Count(page, "<strong>Insurance package</strong>"));
+    }
+
+    [Fact]
+    public async Task The_payments_of_an_account_to_remove_show_the_given_name()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Debit("R1", "Premie"), Debit("R2", "Premie"));
+        await Name(browser, FirstId(), "Insurance package");
+        var account = Store.AddAccount(Company, "Buffer", AccountKind.Pot, "joint");
+        _host.Services.GetRequiredService<Importer>().PlaceUnplaced();
+
+        var page = await Get(browser, $"/transacties/rekeningen?remove={account}");
+
+        Assert.Equal(2, Count(page, "<strong>Insurance package</strong>"));
+    }
+
+    [Fact]
+    public async Task Saving_a_name_on_an_open_split_keeps_the_split_open()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Debit("R1", "Premie"));
+        var budget = _host.Services.GetRequiredService<BudgetStore>();
+        foreach (var name in new[] { "Water", "Power" })
+            budget.AddLine(
+                new NewLine("joint", "Home", name, null, LineKind.Bill, new AmountVersion(10m, Rhythm.Monthly, null)),
+                "aad:test:sam");
+        var id = FirstId();
+        var parts = budget.Lines().Select(line => (line.Id, -10m)).ToList();
+        Assert.True(Store.Correct(Store.Payments().Single(), new Placement.OnLines(parts), null, "aad:test:sam"));
+
+        var split = WebUtility.HtmlDecode(await Get(browser, $"/transacties/anders/{id}?split=true"));
+
+        Assert.Contains($"name=\"back\" value=\"/transacties/anders/{id}?split=true&terug=%2Ftransacties\"", split);
+    }
+
+    [Fact]
     public async Task Two_mandate_rules_of_a_company_with_a_given_name_keep_their_words()
     {
         var browser = await SignedIn();
