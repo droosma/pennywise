@@ -63,6 +63,46 @@ A personal cost can be part of a joint bill, for example a personal insurance in
 - The person deposits their share plus this amount per month.
 - A bill or a reserve with this tick that does not come every month is in the [pot](pot.md), because the bills account pays it.
 
+## Calculate an amount
+
+The amount of a line can come from a calculation: rows of an amount times a price. On the page of a line, `How is this calculated?` opens it at `/budget/regel/<number>/berekening`. A line without a calculation offers templates: `Power and gas`, `Water`, `Car per kilometre` and `Own rows`.
+
+| Kind of row | What you type |
+|---|---|
+| `every day`, `every month`, `every year` | A price |
+| `per unit used` | How much, and the price of one unit |
+| `per kilometre driven` | How far one litre goes, and the price of a litre |
+| `wears out after` | How many kilometres it lasts, and the price to replace it |
+| `percentage` | A percentage of the rows above it in the same block |
+
+`Kilometres a year` is typed once, for all rows that need it. A price can be below zero and can have five decimals. Only the result is rounded to the cent. A year with 29 February has 366 days.
+
+Select the name of a row to rename it, to move it up or down, or to take it away. `Add a row` adds one. The totals follow while you type. Without script, `Calculate` does that.
+
+`Use in the budget` gives the line a new amount from the date in `Counts from`, in the rhythm of the line. It is refused when a number is missing, and the message names it. The calculation is kept with the amount. `Earlier calculations` lists them with what changed in price or usage, and opens each one as it was.
+
+In the budget, a line with a calculation shows `calculated`, and its row shows `Open the calculation` in place of the fields. You can still type an amount on the page of the line or in `Update all amounts`. Then the line says that it no longer follows its calculation.
+
+## Calculate an amount
+
+The amount of a line can come from a calculation: rows of an amount times a price. On the page of a line, `How is this calculated?` opens it at `/budget/regel/<number>/berekening`. A line without a calculation offers templates: `Power and gas`, `Water`, `Car per kilometre` and `Own rows`.
+
+| Kind of row | What you type |
+|---|---|
+| `every day`, `every month`, `every year` | A price |
+| `per unit used` | How much, and the price of one unit |
+| `per kilometre driven` | How far one litre goes, and the price of a litre |
+| `wears out after` | How many kilometres it lasts, and the price to replace it |
+| `percentage` | A percentage of the rows above it in the same block |
+
+`Kilometres a year` is typed once, for all rows that need it. A price can be below zero and can have five decimals. Only the result is rounded to the cent. A year with 29 February has 366 days.
+
+Select the name of a row to rename it, to move it up or down, or to take it away. `Add a row` adds one. The totals follow while you type. Without script, `Calculate` does that.
+
+`Use in the budget` gives the line a new amount from the date in `Counts from`, in the rhythm of the line. It is refused when a number is missing, and the message names it. The calculation is kept with the amount. `Earlier calculations` lists them with what changed in price or usage, and opens each one as it was.
+
+In the budget, a line with a calculation shows `calculated`, and its row shows `Open the calculation` in place of the fields. You can still type an amount on the page of the line or in `Update all amounts`. Then the line says that it no longer follows its calculation.
+
 ## Change an amount in its row
 
 A line opens under itself with the amount, the rhythm (`Every` and `Period`) and the date (`From`). Type the amount and press Enter, or select `Save`. The page comes back at the line. Escape closes the line again. The link `Name, group, stop, history` goes to the page of the line.

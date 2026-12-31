@@ -44,6 +44,25 @@ public static partial class Dutch
         return true;
     }
 
+    public static bool TryNumber(string text, out decimal number)
+    {
+        number = 0m;
+        var match = TypedNumber().Match(text.Replace("€", "").Trim());
+        if (!match.Success)
+            return false;
+
+        var whole = match.Groups["whole"].Value.Replace(".", "");
+        var decimals = match.Groups["decimals"].Value;
+        number = decimal.Parse(decimals.Length == 0 ? whole : $"{whole}.{decimals}", CultureInfo.InvariantCulture);
+        if (match.Groups["sign"].Success)
+            number = -number;
+
+        return true;
+    }
+
+    public static string Number(decimal number) =>
+        number.ToString($"N{number.Scale}", Numbers);
+
     public static string Change(decimal amount)
     {
         var text = Euro(amount);
@@ -100,4 +119,7 @@ public static partial class Dutch
 
     [GeneratedRegex(@"^(?<sign>-)?\s*(?:(?<whole>[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,2}|[0-9]{1,9})(?:,(?<cents>[0-9]{1,2}))?|(?<whole>[0-9]{1,9})\.(?<cents>[0-9]{1,2}))\z")]
     private static partial Regex TypedAmount();
+
+    [GeneratedRegex(@"^(?<sign>-)?\s*(?:(?<whole>[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,2}|[0-9]{1,9})(?:,(?<decimals>[0-9]{1,5}))?|(?<whole>[0-9]{1,9})\.(?<decimals>[0-9]{1,5}))\z")]
+    private static partial Regex TypedNumber();
 }

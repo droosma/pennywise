@@ -1,0 +1,237 @@
+@page "/budget/regel/{id:long}/berekening"
+@using Pennywise.Core
+@using Pennywise.Host.Pages.Budget
+@model CalculationModel
+@{
+    var line = Model.Line;
+    var form = Model.Form;
+    var action = $"/budget/regel/{line.Id}/berekening";
+    ViewData["Title"] = line.Title;
+    ViewData["OwnHead"] = true;
+}
+<div class="sheet">
+<p class="links"><a href="/budget/regel/@line.Id">Back to the line</a><a href="@LineModel.BudgetAddress(line.Owner, line.Group, $"regel-{line.Id}")">Back to the budget</a></p>
+@await Html.PartialAsync("_Notice", Model.Notice)
+<div class="head">
+<div>
+<h1>@line.Title</h1>
+@if (form is not null)
+{
+<p class="muted">Change a price or an amount, and the budget follows. The numbers are on the contract and on the yearly invoice.</p>
+}
+</div>
+<div class="tools">
+@if (form is not null)
+{
+<a class="button plain" href="#add">Add a row</a>
+}
+@if (Model.Earlier.Count > 0)
+{
+<a class="button plain" href="#earlier">Earlier calculations</a>
+}
+</div>
+</div>
+@if (Model.Closed)
+{
+<p class="notice">These details cannot be opened. They were made by another version of Pennywise. The amount of the line stays as it is.</p>
+}
+@if (!Model.Follows && !Model.Closed)
+{
+<p class="notice">This line no longer follows its calculation: the amount was typed by hand. Use the calculation to follow it again.</p>
+}
+@if (Model.Opened is { } opened)
+{
+<p class="notice">You see the calculation that counted from @opened. Nothing changes until you use it.</p>
+}
+@if (Model.Errors.Count > 0)
+{
+<div class="told" role="alert">
+<p>Nothing is saved.</p>
+@foreach (var error in Model.Errors)
+{
+<p>@error</p>
+}
+</div>
+}
+@if (form is null && !Model.Closed)
+{
+<h2>How is this calculated?</h2>
+<p class="muted">Start with a template. Nothing changes until you use it.</p>
+<ul class="templates">
+@foreach (var template in Templates.All())
+{
+<li><a class="button plain" href="@action?template=@Uri.EscapeDataString(template.Name)">@template.Name</a></li>
+}
+</ul>
+}
+@if (form is not null)
+{
+<form id="calc" method="post" action="@action" data-calc data-year="@Model.Year">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@form.Seen">
+<p class="calculate"><button class="plain" name="Do" value="calculate" data-calculate>Calculate</button></p>
+@for (var number = 0; number < form.Shared.Count; number++)
+{
+    var shared = form.Shared[number];
+<input type="hidden" name="Shared[@number].Name" value="@shared.Name">
+<label class="shared">@shared.Name<input class="n" name="Shared[@number].Value" inputmode="decimal" autocomplete="off" value="@shared.Value" data-shared-name="@shared.Name" aria-invalid="@(Model.MarkShared(shared) ? "true" : null)"></label>
+}
+@foreach (var block in form.Rows.Select((row, index) => (Row: row, Index: index)).GroupBy(pair => pair.Row.Block))
+{
+<div class="calc">
+<div class="r cap"><strong>@block.Key</strong><span>how much</span><span>price</span><span class="n">per year</span></div>
+@foreach (var (row, index) in block)
+{
+    var kind = row.Read();
+    var name = row.Name ?? "";
+<div class="r" data-row data-kind="@kind" data-block="@row.Block" data-shared="@row.Shared" data-unit="@row.Unit">
+<input type="hidden" name="Rows[@index].Block" value="@row.Block">
+<input type="hidden" name="Rows[@index].Note" value="@row.Note">
+<input type="hidden" name="Rows[@index].Kind" value="@kind">
+<input type="hidden" name="Rows[@index].Unit" value="@row.Unit">
+<input type="hidden" name="Rows[@index].Shared" value="@row.Shared">
+<details class="name">
+<summary><span data-title>@name</span>@if (row.Note is not null)
+{
+<small>@row.Note</small>
+}</summary>
+<label>Name<input name="Rows[@index].Name" value="@name" maxlength="100" autocomplete="off" data-name></label>
+<div class="tools">
+<button class="plain" name="Do" value="up:@index" disabled="@(!Model.CanMove(index, -1))">Move up</button>
+<button class="plain" name="Do" value="down:@index" disabled="@(!Model.CanMove(index, 1))">Move down</button>
+<button class="plain" name="Do" value="remove:@index">Take away</button>
+</div>
+</details>
+@switch (kind)
+{
+    case CalcKind.Usage:
+<label class="field"><input class="n" name="Rows[@index].Quantity" inputmode="decimal" autocomplete="off" value="@row.Quantity" data-f="quantity" aria-label="@name, how much" aria-invalid="@(Model.Mark(index, "Quantity") ? "true" : null)"> @row.Unit</label>
+        break;
+    case CalcKind.Distance:
+    case CalcKind.Wear:
+<span class="fields">
+@if (row.Shared is null)
+{
+<label class="field"><input class="n" name="Rows[@index].Quantity" inputmode="decimal" autocomplete="off" value="@row.Quantity" data-f="quantity" aria-label="@name, how much" aria-invalid="@(Model.Mark(index, "Quantity") ? "true" : null)"> @row.Unit</label>
+}
+<label class="field"><input class="n" name="Rows[@index].PerUnit" inputmode="decimal" autocomplete="off" value="@row.PerUnit" data-f="per" aria-label="@name, @(kind == CalcKind.Wear ? "how long it lasts" : "how far one unit of fuel goes")" aria-invalid="@(Model.Mark(index, "PerUnit") ? "true" : null)"> @(kind == CalcKind.Wear ? $"{row.Unit} it lasts" : $"{row.Unit} per litre")</label>
+</span>
+        break;
+    case CalcKind.Percent:
+<span class="same">of the rows above</span>
+        break;
+    default:
+<span class="same">@CalculationModel.WordsOf(kind)</span>
+        break;
+}
+<label class="field"><input class="n" name="Rows[@index].Price" inputmode="text" autocomplete="off" value="@row.Price" data-f="price" aria-label="@name, price" aria-invalid="@(Model.Mark(index, "Price") ? "true" : null)"> @(kind switch
+{
+    CalcKind.PerDay => "per day",
+    CalcKind.PerMonth => "per month",
+    CalcKind.PerYear => "per year",
+    CalcKind.Usage => $"per {row.Unit}",
+    CalcKind.Distance => "per litre",
+    CalcKind.Wear => "to replace",
+    _ => "%",
+})</label>
+<span class="n" data-result>@if (Model.ResultWords(index) is { } words)
+{
+<span class="short">@words</span>
+}
+else if (Model.Sum!.Results[index] is { } result)
+{
+@Dutch.Amount(result)
+}
+else
+{
+<text>–</text>
+}</span>
+</div>
+}
+<div class="r sub"><span class="name">@block.Key</span><span></span><span></span><span class="n" data-sub="@block.Key">@Total(Model.Subtotal(block.Key!))</span></div>
+</div>
+}
+<details class="addrow" open="@(form.Do == "add" && Model.Errors.Count > 0 || form.Rows.Count == 0)">
+<summary>Add a row</summary>
+<div class="pair" id="add">
+<label>Name<input name="New.Name" value="@form.New.Name" maxlength="100" autocomplete="off"></label>
+<label>Kind<select name="New.Kind">
+@foreach (var (kind, words) in CalculationModel.Kinds)
+{
+<option value="@kind" selected="@(form.New.Kind == kind.ToString())">@words</option>
+}
+</select></label>
+<label>Block<input name="New.Block" value="@form.New.Block" list="blocks" maxlength="100" autocomplete="off"></label>
+<label>Unit, for “per unit used”<input name="New.Unit" value="@form.New.Unit" maxlength="20" autocomplete="off"></label>
+</div>
+<datalist id="blocks">
+@foreach (var block in form.Rows.Select(row => row.Block).Distinct())
+{
+<option value="@block"></option>
+}
+</datalist>
+<button class="plain" name="Do" value="add">Add this row</button>
+</details>
+</form>
+}
+@if (Model.Earlier.Count > 0)
+{
+<section class="earlier" id="earlier">
+<h2>Earlier calculations</h2>
+<ul>
+@foreach (var entry in Model.Earlier)
+{
+<li>
+<div class="when"><strong>@entry.Date</strong><span class="n">@Dutch.Amount(entry.Amount) @entry.Rhythm</span></div>
+@if (!entry.Opens)
+{
+<p class="muted">These details cannot be opened.</p>
+}
+else
+{
+@if (entry.First)
+{
+<p class="muted">The first calculation.</p>
+}
+else if (entry.Changes.Count == 0)
+{
+<p class="muted">No price or usage changed.</p>
+}
+@foreach (var change in entry.Changes)
+{
+<p class="muted">@change</p>
+}
+<a href="@action?earlier=@entry.Id">Open this calculation</a>
+}
+</li>
+}
+</ul>
+</section>
+}
+</div>
+@section Savebar {
+@if (form is not null)
+{
+<div class="savebar"><div class="wrap">
+<p><span class="state" data-state hidden="@(!Model.Unsaved)">Not saved</span> <strong><span data-year-total>@Total(Model.Sum!.PerYear)</span> per year, <span data-month-total>@Total(Model.Sum.PerMonth)</span> per month</strong><br>
+<span class="muted"><a href="/budget/regel/@line.Id">In the budget now</a>: @if (Model.Now is { } now)
+{
+@Dutch.Amount(now)
+<text> per month</text>
+}
+else
+{
+<text>nothing</text>
+}</span></p>
+<div class="tools">
+<label class="muted">Counts from <input type="date" name="From" value="@form.From" form="calc"></label>
+<button name="Do" value="use" form="calc">Use in the budget</button>
+</div>
+</div></div>
+<script src="/calc.js" defer></script>
+}
+}
+@functions {
+    static Microsoft.AspNetCore.Html.IHtmlContent Total(decimal? amount) =>
+        amount is { } known ? Pennywise.Host.Dutch.Amount(known) : new Microsoft.AspNetCore.Html.HtmlString("–");
+}

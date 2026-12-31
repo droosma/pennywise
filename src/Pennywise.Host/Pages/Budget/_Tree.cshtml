@@ -59,13 +59,23 @@
         {
             var edit = rows.Row(id);
 <details class="edit" id="regel-@id" open="@edit.Open">
-<summary class="r @level"><span class="name">@name</span><span class="how">@How(row)</span>@{ Sums(row.Total); }</summary>
+<summary class="r @level"><span class="name">@name</span><span class="how">@{ Explain(row); }</span>@{ Sums(row.Total); }</summary>
 @await Html.PartialAsync("_Row", edit, new ViewDataDictionary(ViewData) { ["Action"] = rows.Action(id) })
 </details>
         }
         else
         {
-<div class="r @level"><span class="name">@name</span><span class="how">@How(row)</span>@{ Sums(row.Total); }</div>
+<div class="r @level"><span class="name">@name</span><span class="how">@{ Explain(row); }</span>@{ Sums(row.Total); }</div>
+        }
+    }
+
+    void Explain(BudgetRow row)
+    {
+        var how = How(row);
+        @how
+        if (ViewData["Rows"] is IndexModel page && row.LineId is { } id && page.Calculated.Contains(id))
+        {
+            @(how.Length > 0 ? " · " : "")<a href="/budget/regel/@id/berekening">calculated</a>
         }
     }
 

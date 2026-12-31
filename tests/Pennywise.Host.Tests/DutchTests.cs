@@ -4,6 +4,24 @@ namespace Pennywise.Host.Tests;
 
 public sealed class DutchTests : IDisposable
 {
+    [Theory]
+    [InlineData("-0,06", "-0,06")]
+    [InlineData("1,23456", "1,23456")]
+    [InlineData("1.100", "1.100")]
+    [InlineData("€ 5", "5")]
+    [InlineData("0.12345", "0,12345")]
+    public void A_price_or_quantity_is_read_with_five_decimals_and_shown_as_typed(string typed, string shown)
+    {
+        Assert.True(Dutch.TryNumber(typed, out var number));
+        Assert.Equal(shown, Dutch.Number(number));
+    }
+
+    [Theory]
+    [InlineData("1,123456")]
+    [InlineData("abc")]
+    [InlineData("1,2,3")]
+    public void Six_decimals_or_words_are_no_number(string typed) => Assert.False(Dutch.TryNumber(typed, out _));
+
     private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
 
     public void Dispose() => CultureInfo.CurrentCulture = _culture;

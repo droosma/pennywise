@@ -490,7 +490,7 @@ public sealed class BudgetStoreTests : IDisposable
         [new CalcRow("Costs", "Supply", null, CalcKind.PerMonth, price, null, null, null, null)],
         new Dictionary<string, decimal>());
 
-    private static decimal Price(ILineDetail? detail) => Assert.Single(Assert.IsType<Calculation>(detail).Rows).Price;
+    private static decimal Price(ILineDetail? detail) => Assert.Single(Assert.IsType<Calculation>(detail).Rows).Price!.Value;
 
     private void Run(string sql)
     {

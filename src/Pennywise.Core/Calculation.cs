@@ -15,7 +15,7 @@ public sealed record UnknownDetail(string Type, int Version, string Data) : ILin
 
 public enum CalcKind { PerDay, PerMonth, PerYear, Usage, Distance, Wear, Percent }
 
-public sealed record CalcRow(string Block, string Name, string? Note, CalcKind Kind, decimal Price, decimal? Quantity,
+public sealed record CalcRow(string Block, string Name, string? Note, CalcKind Kind, decimal? Price, decimal? Quantity,
     string? Unit, decimal? PerUnit, string? SharedName);
 
 public sealed record Calculation(IReadOnlyList<CalcRow> Rows, IReadOnlyDictionary<string, decimal> Shared) : ILineDetail
@@ -74,17 +74,22 @@ public sealed record Calculation(IReadOnlyList<CalcRow> Rows, IReadOnlyDictionar
 
     private decimal Result(CalcRow row, decimal above, int year) => row.Kind switch
     {
-        CalcKind.PerDay => row.Price * (DateTime.IsLeapYear(year) ? 366 : 365),
-        CalcKind.PerMonth => row.Price * 12,
-        CalcKind.PerYear => row.Price,
-        CalcKind.Usage => QuantityOf(row)!.Value * row.Price,
-        CalcKind.Distance or CalcKind.Wear => QuantityOf(row)!.Value * row.Price / row.PerUnit!.Value,
-        CalcKind.Percent => above * row.Price / 100,
+        CalcKind.PerDay => row.Price!.Value * (DateTime.IsLeapYear(year) ? 366 : 365),
+        CalcKind.PerMonth => row.Price!.Value * 12,
+        CalcKind.PerYear => row.Price!.Value,
+        CalcKind.Usage => QuantityOf(row)!.Value * row.Price!.Value,
+        CalcKind.Distance or CalcKind.Wear => QuantityOf(row)!.Value * row.Price!.Value / row.PerUnit!.Value,
+        CalcKind.Percent => above * row.Price!.Value / 100,
         _ => throw new ArgumentOutOfRangeException(nameof(row), row.Kind, "Unknown kind of row."),
     };
 
     private string? MissingIn(CalcRow row)
     {
+        if (row.Price is null)
+        {
+            return "the price";
+        }
+
         if (row.Kind is not (CalcKind.Usage or CalcKind.Distance or CalcKind.Wear))
         {
             return null;

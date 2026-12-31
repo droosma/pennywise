@@ -3,13 +3,13 @@ using System.Text.Json.Serialization;
 
 namespace Pennywise.Core;
 
-public sealed record CalcTemplate(string Name, IReadOnlyList<CalcRow> Rows)
+public sealed record CalcTemplate(string Name, IReadOnlyList<CalcRow> Rows, int Order = int.MaxValue)
 {
     public static CalcTemplate Keep(string name, Calculation calculation, bool withPrices) => new(name, calculation.Rows
         .Select(row => row with
         {
             Quantity = null,
-            Price = withPrices ? row.Price : 0m,
+            Price = withPrices ? row.Price : null,
             PerUnit = withPrices ? row.PerUnit : null,
         })
         .ToList());
@@ -31,6 +31,7 @@ public static class Templates
         .Where(resource => resource.StartsWith(Folder, StringComparison.Ordinal))
         .Order(StringComparer.Ordinal)
         .Select(Read)
+        .OrderBy(template => template.Order)
         .ToList();
 
     public static CalcTemplate PowerAndGas() => Read(Folder + "power-and-gas.json");
@@ -50,11 +51,11 @@ public static class Templates
 
         return new CalcTemplate(file.Name, file.Blocks
             .SelectMany(block => block.Rows.Select(row => new CalcRow(
-                block.Name, row.Name, row.Hint, row.Kind, 0m, null, row.Unit, null, row.Shared)))
-            .ToList());
+                block.Name, row.Name, row.Hint, row.Kind, null, null, row.Unit, null, row.Shared)))
+            .ToList(), file.Order);
     }
 
-    private sealed record TemplateFile(string Name, IReadOnlyList<TemplateBlock> Blocks);
+    private sealed record TemplateFile(string Name, IReadOnlyList<TemplateBlock> Blocks, int Order = int.MaxValue);
 
     private sealed record TemplateBlock(string Name, IReadOnlyList<TemplateRow> Rows);
 

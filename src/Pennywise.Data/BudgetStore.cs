@@ -19,6 +19,8 @@ public sealed record ChangeValue(
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
     ChangeValue? Old, ChangeValue? New, string? Note, bool Undone = false, bool Calculated = false);
 
+public sealed record KeptCalculation(long Id, AmountVersion Amount, ILineDetail Detail);
+
 public sealed class ChangedMeanwhileException(long? lineId = null) : Exception("The budget changed after it was read.")
 {
     public long? LineId => lineId;
@@ -83,11 +85,14 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return lineId;
     });
 
-    public long UseCalculation(long lineId, Calculation calculation, Rhythm rhythm, DateOnly from, string userId)
+    public long UseCalculation(long lineId, Calculation calculation, Rhythm rhythm, DateOnly from, string userId,
+        long? seen = null)
     {
         var version = new AmountVersion(calculation.For(rhythm, from.Year), rhythm, from);
         return Write((connection, transaction) =>
         {
+            if (seen is { } expected)
+                CheckSeen(connection, transaction, lineId, expected);
             var change = ChangeAmount(connection, transaction, lineId, version, null, userId);
             Insert(connection, transaction,
                 "INSERT INTO calculation(version_id, type, version, data) " +
@@ -110,6 +115,46 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         "SELECT c.type, c.version, c.data FROM amount_version v JOIN calculation c ON c.version_id = v.id " +
         "WHERE v.line_id = $line AND " + NotUndone + " ORDER BY v.from_date DESC, v.id DESC LIMIT 1",
         ("$line", lineId));
+
+    public IReadOnlyList<KeptCalculation> CalculationsOf(long lineId)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT v.id, v.cents, v.months, v.weeks, v.from_date, c.type, c.version, c.data " +
+            "FROM amount_version v JOIN calculation c ON c.version_id = v.id " +
+            "WHERE v.line_id = $line AND " + NotUndone + " ORDER BY v.from_date DESC, v.id DESC", ("$line", lineId));
+        using var reader = command.ExecuteReader();
+        var kept = new List<KeptCalculation>();
+        while (reader.Read())
+        {
+            kept.Add(new KeptCalculation(reader.GetInt64(0),
+                new AmountVersion(Euros(reader.GetInt64(1)), ToRhythm(reader.GetInt32(2), reader.GetInt32(3)), Date(reader, 4)),
+                Open(reader.GetString(5), reader.GetInt32(6), reader.GetString(7))));
+        }
+
+        return kept;
+    }
+
+    public IReadOnlySet<long> CalculatedLines(DateOnly date)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT v.line_id, c.type, c.version, c.data FROM amount_version v " +
+            "LEFT JOIN calculation c ON c.version_id = v.id " +
+            "WHERE (v.from_date IS NULL OR v.from_date <= $date) AND " + NotUndone +
+            " ORDER BY v.line_id, v.from_date, v.id", ("$date", Text(date)));
+        using var reader = command.ExecuteReader();
+        var lines = new HashSet<long>();
+        while (reader.Read())
+        {
+            if (!reader.IsDBNull(1) && Open(reader.GetString(1), reader.GetInt32(2), reader.GetString(3)) is Calculation)
+                lines.Add(reader.GetInt64(0));
+            else
+                lines.Remove(reader.GetInt64(0));
+        }
+
+        return lines;
+    }
 
     private ILineDetail? Detail(string sql, params (string Name, object? Value)[] parameters)
     {
