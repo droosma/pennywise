@@ -766,21 +766,21 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task The_page_of_a_line_has_a_hundred_payments_and_the_one_that_is_asked_for()
+    public async Task The_page_of_a_line_has_the_twenty_newest_payments_and_the_one_that_is_asked_for()
     {
         var browser = await SignedIn();
         var water = AddLine("Water");
         var oldest = AddOnLine(water, "2025-01-01");
-        foreach (var number in Enumerable.Range(1, 101))
+        foreach (var number in Enumerable.Range(1, 20))
             AddOnLine(water, "2026-03-01");
 
         var line = await Get(browser, $"/budget/regel/{water}");
         var asked = await Get(browser, $"/budget/regel/{water}?rij={oldest}");
 
-        Assert.Equal(100, Row().Count(line));
+        Assert.Equal(20, Row().Count(line));
         Assert.DoesNotContain($"id=\"r{oldest}\"", line);
-        Assert.Contains($"href=\"/transacties?regel={water}&pagina=2\">Show earlier</a>", line);
-        Assert.Equal(101, Row().Count(asked));
+        Assert.Contains($"href=\"/transacties?regel={water}\">All 21 payments of this line</a>", line);
+        Assert.Equal(21, Row().Count(asked));
         Assert.Contains($"id=\"r{oldest}\" open", asked);
     }
 

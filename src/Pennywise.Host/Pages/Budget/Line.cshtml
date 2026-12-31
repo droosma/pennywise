@@ -158,7 +158,7 @@ else
 <partial name="/Pages/Shared/_Payments.cshtml" model="rows" />
 @if (rows.List.Rows.Count > rows.Shown.Count)
 {
-<p class="links"><a href="/transacties?regel=@line.Id&pagina=2">Show earlier</a></p>
+<p class="links"><a href="/transacties?regel=@line.Id">All @rows.List.Rows.Count payments of this line</a></p>
 }
 </section>
 }
