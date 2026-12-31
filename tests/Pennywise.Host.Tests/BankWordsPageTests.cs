@@ -118,6 +118,7 @@ public sealed partial class BankWordsPageTests : IDisposable
         var together = await Get(browser, "/transacties/samen");
 
         Assert.Contains("Diverse verzekeringen € 120,00, paid back by", WebUtility.HtmlDecode(together));
+        Assert.DoesNotContain("Diverse verzekeringen Diverse verzekeringen", together);
         AssertNoCodes(together);
 
         var paid = Store.Unplaced().Single(payment => payment.Transaction.Amount < 0).Id;

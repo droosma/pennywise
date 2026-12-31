@@ -103,7 +103,7 @@ var payments = Model.List.ToSettle.Sum(together => together.Others.Count + 1);
 <ul>
 @foreach (var payment in payments)
 {
-    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @Model.Words.Who(payment) @BankWords.ShortWords(payment.Transaction)<partial name="_BankSays" model="payment.Transaction" /></li>
+    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @Model.Words.Who(payment)@(Model.Words.Line(payment) is { Length: > 0 } line ? $" · {line}" : "")<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
 </details>
