@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,9 +80,11 @@ public sealed class BrowserDropTests : IDisposable
 
         await chrome.Evaluate("document.querySelector('input[name=\"accounts[0].Name\"]').value = 'Sparen'");
         await chrome.Evaluate("document.querySelector('select[name=\"accounts[0].Kind\"]').value = 'Pot'");
+        await chrome.Evaluate("addEventListener('submit', () => sessionStorage.shown = [...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|'))");
         await chrome.Evaluate("document.querySelector('button[form=import]').click()");
         await chrome.WaitFor("document.querySelector('.files') !== null");
 
+        Assert.Equal("photo.jpg: not a CSV file, left out|new.csv: importing…", await chrome.Evaluate("sessionStorage.shown"));
         Assert.Contains("photo.jpg", await chrome.Evaluate("document.querySelector('.files').textContent"));
         Assert.Single(Store.Unplaced());
     }
@@ -101,7 +104,7 @@ public sealed class BrowserDropTests : IDisposable
     }
 
     [Fact]
-    public async Task Files_that_are_chosen_while_an_import_runs_do_not_start_another_one()
+    public async Task Files_that_are_chosen_or_dropped_while_an_import_runs_are_named_as_not_imported()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");
         await chrome.Evaluate("document.querySelector('#import').addEventListener('submit', e => e.preventDefault())");
@@ -109,8 +112,12 @@ public sealed class BrowserDropTests : IDisposable
         await chrome.WaitFor("document.querySelector('.progress').textContent !== ''");
 
         await chrome.Choose("input[type=file]", Write("b.csv", Csv("B1")));
+        await chrome.Drop(5, 300, Write("c.csv", Csv("C1")));
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('c.csv')");
 
-        Assert.Equal("a.csv: importing…", await chrome.Evaluate("document.querySelector('.progress').textContent"));
+        Assert.Equal(
+            "a.csv: importing…|b.csv: not imported, an import is already running|c.csv: not imported, an import is already running",
+            await Progress(chrome));
     }
 
     [Fact]
@@ -146,6 +153,39 @@ public sealed class BrowserDropTests : IDisposable
         await chrome.WaitFor("document.querySelector('.files') !== null");
 
         Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_file_over_10_MB_is_named_as_not_saved_and_the_other_file_is_imported()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        var large = Csv("L1").Replace("Instalment", new string('x', 10 * 1024 * 1024));
+
+        await chrome.Drop(5, 300, Write("large.csv", large), Write("a.csv", Csv("A1")));
+        await chrome.WaitFor("document.querySelector('.files') !== null");
+        var result = await chrome.Evaluate("document.querySelector('.files').textContent");
+
+        Assert.Contains("large.csv", result);
+        Assert.Contains("This file is larger than 10 MB", result);
+        Assert.Contains("Household", result);
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_file_that_is_dragged_over_the_box_of_the_start_sheet_is_not_blocked()
+    {
+        await using var chrome = await SignedIn("/budget/start");
+        await chrome.Evaluate("addEventListener('dragover', e => window.taken = `${e.target.type} ${e.defaultPrevented}`)");
+        await chrome.Evaluate("document.querySelector('input[type=file]').scrollIntoView({ block: 'center' })");
+        var box = (await chrome.Evaluate(
+            "(r => `${r.x + r.width / 2} ${r.y + r.height / 2}`)(document.querySelector('input[type=file]').getBoundingClientRect())"))
+            .Split(' ').Select(number => double.Parse(number, CultureInfo.InvariantCulture)).ToArray();
+
+        await chrome.Drop(box[0], box[1], Write("start.xlsx", "not read before the button"));
+        await chrome.WaitFor("window.taken !== undefined");
+
+        Assert.Equal("file false", await chrome.Evaluate("window.taken"));
+        await chrome.WaitFor("document.querySelector('input[type=file]').files.length === 1");
     }
 
     [Fact]
