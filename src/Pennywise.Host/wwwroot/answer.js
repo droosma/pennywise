@@ -78,6 +78,7 @@
     const euro = n => `${n < 0 ? '-' : ''}€ ${whole(n)}${rest(n)}`;
     const amounts = [...form.querySelectorAll('input.n')];
     const together = form.querySelector('.together'), diff = form.querySelector('.r.diff'), left = form.querySelector('.left');
+    const why = form.querySelector('.why');
     const summary = document.querySelector('.savebar .summary');
     const show = () => {
       const sum = amounts.reduce((total, input) => total + cents(input.value), 0);
@@ -86,6 +87,10 @@
       together.innerHTML = `${sum < 0 ? '-' : ''}€ ${whole(sum)}<small>${rest(sum)}</small>`;
       diff.hidden = open === 0;
       left.textContent = `${euro(Math.abs(open))} ${open < 0 ? 'too much' : 'is not divided yet'}`;
+      const rose = why.dataset.rise && Math.abs(open - Math.round(Number(why.dataset.rise) * 100)) <= 2;
+      why.textContent = rose
+        ? `The bill went up on ${why.dataset.since}. Which part is it? Change its amount, or leave it: then it is shown as unknown.`
+        : 'Change an amount, or leave it: then it is shown as unknown.';
       const parts = amounts.length === 1 ? '1 part' : `${amounts.length} parts`;
       for (const input of amounts) {
         const differs = input.closest('.r').querySelector('.differs');
@@ -102,6 +107,9 @@
     const select = form.querySelector('select[name=Add]');
     const find = document.createElement('input'), found = document.createElement('div');
     find.type = 'text';
+    find.id = 'find-part';
+    find.setAttribute('aria-label', 'Add a part');
+    select.closest('label').htmlFor = find.id;
     find.className = 'find';
     find.placeholder = 'Type to find it, for example insurance';
     find.autocomplete = 'off';

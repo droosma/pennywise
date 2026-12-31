@@ -69,7 +69,7 @@ else
 </div>
 </div>
 <div class="r sub"><span class="name">Together</span><span></span><span class="n together">@Dutch.Amount(Model.Together)</span><span></span></div>
-<div class="r diff" hidden="@(Model.Left == 0m)"><span class="name"><strong class="left">@Dutch.Euro(Math.Abs(Model.Left)) @(Model.Left < 0 ? "too much" : "is not divided yet")</strong><small>@(Model.Higher ? $"The bill went up on {Dutch.Date(Model.Since!.Value)}. Which part is it? Change its amount, or leave it: then it is shown as unknown." : "Change an amount, or leave it: then it is shown as unknown.")</small></span><span></span><span></span><span></span></div>
+<div class="r diff" hidden="@(Model.Left == 0m)"><span class="name"><strong class="left">@Dutch.Euro(Math.Abs(Model.Left)) @(Model.Left < 0 ? "too much" : "is not divided yet")</strong><small class="why" data-rise="@Model.Rise?.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-since="@Dutch.Date(Model.Since!.Value)">@(Model.Higher ? $"The bill went up on {Dutch.Date(Model.Since!.Value)}. Which part is it? Change its amount, or leave it: then it is shown as unknown." : "Change an amount, or leave it: then it is shown as unknown.")</small></span><span></span><span></span><span></span></div>
 </div>
 <p class="calculate"><button class="plain" name="do" value="calculate">Calculate</button></p>
 </form>

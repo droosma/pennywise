@@ -60,6 +60,8 @@ public sealed class PartsModel(
 
     public DateOnly? Since { get; private set; }
 
+    public decimal? Rise { get; private set; }
+
     public bool Higher { get; private set; }
 
     public decimal Together { get; private set; }
@@ -244,9 +246,10 @@ public sealed class PartsModel(
         var usual = lines.GroupBy(line => Bills.Budgeted(line, date).Rhythm).MaxBy(group => group.Count())?.Key;
         Since = Bills.Since(_payment, _payments);
         var before = Bills.Before(_payment, _payments);
-        Higher = before is not null && -before.Transaction.Amount < Paid;
+        Rise = before is not null && -before.Transaction.Amount < Paid ? Paid + before.Transaction.Amount : null;
         From = Bills.PartyKey(_payment.Transaction) is null ? null : Start(Since.Value);
         Together = lines.Sum(line => Typed(line.Id) ?? 0m);
+        Higher = Rise is not null && Bills.Changed(_payment, _payments, Left);
         Rows = lines.Select(line =>
         {
             var budgeted = Bills.Budgeted(line, date);

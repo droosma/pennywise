@@ -49,7 +49,7 @@ public sealed class PartsPageTests : IDisposable
         var opened = await Read(await browser.GetAsync(Page(latest)));
 
         Assert.Contains("What is in this bill?", opened);
-        Assert.Contains("name=\"Every\" value=\"true\" form=\"parts\"> Use this for every bill from 1 January 2026", opened.Replace(" checked=\"checked\"", ""));
+        Assert.Contains("name=\"Every\" value=\"true\" checked=\"checked\" form=\"parts\"> Use this for every bill from 1 January 2026", opened);
 
         var saved = await Save(browser, latest, lines, every: true);
 
@@ -163,6 +163,80 @@ public sealed class PartsPageTests : IDisposable
 
         Assert.Contains(ask, asked);
         Assert.DoesNotContain("This bill is", asked);
+    }
+
+    [Theory]
+    [InlineData("100,00", true)]
+    [InlineData("135,00", false)]
+    public async Task The_rise_is_named_only_when_it_is_what_is_left(string typed, bool named)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Building", 100m);
+        await ImportMonths(browser, 1, 1, "100,00");
+        await ImportMonths(browser, 2, 2, "130,00");
+
+        var page = await Read(await Press(browser, Latest(), "calculate", ("Lines", $"{line}"), ($"Amounts[{line}]", typed)));
+
+        Assert.Equal(named, page.Contains("The bill went up on 1 February 2026. Which part is it?"));
+    }
+
+    [Fact]
+    public async Task Parts_of_one_payment_stay_with_that_payment_and_the_tick_stays_off()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 3, "117,00");
+        await Save(browser, Latest(), lines, every: true);
+        await ImportMonths(browser, 4, 4, "117,00");
+        var latest = Latest();
+        lines[0] = (lines[0].Line, 40.20m);
+        lines[1] = (lines[1].Line, 15.35m);
+        await Save(browser, latest, lines, every: false);
+
+        var opened = await Read(await browser.GetAsync(Page(latest)));
+
+        Assert.Equal([(lines[0].Line, "40,20"), (lines[1].Line, "15,35")], Rows(opened).Take(2));
+        Assert.Contains("name=\"Every\" value=\"true\" form=\"parts\">", opened);
+    }
+
+    [Fact]
+    public async Task The_answer_for_parts_of_one_payment_changes_no_other_bill()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 3, "117,00");
+        await Save(browser, Latest(), lines, every: true);
+        await ImportMonths(browser, 4, 4, "117,00");
+        var latest = Latest();
+        await Save(browser, latest, [(lines[0].Line, 39.20m), .. lines.Skip(1)], every: false);
+        var standing = string.Join('|', Rules.Bills().Where(parts => parts.From is not null).Select(parts => string.Join(';', parts.Parts)));
+        var others = OtherThan(latest);
+
+        await Read(await Which(browser, $"{lines[0].Line}"));
+
+        Assert.Equal(-41.20m, Store.Payments().Single(payment => payment.Id == latest)
+            .Parts.Single(part => part.LineId == lines[0].Line).Amount);
+        Assert.Equal(others, OtherThan(latest));
+        Assert.Equal(standing,
+            string.Join('|', Rules.Bills().Where(parts => parts.From is not null).Select(parts => string.Join(';', parts.Parts))));
+        await ImportMonths(browser, 5, 5, "117,00");
+        Assert.Equal(-41.20m, Store.Payments().Single(payment => payment.Id == Latest())
+            .Parts.Single(part => part.LineId == lines[0].Line).Amount);
+    }
+
+    [Fact]
+    public async Task A_part_that_is_not_the_last_one_can_be_taken_out()
+    {
+        var browser = await SignedIn();
+        var building = AddLine("Building", 41.20m);
+        var contents = AddLine("Contents", 14.35m);
+        await ImportMonths(browser, 1, 1, "55,55");
+
+        var page = await Read(await Press(browser, Latest(), $"drop:{building}",
+            ("Lines", $"{building}"), ($"Amounts[{building}]", "41,20"),
+            ("Lines", $"{contents}"), ($"Amounts[{contents}]", "14,35")));
+
+        Assert.Equal([(contents, "14,35")], Rows(page));
     }
 
     [Fact]
@@ -483,6 +557,9 @@ public sealed class PartsPageTests : IDisposable
             [("seen", seen ?? string.Join(';', Store.Payments().Single(payment => payment.Id == latest).Parts)),
                 .. part is null ? Array.Empty<(string, string)>() : [("part", part)]]);
     }
+
+    private string OtherThan(long id) => string.Join('|', Store.Payments()
+        .Where(payment => payment.Id != id).Select(payment => $"{payment.Id}:{string.Join(';', payment.Parts)}"));
 
     private (string, int) Saved() =>
         (string.Join('|', Store.Payments().Select(payment => $"{payment.Id}:{string.Join(';', payment.Parts)}")),

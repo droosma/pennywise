@@ -11,8 +11,9 @@ public sealed record Difference(Payment Payment, IReadOnlyList<BillPart> Parts, 
 public static class Bills
 {
     private const decimal Rounding = 0.02m;
-    private const double DaysPerMonth = 30.44;
-    private const double DaysOff = 5;
+    private const int DaysOff = 5;
+    private const int FourWeeks = 28;
+    private const double DaysEarly = 1.5;
 
     public static Divided Divide(decimal paid, BillParts parts)
     {
@@ -111,9 +112,27 @@ public static class Bills
             return line == usual;
         }
 
-        var gaps = paid.Order().Zip(paid.Order().Skip(1), (one, next) => next.DayNumber - one.DayNumber).Order().ToList();
-        var days = line.Months > 0 ? line.Months * DaysPerMonth : line.Weeks * 7;
-        var margin = line.Weeks > 0 ? 1 : line.Months == 1 ? 2 : DaysOff;
-        return Math.Abs(gaps[gaps.Count / 2] - days) <= margin;
+        var dates = paid.Order().ToList();
+        var pairs = dates.Zip(dates.Skip(1), (one, next) => (One: one, Next: next)).ToList();
+        if (line.Weeks > 0)
+        {
+            return Math.Abs(Middle(pairs.Select(Days)) - line.Weeks * 7) <= 1;
+        }
+
+        return !(line.Months == 1 && EveryFourWeeks(pairs))
+            && Middle(pairs.Select(pair => Math.Abs(pair.Next.DayNumber - pair.One.AddMonths(line.Months).DayNumber))) <= DaysOff;
+    }
+
+    private static bool EveryFourWeeks(IReadOnlyList<(DateOnly One, DateOnly Next)> pairs) =>
+        Math.Abs(Middle(pairs.Select(Days)) - FourWeeks) <= 1
+        && pairs.Where(pair => Days(pair) <= FourWeeks + 1)
+            .Average(pair => pair.One.AddMonths(1).DayNumber - pair.Next.DayNumber) > DaysEarly;
+
+    private static int Days((DateOnly One, DateOnly Next) pair) => pair.Next.DayNumber - pair.One.DayNumber;
+
+    private static int Middle(IEnumerable<int> values)
+    {
+        var ordered = values.Order().ToList();
+        return ordered[ordered.Count / 2];
     }
 }
