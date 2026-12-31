@@ -35,8 +35,6 @@ public sealed class Browser : IAsyncDisposable
         })()
         """;
 
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
-
     private readonly Process _process;
     private readonly DirectoryInfo _profile;
     private readonly ClientWebSocket _socket = new();
@@ -46,6 +44,8 @@ public sealed class Browser : IAsyncDisposable
     private int _last;
 
     private Browser(Process process, DirectoryInfo profile) => (_process, _profile) = (process, profile);
+
+    public TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(30);
 
     public static string Executable()
     {
