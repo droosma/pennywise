@@ -46,7 +46,7 @@ public sealed partial class ChooseLinePageTests : IDisposable
 
         await Place(browser, $"/transacties/anders/{payment}", ("Pick", $"{insurance}"));
 
-        Assert.Contains("Sam · Motorcycle · Insurance", await Get(browser, "/transacties"));
+        Assert.Contains("<b class=\"person\">Sam</b><span>Insurance</span><small>Motorcycle</small>", await Get(browser, "/transacties"));
     }
 
     [Fact]
