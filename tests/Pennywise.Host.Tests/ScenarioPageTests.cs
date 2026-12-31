@@ -311,6 +311,12 @@ public sealed class ScenarioPageTests : IDisposable
         Assert.Single(Assert.Single(Store.All()).Cuts);
         Assert.Equal(written, follower.State.LastSuccess);
         Assert.Equal(file, File.ReadAllBytes(follower.FilePath));
+
+        Budget.AddLine(new NewLine("joint", "Home", "Power", null, LineKind.Bill,
+            new AmountVersion(100m, Rhythm.Monthly, null)), User);
+        await follower.StopAsync(CancellationToken.None);
+
+        Assert.NotEqual(file, File.ReadAllBytes(follower.FilePath));
     }
 
     [Fact]
