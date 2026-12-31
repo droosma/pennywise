@@ -133,7 +133,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
     public async Task The_money_for_bills_is_near_the_top_of_the_start_page()
     {
         var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
         await browser.Look(1280, dark: false);
         await browser.Open(address + "/");
@@ -156,7 +156,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
     public async Task The_menu_the_name_and_Sign_out_are_one_row_on_a_wide_screen(int width)
     {
         var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
         await browser.Look(width, dark: false);
         await browser.Open(address + "/");
@@ -171,7 +171,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
     public async Task On_a_phone_the_lines_that_fit_best_stand_beside_each_other_in_the_bar()
     {
         var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
         await browser.Look(390, dark: false);
         await browser.Open(address + "/transacties/vragen/lijst");
@@ -195,7 +195,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
         var page = Demo.Pages.Of(household.Host.Folder)
             .Single(listed => listed.StartsWith("/transacties/rekeningen?look=", StringComparison.Ordinal));
-        await using var browser = await Browser.Start();
+        await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
         await browser.Look(width, dark: false);
         await browser.Open(address + page);
