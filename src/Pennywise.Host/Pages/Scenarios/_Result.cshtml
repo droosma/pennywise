@@ -1,0 +1,150 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@using Pennywise.Host.Pages.Scenarios
+@model ScenarioResult
+@{
+    var scenario = Model.Scenario;
+    var keep = scenario.Savings.KeepAtLeast;
+    var key = $"s{scenario.Id}";
+    var start = Model.Runway.Months[0].Month;
+    var end = Model.Runway.Months[^1].Month;
+}
+<article class="result" id="@key">
+<h2><bdi>@scenario.Name</bdi></h2>
+<p class="links"><a href="/scenarios/@scenario.Id">Change the scenario</a> <a href="/scenarios/@scenario.Id/kosten">What can be cut</a></p>
+<p class="sentence">@Model.Sentence</p>
+<p class="muted">@Dutch.Euro(scenario.Savings.Amount) of savings from @Dutch.MonthYear(start)@(keep > 0 ? $", of which {Dutch.Euro(keep)} must not be touched" : "").</p>
+
+<section>
+<h3>Now and in the scenario</h3>
+<p class="hint muted">Amounts per month. Open a period to see what it is made of.</p>
+<div class="ledger phases">
+<div class="r cap"><span class="name">Left or short, by period</span><span class="n">Now</span><span class="n">Scenario</span></div>
+@for (var p = 0; p < Model.Phases.Count; p++)
+{
+var phase = Model.Phases[p];
+<details class="phase" id="@key-phase-@p" open="@(p == 0)">
+<summary class="r"><span class="name">@phase.Label</span>@{ Sums(phase.Left, true); }</summary>
+@foreach (var (owner, total) in phase.Incomes)
+{
+<div class="r leaf"><span class="name">Income of <bdi>@owner</bdi></span><a class="n" href="/budget/inkomen">@Dutch.Amount(total.Now)</a><a class="n" href="/scenarios/@scenario.Id">@Dutch.Amount(total.Then)</a></div>
+}
+<div class="r leaf total-row"><span class="name">Income</span>@{ Sums(phase.Income, false); }</div>
+@foreach (var owners in phase.Groups.GroupBy(group => group.Owner))
+{
+<h4>Costs: <bdi>@Pennywise.Host.Pages.Budget.IndexModel.Label(owners.Key)</bdi></h4>
+foreach (var group in owners)
+{
+<details class="group">
+<summary class="r"><span class="name">@group.Name</span>@{ Sums(group.Total, false); }</summary>
+@foreach (var line in group.Lines)
+{
+<div class="r part"><span class="name"><a href="/budget/regel/@line.Id">@line.Name</a></span>@{ Sums(line.Total, false); }</div>
+}
+@{ Rounding(group.Total.Rounding(group.Lines.Select(line => line.Total).ToList()), "part"); }
+</details>
+}
+}
+@{ Rounding(phase.Costs.Rounding(phase.Groups.Select(group => group.Total).ToList()), "leaf"); }
+<div class="r leaf total-row"><span class="name">Costs</span>@{ Sums(phase.Costs, false); }</div>
+<div class="r leaf total-row left"><span class="name">Left or short per month</span>@{ Sums(phase.Left, true); }</div>
+<h4>Share in the joint costs</h4>
+@if (phase.Shares.All(share => share.Now is null && share.Then is null))
+{
+<p class="hint muted">Nobody has an income, so the joint costs cannot be divided.</p>
+}
+else
+{
+foreach (var share in phase.Shares)
+{
+<div class="r leaf share-row"><span class="name"><bdi>@share.Owner</bdi></span>@{ ShareOf(share.Now); ShareOf(share.Then); }</div>
+}
+@if (phase.Shares.All(share => share.Then is null))
+{
+<p class="hint muted">Nobody has an income in this period, so the joint costs cannot be divided.</p>
+}
+}
+</details>
+}
+</div>
+</section>
+
+<section>
+<h3>The largest cuts first</h3>
+@if (Model.Cuts.Count == 0)
+{
+<p>Nothing is cut in this scenario.</p>
+}
+else
+{
+<div class="ledger effects">
+<div class="r cap"><span class="name">Cut</span><span class="n">Per month</span><span class="n">Savings last</span></div>
+@foreach (var cut in Model.Cuts)
+{
+<div class="r"><span class="name"><a href="/scenarios/@scenario.Id/kosten?open=@Uri.EscapeDataString(cut.Group)#line-@cut.LineId">@cut.Name</a></span><span class="n">@Dutch.Amount(cut.SavesPerMonth)</span><span class="n">@cut.Longer</span></div>
+}
+</div>
+}
+</section>
+
+<section>
+<h3>The savings</h3>
+<figure class="savings">
+<figcaption class="muted">Savings at the end of each month. The scale goes from @Dutch.Euro(Model.Chart.Lowest) to @Dutch.Euro(Model.Chart.Highest).</figcaption>
+<svg viewBox="-4 -4 @(SavingsChart.Width + 8) @(SavingsChart.Height + 8)" role="img" aria-label="@Model.Sentence">
+@if (Model.Chart.Zero is { } zero)
+{
+<line class="zero" x1="0" y1="@zero" x2="@SavingsChart.Width" y2="@zero" vector-effect="non-scaling-stroke" />
+}
+<line class="keep" x1="0" y1="@Model.Chart.Keep" x2="@SavingsChart.Width" y2="@Model.Chart.Keep" stroke-dasharray="8 6" vector-effect="non-scaling-stroke" />
+<polyline class="line" points="@Model.Chart.Savings" vector-effect="non-scaling-stroke" />
+</svg>
+<div class="ends muted"><span>@Dutch.MonthYear(start)</span><span>@Dutch.MonthYear(end)</span></div>
+<p class="legend"><span><span class="key"></span>Savings</span> <span><span class="key keep-key"></span>Must not be touched: @Dutch.Euro(keep)</span></p>
+</figure>
+<details class="months">
+<summary>Month by month</summary>
+<div class="ledger months-table">
+<div class="r cap"><span class="name">Month</span><span class="n">In</span><span class="n">One-off</span><span class="n">Out</span><span class="n">Savings left</span></div>
+@{ var current = 0; }
+@foreach (var month in Model.Runway.Months)
+{
+if (current + 1 < Model.Phases.Count && Model.Phases[current + 1].From == month.Month)
+{
+current++;
+}
+var below = Runways.IsBelow(month.Left, scenario.Savings);
+<div class="r @(below ? "below" : null)" data-month="@ScenarioForm.InputMonth(month.Month)"><span class="name">@Dutch.MonthYear(month.Month)@if (below) {<small>@(keep > 0 ? "below the amount to keep" : "short")</small>}</span><a class="n" href="#@key-phase-@current">@Dutch.Amount(month.In)</a><a class="n" href="/scenarios/@scenario.Id#oneoffs">@Dutch.Amount(month.OneOffs)</a><a class="n" href="#@key-phase-@current">@Dutch.Amount(month.Out)</a><span class="n">@Dutch.Amount(month.Left)</span></div>
+}
+</div>
+</details>
+</section>
+</article>
+
+@functions {
+    void Sums(Monthly amounts, bool shortage)
+    {
+<span class="n @(shortage && amounts.Now < 0 ? "short" : null)">@Dutch.Amount(amounts.Now)</span><span class="n @(shortage && amounts.Then < 0 ? "short" : null)">@Dutch.Amount(amounts.Then)</span>
+    }
+
+    void ShareOf(Share? share)
+    {
+        if (share is null)
+        {
+<span class="n muted">–</span>
+        }
+        else
+        {
+<span class="n">@Dutch.Amount(share.PerMonth)<span class="percent muted">@Dutch.Percent(share.Fraction)</span></span>
+        }
+    }
+
+    void Rounding(Monthly amounts, string level)
+    {
+        if (amounts.Now != 0 || amounts.Then != 0)
+        {
+<div class="r @level"><span class="name">Rounding difference</span>@{ Sums(amounts, false); }</div>
+        }
+    }
+}
