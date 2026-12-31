@@ -216,6 +216,39 @@ public sealed class CalculationPageTests : IDisposable
         Assert.Single(Line(id).Versions);
     }
 
+    [Fact]
+    public async Task A_car_with_only_fixed_costs_is_saved_without_kilometres_and_keeps_the_field_for_later()
+    {
+        var browser = await SignedIn();
+        var id = Add("Car", 10);
+        (string, string, string)[] rows = [("41,50", "", ""), ("", "", ""), ("", "", ""), ("", "", ""), ("", "", "")];
+
+        await Follow(browser, await Use(browser, id, "Car per kilometre", rows));
+        var opened = await Page(browser, Address(id));
+
+        Assert.Equal(41.50m, Line(id).On(January)!.Amount);
+        Assert.Empty(Stored(id).Shared);
+        Assert.Equal(Kilometres, Stored(id).Rows[3].SharedName);
+        Assert.Matches($"<label class=\"shared\">{Kilometres}<input [^>]*name=\"Shared\\[0\\]\\.Value\"", opened);
+        Assert.Equal("", Parse(opened)["Shared[0].Value"]);
+        Assert.DoesNotContain("aria-invalid=\"true\"", opened);
+    }
+
+    [Fact]
+    public async Task Use_with_only_the_kilometres_typed_goes_to_the_first_empty_field()
+    {
+        var browser = await SignedIn();
+        var id = Add("Car", 10);
+        var fields = await Fields(browser, Address(id, "Car per kilometre"));
+        fields["Shared[0].Value"] = "5.000";
+
+        var page = await Html(await Post(browser, id, fields, "use"));
+
+        Assert.Contains("<p>Nothing is filled in yet.", page);
+        Assert.Matches("aria-label=\"Insurance, price\" autofocus", page);
+        Assert.Single(Regex.Matches(page, " autofocus"));
+    }
+
     [Theory]
     [InlineData("abc", "", "Water, Fixed charge: this is not a number.")]
     [InlineData("-700", "", "The total is below zero.")]
@@ -293,6 +326,7 @@ public sealed class CalculationPageTests : IDisposable
         var page = await Html(await Post(browser, id, fields, "use"));
 
         Assert.Contains("<p>These numbers are too large to add up.</p>", page);
+        Assert.DoesNotContain("Nothing is filled in yet", page);
         Assert.All(Enumerable.Range(0, 4), index => Assert.Equal("999.999.999", Parse(page)[$"Rows[{index}].Price"]));
         Assert.Single(Line(id).Versions);
         Assert.Null(Store.LastCalculationOf(id));

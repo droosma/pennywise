@@ -132,6 +132,29 @@ public sealed class BudgetWorkbookTests
         Assert.True(Cents(row.Cell(6)) > amount);
     }
 
+    [Fact]
+    public void A_calculation_without_its_shared_number_is_written_and_gives_the_amount_of_the_app()
+    {
+        const string shared = "Kilometres a year";
+        var calculation = new Calculation(
+            [
+                new("Car", "Insurance", null, CalcKind.PerMonth, 41.50m, null, null, null, null),
+                new("Car", "Fuel", null, CalcKind.Distance, null, null, "km", null, shared),
+                new("Car", "Tyres", null, CalcKind.Wear, null, null, "km", null, shared),
+            ],
+            new Dictionary<string, decimal>());
+        BudgetLine[] lines = [Line(1, "joint", "Car", "Car", null, 41.50m, Rhythm.Monthly)];
+
+        using var workbook = Written(new BudgetSnapshot(new DateOnly(2027, 3, 1), lines, [], [],
+            Calculations: new Dictionary<long, Calculation> { [1] = calculation }));
+        workbook.RecalculateAllFormulas();
+
+        Assert.Equal(41.50m, Cents(Row(workbook.Worksheet(BudgetWorkbook.BudgetSheet), 3, "Car").Cell(6)));
+        var sheet = workbook.Worksheet("Berekening 1");
+        Assert.Equal(498m, Cents(Row(sheet, 1, "Totaal per jaar").Cell(2)));
+        Assert.True(Row(sheet, 2, "Fuel").Cell(5).IsEmpty());
+    }
+
     [Theory]
     [InlineData("=1+1")]
     [InlineData("+31")]
