@@ -83,7 +83,7 @@ Pennywise keeps each payment as it was imported. You can change where it belongs
 
 A page shows a payment with a title and one line below it. The title is the name of the other party. When the bank gives a name of your household, as with many direct debits, the title is made from the words of the description, and without words it is `Direct debit of` and the creditor ID. References, mandate numbers, other long numbers and postal codes are left out, and a due date reads as `due 1 December`.
 
-`What the bank says`, at the payment or one click further, shows the original text with all its numbers.
+`What the bank says`, next to the payment, shows the original text with all its numbers.
 
 ## Questions
 

@@ -15,7 +15,7 @@ else
 <ul class="rows">
 @foreach (var question in Model.Questions)
 {
-<li><a href="/transacties/vragen?vraag=@question.Latest.Id"><span>@Model.Naming.Of(question.Latest.Transaction).Title<small class="muted">@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments") · @Dutch.Date(question.Latest.Transaction.Date)</small></span><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span></a></li>
+<li><a href="/transacties/vragen?vraag=@question.Latest.Id"><span>@Model.Naming.Of(question.Latest.Transaction).Title<small class="muted">@(question.Payments.Count == 1 ? "1 payment" : $"{question.Payments.Count} payments") · @Dutch.Date(question.Latest.Transaction.Date)</small></span><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span></a><partial name="_BankSays" model="question.Latest.Transaction" /></li>
 }
 </ul>
 }

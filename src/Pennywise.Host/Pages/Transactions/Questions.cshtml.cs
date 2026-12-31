@@ -221,11 +221,13 @@ public sealed class QuestionsModel(
         var advances = settlements.Open()
             .Select(advance => new BackChoice($"a{advance.Id}",
                 $"{advance.For}: {Words.Read(paid[advance.PaymentId].Transaction).Title}, {Dutch.Date(advance.Date)}, " +
-                $"{Dutch.Euro(advance.Amount - advance.Back)} still to come back"));
+                $"{Dutch.Euro(advance.Amount - advance.Back)} still to come back",
+                paid[advance.PaymentId].Transaction));
         var near = Near(question, payments)
             .Select(payment => new BackChoice($"p{payment.Id}",
                 $"{Words.Read(payment.Transaction).Title}, {Dutch.Date(payment.Transaction.Date)}, " +
-                $"{Dutch.Euro(-payment.Transaction.Amount)}"));
+                $"{Dutch.Euro(-payment.Transaction.Amount)}",
+                payment.Transaction));
         return new Offer(persons, advances.Concat(near).ToList());
     }
 

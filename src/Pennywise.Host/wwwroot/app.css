@@ -294,6 +294,8 @@ fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--rule); borde
 .rows a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; min-height: 52px; padding: 6px 10px; border-bottom: 1px solid var(--rule); text-decoration: none; overflow-wrap: anywhere; }
 .rows a:hover { background: var(--band); }
 .rows small.muted { display: block; font-size: .875rem; }
+.rows li > .bank { padding: 0 10px; border-bottom: 1px solid var(--rule); }
+.rows li > a:has(+ .bank) { border-bottom: 0; }
 /* A list of payments: one row each, the amounts in one column */
 .pick.paid { margin: 8px 0; }
 .pick.paid td.belongs small { margin-top: 2px; }

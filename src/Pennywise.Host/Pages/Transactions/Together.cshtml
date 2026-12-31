@@ -98,7 +98,7 @@ var payments = Model.List.ToSettle.Sum(together => together.Others.Count + 1);
     async Task Behind(Together together)
     {
         var payments = TogetherWords.Payments(together);
-<details class="behind">
+<details class="behind" open>
 <summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments.Count)</summary>
 <ul>
 @foreach (var payment in payments)

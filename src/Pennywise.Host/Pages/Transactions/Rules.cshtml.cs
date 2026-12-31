@@ -71,7 +71,6 @@ public sealed class RulesModel(
             .Select(rule => (Rule: rule, Conditions: words.Conditions(rule, Example(rule, payments))))
             .ToList();
         var alike = described
-            .Where(one => one.Rule.Mandate is not null)
             .GroupBy(one => one.Conditions, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
             .SelectMany(group => group.Select((one, index) =>

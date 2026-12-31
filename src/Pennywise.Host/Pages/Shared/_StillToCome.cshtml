@@ -8,6 +8,7 @@
 @foreach (var item in Model)
 {
 <dt><a href="/transacties/anders/@item.PaymentId">@item.What</a><br><span class="muted"><bdi>@item.For</bdi> · since @Dutch.Date(item.Since)</span>
+<partial name="/Pages/Transactions/_BankSays.cshtml" model="item.Payment" />
 <details class="behind">
 <summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(item.Behind.Count)</summary>
 <ul>

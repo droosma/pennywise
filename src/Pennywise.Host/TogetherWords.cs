@@ -10,14 +10,12 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
             .ThenBy(payment => payment.Id)
             .ToList();
 
-    public string Who(StoredTransaction payment)
-    {
-        var number = Account.Normalize(payment.Transaction.CounterAccount);
-        return own.FirstOrDefault(account => Account.Normalize(account.Number) == number)?.Name
-            ?? naming.Of(payment.Transaction).Title;
-    }
+    public string Who(StoredTransaction payment) =>
+        OwnAccount(payment)?.Name ?? naming.Of(payment.Transaction).Title;
 
-    public string Line(StoredTransaction payment) => naming.Of(payment.Transaction).Line;
+    public string Line(StoredTransaction payment) => OwnAccount(payment) is null
+        ? naming.Of(payment.Transaction).Line
+        : BankWords.ShortWords(payment.Transaction);
 
     public string Sentence(Together together)
     {
@@ -54,6 +52,12 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
         return together.With == PaidWith.PaidBack && amounts.Sum() < 0
             ? $"A part of {Dutch.Euro(-amounts.Where(amount => amount < 0).Sum())} came back"
             : null;
+    }
+
+    private Account? OwnAccount(StoredTransaction payment)
+    {
+        var number = Account.Normalize(payment.Transaction.CounterAccount);
+        return own.FirstOrDefault(account => Account.Normalize(account.Number) == number);
     }
 
     private string NameOf(long? id) => own.Single(account => account.Id == id).Name;

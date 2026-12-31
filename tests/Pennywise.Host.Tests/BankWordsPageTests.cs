@@ -68,11 +68,7 @@ public sealed partial class BankWordsPageTests : IDisposable
         _host.Settings["Model:Name"] = "Qwen";
         var browser = await SignedIn();
         await Import(browser, Row("REF-900001", Coded), Row("REF-900002", Coded));
-        var question = Assert.Single(Core.Questions.Group(Store.Unplaced()
-            .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction))));
-        _host.Services.GetRequiredService<ProposalStore>().Save(
-            Core.Questions.Key(question), new Proposal(ProposalKind.Outside, [], 95, "gift"), "Qwen",
-            DateTimeOffset.UnixEpoch, _host.Services.GetRequiredService<BudgetStore>().LastLineAddedOrStopped());
+        ProposeOutside();
 
         var page = await Get(browser, "/transacties/voorstellen");
 
@@ -254,6 +250,94 @@ public sealed partial class BankWordsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_payment_of_an_own_account_keeps_its_words_where_payments_belong_together()
+    {
+        const string words = "Vakantie voor de hele familie in de zomer aan zee";
+        var browser = await SignedIn();
+        Store.AddAccount(Company, "Savings", AccountKind.Pot, "joint");
+        await Import(browser,
+            $"{Bills};01-12-2026;EUR;Bijschrijvingen;120,00;{Company};Sam Voorbeeld;Overschrijving;{words};;;REF-900001",
+            $"{Bills};02-12-2026;EUR;Afschrijvingen;120,00;NL00TEST0000000009;Voorbeeld Reizen;Overschrijving;Reis;;;REF-900002");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/samen"));
+
+        Assert.Contains($"Savings · {words}<details", page);
+    }
+
+    [Theory]
+    [InlineData("/transacties/vragen/lijst")]
+    [InlineData("/transacties/voorstellen")]
+    public async Task The_original_text_is_next_to_the_title_of_a_payment(string path)
+    {
+        using var model = new FakeModelServer { Response = FakeModelServer.Http(503, "") };
+        _host.Settings["Model:Url"] = model.Url.AbsoluteUri;
+        _host.Settings["Model:Name"] = "Qwen";
+        var browser = await SignedIn();
+        await Import(browser, Row("REF-900001", Coded), Row("REF-900002", Coded));
+        ProposeOutside();
+
+        var page = await Get(browser, path);
+
+        Assert.Matches(
+            path.EndsWith("lijst", StringComparison.Ordinal)
+                ? "</a>\\s*<details class=\"behind bank\">"
+                : "<small>due 1 December</small>\\s*<details class=\"behind bank\">",
+            page);
+    }
+
+    [Fact]
+    public async Task The_original_text_is_next_to_what_is_paid_back_and_what_is_still_to_come()
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            $"{Bills};01-12-2026;EUR;Afschrijvingen;120,00;{Company};Voorbeeld Reizen;Overschrijving;Reis;;;REF-900001",
+            $"{Bills};02-12-2026;EUR;Bijschrijvingen;60,00;NL00TEST0000000009;Kim;Overschrijving;Terug;;;REF-900002");
+        var paid = Store.Unplaced().Single(payment => payment.Transaction.Amount < 0).Id;
+        var came = Store.Unplaced().Single(payment => payment.Transaction.Amount > 0).Id;
+        _host.Services.GetRequiredService<SettlementStore>().PaidFor(paid, "Kim", "aad:test:sam");
+
+        var overview = await Get(browser, "/");
+        var question = await Get(browser, $"/transacties/vragen?vraag={came}");
+
+        Assert.Matches("since [^<]*</span>\\s*<details class=\"behind bank\">", overview);
+        Assert.Matches("still to come back</label>\\s*<details class=\"behind bank\">", question);
+    }
+
+    [Theory]
+    [InlineData(false, "Money you pay to Voorbeeld Water, on the same account, for all direct debits of this company")]
+    [InlineData(true, "Money you receive from Voorbeeld Water, on the same account, for all refunds of direct debits of this company")]
+    public async Task A_rule_with_an_account_and_a_named_company_says_on_the_same_account(bool moneyIn, string sentence)
+    {
+        var browser = await SignedIn();
+        var direction = moneyIn ? "Bijschrijvingen" : "Afschrijvingen";
+        await Import(browser,
+            $"{Bills};01-12-2026;EUR;{direction};20,00;{Company};Voorbeeld Water;Incasso;Water;MND-TEST-001;{Creditor};R1");
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, Company, Creditor, null, null, moneyIn, new RuleTarget.Outside("gift")), "aad:test:sam");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/regels"));
+
+        Assert.Contains(sentence, page);
+    }
+
+    [Fact]
+    public async Task Rules_without_a_mandate_that_read_the_same_are_numbered()
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            $"{Bills};01-11-2026;EUR;Afschrijvingen;20,00;{Company};Sam Voorbeeld;Incasso;Premie MND-TEST-001;MND-TEST-001;{Creditor};R1",
+            $"{Bills};01-12-2026;EUR;Afschrijvingen;30,00;{Company};Sam Voorbeeld;Incasso;Premie MND-TEST-002;MND-TEST-002;{Creditor};R2");
+        var rules = _host.Services.GetRequiredService<RuleStore>();
+        foreach (var text in new[] { "Premie MND-TEST-001", "Premie MND-TEST-002" })
+            rules.Add(new Rule(0, null, null, null, text, false, new RuleTarget.Outside("gift")), "aad:test:sam");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/regels"));
+
+        Assert.Contains("(1 of 2 that read the same)", page);
+        Assert.Contains("(2 of 2 that read the same)", page);
+    }
+
+    [Fact]
     public async Task The_original_text_is_on_the_page_as_text_only()
     {
         var browser = await SignedIn();
@@ -275,6 +359,15 @@ public sealed partial class BankWordsPageTests : IDisposable
         var list = await Get(browser, "/transacties?zoek=REF-900001");
 
         Assert.Contains("1 payment</span>", list);
+    }
+
+    private void ProposeOutside()
+    {
+        var question = Assert.Single(Core.Questions.Group(Store.Unplaced()
+            .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction))));
+        _host.Services.GetRequiredService<ProposalStore>().Save(
+            Core.Questions.Key(question), new Proposal(ProposalKind.Outside, [], 95, "gift"), "Qwen",
+            DateTimeOffset.UnixEpoch, _host.Services.GetRequiredService<BudgetStore>().LastLineAddedOrStopped());
     }
 
     private static string Row(string reference, string text, string account = Company) =>

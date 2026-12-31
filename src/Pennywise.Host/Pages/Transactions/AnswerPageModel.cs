@@ -64,7 +64,7 @@ public sealed record Card(Question Question, Answer Answer, Problem? Problem, IR
     public string? Wrong(Field field) => Problem?.Field == field ? Problem.Message : null;
 }
 
-public sealed record BackChoice(string Value, string Text);
+public sealed record BackChoice(string Value, string Text, BankTransaction Payment);
 
 public sealed record Offer(IReadOnlyList<string> Persons, IReadOnlyList<BackChoice> Back);
 

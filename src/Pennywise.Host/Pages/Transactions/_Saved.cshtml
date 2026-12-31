@@ -18,6 +18,7 @@
 @if (lowered is null)
 {
 <p class="what">Saved: @words.Read(saved.Latest.Transaction).Title, @count @where</p>
+<partial name="_BankSays" model="saved.Latest.Transaction" />
 }
 else
 {
