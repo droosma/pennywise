@@ -152,6 +152,21 @@ public sealed class UpdatePageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_same_number_with_another_rhythm_on_the_date_is_not_dropped()
+    {
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        Store.ChangeAmount(water, new AmountVersion(300, Rhythm.Yearly, January.AddMonths(3)), null, User);
+        var changes = Store.Changes().Count;
+
+        var page = await Html(await Save(browser, ($"a{water}", "300"), ("From", "2027-05-01")));
+
+        Assert.Contains("On 1 May 2027 this is € 300,00 per year, not € 20,00 per month. Check what you typed.", page);
+        Assert.Equal("300", Value(page, water));
+        Assert.Equal(changes, Store.Changes().Count);
+    }
+
+    [Fact]
     public async Task A_typed_line_that_does_not_count_on_the_date_is_named_and_stays_on_the_page()
     {
         var browser = await SignedIn();
@@ -300,6 +315,52 @@ public sealed class UpdatePageTests : IDisposable
         Assert.Equal("1 amount cannot be read", wrong.Count);
     }
 
+    [Fact]
+    public async Task The_script_keeps_a_rejected_amount_marked_until_it_is_edited()
+    {
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        var power = Add("Power", 30);
+        Store.StopLine(water, January.AddMonths(2), User);
+        var page = await Html(await Save(browser, ($"a{water}", "25"), ($"a{power}", "31"), ("From", "2027-05-01")));
+
+        var states = Script(page, new Step($"a{power}", "32"), new Step($"a{water}", "26"));
+
+        Assert.Equal([$"a{water}"], states[0].Invalid);
+        Assert.Equal([$"a{water}"], states[1].Invalid);
+        Assert.Empty(states[2].Invalid);
+    }
+
+    [Fact]
+    public async Task The_script_shows_Check_in_place_of_the_total_while_the_date_is_different()
+    {
+        var browser = await SignedIn();
+        var water = Add("Water", 20);
+        var page = await Page(browser, Address);
+
+        var states = Script(page, new Step($"a{water}", "22"), new Step("From", "2027-05-01"),
+            new Step("From", "2027-01-01"));
+
+        Assert.Equal(("€ 22,00 per month, € 2,00 more", false), (states[1].Totals["joint"], states[1].Check));
+        Assert.Equal(("Check shows the total from this date", true), (states[2].Totals["joint"], states[2].Check));
+        Assert.Equal(("€ 22,00 per month, € 2,00 more", false), (states[3].Totals["joint"], states[3].Check));
+    }
+
+    [Fact]
+    public async Task Enter_goes_to_the_next_amount_in_view_and_does_not_send_the_form()
+    {
+        var browser = await SignedIn();
+        var water = Add("Water", 30);
+        var phone = Add("Phone", 25, owner: "Kim");
+        var power = Add("Power", 20);
+        var page = await Page(browser, Address);
+
+        var state = Script(page, [phone], new Step($"a{water}", "", Enter: true))[1];
+
+        Assert.True(state.Prevented);
+        Assert.Equal($"a{power}", state.Focused);
+    }
+
     private BudgetStore Store => _host.Services.GetRequiredService<BudgetStore>();
 
     private long Add(string name, decimal amount, Rhythm? rhythm = null, string owner = BudgetView.Joint,
@@ -366,13 +427,17 @@ public sealed class UpdatePageTests : IDisposable
         Regex.Matches(page, "data-budget=\"([^\"]*)\">[^<]*<span data-total>([^<]*)<")
             .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
 
-    private static List<State> Script(string page, params Step[] steps)
+    private static List<State> Script(string page, params Step[] steps) => Script(page, [], steps);
+
+    private static List<State> Script(string page, long[] outOfView, params Step[] steps)
     {
         var fields = Regex.Matches(page, "<input[^>]*data-old=[^>]*>").Select(match => match.Value).Select(input => new
         {
             Name = Attribute(input, "name"), Value = Attribute(input, "value"), Old = Attribute(input, "data-old"),
             Times = Attribute(input, "data-times"), Over = Attribute(input, "data-over"),
             Owner = Attribute(input, "data-owner"), Twin = Attribute(input, "data-twin"),
+            Invalid = Attribute(input, "aria-invalid"),
+            Hidden = outOfView.Any(id => Attribute(input, "name") == $"a{id}"),
         });
         var sent = new
         {
@@ -409,9 +474,10 @@ public sealed class UpdatePageTests : IDisposable
         return browser;
     }
 
-    private sealed record Step(string Name, string Value, bool Press = false);
+    private sealed record Step(string Name, string Value, bool Press = false, bool Enter = false);
 
-    private sealed record State(string Count, Dictionary<string, string> Totals, bool Check, string[] Same, string[] Changed, bool Warns);
+    private sealed record State(string Count, Dictionary<string, string> Totals, bool Check, string[] Same, string[] Changed, string[] Invalid,
+        string? Focused, bool Prevented, bool Warns);
 
     private sealed class Clock : TimeProvider
     {

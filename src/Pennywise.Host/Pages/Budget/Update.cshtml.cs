@@ -154,7 +154,7 @@ public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices not
             }
 
             var moved = (current.Amount, current.Rhythm) != (was.Amount, was.Rhythm);
-            if (readable && moved && amount == current.Amount)
+            if (readable && moved && amount == current.Amount && current.Rhythm == was.Rhythm)
                 continue;
 
             string? error = null;
