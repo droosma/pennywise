@@ -372,6 +372,135 @@ public sealed class BudgetStoreTests : IDisposable
     }
 
     [Fact]
+    public void Two_calculations_from_two_dates_each_give_their_own_one()
+    {
+        var line = AddInsurance();
+
+        _store.UseCalculation(line, PerMonth(201.50m), Rhythm.Monthly, March1, Sam);
+        _store.UseCalculation(line, PerMonth(193m), Rhythm.Monthly, July1, Sam);
+
+        Assert.Null(_store.CalculationOf(line, March1.AddDays(-1)));
+        Assert.Equal(201.50m, Price(_store.CalculationOf(line, July1.AddDays(-1))));
+        Assert.Equal(193m, Price(_store.CalculationOf(line, July1)));
+        Assert.Equal(193m, Assert.Single(_store.Lines()).On(July1)!.Amount);
+        var change = _store.Changes()[^1];
+        Assert.Equal((ChangeKind.AmountChanged, true, 201.50m, 193m),
+            (change.Kind, change.Calculated, change.Old!.Amount, change.New!.Amount));
+        Assert.Equal(3, _store.Changes().Count);
+    }
+
+    [Fact]
+    public void A_calculation_is_read_back_as_it_was_made()
+    {
+        var line = AddInsurance();
+        var made = new Calculation(
+            [new CalcRow("Driving", "Fuel", "per litre", CalcKind.Distance, 1.95432m, null, "km", 18m, "Kilometres a year")],
+            new Dictionary<string, decimal> { ["Kilometres a year"] = 5000m });
+
+        _store.UseCalculation(line, made, Rhythm.Monthly, March1, Sam);
+
+        var kept = Assert.IsType<Calculation>(_store.CalculationOf(line, March1));
+        Assert.Equal(made.Rows, kept.Rows);
+        Assert.Equal(made.Shared, kept.Shared);
+    }
+
+    [Fact]
+    public void An_amount_by_hand_has_no_calculation_and_the_last_one_can_still_be_opened()
+    {
+        var line = AddInsurance();
+        _store.UseCalculation(line, PerMonth(193m), Rhythm.Monthly, March1, Sam);
+
+        _store.ChangeAmount(line, new AmountVersion(200m, Rhythm.Monthly, July1), null, Sam);
+
+        Assert.Null(_store.CalculationOf(line, July1));
+        Assert.Equal(193m, Price(_store.CalculationOf(line, July1.AddDays(-1))));
+        Assert.Equal(193m, Price(_store.LastCalculationOf(line)));
+        Assert.False(_store.Changes()[^1].Calculated);
+    }
+
+    [Fact]
+    public void A_missing_number_in_a_row_leaves_the_old_amount()
+    {
+        var line = AddInsurance();
+        var missing = new Calculation(
+            [new CalcRow("Gas", "Used", null, CalcKind.Usage, 1.21m, null, "m³", null, null)],
+            new Dictionary<string, decimal>());
+
+        Assert.Throws<InvalidOperationException>(() => _store.UseCalculation(line, missing, Rhythm.Monthly, March1, Sam));
+
+        Assert.Equal(600m, Assert.Single(_store.Lines()).On(March1)!.Amount);
+        Assert.Single(_store.Changes());
+    }
+
+    [Fact]
+    public void An_amount_is_not_saved_when_its_calculation_cannot_be_saved()
+    {
+        var line = AddInsurance();
+        Run("CREATE TRIGGER refuse BEFORE INSERT ON calculation BEGIN SELECT RAISE(ABORT, 'full'); END");
+        var written = 0;
+        _store.Written += () => written++;
+
+        Assert.Throws<SqliteException>(() => _store.UseCalculation(line, PerMonth(193m), Rhythm.Monthly, March1, Sam));
+
+        Assert.Equal(600m, Assert.Single(_store.Lines()).On(March1)!.Amount);
+        Assert.Single(_store.Changes());
+        Assert.Equal(0, written);
+    }
+
+    [Fact]
+    public void Undo_takes_the_calculation_with_the_amount_and_undo_of_that_gives_both_back()
+    {
+        var line = AddInsurance();
+        var made = _store.UseCalculation(line, PerMonth(193m), Rhythm.Monthly, March1, Sam);
+
+        var undone = _store.Undo([made], Sam);
+
+        Assert.Null(_store.CalculationOf(line, March1));
+        Assert.Null(_store.LastCalculationOf(line));
+
+        _store.Undo(undone, Sam);
+
+        Assert.Equal(193m, Price(_store.CalculationOf(line, March1)));
+    }
+
+    [Theory]
+    [InlineData("package", 1, "{}")]
+    [InlineData("calculation", 2, "{}")]
+    [InlineData("calculation", 1, "{broken")]
+    public void Details_that_cannot_be_opened_are_kept_and_the_amount_stays(string type, int version, string data)
+    {
+        var line = AddInsurance();
+        Run($"INSERT INTO calculation(version_id, type, version, data) VALUES (1, '{type}', {version}, '{data}')");
+
+        Assert.Equal(new UnknownDetail(type, version, data), _store.CalculationOf(line, March1));
+        Assert.Equal(600m, Assert.Single(_store.Lines()).On(March1)!.Amount);
+    }
+
+    [Fact]
+    public void A_calculation_is_never_changed()
+    {
+        var line = AddInsurance();
+        _store.UseCalculation(line, PerMonth(193m), Rhythm.Monthly, March1, Sam);
+
+        Assert.Throws<SqliteException>(() => Run("UPDATE calculation SET data = '{}'"));
+        Assert.Throws<SqliteException>(() => Run("DELETE FROM calculation"));
+    }
+
+    private static Calculation PerMonth(decimal price) => new(
+        [new CalcRow("Costs", "Supply", null, CalcKind.PerMonth, price, null, null, null, null)],
+        new Dictionary<string, decimal>());
+
+    private static decimal Price(ILineDetail? detail) => Assert.Single(Assert.IsType<Calculation>(detail).Rows).Price;
+
+    private void Run(string sql)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
     public void Undo_gives_the_old_amounts_back_and_keeps_the_history()
     {
         var first = AddInsurance();
