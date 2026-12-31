@@ -203,7 +203,7 @@ public sealed class DepositPageTests : IDisposable
         foreach (var shown in new[] { start, page })
         {
             Assert.Contains($"<a href=\"/budget/regel/{excess}\"><bdi>Health excess</bdi></a> <small>only in January</small></span><span class=\"n diff\">+ € 40<small>,00</small></span>", shown);
-            Assert.Contains($"<a href=\"/budget/regel/{robin}\"><bdi>Health insurance, Robin and Sam</bdi></a></span><span class=\"n diff\">+ € 36<small>,00</small></span>", shown);
+            Assert.Contains($"<bdi>Health insurance</bdi>, <a class=\"person\" href=\"/budget/regel/{robin}\"><bdi>Robin</bdi></a> and <a class=\"person\" href=\"/budget/regel/{sam}\"><bdi>Sam</bdi></a></span><span class=\"n diff\">+ € 36<small>,00</small></span>", shown);
             Assert.Contains("<bdi>Medicines, Robin</bdi></a> <small>new</small></span><span class=\"n diff\">+ € 12<small>,50</small></span>", shown);
             Assert.Contains("<span class=\"name\">Together</span><span class=\"n diff\">+ € 88<small>,50</small></span>", shown);
             Assert.DoesNotContain("Rows are rounded", shown);
@@ -244,6 +244,54 @@ public sealed class DepositPageTests : IDisposable
         var start = await Get(browser, "/");
 
         Assert.Contains("<bdi>Total</bdi></span><span class=\"n was\">€ 900<small>,00</small></span><span class=\"n\"><strong>€ 950<small>,00</small></strong></span><span class=\"n diff\">+ € 50<small>,00</small></span>", start);
+    }
+
+    [Fact]
+    public async Task Reasons_that_miss_the_difference_by_a_cent_say_that_this_is_rounding()
+    {
+        var browser = await SignedIn();
+        Line("Road tax", LineKind.Bill, 100, Rhythm.Yearly);
+        Budget.AddLine(new NewLine("joint", "Home", "Water board", null, LineKind.Bill,
+            new AmountVersion(100, Rhythm.Yearly, new(2027, 1, 1))), User);
+
+        var start = await Get(browser, "/");
+        var page = await Get(browser, "/budget/inleg");
+
+        foreach (var shown in new[] { start, page })
+        {
+            Assert.Contains("<bdi>Water board</bdi></a> <small>new</small></span><span class=\"n diff\">+ € 8<small>,33</small></span>", shown);
+            Assert.Contains("<span class=\"name\">Together</span><span class=\"n diff\">+ € 8<small>,34</small></span>", shown);
+            Assert.Contains("Rows are rounded to the cent, the total is exact.", shown);
+            Assert.DoesNotContain("do not add up", shown);
+        }
+    }
+
+    [Fact]
+    public async Task Incomes_that_start_next_month_give_no_amount_for_this_month_and_no_difference()
+    {
+        var browser = await SignedIn();
+        Line("Rent", LineKind.Bill, 900, Rhythm.Monthly);
+        Budget.AddIncome(new Income("Robin", 3000, new DateOnly(2027, 1, 1)), User);
+        Budget.AddIncome(new Income("Sam", 2000, new DateOnly(2027, 1, 1)), User);
+
+        var start = await Get(browser, "/");
+
+        Assert.Contains("The deposit changes from 1 January</a>", start);
+        Assert.Contains("<span class=\"n diff\">Difference</span>", start);
+        Assert.Contains("<bdi>Robin</bdi></span><span class=\"n was\"></span><span class=\"n\"><strong>€ 540<small>,00</small></strong></span><span class=\"n diff\"></span>", start);
+        Assert.Contains("<bdi>Sam</bdi></span><span class=\"n was\"></span><span class=\"n\"><strong>€ 360<small>,00</small></strong></span><span class=\"n diff\"></span>", start);
+    }
+
+    [Fact]
+    public void A_person_with_a_share_only_this_month_keeps_a_row_with_the_drop()
+    {
+        var now = new DepositMonth(new(2026, 12, 1), 900,
+            [new Share("Robin", 0.5m, 450), new Share("Sam", 0.5m, 450)], [], []);
+        var next = new DepositMonth(new(2027, 1, 1), 900, [new Share("Robin", 1, 900)], [], []);
+
+        var news = DepositNews.Of(new DepositOutlook(now, next));
+
+        Assert.Equal([("Robin", 450m), ("Sam", -450m)], news.Rows.Select(row => (row.Name, row.Difference!.Value)));
     }
 
     private long Personal(string owner, string name, AmountVersion amount) =>

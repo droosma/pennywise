@@ -9,7 +9,7 @@ public sealed record DepositRow(string Name, decimal? Now, decimal Next)
 
 public sealed record DepositNews(
     DateOnly Month, DateOnly Before, IReadOnlyList<DepositRow> Rows, IReadOnlyList<DepositReason> Reasons,
-    decimal Together)
+    decimal Together, int RoundedParts)
 {
     public bool Up => Rows.Any(row => row.Difference > 0);
 
@@ -22,12 +22,18 @@ public sealed record DepositNews(
     public bool Summed => Reasons.Any(reason => reason.PerMonth is not null);
 
     public RowSum Rounding => new(
-        Reasons.Sum(reason => reason.LineIds.Count),
+        RoundedParts,
         [Together - Reasons.Sum(reason => reason.PerMonth ?? 0m)]);
 
+    public static string Subject(DepositReason reason) =>
+        reason.Change == DepositChange.Income ? "Income" : reason.Name;
+
+    public static bool LinksPersons(DepositReason reason) => reason.LineIds.Count > 1;
+
     public static string Name(DepositReason reason) => string.Join(", ",
-        new[] { reason.Change == DepositChange.Income ? "Income" : reason.Name, Dutch.Names(reason.Persons) }
-            .Where(part => part.Length > 0));
+        new[] { Subject(reason), Dutch.Names(reason.Persons) }.Where(part => part.Length > 0));
+
+    public static string Between(int index, int count) => index > 0 && index == count - 1 ? " and " : ", ";
 
     public string? Word(DepositReason reason) => reason switch
     {
@@ -45,12 +51,16 @@ public sealed record DepositNews(
         IReadOnlyList<DepositRow> rows = next.Shares.Count == 0
             ? [new DepositRow("Total", now.ToDeposit, next.ToDeposit)]
             : next.Shares.Select(share => share.Owner)
+                .Concat(now.Shares.Select(share => share.Owner))
                 .Concat(now.Own.Concat(next.Own).Select(costs => costs.Owner))
                 .Distinct()
                 .Order(StringComparer.Ordinal)
                 .Select(person => new DepositRow(
                     person, now.Shares.Count == 0 ? null : now.Should(person), next.Should(person)))
                 .ToList();
-        return new DepositNews(next.Month, now.Month, rows, next.Reasons, next.ToDeposit - now.ToDeposit);
+        var totals = 2;
+        var parts = totals + now.Own.Concat(next.Own).Sum(costs => costs.Lines.Count)
+            + next.Reasons.Sum(reason => reason.LineIds.Count);
+        return new DepositNews(next.Month, now.Month, rows, next.Reasons, next.ToDeposit - now.ToDeposit, parts);
     }
 }

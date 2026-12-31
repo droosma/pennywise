@@ -114,7 +114,6 @@ public static class Deposits
             var wasFull = wasAdded.ContainsKey(line.Id) && then == 0m;
             var target = line.PerYear(FirstOf(month));
             var oldTarget = line.PerYear(FirstOf(before.Date));
-            var once = reserve && change > 0 && now > 0m && Left(target, reserves[line.Id]) <= target / 12;
             var kind = (line.On(before.Date), line.On(month)) switch
             {
                 (null, _) => DepositChange.New,
@@ -124,18 +123,24 @@ public static class Deposits
                     DepositChange.WasUsed,
                 _ => DepositChange.Amount,
             };
+            var once = kind == DepositChange.Amount && reserve && target > oldTarget && now > 0m
+                && Left(target, reserves[line.Id]) <= target / 12;
             yield return (line, kind, change, once);
         }
     }
 
     private static IEnumerable<DepositReason> Together(
         IEnumerable<(BudgetLine Line, DepositChange Change, decimal PerMonth, bool Once)> changes) => changes
+        .GroupBy(change => (change.Line.Owner, change.Line.Title, change.Line.Kind, change.Change, change.Once,
+            Up: change.PerMonth > 0))
+        .SelectMany(alike => alike.OrderBy(change => change.Line.Id).Select((change, nth) => (change.Line, change.Change,
+            change.PerMonth, change.Once, Nth: nth)))
         .GroupBy(change => (change.Line.Title, change.Line.Kind, change.Change, change.Once, Up: change.PerMonth > 0,
-            Joint: change.Line.Owner == BudgetView.Joint ? change.Line.Id : 0))
+            change.Nth, Joint: change.Line.Owner == BudgetView.Joint ? change.Line.Id : 0))
         .Select(same => new DepositReason(
-            same.Select(change => change.Line.Id).Order().ToList(),
+            same.OrderBy(change => change.Line.Owner, StringComparer.Ordinal).Select(change => change.Line.Id).ToList(),
             same.Key.Title,
-            same.Select(change => change.Line.Owner).Where(owner => owner != BudgetView.Joint).Distinct()
+            same.Select(change => change.Line.Owner).Where(owner => owner != BudgetView.Joint)
                 .Order(StringComparer.Ordinal).ToList(),
             same.Key.Change,
             same.Sum(change => change.PerMonth),
