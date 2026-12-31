@@ -221,7 +221,8 @@ public sealed class ThroughJointPageTests : IDisposable
         Assert.Equal(outlook.Now.Total, outlook.Next.Total);
         Assert.Equal(outlook.Now.Shares, outlook.Next.Shares);
         Assert.True(outlook.Differs);
-        Assert.Contains("From 1 January 2027 the deposit changes. Bicycle insurance of Sam has a new amount: € 2,00 more. <a href=\"/budget/inleg\">See the deposit</a>", page);
+        Assert.Contains("The deposit goes up from 1 January</a>", page);
+        Assert.Contains($"<a href=\"{address}\"><bdi>Bicycle insurance, Sam</bdi></a></span><span class=\"n diff\">+ € 2<small>,00</small></span>", page);
     }
 
     [Theory]

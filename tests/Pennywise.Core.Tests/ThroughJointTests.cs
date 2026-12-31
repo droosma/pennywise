@@ -130,7 +130,9 @@ public sealed class ThroughJointTests
 
         var month = Deposits.For(Month, [Package[0], line], NoReserves, Incomes, new DepositBasis(Today, NoReserves, []));
 
-        Assert.Equal(["Bicycle insurance of Sam has a new amount: € 2,00 more"], month.Reasons);
+        var reason = Assert.Single(month.Reasons);
+        Assert.Equal(("Bicycle insurance", DepositChange.Amount, 2.00m), (reason.Name, reason.Change, reason.PerMonth));
+        Assert.Equal(["Sam"], reason.Persons);
     }
 
     [Theory]

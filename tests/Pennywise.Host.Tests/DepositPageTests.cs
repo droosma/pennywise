@@ -39,9 +39,12 @@ public sealed class DepositPageTests : IDisposable
         Assert.Contains("<bdi>Robin</bdi></span>\n<span class=\"n\">€ 550<small>,00</small></span>\n<span class=\"n\">€ 540<small>,00</small></span>", page);
         Assert.Contains("datum=2026-12-30\">€ 916<small>,67</small></a>", page);
         Assert.Contains("datum=2027-01-01\">€ 900<small>,00</small></a>", page);
-        Assert.Contains("<li>Pest control is full: € 16,67 less</li>", page);
+        Assert.Contains("<bdi>Pest control</bdi></a> <small>full</small></span><span class=\"n diff\">− € 16<small>,67</small></span>", page);
         Assert.Contains("Full in January 2027, does not count", page);
-        Assert.Contains("From 1 January 2027 the deposit changes. Pest control is full: € 16,67 less. <a href=\"/budget/inleg\">See the deposit</a>", start);
+        Assert.Contains("<a href=\"/budget/inleg\">The deposit goes down from 1 January</a>", start);
+        Assert.Contains("<span class=\"n was\">December</span><span class=\"n\">January</span><span class=\"n diff\">Less</span>", start);
+        Assert.Contains("<bdi>Robin</bdi></span><span class=\"n was\">€ 550<small>,00</small></span><span class=\"n\"><strong>€ 540<small>,00</small></strong></span><span class=\"n diff\">− € 10<small>,00</small></span>", start);
+        Assert.Contains("<summary>Why: 1 change</summary>", start);
     }
 
     [Fact]
@@ -50,7 +53,7 @@ public sealed class DepositPageTests : IDisposable
         var browser = await SignedIn();
         Sample(setAside: 100);
 
-        Assert.DoesNotContain("the deposit changes", await Get(browser, "/"));
+        Assert.DoesNotContain("class=\"news\"", await Get(browser, "/"));
         Assert.Contains("Nothing. It is the same as December 2026.", await Get(browser, "/budget/inleg"));
     }
 
@@ -174,6 +177,77 @@ public sealed class DepositPageTests : IDisposable
         Assert.Contains("The amounts differ by cents only, because of rounding.", page);
         Assert.DoesNotContain("It is the same as", page);
     }
+
+    [Fact]
+    public async Task The_news_has_a_row_for_each_person_and_reasons_that_add_up()
+    {
+        var browser = await SignedIn();
+        Line("Rent", LineKind.Bill, 900, Rhythm.Monthly);
+        Budget.AddIncome(new Income("Robin", 3000, null), User);
+        Budget.AddIncome(new Income("Sam", 2000, null), User);
+        var first = new DateOnly(2027, 1, 1);
+        var robin = Personal("Robin", "Health insurance", new AmountVersion(130, Rhythm.Monthly, null));
+        var sam = Personal("Sam", "Health insurance", new AmountVersion(130, Rhythm.Monthly, null));
+        Budget.ChangeAmount(robin, new AmountVersion(148, Rhythm.Monthly, first), null, User);
+        Budget.ChangeAmount(sam, new AmountVersion(148, Rhythm.Monthly, first), null, User);
+        Personal("Robin", "Medicines", new AmountVersion(12.50m, Rhythm.Monthly, first));
+        var excess = Line("Health excess", LineKind.Reserve, 480, Rhythm.Yearly);
+        Budget.ChangeAmount(excess, new AmountVersion(520, Rhythm.Yearly, first), null, User);
+        Balances.Save(new PotSettings(250,
+            new Dictionary<long, ReserveStart> { [excess] = new(new(2026, 11, 30), 480) }, new Dictionary<long, int?>()),
+            Balances.Revision);
+
+        var start = await Get(browser, "/");
+        var page = await Get(browser, "/budget/inleg");
+
+        foreach (var shown in new[] { start, page })
+        {
+            Assert.Contains($"<a href=\"/budget/regel/{excess}\"><bdi>Health excess</bdi></a> <small>only in January</small></span><span class=\"n diff\">+ € 40<small>,00</small></span>", shown);
+            Assert.Contains($"<a href=\"/budget/regel/{robin}\"><bdi>Health insurance, Robin and Sam</bdi></a></span><span class=\"n diff\">+ € 36<small>,00</small></span>", shown);
+            Assert.Contains("<bdi>Medicines, Robin</bdi></a> <small>new</small></span><span class=\"n diff\">+ € 12<small>,50</small></span>", shown);
+            Assert.Contains("<span class=\"name\">Together</span><span class=\"n diff\">+ € 88<small>,50</small></span>", shown);
+            Assert.DoesNotContain("Rows are rounded", shown);
+        }
+
+        Assert.Contains("The deposit goes up from 1 January</a>", start);
+        Assert.Contains("<summary>Why: 3 changes</summary>", start);
+        Assert.DoesNotContain("<details open", start);
+        Assert.Contains("<span class=\"n\"><strong>€ 724<small>,50</small></strong></span><span class=\"n diff\">+ € 54<small>,50</small></span>", start);
+        Assert.Contains("<span class=\"n\"><strong>€ 524<small>,00</small></strong></span><span class=\"n diff\">+ € 34<small>,00</small></span>", start);
+    }
+
+    [Fact]
+    public async Task Up_for_one_person_and_down_for_the_other_is_called_a_change()
+    {
+        var browser = await SignedIn();
+        Line("Rent", LineKind.Bill, 900, Rhythm.Monthly);
+        Budget.AddIncome(new Income("Robin", 3000, null), User);
+        Budget.AddIncome(new Income("Sam", 2000, null), User);
+        Budget.AddIncome(new Income("Sam", 3000, new DateOnly(2027, 1, 1)), User);
+
+        var start = await Get(browser, "/");
+
+        Assert.Contains("The deposit changes from 1 January</a>", start);
+        Assert.Contains("<span class=\"n diff\">Difference</span>", start);
+        Assert.Contains("<a href=\"/budget/inkomen\"><bdi>Income, Sam</bdi></a></span><span class=\"n diff\"></span>", start);
+        Assert.DoesNotContain("Together", start);
+        Assert.DoesNotContain("do not add up", start);
+    }
+
+    [Fact]
+    public async Task Without_incomes_the_news_has_the_total_in_place_of_the_persons()
+    {
+        var browser = await SignedIn();
+        var rent = Line("Rent", LineKind.Bill, 900, Rhythm.Monthly);
+        Budget.ChangeAmount(rent, new AmountVersion(950, Rhythm.Monthly, new(2027, 1, 1)), null, User);
+
+        var start = await Get(browser, "/");
+
+        Assert.Contains("<bdi>Total</bdi></span><span class=\"n was\">€ 900<small>,00</small></span><span class=\"n\"><strong>€ 950<small>,00</small></strong></span><span class=\"n diff\">+ € 50<small>,00</small></span>", start);
+    }
+
+    private long Personal(string owner, string name, AmountVersion amount) =>
+        Budget.AddLine(new NewLine(owner, "Care", name, null, LineKind.Bill, amount, true), User);
 
     [Fact]
     public async Task A_full_reserve_that_nobody_said_anything_about_is_named()

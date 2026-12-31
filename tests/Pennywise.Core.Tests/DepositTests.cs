@@ -12,7 +12,7 @@ public class DepositTests
         var (june, july) = Months(6, [Rent, Pests], Incomes, []);
 
         Assert.Equal((916.67m, 900m), (june.Total, july.Total));
-        Assert.Equal(["Pest control is full: € 16,67 less"], july.Reasons);
+        Assert.Equal(["Pest control|Full|-16.67"], Told(july));
     }
 
     [Fact]
@@ -21,7 +21,7 @@ public class DepositTests
         var (october, november) = Months(10, [Rent, Pests], Incomes, [Paid(new(2027, 10, 10), 50)]);
 
         Assert.Equal((900m, 916.67m), (october.Total, november.Total));
-        Assert.Equal(["Pest control was used: € 16,67 more"], november.Reasons);
+        Assert.Equal(["Pest control|WasUsed|16.67"], Told(november));
     }
 
     [Fact]
@@ -34,7 +34,7 @@ public class DepositTests
 
         var (_, november) = Months(10, [higher], Incomes, []);
 
-        Assert.Equal(["Pest control fills up to its new amount: € 33,33 a month"], november.Reasons);
+        Assert.Equal(["Pest control|Amount|33.33"], Told(november));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class DepositTests
         Assert.Equal(june.Total, july.Total);
         Assert.Equal([540m, 360m], june.Shares.Select(share => share.PerMonth));
         Assert.Equal([450m, 450m], july.Shares.Select(share => share.PerMonth));
-        Assert.Equal(["The income of Sam changes, so the shares change"], july.Reasons);
+        Assert.Equal(["|Sam|Income|"], Told(july));
     }
 
     [Fact]
@@ -60,8 +60,8 @@ public class DepositTests
 
         var (_, july) = Months(6, [rent, old, added], Incomes, []);
 
-        Assert.Equal(["New starts: € 20,00 more", "Old stops: € 10,00 less", "Rent has a new amount: € 50,00 more"],
-            july.Reasons);
+        Assert.Equal(["Rent|Amount|50.00", "New|New|20.00", "Old|Stops|-10.00"],
+            Told(july));
     }
 
     [Theory]
@@ -116,7 +116,7 @@ public class DepositTests
 
         var july = Deposits.For(new(2027, 7, 1), [Pests], after, Incomes, new DepositBasis(new(2027, 6, 20), before, []));
 
-        Assert.Equal(["Pest control is not full any more: € 16,67 more"], july.Reasons);
+        Assert.Equal(["Pest control|Amount|16.67"], Told(july));
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class DepositTests
         var july = Deposits.For(new(2027, 7, 1), [Pests], Reserves.States([Pests], payments, starts, true, new(2027, 6, 30)),
             Incomes, new DepositBasis(new(2027, 6, 20), june, payments));
 
-        Assert.Equal(["Pest control was used: € 11,67 more"], july.Reasons);
+        Assert.Equal(["Pest control|WasUsed|11.67"], Told(july));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class DepositTests
         var july = Deposits.For(new(2027, 7, 1), [Pests], Reserves.States([Pests], [], starts, true, new(2027, 6, 30)),
             Incomes, new DepositBasis(new(2027, 6, 20), june, []));
 
-        Assert.Equal(["Pest control is almost full: € 11,67 less"], july.Reasons);
+        Assert.Equal(["Pest control|Amount|-11.67"], Told(july));
     }
 
     [Theory]
@@ -179,8 +179,8 @@ public class DepositTests
         var (january, february) = (Unsaid(1, line), Unsaid(2, line));
 
         Assert.Equal((24m, 0m), (january.Total, february.Total));
-        Assert.Equal(["Pest control goes up: € 24,00 once"], january.Reasons);
-        Assert.Equal(["Pest control is full: € 24,00 less"], february.Reasons);
+        Assert.Equal(["Pest control|Amount|24.00|once"], Told(january));
+        Assert.Equal(["Pest control|Full|-24.00"], Told(february));
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class DepositTests
         var line = Raised(2, "Pest control", 200, 400);
 
         Assert.Equal([.. Enumerable.Repeat(33.33m, 6), 0m], Enumerable.Range(1, 7).Select(month => Unsaid(month, line).Total));
-        Assert.Equal(["Pest control fills up to its new amount: € 33,33 a month"], Unsaid(1, line).Reasons);
+        Assert.Equal(["Pest control|Amount|33.33"], Told(Unsaid(1, line)));
     }
 
     [Fact]
@@ -198,8 +198,8 @@ public class DepositTests
         var january = Unsaid(1, Raised(2, "Pest control", 360, 384), Raised(3, "Roof", 200, 400));
 
         Assert.Equal(57.33m, january.Total);
-        Assert.Equal(["Pest control goes up: € 24,00 once", "Roof fills up to its new amount: € 33,33 a month"],
-            january.Reasons);
+        Assert.Equal(["Roof|Amount|33.33", "Pest control|Amount|24.00|once"],
+            Told(january));
     }
 
     [Fact]
@@ -215,6 +215,53 @@ public class DepositTests
         Assert.Equal(0m, Unsaid(1, line).Total);
         Assert.Equal((360m, 24m), (pot.ReservesHeld, pot.NoPurpose));
     }
+
+    [Fact]
+    public void The_same_change_for_two_persons_is_one_reason_and_the_reasons_add_up_to_the_difference()
+    {
+        var first = new DateOnly(2027, 1, 1);
+        BudgetLine[] lines =
+        [
+            Own(2, "Kim", "Health insurance", 130, 148, first),
+            Own(3, "Sam", "Health insurance", 130, 148, first),
+            Own(4, "Kim", "Medicines", null, 12.50m, first),
+            Raised(5, "Health excess", 480, 520),
+        ];
+
+        var (december, january) = (Deposits.For(new(2026, 12, 1), lines,
+            Reserves.States(lines, [], Starts(), true, new(2026, 11, 30)), Incomes), Unsaid(1, lines));
+
+        Assert.Equal(["Health excess|Amount|40.00|once", "Health insurance|Kim,Sam|Amount|36.00",
+            "Medicines|Kim|New|12.50"], Told(january));
+        Assert.Equal([2L, 3L], january.Reasons[1].LineIds);
+        Assert.Equal(january.ToDeposit - december.ToDeposit, january.Reasons.Sum(reason => reason.PerMonth));
+    }
+
+    [Fact]
+    public void Lines_of_two_persons_that_change_in_opposite_directions_stay_apart()
+    {
+        var first = new DateOnly(2027, 1, 1);
+
+        var january = Unsaid(1, Own(2, "Kim", "Phone", 20, 30, first), Own(3, "Sam", "Phone", 30, 20, first));
+
+        Assert.Equal(["Phone|Kim|Amount|10.00", "Phone|Sam|Amount|-10.00"], Told(january));
+    }
+
+    private static BudgetLine Own(long id, string owner, string name, decimal? from, decimal to, DateOnly on) =>
+        new(id, owner, "Care", name, null, LineKind.Bill,
+            from is { } before
+                ? [new(before, Rhythm.Monthly, null), new(to, Rhythm.Monthly, on)]
+                : [new(to, Rhythm.Monthly, on)],
+            null, true);
+
+    private static string[] Told(DepositMonth month) => month.Reasons
+        .Select(reason => string.Join("|", new[]
+        {
+            reason.Name, string.Join(",", reason.Persons), reason.Change.ToString(),
+        }.Where((part, index) => index != 1 || part.Length > 0))
+            + "|" + reason.PerMonth?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+            + (reason.OnlyThisMonth ? "|once" : ""))
+        .ToArray();
 
     private static DepositMonth Unsaid(int month, params BudgetLine[] lines)
     {
