@@ -111,10 +111,11 @@ public sealed class QuestionsModel(
                 return Page();
         }
 
-        if (_back is not null && !Questions.Any(question => vraag is { } id && Holds(question, id)))
+        var direct = vraag is { } id ? Direct(id) : null;
+        if (_back is not null && direct is null)
             return Redirect(_back);
 
-        var asked = (vraag is { } id ? Direct(id) : null)
+        var asked = direct
             ?? Questions.FirstOrDefault(question => Notice is not null && Core.Questions.Key(question) == bij)
             ?? Next();
         if (asked is not null)

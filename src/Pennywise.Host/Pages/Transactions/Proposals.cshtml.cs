@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Model;
 
 namespace Pennywise.Host.Pages.Transactions;
 
@@ -12,6 +13,8 @@ public sealed class ProposalsModel(
     TimeProvider time) : PageModel
 {
     private const string Here = "/transacties/voorstellen";
+
+    private const string Changed = "Nothing is saved: this proposal changed. Look at it again.";
 
     private IReadOnlyDictionary<string, Approval> current = new Dictionary<string, Approval>();
 
@@ -94,7 +97,7 @@ public sealed class ProposalsModel(
             if (approval.Stamp != stamp)
             {
                 asked.Shown = approval;
-                found.Refused = (asked.Key, "Nothing is saved: this proposal changed. Look at it again.");
+                found.Refused = (asked.Key, Changed);
                 return Back(visit!, asked);
             }
 
@@ -111,6 +114,11 @@ public sealed class ProposalsModel(
                 var ids = approval.Placements.Select(placement => placement.Id).ToHashSet();
                 asked.Outcome = new ProposalOutcome.Yes(
                     id, store.Payments().Where(payment => ids.Contains(payment.Id)).ToList(), saved.Rule);
+            }
+            else
+            {
+                found.Refused = (asked.Key, Changed);
+                return Back(visit!, asked);
             }
 
             var all = found.Items.ToList();
@@ -162,7 +170,8 @@ public sealed class ProposalsModel(
     private void Restore(ProposalItem item)
     {
         if (ModelName is { } model)
-            proposals.Save(item.Key, item.Shown.Proposal, model, time.GetUtcNow(), budget.LastLineAddedOrStopped());
+            proposals.Save(item.Key, item.Shown.Proposal, model, time.GetUtcNow(), budget.LastLineAddedOrStopped(),
+                PaymentPrompt.Language);
     }
 
     private void Look()
