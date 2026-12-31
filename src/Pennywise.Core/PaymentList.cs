@@ -3,7 +3,10 @@ namespace Pennywise.Core;
 public sealed record PlacedPart(decimal Amount, long? LineId, long? OtherAccountId, string? Reason, string? UserId, long? RuleId,
     long? SettlementId = null, string? DepositPerson = null, DateOnly? DepositMonth = null, bool Unknown = false);
 
-public sealed record Payment(long Id, long AccountId, BankTransaction Transaction, IReadOnlyList<PlacedPart> Parts);
+public sealed record Payment(long Id, long AccountId, BankTransaction Transaction, IReadOnlyList<PlacedPart> Parts)
+{
+    public bool ToDo => Parts.Count == 0 || Parts.Any(part => part.Unknown);
+}
 
 internal static class Spending
 {
@@ -62,7 +65,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
 
     private static bool Is(Payment payment, PaymentKind kind) => kind switch
     {
-        PaymentKind.ToDo => payment.Parts.Count == 0 || payment.Parts.Any(part => part.Unknown),
+        PaymentKind.ToDo => payment.ToDo,
         PaymentKind.OwnAccounts => payment.Parts.Any(part => part.OtherAccountId is not null),
         _ => payment.Parts.Any(part => part is { LineId: null, OtherAccountId: null, DepositPerson: null, Unknown: false }),
     };

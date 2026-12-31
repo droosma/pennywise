@@ -73,12 +73,6 @@ public sealed class TimelineModel(
         _listed = list.Rows.ToDictionary(row => row.Payment.Id);
         _colours = GroupColours.Of(AllLines, today);
         Hidden = Transactions.HiddenOnTimeline(CurrentUser.From(User)!.Id);
-        Rows = new PaymentRows(Words, list, list.Rows, rules.All().ToDictionary(rule => rule.Id),
-            BudgetForms.Names(People), Here())
-        {
-            WithTransfers = true,
-        };
-
         var files = Transactions.Files();
         var statements = payments.Select(payment => payment.AccountId).Concat(files.Keys).ToHashSet();
         var lanes = Accounts
@@ -97,7 +91,15 @@ public sealed class TimelineModel(
             Transactions.Linked());
         LeftOut = timeline.LeftOut.Count;
         var shown = Filter.Kind == PaymentKind.ToDo ? timeline : timeline.Latest(Shown, open ?? rij);
+        if (Filter.Kind != PaymentKind.ToDo)
+            Shown = Math.Max(Shown, shown.Rows.Select(row => (row.Date.Year, row.Date.Month)).Distinct().Count());
         Earlier = timeline.Rows.SelectMany(row => row.PaymentIds).Count() - shown.Rows.SelectMany(row => row.PaymentIds).Count();
+        Rows = new PaymentRows(Words, list, list.Rows, rules.All().ToDictionary(rule => rule.Id),
+            BudgetForms.Names(People), Here())
+        {
+            WithTransfers = true,
+        };
+
         Drawn = Drawing.Draw(shown.Rows);
 
         var histories = Drawing.Lanes
@@ -115,8 +117,7 @@ public sealed class TimelineModel(
         });
 
         var unknown = PaymentList.Of(payments, Filter with { Kind = PaymentKind.ToDo }, Words.Naming, AllLines).Rows
-            .Count(row => !Hidden.Contains(row.Payment.AccountId)
-                && Core.Timeline.OtherAccount(row.Payment, Accounts) is null);
+            .Count(row => !Hidden.Contains(row.Payment.AccountId));
         Chips = ChipsFor(unknown);
     }
 

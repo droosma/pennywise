@@ -302,6 +302,17 @@ public sealed class TransactionStoreTests : IDisposable
     }
 
     [Fact]
+    public void An_account_that_was_left_out_of_the_timeline_can_be_removed()
+    {
+        var camping = _store.AddAccount("1000009", "Camping", AccountKind.Pot, "joint");
+        _store.HideOnTimeline(Sam, [camping]);
+
+        Assert.True(_store.RemoveAccount(camping, Sam));
+
+        Assert.Empty(_store.HiddenOnTimeline(Sam));
+    }
+
+    [Fact]
     public void Only_a_number_that_a_payment_has_is_remembered_as_not_an_own_account()
     {
         _store.Import([Payment("T1", -5m)], "one.csv", Sam);
