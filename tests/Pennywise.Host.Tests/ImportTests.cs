@@ -85,6 +85,26 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bill_that_is_higher_than_its_parts_is_shown_as_unknown_and_counts_as_a_question()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        var line = _host.Services.GetRequiredService<BudgetStore>().AddLine(
+            new NewLine("joint", "Wonen", "Verzekering", null, LineKind.Bill, new AmountVersion(117m, Rhythm.EveryMonths(1), null)),
+            User);
+        await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "117,00")));
+        Store.SayWhatIsInIt(Store.Unplaced().Single().Id, [new BillPart(line, 117m)], new DateOnly(2026, 1, 1), User);
+
+        await TemporaryHost.Upload(browser, Page, Csv(Row("T2", "02-12-2026", "119,10")));
+
+        var list = await Read(await browser.GetAsync("/transacties"));
+        Assert.Contains("Unknown, not divided yet", list);
+        Assert.DoesNotContain("Outside the budget:", list);
+        Assert.Contains("Questions (1)", list);
+        Assert.Contains("is divided by what is in the bill.", Text(await Read(await browser.GetAsync("/transacties/regels"))));
+    }
+
+    [Fact]
     public async Task The_same_file_again_adds_nothing_and_says_so()
     {
         var browser = await SignedIn();

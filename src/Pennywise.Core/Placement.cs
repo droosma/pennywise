@@ -6,7 +6,7 @@ public abstract record Placement
     {
     }
 
-    public sealed record OnLines(IReadOnlyList<(long LineId, decimal Amount)> Parts) : Placement;
+    public sealed record OnLines(IReadOnlyList<(long LineId, decimal Amount)> Parts, decimal Unknown = 0m) : Placement;
 
     public sealed record Transfer(long OtherAccountId) : Placement;
 

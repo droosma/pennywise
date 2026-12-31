@@ -34,6 +34,7 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     public string Belongs(PlacedPart part) =>
         part.LineId is { } line ? Line(line)
         : part.OtherAccountId is { } account ? $"Transfer, own account {Account(account)}"
+        : part.Unknown ? "Unknown, not divided yet"
         : part.DepositPerson is { } person ? $"Deposit of {person} for {Month(part.DepositMonth!.Value)}"
         : part.Reason is null && part.SettlementId is not null ? "Settled, outside the budget"
         : $"Outside the budget: {part.Reason}";
@@ -119,6 +120,7 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         RuleTarget.Transfer transfer => $"counts as a transfer between own accounts ({Account(transfer.AccountId)})",
         RuleTarget.Outside outside => $"is outside the budget ({outside.Reason})",
         RuleTarget.Deposit deposit => $"is a deposit of {deposit.Person}",
+        RuleTarget.Bill => "is divided by what is in the bill",
         _ => "goes to what you choose here. With more lines, Pennywise divides by the budgeted amounts",
     };
 

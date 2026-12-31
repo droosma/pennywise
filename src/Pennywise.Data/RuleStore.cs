@@ -18,7 +18,7 @@ public sealed class RuleStore(Database database)
         var lines = Lines(connection, transaction);
         using var command = Command(connection, transaction,
             "SELECT id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, outside_reason, " +
-            "deposit_person, lowest_cents, highest_cents FROM rule ORDER BY id");
+            "deposit_person, lowest_cents, highest_cents, bill_party FROM rule ORDER BY id");
         using var reader = command.ExecuteReader();
         var rules = new List<Rule>();
         while (reader.Read())
@@ -27,6 +27,7 @@ public sealed class RuleStore(Database database)
             RuleTarget target = !reader.IsDBNull(6) ? new RuleTarget.Transfer(reader.GetInt64(6))
                 : !reader.IsDBNull(7) ? new RuleTarget.Outside(reader.GetString(7))
                 : !reader.IsDBNull(8) ? new RuleTarget.Deposit(reader.GetString(8))
+                : !reader.IsDBNull(11) ? new RuleTarget.Bill(reader.GetString(11))
                 : new RuleTarget.Lines(lines[id].ToList());
             rules.Add(new Rule(id, Optional(reader, 1), Optional(reader, 2), Optional(reader, 3), Optional(reader, 4),
                 reader.IsDBNull(5) ? null : reader.GetBoolean(5), target,
@@ -34,6 +35,33 @@ public sealed class RuleStore(Database database)
         }
 
         return rules;
+    }
+
+    public IReadOnlyList<BillParts> Bills()
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return Bills(connection, transaction);
+    }
+
+    internal static List<BillParts> Bills(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var parts = new List<(long Bill, BillPart Part)>();
+        using (var command = Command(connection, transaction, "SELECT bill_id, line_id, cents FROM bill_part ORDER BY bill_id, line_id"))
+        {
+            using var rows = command.ExecuteReader();
+            while (rows.Read())
+                parts.Add((rows.GetInt64(0), new BillPart(rows.GetInt64(1), Euros(rows.GetInt64(2)))));
+        }
+
+        var of = parts.ToLookup(part => part.Bill, part => part.Part);
+        using var bills = Command(connection, transaction, "SELECT id, party_key, from_date FROM bill_parts ORDER BY id");
+        using var reader = bills.ExecuteReader();
+        var known = new List<BillParts>();
+        while (reader.Read())
+            known.Add(new BillParts(reader.GetInt64(0), reader.GetString(1), of[reader.GetInt64(0)].ToList(), Date(reader, 2)));
+
+        return known;
     }
 
     public long Add(Rule rule, string userId)
@@ -60,14 +88,15 @@ public sealed class RuleStore(Database database)
 
         var id = Insert(connection, transaction,
             "INSERT INTO rule(id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +
-            "outside_reason, user_id, created_at, deposit_person, lowest_cents, highest_cents) " +
+            "outside_reason, user_id, created_at, deposit_person, lowest_cents, highest_cents, bill_party) " +
             "VALUES ($id, $counter, $creditor, $mandate, $text, $moneyIn, $other, $reason, $user, " +
-            "coalesce($at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), $person, $lowest, $highest)",
+            "coalesce($at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), $person, $lowest, $highest, $party)",
             ("$id", keptId), ("$at", createdAt), ("$counter", rule.CounterAccount), ("$creditor", rule.CreditorId), ("$mandate", rule.Mandate),
             ("$text", rule.TextContains), ("$moneyIn", rule.MoneyIn),
             ("$other", (rule.Target as RuleTarget.Transfer)?.AccountId),
             ("$reason", (rule.Target as RuleTarget.Outside)?.Reason), ("$user", userId),
             ("$person", (rule.Target as RuleTarget.Deposit)?.Person),
+            ("$party", (rule.Target as RuleTarget.Bill)?.PartyKey),
             ("$lowest", rule.Amounts is { } from ? Cents(from.Lowest) : null),
             ("$highest", rule.Amounts is { } to ? Cents(to.Highest) : null));
         foreach (var line in (rule.Target as RuleTarget.Lines)?.Ids.Distinct() ?? [])
