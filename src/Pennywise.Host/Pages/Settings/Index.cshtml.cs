@@ -12,6 +12,8 @@ public sealed class SettingsForm
     public string? Buffer { get; set; }
     public Dictionary<long, string?> Reserves { get; set; } = [];
     public Dictionary<long, string?> Due { get; set; } = [];
+    public Dictionary<long, string?> Opened { get; set; } = [];
+    public List<long> Confirmed { get; set; } = [];
     public long Seen { get; set; }
 }
 
@@ -48,6 +50,9 @@ public sealed class IndexModel(
         if (Errors.Count > 0)
             return Page();
 
+        if (settings.Buffer == balances.Buffer && settings.ReserveStarts.Count == 0 && settings.DueMonths.Count == 0)
+            return Saved("Nothing changed.");
+
         try
         {
             balances.Save(settings, form.Seen);
@@ -57,8 +62,11 @@ public sealed class IndexModel(
             return Conflict();
         }
 
-        return Redirect($"/instellingen?melding={notices.Add(new Notice(["Saved."]))}");
+        return Saved("Saved.");
     }
+
+    private RedirectResult Saved(string message) =>
+        Redirect($"/instellingen?melding={notices.Add(new Notice([message]))}");
 
     private PotSettings Read(SettingsForm form)
     {
@@ -89,7 +97,7 @@ public sealed class IndexModel(
                 Errors[key] = "This is not an amount. Type for example 150,00.";
             else if (amount < 0)
                 Errors[key] = "An amount cannot be below zero.";
-            else if (amount == reserve.Start?.Amount)
+            else if (!Confirms(form, reserve) && amount == Opened(form, reserve))
                 continue;
             else if (amount > reserve.FullYear)
                 Errors[key] = $"This is more than a full year. Enter at most {Dutch.Euro(reserve.FullYear)}.";
@@ -100,8 +108,15 @@ public sealed class IndexModel(
         return starts;
     }
 
+    private static bool Confirms(SettingsForm form, ReserveField reserve) =>
+        reserve.Start is null && form.Confirmed.Contains(reserve.Line.Id);
+
+    private static decimal? Opened(SettingsForm form, ReserveField reserve) =>
+        Dutch.TryAmount(form.Opened.GetValueOrDefault(reserve.Line.Id) ?? "", out var opened) ? opened : reserve.Start?.Amount;
+
     private Dictionary<long, int?> ReadDueMonths(SettingsForm form)
     {
+        var stored = balances.DueMonths();
         var months = new Dictionary<long, int?>();
         foreach (var bill in Bills)
         {
@@ -109,12 +124,20 @@ public sealed class IndexModel(
             if (!form.Due.TryGetValue(id, out var text))
                 continue;
 
-            if (Clean(text) is null)
-                months[id] = null;
-            else if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var month) && month is >= 1 and <= 12)
-                months[id] = month;
-            else
-                Errors[$"Due{id}"] = "Choose a month from the list.";
+            int? chosen = null;
+            if (Clean(text) is not null)
+            {
+                if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var month) || month is < 1 or > 12)
+                {
+                    Errors[$"Due{id}"] = "Choose a month from the list.";
+                    continue;
+                }
+
+                chosen = month;
+            }
+
+            if (chosen != (stored.TryGetValue(id, out var known) ? known : null))
+                months[id] = chosen;
         }
 
         return months;
@@ -123,11 +146,12 @@ public sealed class IndexModel(
     private SettingsForm Stored(long seen)
     {
         var due = balances.DueMonths();
+        var reserves = Reserves.ToDictionary(reserve => reserve.Line.Id, reserve => (string?)Input(reserve.Held));
         return new SettingsForm
         {
             Buffer = Input(balances.Buffer),
-            Reserves = Reserves.ToDictionary(
-                reserve => reserve.Line.Id, reserve => (string?)Input(reserve.Held)),
+            Reserves = reserves,
+            Opened = new(reserves),
             Due = Bills.Where(bill => due.ContainsKey(bill.Line.Id)).ToDictionary(
                 bill => bill.Line.Id, bill => (string?)due[bill.Line.Id].ToString(CultureInfo.InvariantCulture)),
             Seen = seen,

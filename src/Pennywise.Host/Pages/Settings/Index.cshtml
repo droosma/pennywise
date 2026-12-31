@@ -31,8 +31,13 @@ var key = $"Reserve{reserve.Line.Id}";
 <label>@reserve.Title
 <input type="text" inputmode="decimal" name="Reserves[@reserve.Line.Id]" value="@form.Reserves.GetValueOrDefault(reserve.Line.Id)" aria-invalid="@Invalid(key)">
 </label>
+<input type="hidden" name="Opened[@reserve.Line.Id]" value="@form.Opened.GetValueOrDefault(reserve.Line.Id)">
 <p class="hint">A full year is @Dutch.Euro(reserve.FullYear).@(reserve.Start is { } start ? $" Entered on {Dutch.Date(start.Date)}." : "")</p>
 Error(key);
+if (reserve.Start is null)
+{
+<label class="next"><input type="checkbox" name="Confirmed" value="@reserve.Line.Id" checked="@form.Confirmed.Contains(reserve.Line.Id)" aria-label="This is right: @reserve.Title"> This is right</label>
+}
 }
 <h2>Bills without a known payment</h2>
 @if (Model.Bills.Count == 0)

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
@@ -115,7 +116,7 @@ public sealed class SettingsTests : IDisposable
 
         var page = await Read(await Save(browser, [.. fields.Select(pair => (pair.Key, pair.Value))]));
 
-        Assert.Matches($"name=\"{System.Text.RegularExpressions.Regex.Escape(name)}\"[^>]*aria-invalid=\"true\"", page);
+        Assert.Matches($"name=\"{Regex.Escape(name)}\"[^>]*aria-invalid=\"true\"", page);
         Assert.Contains($"<p class=\"error\">{message}", page);
         Assert.Equal(0, Balances.Revision);
         Assert.Empty(Balances.ReserveStarts());
@@ -152,6 +153,72 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task Saving_only_the_buffer_keeps_what_was_paid_from_a_reserve()
+    {
+        var browser = await SignedIn();
+        var reserve = Add("Ongedierte", LineKind.Reserve, 200m, Rhythm.Yearly);
+        var today = BudgetForms.Today(TimeProvider.System);
+        var used = $"Used on {Dutch.Date(today)}: € 75,00";
+        Pay(reserve, -75m, today);
+        Balances.Add(new Balance(Transactions.Accounts().Single().Id, today, 1000m, User));
+        Assert.Contains(used, await Read(await browser.GetAsync("/")));
+
+        var shown = await SaveOpened(browser, ("Buffer", "300"));
+
+        Assert.Contains("Saved.", shown);
+        Assert.Equal(300m, Balances.Buffer);
+        Assert.Empty(Balances.ReserveStarts());
+        Assert.Contains(used, await Read(await browser.GetAsync("/")));
+    }
+
+    [Fact]
+    public async Task Saving_only_the_month_of_a_bill_keeps_the_doubt_about_a_reserve()
+    {
+        var browser = await SignedIn();
+        Add("Ongedierte", LineKind.Reserve, 200m, Rhythm.Yearly);
+        var bill = Add("Verzekering", LineKind.Bill, 600m, Rhythm.Yearly);
+        AddBalance();
+
+        await SaveOpened(browser, ($"Due[{bill}]", "3"));
+
+        Assert.Equal(3, Balances.DueMonths()[bill]);
+        Assert.Empty(Balances.ReserveStarts());
+        Assert.Contains("Nobody said what is already set aside for Ongedierte", await Read(await browser.GetAsync("/")));
+    }
+
+    [Fact]
+    public async Task A_tick_confirms_the_shown_amount_and_takes_the_doubt_away()
+    {
+        var browser = await SignedIn();
+        var reserve = Add("Ongedierte", LineKind.Reserve, 200m, Rhythm.Yearly);
+        AddBalance();
+        var tick = $"<input type=\"checkbox\" name=\"Confirmed\" value=\"{reserve}\"";
+        Assert.Contains(tick, await Read(await browser.GetAsync(Page)));
+
+        var shown = await SaveOpened(browser, ("Confirmed", $"{reserve}"));
+
+        Assert.Contains("Saved.", shown);
+        Assert.DoesNotContain(tick, shown);
+        Assert.Equal(new ReserveStart(BudgetForms.Today(TimeProvider.System), 200m), Balances.ReserveStarts()[reserve]);
+        Assert.DoesNotContain("Nobody said what is already set aside", await Read(await browser.GetAsync("/")));
+    }
+
+    [Fact]
+    public async Task A_save_without_a_change_writes_nothing()
+    {
+        var browser = await SignedIn();
+        Add("Ongedierte", LineKind.Reserve, 200m, Rhythm.Yearly);
+        Add("Verzekering", LineKind.Bill, 600m, Rhythm.Yearly);
+
+        var shown = await SaveOpened(browser);
+
+        Assert.Contains("Nothing changed.", shown);
+        Assert.Equal(0, Balances.Revision);
+        Assert.Empty(Balances.ReserveStarts());
+        Assert.Empty(Balances.DueMonths());
+    }
+
+    [Fact]
     public async Task A_form_that_expired_says_to_try_again()
     {
         var browser = await SignedIn();
@@ -165,17 +232,39 @@ public sealed class SettingsTests : IDisposable
     private long Add(string name, LineKind kind, decimal amount, Rhythm rhythm, string owner = "joint") => Budget.AddLine(
         new NewLine(owner, "Wonen", name, null, kind, new AmountVersion(amount, rhythm, null)), User);
 
-    private void Pay(long line)
+    private void AddBalance()
+    {
+        var account = Transactions.AddAccount("NL00TEST0123456789", "Lasten", AccountKind.Bills, "joint");
+        Balances.Add(new Balance(account, BudgetForms.Today(TimeProvider.System), 1000m, User));
+    }
+
+    private void Pay(long line, decimal amount = -300m, DateOnly? date = null)
     {
         Transactions.AddAccount("NL00TEST0123456789", "Lasten", AccountKind.Bills, "joint");
         var payment = Transactions.Import(
-            [new BankTransaction("NL00TEST0123456789", "T1", new DateOnly(2026, 6, 1), -300m, "", "Voorbeeld", "", "", null, null)],
+            [new BankTransaction("NL00TEST0123456789", "T1", date ?? new DateOnly(2026, 6, 1), amount, "", "Voorbeeld", "", "", null, null)],
             "knab.csv", User).Added.Single();
-        Transactions.Place(payment.Id, new Placement.OnLines([(line, -300m)]), new PlacedBy.Person(User));
+        Transactions.Place(payment.Id, new Placement.OnLines([(line, amount)]), new PlacedBy.Person(User));
     }
 
     private static Task<HttpResponseMessage> Save(HttpClient browser, params (string Name, string Value)[] fields) =>
         TemporaryHost.Submit(browser, Page, Page, fields);
+
+    private static async Task<string> SaveOpened(HttpClient browser, params (string Name, string Value)[] changes)
+    {
+        var page = await Read(await browser.GetAsync(Page));
+        var fields = Regex.Matches(page, "<input[^>]*type=\"(?:hidden|text)\"[^>]*name=\"(?!__)([^\"]+)\" value=\"([^\"]*)\"")
+            .Select(input => (input.Groups[1].Value, input.Groups[2].Value))
+            .Concat(Regex.Matches(page, "<select name=\"([^\"]+)\"[^>]*>(.*?)</select>", RegexOptions.Singleline)
+                .Select(select => (select.Groups[1].Value,
+                    Regex.Match(select.Groups[2].Value, "value=\"(\\d+)\" selected").Groups[1].Value)))
+            .ToDictionary(field => field.Item1, field => field.Item2);
+        foreach (var (name, value) in changes)
+            fields[name] = value;
+
+        var saved = await Save(browser, [.. fields.Select(field => (field.Key, field.Value))]);
+        return await Read(await browser.GetAsync(saved.Headers.Location));
+    }
 
     private static async Task<string> Read(HttpResponseMessage response)
     {
