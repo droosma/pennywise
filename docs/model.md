@@ -1,6 +1,6 @@
 # Local model
 
-Pennywise can ask a model that you run in your own house where open payments belong. The model only proposes. You approve. Without a model, everything else works as before.
+Pennywise can ask a model that you run in your own house where open payments belong. The model only proposes. You decide. Without a model, everything else works as before.
 
 Read [What the model gets](#what-the-model-gets) before you connect one. [Import and rules](import.md#after-an-import) shows where the proposals come in the work after an import.
 
@@ -16,7 +16,7 @@ Set these environment variables before you start Pennywise, in the same way as t
 | `Model__Name` | The name of the model at that server. You need it when `Model__Url` is set |
 | `Model__Key` | The key of the server, if it asks for one. Never put it in a file in this repository |
 | `Model__Think` | `true` or `false`. `false` lets the model answer without thinking first. Without it, `true` |
-| `Model__Limit` | From which chance, 0 to 100, a proposal is in the list to approve at once. Without it, `80` |
+| `Model__Limit` | From which chance, 0 to 100, a proposal is in the list to answer with yes or no. Without it, `80` |
 
 When a setting is wrong or the address is on the internet, Pennywise starts without a model and writes an error to its log: `Pennywise works without a model`.
 
@@ -74,9 +74,9 @@ The server sees all of this. Its logs and its storage are under the control of t
 
 ## Proposals
 
-Pennywise asks the model about the groups of the questions page in the background: at the start, after an import, after a change of the budget, after `No` on a group in `What belongs together` and after `Undo` of such a group. It asks about four groups at the same time, and keeps the answers as proposals. A proposal places nothing until somebody approves it. Pennywise asks for the reason in English, the language of the screens. A proposal that was made for another language is not shown, and Pennywise asks again.
+Pennywise asks the model about the groups of the questions page in the background: at the start, after an import, after a change of the budget, after `No` on a group in `What belongs together` and after `Undo` of such a group. It asks about four groups at the same time, and keeps the answers as proposals. A proposal places nothing until somebody says `Yes` to it. Pennywise asks for the reason in English, the language of the screens. A proposal that was made for another language is not shown, and Pennywise asks again.
 
-A group that is in this list is not a question too. The page `Proposals from your own model` (`/transacties/voorstellen`) lists each group with a proposal of `Model__Limit` or more, with a tick. `Everything ticked is right` places the payments of the ticked groups as your answer and makes their rules. A group with one payment outside the budget makes no rule. A group without a tick stays a question and is not in the list again. When the list changed after you opened it, nothing is saved.
+A group that is in this list is not a question too. The page `Proposals from your own model` (`/transacties/voorstellen`) lists each group with a proposal of `Model__Limit` or more. Nothing is chosen beforehand, and each answer is saved at once. `Yes` places the payments of that group as your answer and makes its rule. A group with one payment outside the budget makes no rule. `No` keeps the group as a question, and the proposal is not in the list again. `Something else` opens the question of the group and comes back to the list. `Undo` takes an answer back while the page is open. When a proposal changed after you opened the page, nothing is saved for it.
 
 The questions page fills in a proposal below `Model__Limit` and shows which model thinks so. Nothing is saved until you save the answer. After an import, the page shows the number of own accounts to confirm, of proposals and of other questions. These pages also say when the model is busy (`Model: busy`) or cannot be reached (`Model: not reachable`).
 
