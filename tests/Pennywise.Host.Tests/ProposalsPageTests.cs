@@ -221,6 +221,20 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task What_a_divided_bill_says_has_one_paragraph_for_each_fact()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 95, water);
+
+        var (_, returned) = await DivideFromSomethingElse(browser, water, every: true);
+
+        Assert.Contains("Saved: Made Up 1 is divided over 1 part.</p>", returned);
+        Assert.Matches(@"<p>Every bill from [^<]* is divided in this way\.</p>", returned);
+    }
+
+    [Fact]
     public async Task Dividing_one_of_several_bills_keeps_the_proposal_for_the_others()
     {
         var browser = await SignedIn();
@@ -475,7 +489,7 @@ public sealed partial class ProposalsPageTests : IDisposable
         var response = await TemporaryHost.Submit(browser, QuestionsPage, $"{Page}?handler=Answer",
             ("visit", "gone"), ("item", "a"), ("answer", "yes"));
 
-        Assert.Contains("This page is old. Nothing is changed.", await Read(await Follow(browser, response)));
+        Assert.Contains("This page is old, so nothing is changed.", await Read(await Follow(browser, response)));
     }
 
     [Fact]
@@ -595,7 +609,7 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     private async Task<(HttpResponseMessage Redirected, string Returned)> DivideFromSomethingElse(
-        HttpClient browser, long line)
+        HttpClient browser, long line, bool every = false)
     {
         var link = Else().Match(await Read(await browser.GetAsync(Page))).Groups["href"].Value;
         var question = await Read(await browser.GetAsync(link));
@@ -604,7 +618,8 @@ public sealed partial class ProposalsPageTests : IDisposable
         var back = Regex.Match(opened, "name=\"terug\" value=\"(?<value>[^\"]*)\"").Groups["value"].Value;
 
         var response = await TemporaryHost.Submit(browser, parts, parts,
-            ("seen", ""), ("do", "save"), ("terug", back), ("Lines", $"{line}"), ($"Amounts[{line}]", "20,00"));
+            [("seen", ""), ("do", "save"), ("terug", back), ("Lines", $"{line}"), ($"Amounts[{line}]", "20,00"),
+                .. every ? new[] { ("Every", "true") } : []]);
         var redirected = await browser.GetAsync(response.Headers.Location);
         return (redirected, await Read(await Follow(browser, redirected)));
     }
