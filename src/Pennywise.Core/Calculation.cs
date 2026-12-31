@@ -23,40 +23,25 @@ public sealed record Calculation(IReadOnlyList<CalcRow> Rows, IReadOnlyDictionar
     public string Type => "calculation";
     public int Version => 1;
 
-    public IReadOnlyList<string?> Missing
-    {
-        get
-        {
-            var missing = new List<string?>(Rows.Count);
-            var incompleteBlocks = new HashSet<string>();
-            foreach (var row in Rows)
-            {
-                var what = row.Kind == CalcKind.Percent && incompleteBlocks.Contains(row.Block)
-                    ? "a row above"
-                    : MissingIn(row);
-                if (what is not null)
-                {
-                    incompleteBlocks.Add(row.Block);
-                }
+    public IReadOnlyList<string?> Missing => Rows.Select(MissingIn).ToList();
 
-                missing.Add(what);
-            }
-
-            return missing;
-        }
-    }
+    public Calculation WithoutIncompleteRows() =>
+        this with { Rows = Rows.Where(row => MissingIn(row) is null).ToList() };
 
     public IReadOnlyList<decimal?> Results(int year)
     {
-        var missing = Missing;
         var results = new List<decimal?>(Rows.Count);
         var blockSums = new Dictionary<string, decimal>();
-        for (var index = 0; index < Rows.Count; index++)
+        foreach (var row in Rows)
         {
-            var row = Rows[index];
-            var above = blockSums.GetValueOrDefault(row.Block);
-            decimal? result = missing[index] is null ? Result(row, above, year) : null;
-            blockSums[row.Block] = above + (result ?? 0m);
+            var countedAbove = blockSums.TryGetValue(row.Block, out var above);
+            var counts = !IsEmpty(row) && MissingIn(row) is null && (row.Kind != CalcKind.Percent || countedAbove);
+            decimal? result = counts ? Result(row, above, year) : null;
+            if (result is { } counted)
+            {
+                blockSums[row.Block] = above + counted;
+            }
+
             results.Add(result);
         }
 
@@ -69,8 +54,9 @@ public sealed record Calculation(IReadOnlyList<CalcRow> Rows, IReadOnlyDictionar
         ? Sum(year) * rhythm.Months / 12
         : Sum(year) * 7 * rhythm.Weeks / 365.25m);
 
-    private decimal Sum(int year) => Results(year).Sum(result =>
-        result ?? throw new InvalidOperationException("A calculation with a missing number has no total."));
+    private decimal Sum(int year) => Missing.All(what => what is null)
+        ? Results(year).Sum(result => result ?? 0m)
+        : throw new InvalidOperationException("A calculation with a missing number has no total.");
 
     private decimal Result(CalcRow row, decimal above, int year) => row.Kind switch
     {
@@ -83,8 +69,15 @@ public sealed record Calculation(IReadOnlyList<CalcRow> Rows, IReadOnlyDictionar
         _ => throw new ArgumentOutOfRangeException(nameof(row), row.Kind, "Unknown kind of row."),
     };
 
+    private static bool IsEmpty(CalcRow row) => row is { Price: null, Quantity: null, PerUnit: null };
+
     private string? MissingIn(CalcRow row)
     {
+        if (IsEmpty(row))
+        {
+            return null;
+        }
+
         if (row.Price is null)
         {
             return "the price";

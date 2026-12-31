@@ -22,9 +22,10 @@ const shares = Object.entries(page.shared).map(([name, value]) => element({ valu
 const subs = [...new Set(page.rows.map(row => row.block))].map(block => element({ dataset: { sub: block } }));
 const date = element({ value: page.from });
 const form = element({ dataset: { year: page.from.slice(0, 4) } });
-const year = element(), month = element(), calculate = element(), state = element({ hidden: true });
+const year = element(), month = element(), incomplete = element({ hidden: true }), calculate = element(), state = element({ hidden: true });
 const single = {
   'form[data-calc]': form, 'input[name=From]': date, '[data-year-total]': year, '[data-month-total]': month,
+  '[data-incomplete]': incomplete,
   '[data-calculate]': calculate, '[data-state]': state,
 };
 const many = { '[data-row]': rows, '[data-shared-name]': shares, '[data-sub]': subs };
@@ -47,4 +48,4 @@ for (const [index, price] of page.typed ?? []) {
   rows[index].querySelector('[data-f=price]').value = price;
   form.listeners.input({ target: element({ name: 'Rows[0].Price' }) });
 }
-process.stdout.write(JSON.stringify({ opened, typed: shown(), calculateHidden: calculate.hidden, unsaved: !state.hidden }));
+process.stdout.write(JSON.stringify({ opened, typed: shown(), calculateHidden: calculate.hidden, unsaved: !state.hidden, incomplete: incomplete.hidden ? '' : incomplete.textContent }));

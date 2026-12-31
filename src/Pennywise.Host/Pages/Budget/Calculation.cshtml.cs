@@ -34,6 +34,7 @@ public sealed class CalculationModel(
     public string? Unfollowed { get; private set; }
     public bool Unsaved { get; private set; }
     public bool Marked { get; private set; }
+    public string? Focus { get; private set; }
     public string? Opened { get; private set; }
     public int Year { get; private set; }
     public decimal? Now { get; private set; }
@@ -99,8 +100,8 @@ public sealed class CalculationModel(
             case "down":
                 Move(at, 1);
                 break;
-            case "remove" when at >= 0 && at < form.Rows.Count:
-                form.Rows.RemoveAt(at);
+            case "out" or "back" when at >= 0 && at < form.Rows.Count:
+                form.Rows[at].Out = what == "out";
                 break;
             case "add":
                 Add();
@@ -108,7 +109,7 @@ public sealed class CalculationModel(
         }
 
         form.TidyShared();
-        Marked = what is "use" or "calculate";
+        Marked = what == "use";
         Work();
         return what == "use" ? Use() : Page();
     }
@@ -125,6 +126,8 @@ public sealed class CalculationModel(
 
     public string? ResultWords(int index)
     {
+        if (!IsIncomplete(index))
+            return null;
         if (Read!.Wrong.Any(wrong => wrong.Row == index)
             || (Form!.Rows[index].Shared is { } name && Read.WrongShared.Contains(name)))
             return "not a number";
@@ -132,22 +135,27 @@ public sealed class CalculationModel(
         var row = Read.Calculation.Rows[index];
         return Read.Calculation.Missing[index] switch
         {
-            null => null,
             "the price" => "no price",
             "how much" => "no amount",
             "how long it lasts" => "no lifetime",
             "how far one unit of fuel goes" => $"no {row.Unit} per litre",
-            "a row above" => "row above",
-            var shared => $"no {shared.ToLowerInvariant()}",
+            var shared => $"no {shared!.ToLowerInvariant()}",
         };
     }
 
+    public int Incomplete => Form!.Rows.Select((_, index) => index).Count(IsIncomplete);
+
+    public static string IncompleteWords(int rows) => rows == 1 ? "1 row is not complete" : $"{rows} rows are not complete";
+
+    private bool IsIncomplete(int index) =>
+        Read!.Wrong.Any(wrong => wrong.Row == index) || Read.Calculation.Missing[index] is not null;
+
     public bool Mark(int index, string field)
     {
+        if (!Marked || !IsIncomplete(index))
+            return false;
         if (Read!.Wrong.Contains((index, field)))
             return true;
-        if (!Marked)
-            return false;
 
         var row = Read.Calculation.Rows[index];
         return field switch
@@ -158,16 +166,58 @@ public sealed class CalculationModel(
         };
     }
 
-    public bool MarkShared(SharedInput shared) =>
-        Read!.WrongShared.Contains(shared.Name!) || (Marked && !Read.Calculation.Shared.ContainsKey(shared.Name!));
+    public bool MarkShared(SharedInput shared) => Marked && NeedsShared(shared.Name!);
+
+    private bool NeedsShared(string name) =>
+        Read!.WrongShared.Contains(name) || Read.Calculation.Missing.Contains(name);
 
     public decimal? Subtotal(string block)
     {
         var results = Form!.Rows.Select((row, index) => (row, index))
             .Where(pair => pair.row.Block == block)
             .Select(pair => Sum!.Results[pair.index])
+            .OfType<decimal>()
             .ToList();
-        return results.Any(result => result is null) ? null : results.Sum();
+        return results.Count == 0 ? null : results.Sum();
+    }
+
+    private string? FirstMissing()
+    {
+        var form = Form!;
+        for (var number = 0; number < form.Shared.Count; number++)
+        {
+            if (NeedsShared(form.Shared[number].Name!))
+                return $"Shared[{number}].Value";
+        }
+
+        for (var index = 0; index < form.Rows.Count; index++)
+        {
+            if (form.Rows[index].Out)
+                continue;
+            if (string.IsNullOrWhiteSpace(form.Rows[index].Name))
+                return $"Rows[{index}].Name";
+            if (Fields(index).FirstOrDefault(field => Mark(index, field)) is { } missing)
+                return $"Rows[{index}].{missing}";
+        }
+
+        if (Sum!.PerYear is not null)
+            return null;
+        if (form.Shared.Count > 0 && Read!.Kept.Rows.Any(row => row.SharedName == form.Shared[0].Name))
+            return "Shared[0].Value";
+
+        var first = form.Rows.FindIndex(row => !row.Out);
+        return first < 0 ? null : $"Rows[{first}].{Fields(first).First()}";
+    }
+
+    private IEnumerable<string> Fields(int index)
+    {
+        var row = Form!.Rows[index];
+        var kind = row.Read();
+        if (kind is CalcKind.Usage or CalcKind.Distance or CalcKind.Wear && row.Shared is null)
+            yield return "Quantity";
+        if (kind is CalcKind.Distance or CalcKind.Wear)
+            yield return "PerUnit";
+        yield return "Price";
     }
 
     private void Work()
@@ -178,11 +228,11 @@ public sealed class CalculationModel(
         {
             var calculation = Read.Calculation;
             var results = calculation.Results(Year);
-            var complete = results.Count > 0 && Read.Wrong.Count == 0 && Read.WrongShared.Count == 0
-                && results.All(result => result is not null);
+            var any = results.Any(result => result is not null);
+            var complete = calculation.WithoutIncompleteRows();
             Sum = new Totals(results,
-                complete ? calculation.PerYear(Year) : null,
-                complete ? calculation.For(Rhythm.Monthly, Year) : null);
+                any ? complete.PerYear(Year) : null,
+                any ? complete.For(Rhythm.Monthly, Year) : null);
         }
         catch (OverflowException)
         {
@@ -194,42 +244,53 @@ public sealed class CalculationModel(
     private IActionResult Use()
     {
         var form = Form!;
-        var calculation = Read!.Calculation;
-        var missing = calculation.Missing;
+        var calculation = Read!.Kept;
+        var missing = Read.Calculation.Missing;
         for (var index = 0; index < form.Rows.Count; index++)
         {
-            var row = calculation.Rows[index];
+            var row = Read.Calculation.Rows[index];
             var label = $"{row.Block}, {row.Name}";
+            if (form.Rows[index].Out)
+                continue;
             if (string.IsNullOrWhiteSpace(row.Name))
                 Errors.Add($"Give each row of {row.Block} a name.");
             if (Read.Wrong.Any(wrong => wrong.Row == index))
                 Errors.Add($"{label}: this is not a number. Type for example 1.234,50 or 0,12345.");
-            else if (missing[index] is { } what && what != "a row above" && what != row.SharedName)
+            else if (missing[index] is { } what && what != row.SharedName)
                 Errors.Add($"{label}: {what} is missing.");
         }
 
-        foreach (var shared in form.Shared)
+        foreach (var shared in form.Shared.Where(shared => NeedsShared(shared.Name!)))
         {
-            if (Read.WrongShared.Contains(shared.Name!))
-                Errors.Add($"{shared.Name}: this is not a number.");
-            else if (!calculation.Shared.ContainsKey(shared.Name!))
-                Errors.Add($"{shared.Name} is missing.");
+            Errors.Add(Read.WrongShared.Contains(shared.Name!)
+                ? $"{shared.Name}: this is not a number."
+                : $"{shared.Name} is missing.");
         }
 
-        if (form.Rows.Count == 0)
+        if (calculation.Rows.Count == 0)
             Errors.Add("Add a row first.");
+        else if (Errors.Count == 0 && Sum!.PerYear is null)
+            Errors.Add("Nothing is filled in yet. Type a price at each row that you have, and how much where " +
+                "the row asks for it. The other rows can stay empty.");
+        Focus = Errors.Count > 0 ? FirstMissing() : null;
 
         var from = Date(form.From, "From", new Dictionary<string, string>());
+        string? wrongDate = null;
         if (from == default)
-            Errors.Add("Counts from: enter a valid date.");
+            wrongDate = "Counts from: enter a valid date.";
         else if (from < Line.Start)
-            Errors.Add($"The line starts on {Dutch.Date(Line.Start.Value)}. Choose that date or a later one.");
+            wrongDate = $"The line starts on {Dutch.Date(Line.Start.Value)}. Choose that date or a later one.";
         else if (from >= Line.StoppedFrom)
-            Errors.Add($"The line stops on {Dutch.Date(Line.StoppedFrom.Value)}. A new amount must start earlier.");
+            wrongDate = $"The line stops on {Dutch.Date(Line.StoppedFrom.Value)}. A new amount must start earlier.";
+        if (wrongDate is not null)
+        {
+            Errors.Add(wrongDate);
+            Focus ??= "From";
+        }
 
         if (Errors.Count == 0 && Sum!.PerYear is < 0)
             Errors.Add("The total is below zero. A line cannot have an amount below zero.");
-        if (Errors.Count == 0 && Sum!.PerYear is null or >= Most)
+        if (Errors.Count == 0 && Sum!.PerYear >= Most)
             Errors.Add("These numbers are too large to add up.");
         if (Errors.Count > 0)
             return Page();
@@ -289,7 +350,7 @@ public sealed class CalculationModel(
 
         for (var other = index + step; other >= 0 && other < rows.Count; other += step)
         {
-            if (rows[other].Block == rows[index].Block)
+            if (rows[other].Block == rows[index].Block && !rows[other].Out)
                 return other;
         }
 

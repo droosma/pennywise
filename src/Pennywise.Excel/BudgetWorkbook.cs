@@ -197,7 +197,7 @@ public static class BudgetWorkbook
                 CalcKind.PerMonth => $"D{row}*12",
                 CalcKind.PerYear => $"D{row}",
                 CalcKind.Usage => $"E{row}*D{row}",
-                CalcKind.Distance or CalcKind.Wear => $"E{row}*D{row}/G{row}",
+                CalcKind.Distance or CalcKind.Wear => $"IF(G{row}>0,E{row}*D{row}/G{row},0)",
                 CalcKind.Percent => $"({(above.Count == 0 ? "0" : string.Join('+', above))})*D{row}/100",
                 _ => throw new ArgumentOutOfRangeException(nameof(calculation), part.Kind, "Unknown kind of row."),
             };

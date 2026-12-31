@@ -13,6 +13,7 @@ public sealed class CalcRowInput
     public string? Price { get; set; }
     public string? Quantity { get; set; }
     public string? PerUnit { get; set; }
+    public bool Out { get; set; }
 
     public CalcKind Read() => Enum.TryParse<CalcKind>(Kind, out var kind) && Enum.IsDefined(kind)
         ? kind
@@ -64,8 +65,8 @@ public sealed class CalcForm
     private static string? Text(decimal? number) => number is { } value ? Dutch.Number(value) : null;
 }
 
-public sealed record ReadCalculation(Calculation Calculation, IReadOnlySet<(int Row, string Field)> Wrong,
-    IReadOnlySet<string> WrongShared)
+public sealed record ReadCalculation(Calculation Calculation, Calculation Kept,
+    IReadOnlySet<(int Row, string Field)> Wrong, IReadOnlySet<string> WrongShared)
 {
     public static ReadCalculation Of(CalcForm form)
     {
@@ -93,6 +94,10 @@ public sealed record ReadCalculation(Calculation Calculation, IReadOnlySet<(int 
             }
 
             var kind = input.Read();
+            if (input.Out)
+                return new CalcRow(input.Block ?? "", input.Name ?? "", input.Note, kind, null, null, input.Unit, null,
+                    input.Shared);
+
             var counted = kind is CalcKind.Usage or CalcKind.Distance or CalcKind.Wear;
             return new CalcRow(input.Block ?? "", input.Name ?? "", input.Note, kind,
                 Read(input.Price, "Price", true),
@@ -102,7 +107,11 @@ public sealed record ReadCalculation(Calculation Calculation, IReadOnlySet<(int 
                 input.Shared);
         }).ToList();
 
-        return new ReadCalculation(new Calculation(rows, shared), wrong, wrongShared);
+        var kept = rows.Where((_, index) => !form.Rows[index].Out).ToList();
+        var used = kept.Select(row => row.SharedName).OfType<string>().ToHashSet();
+        wrongShared.IntersectWith(used);
+        return new ReadCalculation(new Calculation(rows, shared),
+            new Calculation(kept, shared.Where(pair => used.Contains(pair.Key)).ToDictionary()), wrong, wrongShared);
     }
 
     private static bool Number(string? text, bool canBeBelowZero, out decimal? number)

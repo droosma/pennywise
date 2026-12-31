@@ -107,15 +107,31 @@ public class CalculationTests
     [InlineData(CalcKind.Distance, 5000, null, "how far one unit of fuel goes")]
     [InlineData(CalcKind.Wear, 5000, 0, "how long it lasts")]
     [InlineData(CalcKind.Usage, null, null, "how much")]
-    public void A_row_with_a_missing_number_says_what_is_missing_and_there_is_no_total(
+    public void A_row_filled_in_half_says_what_is_missing_and_stops_the_calculation_from_being_used(
         CalcKind kind, int? quantity, int? perUnit, string missing)
     {
         var calculation = Of(Row(CalcKind.PerYear, 60m), Row(kind, 2m, quantity, perUnit), Row(CalcKind.Percent, 9m));
 
-        Assert.Equal([null, missing, "a row above"], calculation.Missing);
-        Assert.Equal([60m, null, null], calculation.Results(2027));
+        Assert.Equal([null, missing, null], calculation.Missing);
+        Assert.Equal([60m, null, 5.40m], calculation.Results(2027));
+        Assert.Equal(65.40m, calculation.WithoutIncompleteRows().PerYear(2027));
         Assert.Throws<InvalidOperationException>(() => calculation.PerYear(2027));
         Assert.Throws<InvalidOperationException>(() => calculation.For(Rhythm.Monthly, 2027));
+    }
+
+    [Fact]
+    public void A_row_without_a_typed_number_does_not_count_and_is_not_missing()
+    {
+        var calculation = Of(
+            Row(CalcKind.PerYear, 60m),
+            new CalcRow("Costs", "Panels", null, CalcKind.Usage, null, null, "kWh", null, null),
+            new CalcRow("Costs", "Tyres", null, CalcKind.Wear, null, null, "km", null, Kilometres),
+            Row(CalcKind.Percent, 10m),
+            new CalcRow("Other", "Tax", null, CalcKind.Percent, 9m, null, null, null, null));
+
+        Assert.All(calculation.Missing, Assert.Null);
+        Assert.Equal([60m, null, null, 6m, null], calculation.Results(2027));
+        Assert.Equal(66m, calculation.PerYear(2027));
     }
 
     [Fact]

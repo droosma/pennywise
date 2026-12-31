@@ -67,7 +67,7 @@
 @if (form is not null)
 {
     var typedRow = new[] { form.New.Name, form.New.Block, form.New.Unit }.Any(text => !string.IsNullOrWhiteSpace(text));
-<form id="calc" method="post" action="@action" data-calc data-year="@Model.Year">
+<form id="calc" method="post" action="@action" data-calc data-year="@Model.Year" data-refused="@(Model.Marked ? "true" : null)">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
 <p class="calculate"><button class="plain" name="Do" value="calculate" data-calculate>Calculate</button></p>
@@ -75,7 +75,14 @@
 {
     var shared = form.Shared[number];
 <input type="hidden" name="Shared[@number].Name" value="@shared.Name">
-<label class="shared">@shared.Name<input class="n" name="Shared[@number].Value" inputmode="decimal" autocomplete="off" value="@shared.Value" data-shared-name="@shared.Name" aria-invalid="@(Model.MarkShared(shared) ? "true" : null)"></label>
+if (form.Rows.Any(row => row.Shared == shared.Name && !row.Out))
+{
+<label class="shared">@shared.Name<input class="n" name="Shared[@number].Value" inputmode="decimal" autocomplete="off" value="@shared.Value" data-shared-name="@shared.Name" aria-invalid="@(Model.MarkShared(shared) ? "true" : null)" autofocus="@(Model.Focus == $"Shared[{number}].Value")"></label>
+}
+else
+{
+<input type="hidden" name="Shared[@number].Value" value="@shared.Value">
+}
 }
 @foreach (var block in form.Rows.Select((row, index) => (Row: row, Index: index)).GroupBy(pair => pair.Row.Block))
 {
@@ -85,37 +92,55 @@
 {
     var kind = row.Read();
     var name = row.Name ?? "";
+if (row.Out)
+{
+<div class="r">
+<input type="hidden" name="Rows[@index].Block" value="@row.Block">
+<input type="hidden" name="Rows[@index].Name" value="@name">
+<input type="hidden" name="Rows[@index].Note" value="@row.Note">
+<input type="hidden" name="Rows[@index].Kind" value="@kind">
+<input type="hidden" name="Rows[@index].Unit" value="@row.Unit">
+<input type="hidden" name="Rows[@index].Shared" value="@row.Shared">
+<input type="hidden" name="Rows[@index].Quantity" value="@row.Quantity">
+<input type="hidden" name="Rows[@index].PerUnit" value="@row.PerUnit">
+<input type="hidden" name="Rows[@index].Price" value="@row.Price">
+<input type="hidden" name="Rows[@index].Out" value="true">
+<span class="name muted">@name taken out</span>
+<button class="plain undo" name="Do" value="back:@index" aria-label="Undo, put @name back">Undo</button>
+</div>
+    continue;
+}
 <div class="r" data-row data-kind="@kind" data-block="@row.Block" data-shared="@row.Shared" data-unit="@row.Unit">
 <input type="hidden" name="Rows[@index].Block" value="@row.Block">
 <input type="hidden" name="Rows[@index].Note" value="@row.Note">
 <input type="hidden" name="Rows[@index].Kind" value="@kind">
 <input type="hidden" name="Rows[@index].Unit" value="@row.Unit">
 <input type="hidden" name="Rows[@index].Shared" value="@row.Shared">
-<details class="name">
+<details class="name" open="@(Model.Focus == $"Rows[{index}].Name")">
 <summary><span data-title>@name</span>@if (row.Note is not null)
 {
 <small>@row.Note</small>
 }</summary>
-<label>Name<input name="Rows[@index].Name" value="@name" maxlength="100" autocomplete="off" data-name></label>
+<label>Name<input name="Rows[@index].Name" value="@name" maxlength="100" autocomplete="off" data-name autofocus="@(Model.Focus == $"Rows[{index}].Name")"></label>
 <div class="tools">
 <button class="plain" name="Do" value="up:@index" disabled="@(!Model.CanMove(index, -1))">Move up</button>
 <button class="plain" name="Do" value="down:@index" disabled="@(!Model.CanMove(index, 1))">Move down</button>
-<button class="plain" name="Do" value="remove:@index">Take away</button>
+<button class="plain" name="Do" value="out:@index">Take out</button>
 </div>
 </details>
 @switch (kind)
 {
     case CalcKind.Usage:
-<label class="field"><input class="n" name="Rows[@index].Quantity" inputmode="decimal" autocomplete="off" value="@row.Quantity" data-f="quantity" aria-label="@name, how much" aria-invalid="@(Model.Mark(index, "Quantity") ? "true" : null)"> @row.Unit</label>
+<label class="field"><input class="n" name="Rows[@index].Quantity" inputmode="decimal" autocomplete="off" value="@row.Quantity" data-f="quantity" aria-label="@name, how much" aria-invalid="@(Model.Mark(index, "Quantity") ? "true" : null)" autofocus="@(Model.Focus == $"Rows[{index}].Quantity")"> @row.Unit</label>
         break;
     case CalcKind.Distance:
     case CalcKind.Wear:
 <span class="fields">
 @if (row.Shared is null)
 {
-<label class="field"><input class="n" name="Rows[@index].Quantity" inputmode="decimal" autocomplete="off" value="@row.Quantity" data-f="quantity" aria-label="@name, how much" aria-invalid="@(Model.Mark(index, "Quantity") ? "true" : null)"> @row.Unit</label>
+<label class="field"><input class="n" name="Rows[@index].Quantity" inputmode="decimal" autocomplete="off" value="@row.Quantity" data-f="quantity" aria-label="@name, how much" aria-invalid="@(Model.Mark(index, "Quantity") ? "true" : null)" autofocus="@(Model.Focus == $"Rows[{index}].Quantity")"> @row.Unit</label>
 }
-<label class="field"><input class="n" name="Rows[@index].PerUnit" inputmode="decimal" autocomplete="off" value="@row.PerUnit" data-f="per" aria-label="@name, @(kind == CalcKind.Wear ? "how long it lasts" : "how far one unit of fuel goes")" aria-invalid="@(Model.Mark(index, "PerUnit") ? "true" : null)"> @(kind == CalcKind.Wear ? $"{row.Unit} it lasts" : $"{row.Unit} per litre")</label>
+<label class="field"><input class="n" name="Rows[@index].PerUnit" inputmode="decimal" autocomplete="off" value="@row.PerUnit" data-f="per" aria-label="@name, @(kind == CalcKind.Wear ? "how long it lasts" : "how far one unit of fuel goes")" aria-invalid="@(Model.Mark(index, "PerUnit") ? "true" : null)" autofocus="@(Model.Focus == $"Rows[{index}].PerUnit")"> @(kind == CalcKind.Wear ? $"{row.Unit} it lasts" : $"{row.Unit} per litre")</label>
 </span>
         break;
     case CalcKind.Percent:
@@ -125,7 +150,7 @@
 <span class="same">@CalculationModel.WordsOf(kind)</span>
         break;
 }
-<label class="field"><input class="n" name="Rows[@index].Price" inputmode="text" autocomplete="off" value="@row.Price" data-f="price" aria-label="@name, price" aria-invalid="@(Model.Mark(index, "Price") ? "true" : null)"> @(kind switch
+<label class="field"><input class="n" name="Rows[@index].Price" inputmode="text" autocomplete="off" value="@row.Price" data-f="price" aria-label="@name, price" aria-invalid="@(Model.Mark(index, "Price") ? "true" : null)" autofocus="@(Model.Focus == $"Rows[{index}].Price")"> @(kind switch
 {
     CalcKind.PerDay => "per day",
     CalcKind.PerMonth => "per month",
@@ -137,7 +162,7 @@
 })</label>
 <span class="n" data-result>@if (Model.ResultWords(index) is { } words)
 {
-<span class="short">@words</span>
+<span class="@(Model.Marked ? "short" : "muted")">@words</span>
 }
 else if (Model.Sum!.Results[index] is { } result)
 {
@@ -145,7 +170,7 @@ else if (Model.Sum!.Results[index] is { } result)
 }
 else
 {
-<text>–</text>
+<span class="muted">–</span>
 }</span>
 </div>
 }
@@ -215,6 +240,7 @@ else if (entry.Changes.Count == 0)
 {
 <div class="savebar"><div class="wrap">
 <p><span class="state" data-state hidden="@(!Model.Unsaved)">Not saved</span> <strong><span data-year-total>@Total(Model.Sum!.PerYear)</span> per year, <span data-month-total>@Total(Model.Sum.PerMonth)</span> per month</strong><br>
+<span class="muted incomplete" data-incomplete hidden="@(Model.Incomplete == 0)">@CalculationModel.IncompleteWords(Model.Incomplete)</span>
 <span class="muted"><a href="/budget/regel/@line.Id">In the budget now</a>: @if (Model.Now is { } now)
 {
 @Dutch.Amount(now)
@@ -225,7 +251,7 @@ else
 <text>nothing</text>
 }</span></p>
 <div class="tools">
-<label class="muted">Counts from <input type="date" name="From" value="@form.From" form="calc"></label>
+<label class="muted">Counts from <input type="date" name="From" value="@form.From" form="calc" autofocus="@(Model.Focus == "From")"></label>
 <button name="Do" value="use" form="calc">Use in the budget</button>
 </div>
 </div></div>
