@@ -594,5 +594,5 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 
 /* What the bank says: the original text of a payment */
 .bank p, .bank dd { margin: 0 0 4px; font-size: .875rem; overflow-wrap: anywhere; white-space: pre-wrap; }
-.bank dl { margin: 0; }
+.bank dl { display: block; margin: 0; }
 .bank dt { font-size: .75rem; color: var(--muted); }

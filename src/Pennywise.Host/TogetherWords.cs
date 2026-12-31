@@ -17,6 +17,8 @@ public sealed class TogetherWords(IReadOnlyList<Account> own, Naming naming)
             ?? naming.Of(payment.Transaction).Title;
     }
 
+    public string Line(StoredTransaction payment) => naming.Of(payment.Transaction).Line;
+
     public string Sentence(Together together)
     {
         var payments = Payments(together);
