@@ -38,6 +38,9 @@ public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed
 
 public sealed class TransactionStore(Database database)
 {
+    private const string WasUnplaced = "unplaced";
+    private const string WasWithoutAccount = "no-account";
+
     public event Action? Written;
 
     public IReadOnlyList<Account> Accounts()
@@ -294,6 +297,14 @@ public sealed class TransactionStore(Database database)
                     return null;
             }
 
+            var was = moved.Transfers.ToDictionary(
+                transfer => transfer.Payment.Id,
+                transfer => TransferWas(connection, transaction, transfer.Payment.Id)
+                    ?? (placement is null ? null
+                        : before[transfer.Payment.Id] is [] ? WasUnplaced
+                        : before[transfer.Payment.Id].Any(IsBare) ? WasWithoutAccount
+                        : null));
+
             if (placement is not null)
             {
                 foreach (var (transfer, account) in moved.Transfers)
@@ -314,9 +325,10 @@ public sealed class TransactionStore(Database database)
 
             foreach (var (transfer, account) in moved.Transfers)
                 Insert(connection, transaction,
-                    "INSERT INTO paid_with(transaction_id, transfer_id, account_id, user_id, answered_at) " +
-                    "VALUES ($id, $transfer, $account, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
-                    ("$id", id), ("$transfer", transfer.Id), ("$account", account), ("$user", userId));
+                    "INSERT INTO paid_with(transaction_id, transfer_id, account_id, user_id, answered_at, transfer_was) " +
+                    "VALUES ($id, $transfer, $account, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), $was)",
+                    ("$id", id), ("$transfer", transfer.Id), ("$account", account), ("$user", userId),
+                    ("$was", was[transfer.Id]));
 
             var made = rule is null ? null : Replace(connection, transaction, rule, userId);
             return new SaidFor(id, ids
@@ -329,12 +341,30 @@ public sealed class TransactionStore(Database database)
         if (said.Changed.Any(one => !Parts(connection, transaction, one.Id)[one.Id].SequenceEqual(one.After)))
             return false;
 
+        var transfers = said.Changed.Where(one => one.Id != said.PaymentId)
+            .Select(one => (one.Id, Was: TransferWas(connection, transaction, one.Id)))
+            .ToList();
         Execute(connection, transaction, "DELETE FROM paid_with WHERE transaction_id = $id", ("$id", said.PaymentId));
-        foreach (var one in said.Changed.Where(one => !one.Before.SequenceEqual(one.After)))
+        foreach (var one in said.Changed.Where(one => one.Id == said.PaymentId && !one.Before.SequenceEqual(one.After)))
         {
             Unplace(connection, transaction, one.Id);
             foreach (var part in one.Before)
                 Keep(connection, transaction, one.Id, part);
+        }
+
+        foreach (var (id, was) in transfers)
+        {
+            using var others = Command(connection, transaction,
+                "SELECT count(*) FROM paid_with WHERE transfer_id = $id", ("$id", id));
+            if ((long)others.ExecuteScalar()! > 0)
+                continue;
+
+            if (was == WasUnplaced)
+                Unplace(connection, transaction, id);
+            else if (was == WasWithoutAccount)
+                Execute(connection, transaction,
+                    "UPDATE allocation SET other_account_id = NULL " +
+                    "WHERE transaction_id = $id AND settlement_id IS NOT NULL", ("$id", id));
         }
 
         if (said.Rule is not null)
@@ -342,6 +372,16 @@ public sealed class TransactionStore(Database database)
 
         return true;
     });
+
+    private static bool IsBare(PlacedPart part) =>
+        part is { LineId: null, Reason: null, OtherAccountId: null, DepositPerson: null };
+
+    private static string? TransferWas(SqliteConnection connection, SqliteTransaction transaction, long transferId)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT max(transfer_was) FROM paid_with WHERE transfer_id = $id", ("$id", transferId));
+        return command.ExecuteScalar() as string;
+    }
 
     public int? Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) => Write<int?>((connection, transaction) =>
     {

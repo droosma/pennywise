@@ -130,7 +130,7 @@ If you answered such a pair before, with `Yes`, the page asks once more under `W
 
 Money from the savings account for bills that pays a bill works as before: the bill is an ordinary question.
 
-A payment of one of these groups is not a question until you answer the group. When you open it as a question, the group is on top with `Yes` and `No`.
+A payment of one of these groups is not a question until you answer the group. When you open a payment of a group with `Yes` and `No` as a question, the group is on top with both buttons. When you open a payment under `Moved between your accounts` as a question, the page only says that the money moved between your accounts, with a link to this page (`/transacties/samen`).
 
 Bills that were paid with money from the savings account for bills are one closed line at the end. They need no answer.
 
