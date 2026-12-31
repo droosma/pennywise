@@ -43,6 +43,26 @@ public sealed class ThroughJointPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_form_for_a_new_line_has_the_tick_and_a_second_send_with_another_tick_is_refused()
+    {
+        var browser = await SignedIn();
+        Sample(through: false);
+        (string, string)[] typed =
+        [
+            ("Amount", "10"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"), ("Kind", "Bill"),
+            ("Owner", "Sam"), ("Group", "Insurance"), ("Name", "Glasses"), ("Seen", "0"),
+        ];
+
+        Assert.Contains("name=\"ThroughJoint\"", await Get(browser, "/budget/regel"));
+        await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel", typed);
+        var again = await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel", [.. typed, ("ThroughJoint", "true")]);
+        var page = WebUtility.HtmlDecode(await again.Content.ReadAsStringAsync());
+
+        Assert.Contains("Glasses is already in Insurance.", page);
+        Assert.False(Assert.Single(Budget.Lines(), line => line.Name == "Glasses").ThroughJoint);
+    }
+
+    [Fact]
     public async Task A_new_joint_line_with_the_tick_is_refused_with_the_reason()
     {
         var browser = await SignedIn();
