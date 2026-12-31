@@ -68,7 +68,11 @@
         };
 <li class="pair done" id="q@(item.Key)" tabindex="-1">
 @{ Problem(item); }
-@if (meaning is null)
+@if (item.Outcome is ProposalOutcome.Divided divided)
+{
+<p role="status"><span aria-hidden="true">✓</span> @string.Join(' ', divided.Lines)</p>
+}
+else if (meaning is null)
 {
 <p role="status"><bdi>@who</bdi>: @(Model.Placed(item) ? "answered already. Nothing is changed." : "not proposed any more. Nothing is changed.")</p>
 }
@@ -137,7 +141,7 @@ else
 <button class="plain" name="answer" value="yes">Yes</button>
 <button class="plain" name="answer" value="no">No</button>
 </form>
-<a class="button plain" href="@Model.Question(approval)">Something else</a>
+<a class="button plain" href="@Model.Question(approval)" aria-label="Something else for @read.Title">Something else</a>
 </div>
 </li>
     }

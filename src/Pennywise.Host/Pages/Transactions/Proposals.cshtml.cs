@@ -49,7 +49,7 @@ public sealed class ProposalsModel(
     public string Question(Approval approval) =>
         $"/transacties/vragen?vraag={approval.Question.Latest.Id}&terug={Uri.EscapeDataString($"{Here}?bezoek={VisitKey}")}";
 
-    public void OnGet(string? bezoek, string? melding, string? fout)
+    public void OnGet(string? bezoek, string? melding, string? fout, long? verdeeld)
     {
         if (fout == "verlopen")
             Message = "The page had expired. Nothing is saved. Try again.";
@@ -64,6 +64,13 @@ public sealed class ProposalsModel(
                     && visit.Items.FirstOrDefault(item => item.Key == saved.Question) is { } item)
                 {
                     item.Outcome = new ProposalOutcome.Else(melding!);
+                }
+
+                if (notices.Find(melding) is { } divided && verdeeld is { } bill && placed.Contains(bill)
+                    && visit.Items.FirstOrDefault(item => item.Outcome is null
+                        && item.Shown.Question.Payments.Any(payment => payment.Id == bill)) is { } billed)
+                {
+                    billed.Outcome = new ProposalOutcome.Divided(melding!, divided.Lines);
                 }
 
                 foreach (var listed in visit.Items)
@@ -136,7 +143,7 @@ public sealed class ProposalsModel(
         lock (found)
         {
             if (found.Items.FirstOrDefault(item => item.Outcome?.Id == answer) is not { } given)
-                return Old();
+                return Redirect($"{Here}?bezoek={visit}");
 
             switch (given.Outcome)
             {

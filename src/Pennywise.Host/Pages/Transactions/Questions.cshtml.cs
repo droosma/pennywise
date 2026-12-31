@@ -113,7 +113,7 @@ public sealed class QuestionsModel(
 
         var direct = vraag is { } id ? Direct(id) : null;
         if (_back is not null && direct is null)
-            return Redirect(_back);
+            return Redirect(Notice is not null && vraag is { } divided ? $"{_back}&melding={melding}&verdeeld={divided}" : _back);
 
         var asked = direct
             ?? Questions.FirstOrDefault(question => Notice is not null && Core.Questions.Key(question) == bij)

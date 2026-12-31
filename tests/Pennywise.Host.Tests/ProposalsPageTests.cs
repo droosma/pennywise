@@ -113,6 +113,41 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_second_undo_of_the_same_answer_keeps_the_page_and_its_other_answers()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
+        Propose(1, 95, water);
+        Propose(2, 95, water);
+        var first = await Answer(browser, Ask(await Read(await browser.GetAsync(Page)), "Made Up 1"), "yes");
+        var both = await Answer(browser, Ask(first, "Made Up 2"), "yes");
+        await Undo(browser, both, "Made Up 1");
+
+        var again = await Undo(browser, both, "Made Up 1");
+
+        Assert.DoesNotContain("This page is old.", again);
+        Assert.Contains("aria-label=\"Undo Made Up 2:", again);
+        Assert.Single(Asks(again));
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task Each_something_else_link_names_its_payment()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1), Row("X1", "01-11-2026", "30,00", 2));
+        Propose(1, 95, water);
+        Propose(2, 95, water);
+
+        var listed = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains("aria-label=\"Something else for Made Up 1\"", listed);
+        Assert.Contains("aria-label=\"Something else for Made Up 2\"", listed);
+    }
+
+    [Fact]
     public async Task No_keeps_the_question_and_the_proposal_does_not_come_back_until_undo()
     {
         var browser = await SignedIn();
@@ -183,9 +218,14 @@ public sealed partial class ProposalsPageTests : IDisposable
 
         var response = await TemporaryHost.Submit(browser, parts, parts,
             ("seen", ""), ("do", "save"), ("terug", back), ("Lines", $"{water}"), ($"Amounts[{water}]", "20,00"));
-        var returned = await browser.GetAsync(response.Headers.Location);
+        var redirected = await browser.GetAsync(response.Headers.Location);
+        var returned = await Read(await Follow(browser, redirected));
 
-        Assert.StartsWith($"{Page}?bezoek=", returned.Headers.Location!.OriginalString);
+        Assert.StartsWith($"{Page}?bezoek=", redirected.Headers.Location!.OriginalString);
+        Assert.Contains("✓</span> Saved: Made Up 1 is divided over 1 part.</p>", returned);
+        Assert.DoesNotContain("answered already", returned);
+        Assert.DoesNotContain("not proposed any more", returned);
+        Assert.Empty(Asks(returned));
         Assert.Empty(Store.Unplaced());
     }
 
@@ -632,7 +672,7 @@ public sealed partial class ProposalsPageTests : IDisposable
     [GeneratedRegex("<form method=\"post\"[^>]*>.*?</form>", RegexOptions.Singleline)]
     private static partial Regex UndoForms();
 
-    [GeneratedRegex("<a class=\"button plain\" href=\"(?<href>[^\"]*)\">Something else</a>")]
+    [GeneratedRegex("<a class=\"button plain\" href=\"(?<href>[^\"]*)\"[^>]*>Something else</a>")]
     private static partial Regex Else();
 
     [GeneratedRegex("name=\"terug\" value=\"(?<value>[^\"]*)\"")]
