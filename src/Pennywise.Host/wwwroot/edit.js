@@ -45,6 +45,8 @@
     const count = document.querySelector('[data-count]'), check = document.querySelector('[data-check]');
     const budgets = [...document.querySelectorAll('[data-budget]')];
     const differs = field => cents(field.value) !== BigInt(field.dataset.old);
+    const rejected = new Map(fields.filter(field => field.getAttribute('aria-invalid') === 'true')
+      .map(field => [field, field.value]));
     let unsaved = 0, leaving = false;
     const show = () => {
       const sums = new Map();
@@ -55,7 +57,8 @@
         const sum = sums.get(owner) ?? { before: [0n, 1n], after: [0n, 1n], changed: false };
         const times = BigInt(field.dataset.times), over = BigInt(field.dataset.over), changed = now !== old;
         field.closest('.r').classList.toggle('changed', changed);
-        field.setAttribute('aria-invalid', String(now === null));
+        field.setAttribute('aria-invalid', String(now === null || rejected.get(field) === field.value));
+        if (rejected.has(field) && rejected.get(field) !== field.value) rejected.delete(field);
         sum.before = plus(sum.before, old * times, over);
         sum.after = plus(sum.after, (now ?? old) * times, over);
         sum.changed ||= changed;

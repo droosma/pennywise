@@ -5,9 +5,11 @@ const page = JSON.parse(fs.readFileSync(0, 'utf8'));
 const element = (more = {}) => ({
   hidden: false, textContent: '', attributes: {}, listeners: {},
   setAttribute(name, value) { this.attributes[name] = value; },
+  getAttribute(name) { return this.attributes[name] ?? null; },
   addEventListener(name, listener) { this.listeners[name] = listener; },
   ...more,
 });
+let focused = null, prevented = false;
 const fields = page.fields.map(field => {
   const classes = new Set();
   const button = element({ hidden: true });
@@ -16,7 +18,8 @@ const fields = page.fields.map(field => {
     querySelector: () => button,
   };
   return element({
-    name: field.name, value: field.value, button, classes, offsetParent: {}, focus() {}, closest: () => row,
+    name: field.name, value: field.value, button, classes, offsetParent: field.hidden ? null : {}, closest: () => row,
+    focus() { focused = field.name; }, attributes: field.invalid ? { 'aria-invalid': field.invalid } : {},
     dataset: { old: field.old, times: field.times, over: field.over, owner: field.owner, twin: field.twin },
   });
 });
@@ -55,12 +58,22 @@ const state = () => ({
   check: !check.hidden,
   same: fields.filter(field => !field.button.hidden).map(field => field.name),
   changed: fields.filter(field => field.classes.has('changed')).map(field => field.name),
+  invalid: fields.filter(field => field.attributes['aria-invalid'] === 'true').map(field => field.name),
+  focused,
+  prevented,
   warns: warns(),
 });
 const states = [state()];
 for (const step of page.steps) {
   const field = fields.find(other => other.name === step.name);
-  if (step.press) {
+  focused = null;
+  prevented = false;
+  if (step.name === 'From') {
+    date.value = step.value;
+    form.listeners.change();
+  } else if (step.enter) {
+    form.listeners.keydown({ key: 'Enter', target: field, preventDefault: () => { prevented = true; } });
+  } else if (step.press) {
     field.button.onclick();
   } else {
     field.value = step.value;
