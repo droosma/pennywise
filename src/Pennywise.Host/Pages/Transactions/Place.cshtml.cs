@@ -86,7 +86,7 @@ public sealed class PlaceModel(
             return Missing();
 
         if ((seen ?? "") != Seen)
-            return Stale();
+            return Stale(id);
 
         if (AsksForMoreLines(Question, answer))
             return Page();
@@ -99,7 +99,7 @@ public sealed class PlaceModel(
         if (Store.CorrectAndKeep(_payment, placements[0].Placement, rule, UserId) is not { } correction)
         {
             Load(id, terug);
-            return Stale();
+            return Stale(id);
         }
 
         return Saved(id, target, rule, replaces, previous, correction);
@@ -123,7 +123,10 @@ public sealed class PlaceModel(
             placed.Remove(key!);
         }
 
-        return Redirect($"{Back}{(Back.Contains('?') ? '&' : '?')}melding={notices.Add(new Notice([text]))}");
+        var undone = notices.Add(new Notice([text]));
+        return Redirect(PaymentReturn.IsTimeline(Back)
+            ? PaymentReturn.To(Back, undone, id)
+            : $"{Back}{(Back.Contains('?') ? '&' : '?')}melding={undone}");
     }
 
     protected override IReadOnlyList<(long LineId, decimal Amount)> Suggested(
@@ -195,8 +198,12 @@ public sealed class PlaceModel(
         return Redirect(PaymentReturn.To(Back, key, id));
     }
 
-    private PageResult Stale()
+    private IActionResult Stale(long id)
     {
+        if (PaymentReturn.IsTimeline(Back))
+            return Redirect(PaymentReturn.To(Back, notices.Add(Notice.Refused(
+                ["This payment was answered in the meantime, so nothing is saved. You see how it is placed now."])), id));
+
         Message = Changed;
         ModelState.Clear();
         Active = new Card(Question, Current(), null, [], null);

@@ -1,0 +1,10 @@
+@using Pennywise.Host
+@model Drawing
+@foreach (var path in Model.Paths)
+{
+<g class="tr p@(path.Leg)"><title>@path.Title</title><path d="@path.Data" stroke-width="@path.Width" /></g>
+}
+@foreach (var dot in Model.Dots)
+{
+<circle class="@dot.Class" cx="@dot.X" cy="@dot.Y" r="@dot.Radius" />
+}

@@ -1,0 +1,61 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@model (PaymentRows Rows, ListedPayment Row, Readable Read)
+@{
+    var (_, row, read) = Model;
+    var payment = row.Payment.Transaction;
+    var id = row.Payment.Id;
+}
+<div class="txmore">
+<dl>
+<dt>Bank</dt>
+<dd><details class="behind bank" open><summary>What the bank says</summary><partial name="/Pages/Transactions/_BankText.cshtml" model="payment" /></details></dd>
+@if (row.Payment.Parts.Count > 1)
+{
+<dt>Parts</dt>
+<dd><ul class="parted">
+@foreach (var part in row.Payment.Parts)
+{
+    var line = part.LineId is { } lineId ? Model.Rows.Words.Find(lineId) : null;
+<li><span>@if (line is null)
+{
+@Model.Rows.Words.Belongs(part)
+}
+else
+{
+@if (Model.Rows.Words.Person(line) is { } person)
+{
+<b class="person">@person</b>
+}
+@Model.Rows.Words.Named(line) <small>@line.Group</small>
+}</span><span class="n">@Dutch.Signed(part.Amount)</span></li>
+}
+</ul></dd>
+}
+else if (row.Payment.Parts is [{ LineId: null } only])
+{
+<dt>Counts as</dt>
+<dd>@Model.Rows.Words.Belongs(only)</dd>
+}
+@if (Model.Rows.PlacedBy(row) is var (text, link))
+{
+<dt>Placed</dt>
+<dd>@if (link is null) { @text } else { <a href="@link">@text</a> }</dd>
+}
+</dl>
+@if (Model.Rows.Words.AboveLines(row.Payment) is { } above)
+{
+<p>@above</p>
+}
+@if (id != 0)
+{
+<div class="tools">
+<a class="button plain" href="/transacties/anders/@id?terug=@Uri.EscapeDataString(Model.Rows.Back)">Change the budget line</a>
+@if (Model.Rows.SplitUrl(row) is { } split)
+{
+<a class="button plain" href="@split">Split</a>
+}
+@{ await Html.RenderPartialAsync("/Pages/Transactions/_CallThis.cshtml", (Model.Rows.Words.Naming, id, payment, Model.Rows.Back), new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["Summary"] = "Give it a name", ["SummaryClass"] = "button plain", ["ShownTitle"] = read.Title }); }
+</div>
+}
+</div>
