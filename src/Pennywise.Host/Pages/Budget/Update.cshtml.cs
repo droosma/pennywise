@@ -8,17 +8,22 @@ using static Pennywise.Host.BudgetForms;
 namespace Pennywise.Host.Pages.Budget;
 
 public sealed record UpdateRow(long Id, string Name, AmountVersion? Now, string Value, AmountVersion Was, int Times, int Over,
-    string How, string? Error, IReadOnlyList<long> Twins, string? Part);
+    string How, string? Error, IReadOnlyList<long> Twins, string? Part, bool Reserve);
 
 public sealed record UpdateGroup(string Name, IReadOnlyList<UpdateRow> Rows);
 
-public sealed record UpdateBudget(string Owner, IReadOnlyList<UpdateGroup> Groups, decimal PerMonth, decimal Difference, bool Changed);
+public sealed record UpdateBudget(string Owner, IReadOnlyList<UpdateGroup> Groups, decimal PerMonth, decimal Difference, bool Changed,
+    string ReserveBefore, string ReserveAfter);
 
 [ExpiredForm]
 [RequestFormLimits(ValueCountLimit = 20_000)]
-public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices notices, TimeProvider time) : PageModel
+public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users users, SavedNotices notices,
+    TimeProvider time) : PageModel
 {
     private const string Address = "/budget/bijwerken";
+
+    private ReserveBook? _book;
+    private ReserveBook Book => _book ??= reserves.Read();
 
     private IReadOnlyList<BudgetLine> _lines = [];
     private IReadOnlyList<Income> _incomes = [];
@@ -195,25 +200,31 @@ public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices not
         var persons = users.Persons();
         var together = store.ChangedTogether();
         var after = AmountUpdate.Apply(_lines, changes);
+        var addedBefore = Book.Added(_lines, date);
+        var addedAfter = Book.Added(after, date);
+        var holding = Book.Holding(_lines, date);
 
         UpdateRow Row(BudgetLine line)
         {
             var current = line.On(date);
             var entry = kept.TryGetValue(line.Id, out var found) ? found : default;
             var was = current ?? entry.Was;
-            var (times, over) = current is null ? (0, 1) : AmountUpdate.PerYearFraction(line.Kind, current.Rhythm);
+            var reserve = line.Kind == LineKind.Reserve;
+            var (times, over) = current is null || reserve ? (0, 1) : AmountUpdate.PerYearFraction(line.Kind, current.Rhythm);
             var twins = LineOffers.For(_lines, line.Id, date, persons, together)
                 .Where(offer => offer.OtherPart && offer.Ticked)
                 .Select(offer => offer.Line.Id)
                 .ToList();
-            var how = Dutch.Rhythm(was.Rhythm) + (line.Kind == LineKind.Refund ? " · refund" : "");
+            var how = Dutch.Rhythm(was.Rhythm) + (line.Kind == LineKind.Refund ? " · refund" : "") + (reserve ? " · reserve" : "");
+            if (addedBefore.TryGetValue(line.Id, out var counted) && counted == 0m && current is not null)
+                how += holding.Contains(line.Id) ? " · full, does not count" : " · does not count this month";
             return new UpdateRow(line.Id, Named(line), line.On(today), entry.Text ?? Input(was.Amount), was, times, over, how,
-                entry.Error, twins, line.Part);
+                entry.Error, twins, line.Part, reserve);
         }
 
         UpdateBudget Budget(string owner)
         {
-            var view = BudgetView.Of(_lines, _incomes, owner, date).All;
+            var view = BudgetView.Of(_lines, _incomes, owner, date, addedBefore).All;
             var ordered = view.Rows.OrderByDescending(group => group.Total.PerYear)
                 .SelectMany(group => group.Rows.SelectMany(row => row.LineId is null ? row.Rows : [row]))
                 .Select(row => Line(row.LineId!.Value))
@@ -223,9 +234,11 @@ public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices not
                 .GroupBy(line => line.Group)
                 .Select(group => new UpdateGroup(group.Key, group.Select(Row).ToList()))
                 .ToList();
-            var total = BudgetView.Of(after, _incomes, owner, date).All.Total.PerMonth;
+            var later = BudgetView.Of(after, _incomes, owner, date, addedAfter).All;
+            var total = later.Total.PerMonth;
             var changed = groups.SelectMany(group => group.Rows).Any(row => kept.ContainsKey(row.Id));
-            return new UpdateBudget(owner, groups, total, total - view.Total.PerMonth, changed);
+            return new UpdateBudget(owner, groups, total, total - view.Total.PerMonth, changed,
+                ReservePerYear(view), ReservePerYear(later));
         }
 
         Budgets = _owners.Select(Budget).ToList();
@@ -238,6 +251,16 @@ public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices not
         if (wrong.Row is not null && FromError is null)
             (Tab, Focus) = (wrong.Owner, wrong.Row.Id);
     }
+
+    private string ReservePerYear(BudgetRow all)
+    {
+        var ids = _lines.Where(line => line.Kind == LineKind.Reserve).Select(line => line.Id).ToHashSet();
+        var sum = Leaves(all).Where(row => ids.Contains(row.LineId!.Value)).Sum(row => row.Total.PerYear);
+        return decimal.Round(sum * 100m * 1_000_000_000_000m).ToString("F0", CultureInfo.InvariantCulture);
+    }
+
+    private static IEnumerable<BudgetRow> Leaves(BudgetRow row) =>
+        row.LineId is null ? row.Rows.SelectMany(Leaves) : [row];
 
     private static AmountVersion? Was(string? text)
     {
@@ -263,9 +286,9 @@ public sealed class UpdateModel(BudgetStore store, Users users, SavedNotices not
 
         TotalText Total(string owner)
         {
-            var total = BudgetView.Of(after, _incomes, owner, from).All.Total.PerMonth;
+            var total = BudgetView.Of(after, _incomes, owner, from, Book.Added(after, from)).All.Total.PerMonth;
             return new TotalText(IndexModel.Label(owner), total,
-                total - BudgetView.Of(before, _incomes, owner, from).All.Total.PerMonth);
+                total - BudgetView.Of(before, _incomes, owner, from, Book.Added(before, from)).All.Total.PerMonth);
         }
 
         var said = owners.Where(owner => owner != main).Select(Total)
