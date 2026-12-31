@@ -1,10 +1,17 @@
+using System.ComponentModel.DataAnnotations;
 using Pennywise.Core;
 
 namespace Pennywise.Host.Pages.Budget;
 
 public sealed class RowForm
 {
+    public const string AddGroup = ":new";
+
     public long Line { get; set; }
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string? Name { get; set; }
+    public string? Group { get; set; }
+    public string? NewGroup { get; set; }
     public string? Amount { get; set; }
     public string? Every { get; set; }
     public string? Unit { get; set; }
@@ -25,5 +32,9 @@ public sealed record Row(long Id, RowForm Form, IReadOnlyList<Offer> Offers, IRe
     IReadOnlyList<string> Messages, bool Open, DateOnly Shown, bool Calculated = false, BillMonth? Bill = null,
     SetAside? Held = null, string? Focus = null)
 {
+    public IReadOnlyList<string> Groups { get; init; } = [];
+
+    public int Parts { get; init; } = 1;
+
     public decimal Now(Offer offer) => (offer.Line.On(Shown) ?? offer.Now).Amount;
 }

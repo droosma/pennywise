@@ -5,7 +5,7 @@
 @{
     var form = Model.Form;
     var errors = Model.Errors;
-    var wrong = new[] { "Amount", "Every", "From", "Month", "SetAside", "Also" }.FirstOrDefault(errors.ContainsKey);
+    var wrong = new[] { "Name", "NewGroup", "Amount", "Every", "From", "Month", "SetAside", "Also" }.FirstOrDefault(errors.ContainsKey);
     var focus = wrong ?? (!Model.Open ? null
         : Model.Focus == "setaside" && Model.Held is not null ? "SetAside"
         : "Amount");
@@ -14,28 +14,32 @@
 }
 @if (Model.Calculated)
 {
+var above = errors.Where(error => error.Key is not ("Name" or "NewGroup" or "Month" or "SetAside")).Select(error => error.Value);
 <div class="opened">
-@if (Model.Messages.Count > 0 || errors.Count > 0)
+<form method="post" action="@ViewData["PotAction"]">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Line" value="@Model.Id">
+<input type="hidden" name="Seen" value="@form.Seen">
+@if (Model.Bill is null && Model.Held is null)
+{
+<input type="hidden" name="PotSeen" value="@form.PotSeen">
+}
+@if (Model.Messages.Count > 0 || above.Any())
 {
 <div class="told warning" role="alert">
-@foreach (var message in Model.Messages.Concat(errors.Values))
+@foreach (var message in Model.Messages.Concat(above))
 {
 <p>@message</p>
 }
 </div>
 }
-@if (Model.Bill is not null || Model.Held is not null)
-{
-<form method="post" action="@ViewData["PotAction"]">
-@Html.AntiForgeryToken()
-<input type="hidden" name="Line" value="@Model.Id">
+@{ await PlaceFields(focus); }
 @{ await MonthField(focus == "Month"); }
 @{ SetAsideField(); }
 <button>Save</button>
 </form>
-}
 <a class="button plain" href="/budget/regel/@Model.Id/berekening">Open the calculation</a>
-<a class="more" href="/budget/regel/@Model.Id">Name, group, stop, history</a>
+<a class="more" href="/budget/regel/@Model.Id">Stop, note, history</a>
 </div>
 }
 else
@@ -53,6 +57,7 @@ else
 }
 </div>
 }
+@{ await PlaceFields(focus); }
 <label>Amount<input class="n" name="Amount" inputmode="decimal" autocomplete="off" value="@form.Amount" aria-invalid="@(errors.ContainsKey("Amount") ? "true" : null)" autofocus="@(focus == "Amount")">@{ Error("Amount"); }</label>
 <label>Every<input class="every" name="Every" inputmode="numeric" autocomplete="off" value="@form.Every" aria-invalid="@(errors.ContainsKey("Every") ? "true" : null)" autofocus="@(focus == "Every")">@{ Error("Every"); }</label>
 <label>Period<select name="Unit">
@@ -83,7 +88,7 @@ else if (others.Count > 0)
 <p class="error wide">@errors["Also"]</p>
 }
 <button>Save</button>
-<a class="more" href="/budget/regel/@Model.Id">Name, group, stop, history</a>
+<a class="more" href="/budget/regel/@Model.Id">Stop, note, history</a>
 </form>
 }
 
@@ -107,6 +112,22 @@ else if (others.Count > 0)
 <option value="@month" selected="@(Model.Form.Month == month.ToString())">@Dutch.Month(month)</option>
 }
 </select>@{ Error("Month"); }</label>
+    }
+
+    async Task PlaceFields(string? focus)
+    {
+<label>Name<input class="linename" name="Name" autocomplete="off" value="@Model.Form.Name" aria-invalid="@(Model.Errors.ContainsKey("Name") ? "true" : null)" autofocus="@(focus == "Name")">@{ Error("Name"); }</label>
+<label>Group<select name="Group">
+@foreach (var group in Model.Groups)
+{
+<option value="@group" selected="@(Model.Form.Group == group)">@group</option>
+}
+<option class="new" value="@RowForm.AddGroup" selected="@(Model.Form.Group == RowForm.AddGroup)">New group…</option>
+</select>@if (Model.Parts > 1)
+{
+<span>all @Model.Parts parts move</span>
+}</label>
+<label class="newgroup">Name of the group<input name="NewGroup" autocomplete="off" value="@Model.Form.NewGroup" aria-invalid="@(Model.Errors.ContainsKey("NewGroup") ? "true" : null)" autofocus="@(focus == "NewGroup")">@{ Error("NewGroup"); }</label>
     }
 
     void SetAsideField()
