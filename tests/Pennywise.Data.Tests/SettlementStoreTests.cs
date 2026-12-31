@@ -230,8 +230,8 @@ public sealed class SettlementStoreTests : IDisposable
 
     [Theory]
     [InlineData(100, 0)]
-    [InlineData(99.50, 50)]
-    public void An_advance_is_closed_when_all_or_all_but_a_small_difference_came_back(decimal came, long difference)
+    [InlineData(99.50, 0.50)]
+    public void An_advance_is_closed_when_all_or_all_but_a_small_difference_came_back(decimal came, decimal difference)
     {
         var paid = Pay(-100m);
         _store.PaidFor(paid.Id, "Kim", Sam);
@@ -239,7 +239,22 @@ public sealed class SettlementStoreTests : IDisposable
         _store.Settle([new Together(paid, [Pay(came)], PaidWith.PaidBack, null, 0m, "Kim")], Sam);
 
         Assert.Empty(_store.Open());
-        Assert.Equal(difference, Scalar("SELECT difference_cents FROM settlement WHERE kind = 'PaidBack'"));
+        Assert.Equal(difference, Assert.Single(_store.All()).Difference);
+    }
+
+    [Fact]
+    public void The_difference_of_an_advance_stays_right_when_a_repayment_is_settled_again()
+    {
+        var paid = Pay(-100m);
+        var first = Pay(60m);
+        _store.PaidFor(paid.Id, "Kim", Sam);
+        _store.Settle([new Together(paid, [first], PaidWith.PaidBack, null, 0m, "Kim")], Sam);
+        _store.Settle([new Together(paid, [Pay(39.50m)], PaidWith.PaidBack, null, 0.50m, "Kim")], Sam);
+
+        _store.Undo(Parts(first.Id)[0].SettlementId!.Value);
+        _store.Settle([new Together(paid, [first], PaidWith.PaidBack, null, 0.50m, "Kim")], Sam);
+
+        Assert.Equal(0.50m, Assert.Single(_store.All()).Difference);
     }
 
     [Fact]
