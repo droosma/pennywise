@@ -28,9 +28,13 @@ public sealed class LineForm
 
 [ExpiredForm]
 public sealed class LineModel(
-    BudgetStore store, TransactionStore transactions, Users users, ReserveReader reserves, SavedNotices notices,
+    BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices,
     TimeProvider time) : PageModel
 {
+    private ReserveBook? _book;
+
+    private ReserveBook Book => _book ??= reserves.Read();
+
     public BudgetLine? Line { get; private set; }
     public LineCosts? Costs { get; private set; }
     public LineForm Form { get; private set; } = new();
@@ -142,7 +146,7 @@ public sealed class LineModel(
 
         if (owner != line.Owner && form.Confirmed != owner)
         {
-            Payments = transactions.Payments().Count(payment => payment.Parts.Any(part => part.LineId == line.Id));
+            Payments = Book.Payments.Count(payment => payment.Parts.Any(part => part.LineId == line.Id));
             if (Payments > 0)
             {
                 AskOwner = owner;
@@ -172,8 +176,8 @@ public sealed class LineModel(
         var totals = new[] { before.Owner, owner }.Distinct()
             .Select(whose =>
             {
-                var total = BudgetView.Of(after, incomes, whose, date, reserves.Added(after, date)).All.Total.PerMonth;
-                var old = BudgetView.Of(earlier, incomes, whose, date, reserves.Added(earlier, date)).All.Total.PerMonth;
+                var total = BudgetView.Of(after, incomes, whose, date, Book.Added(after, date)).All.Total.PerMonth;
+                var old = BudgetView.Of(earlier, incomes, whose, date, Book.Added(earlier, date)).All.Total.PerMonth;
                 return (Whose: whose, Total: total, Difference: total - old);
             })
             .Where(total => total.Difference != 0)
@@ -315,8 +319,8 @@ public sealed class LineModel(
     private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date)
     {
         var incomes = store.Incomes();
-        var total = BudgetView.Of(after, incomes, owner, date, reserves.Added(after, date)).All.Total.PerMonth;
-        var earlier = BudgetView.Of(before, incomes, owner, date, reserves.Added(before, date)).All.Total.PerMonth;
+        var total = BudgetView.Of(after, incomes, owner, date, Book.Added(after, date)).All.Total.PerMonth;
+        var earlier = BudgetView.Of(before, incomes, owner, date, Book.Added(before, date)).All.Total.PerMonth;
         return new TotalText(IndexModel.Label(owner), total, total - earlier);
     }
 
@@ -450,7 +454,7 @@ public sealed class LineModel(
 
     private LineCosts? CostsOf(BudgetLine line)
     {
-        var paid = PaymentList.Of(transactions.Payments(), new PaymentFilter(line.Id));
+        var paid = PaymentList.Of(Book.Payments, new PaymentFilter(line.Id));
         return paid.Rows.Count == 0 ? null : LineCosts.Of(paid, line, null, null, Today(time));
     }
 

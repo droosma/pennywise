@@ -128,13 +128,17 @@ public static class BudgetWorkbook
         var perYear =
             $"IF(H{row}=\"week\",F{row}*365.25/(7*G{row}),F{row}*12/(G{row}*IF(H{row}=\"jaar\",12,1)))" +
             $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)";
-        var target = reserve?.PerYearForDeposit?.ToString(CultureInfo.InvariantCulture) ?? perYear;
+        var target = reserve?.PerYearForDeposit is { } written
+            ? $"IF(AND(F{row}={Number(version.Amount)},G{row}={every},H{row}=\"{unit}\"),{Number(written)},{perYear})"
+            : perYear;
         Formula(sheet.Cell(row, 10), reserve?.HeldForDeposit is { } held
-            ? $"MIN({target},12*MAX(0,ROUNDDOWN({target},2)-{held.ToString(CultureInfo.InvariantCulture)}))"
+            ? $"MIN({target},12*MAX(0,ROUNDDOWN({target},2)-{Number(held)}))"
             : perYear);
         if (reserve is not null)
             Amount(sheet.Cell(row, 11), reserve.Held);
     }
+
+    private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
 
     private static (int Every, string Unit) Every(Rhythm rhythm) => rhythm switch
     {

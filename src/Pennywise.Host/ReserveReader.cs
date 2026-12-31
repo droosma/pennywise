@@ -12,8 +12,20 @@ public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next)
 
 public sealed class ReserveReader(BalanceStore balances, TransactionStore transactions)
 {
+    public ReserveBook Read() =>
+        new(transactions.Payments(), balances.ReserveHistory(), balances.BillsAccount is not null);
+}
+
+public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, ReserveStart> history, bool unsaidIsFull)
+{
+    public IReadOnlyList<Payment> Payments => payments;
+
+    public IReadOnlyDictionary<long, ReserveStart> Starts => history.ToDictionary(line => line.Key, line => line.Last());
+
+    public bool UnsaidIsFull => unsaidIsFull;
+
     public IReadOnlyDictionary<long, ReserveState> On(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
-        Reserves.States(lines, transactions.Payments(), balances.ReserveHistory(), balances.BillsAccount is not null, date);
+        Reserves.States(lines, payments, history, unsaidIsFull, date);
 
     public IReadOnlyDictionary<long, ReserveState> ForDeposit(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
         On(lines, Deposits.ReserveDate(date));
@@ -30,6 +42,6 @@ public sealed class ReserveReader(BalanceStore balances, TransactionStore transa
         var reserves = ForDeposit(lines, today);
         return new DepositOutlook(
             Deposits.For(today, lines, reserves, incomes),
-            Deposits.For(nextMonth, lines, ForDeposit(lines, nextMonth), incomes, new DepositBasis(today, reserves, transactions.Payments())));
+            Deposits.For(nextMonth, lines, ForDeposit(lines, nextMonth), incomes, new DepositBasis(today, reserves, payments)));
     }
 }
