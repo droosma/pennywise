@@ -133,7 +133,7 @@ else
 <button class="save" form="many">Save</button>
 </div>
 <label class="also"><input type="checkbox" name="always" value="true" form="many" checked="@Model.Always" autocomplete="off"> Also from now on <small class="muted rules">for questions with more payments of one company</small></label>
-<input type="hidden" name="every" value="true" form="many" disabled>
+<input type="hidden" name="every" value="true" form="many" disabled="@(!Model.Every)">
 </div></div>
 <script src="/many.js"></script>
 }

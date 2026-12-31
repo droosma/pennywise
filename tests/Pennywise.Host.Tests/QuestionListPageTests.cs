@@ -110,9 +110,40 @@ public sealed partial class QuestionListPageTests : IDisposable
         if (every)
             fields.Add(("every", "true"));
 
-        await Save(browser, Page, $"{food}", Values(await Get(browser, Page)), [.. fields]);
+        var saved = await Save(browser, Page, $"{food}", Values(await Get(browser, Page)), [.. fields]);
 
         Assert.Equal(rules, Rules.All().Count);
+        Assert.DoesNotContain("Another rule says something else", saved);
+    }
+
+    [Fact]
+    public async Task A_refused_save_keeps_the_wish_for_a_rule_for_each_question()
+    {
+        Import(Shop("Voorbeeld Apotheek", 3, 1));
+        var browser = await SignedIn();
+        var shown = await Get(browser, Page);
+
+        var refused = await Save(browser, Page, "", Values(shown), ("always", "true"), ("every", "true"));
+
+        Assert.Matches("name=\"every\"[^>]*disabled", shown);
+        Assert.Contains("name=\"every\"", refused);
+        Assert.DoesNotMatch("name=\"every\"[^>]*disabled", refused);
+    }
+
+    [Fact]
+    public async Task A_line_that_had_stopped_is_offered_while_a_shown_question_is_older_than_the_stop()
+    {
+        var food = AddLine("Household", "Food");
+        _host.Services.GetRequiredService<BudgetStore>().StopLine(food, new DateOnly(2026, 6, 1), User);
+        Import([Row("05-05-2026", "10,00", Counter(2), "Voorbeeld Bakker"),
+            Row("05-12-2026", "10,00", Counter(3), "Voorbeeld Slager")]);
+        var browser = await SignedIn();
+        var shown = await Get(browser, Page);
+
+        var saved = await Save(browser, Page, $"{food}", Values(await Get(browser, $"{Page}?zoek=bakker")));
+
+        Assert.Contains($"<option value=\"{food}\"", shown);
+        Assert.Contains("1 question, 1 payment on Food", saved);
     }
 
     [Fact]
@@ -344,6 +375,11 @@ public sealed partial class QuestionListPageTests : IDisposable
         Assert.Equal(5, Store.Unplaced().Count);
         await Press(chrome, " ");
         Assert.Equal("1 chosen", await chrome.Evaluate("document.querySelector('.sum strong').textContent"));
+        await chrome.Evaluate(
+            "(window.sent = 0, document.addEventListener('submit', () => window.sent++), document.querySelector('[name=always]').focus())");
+        await Press(chrome, "Enter");
+        Assert.Equal("0", await chrome.Evaluate("window.sent"));
+        await chrome.Evaluate("document.querySelector('.mq input').focus()");
         for (var tabs = 0; tabs < 10 && await chrome.Evaluate("document.activeElement.type") != "search"
              || await chrome.Evaluate("document.activeElement.closest('.savebar') !== null") != "true"; tabs++)
         {

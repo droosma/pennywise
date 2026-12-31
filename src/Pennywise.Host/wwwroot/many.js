@@ -41,7 +41,7 @@
       return made;
     };
 
-    let touched = !always.defaultChecked;
+    let touched = !always.defaultChecked || !every.disabled;
     const update = () => {
       const chosen = rows.filter(row => box(row).checked);
       bar.hidden = chosen.length === 0;
@@ -140,7 +140,9 @@
       update();
     });
     form.addEventListener('change', update);
-    form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.type === 'checkbox') e.preventDefault(); });
+    for (const part of [form, bar]) {
+      part.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.type === 'checkbox') e.preventDefault(); });
+    }
     all.querySelector('input').addEventListener('change', e => {
       for (const row of rows) box(row).checked = e.target.checked;
       update();
