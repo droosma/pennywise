@@ -1,0 +1,119 @@
+@page "/scenarios/{id:long}/kosten"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@using Pennywise.Host.Pages.Scenarios
+@model LinesModel
+@{
+    ViewData["Title"] = $"What can be cut: {Model.Title}";
+    var action = $"/scenarios/{Model.Id}/kosten";
+}
+<div class="sheet">
+<p class="links"><a href="/scenarios/@Model.Id">Back to the scenario</a></p>
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Unsaved)
+{
+<p><span class="state">Not saved</span></p>
+}
+@if (Model.Errors.Count > 0)
+{
+<p class="notice" role="alert">Nothing is saved. Look at the lines with a message.</p>
+}
+@if (Model.Owners.Count == 0)
+{
+<p class="notice">There are no budget lines for this scenario yet. <a href="/budget">Go to the budget</a></p>
+}
+else
+{
+<p>Saving lines start as “Can go”. Every other line starts as “Stays”.</p>
+<p class="hint muted">Amounts per month in @Dutch.MonthYear(Model.Month), @(Model.Month == Model.Start ? "when the scenario starts" : "when all choices count"). “Now” is the budget without the scenario. A minus in the difference is money saved.</p>
+<form id="cuts" class="ledger cuts" method="post" action="@action">
+@Html.AntiForgeryToken()
+<button class="enter" tabindex="-1" aria-hidden="true">Save</button>
+<div class="r cap"><span class="name"></span><span class="n">Now</span><span class="n">Scenario</span><span class="n">Difference</span></div>
+<div class="r sum" id="total"><span class="name">Total per month</span>@{ Sums(Model.Total); }</div>
+@{ var groupNumber = 0; }
+@foreach (var owner in Model.Owners)
+{
+<h2><bdi>@Pennywise.Host.Pages.Budget.IndexModel.Label(owner.Owner)</bdi></h2>
+foreach (var group in owner.Groups)
+{
+var anchor = $"group-{groupNumber++}";
+<details id="@anchor" data-group="@group.Key" open="@Model.OpenGroups.Contains(group.Key)">
+<summary class="r"><span class="name">@group.Name</span>@{ Sums(group.Total); }</summary>
+<div class="all"><button class="secondary" name="group" value="@group.Lines[0].Id" formaction="@action#@anchor">Everything in this group can go</button></div>
+@foreach (var line in group.Lines)
+{
+var field = $"Rows[{line.Index}]";
+<div class="choice" id="line-@line.Id">
+<div class="r leaf"><span class="name"><a href="/budget/regel/@line.Id">@line.Name</a>@if (line.How.Length > 0) {<small>@line.How</small>}</span>@{ Sums(line.Total); }</div>
+<div class="pick-one" role="group" aria-label="@line.Name">
+<input type="hidden" name="@(field).Line" value="@line.Id">
+<div class="reasons">
+@{ Choice(line, field, CutKind.MustStay, "Stays"); Choice(line, field, CutKind.Cheaper, "Can be cheaper"); Choice(line, field, CutKind.Stops, "Can go"); }
+</div>
+<label>New amount per month
+<input class="n" type="text" inputmode="decimal" autocomplete="off" name="@(field).Amount" value="@line.Row.Amount" aria-invalid="@Invalid($"{line.Id}.Amount")">
+</label>
+<label>From
+<input type="month" name="@(field).From" value="@line.Row.From" placeholder="yyyy-mm" aria-invalid="@Invalid($"{line.Id}.From")">
+</label>
+@{ Error($"{line.Id}.Amount"); Error($"{line.Id}.From"); }
+</div>
+</div>
+}
+@{ Difference(group.Total.Rounding(group.Lines.Select(line => line.Total).ToList()), "leaf"); }
+</details>
+}
+}
+@{ Difference(Model.Total.Rounding(Model.Owners.SelectMany(owner => owner.Groups).Select(group => group.Total).ToList()), ""); }
+</form>
+}
+</div>
+
+@section Savebar {
+@if (Model.Owners.Count > 0)
+{
+<div class="savebar"><div class="wrap">
+@if (Model.Unsaved)
+{
+<p><strong>Your changes are not saved.</strong></p>
+}
+else
+{
+<p>Save to see what your choices do.</p>
+}
+<button form="cuts">Save</button></div></div>
+}
+}
+<script src="/edit.js" defer></script>
+
+@functions {
+    string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
+
+    void Error(string field)
+    {
+        if (Model.Errors.TryGetValue(field, out var message))
+        {
+<span class="error">@message</span>
+        }
+    }
+
+    void Sums(Monthly amounts)
+    {
+<span class="n">@Dutch.Amount(amounts.Now)</span><span class="n">@Dutch.Amount(amounts.Then)</span><span class="n">@Dutch.Amount(amounts.Difference)</span>
+    }
+
+    void Difference(Monthly amounts, string level)
+    {
+        if (amounts != Monthly.Of(0m, 0m))
+        {
+<div class="r @level"><span class="name">Rounding difference</span>@{ Sums(amounts); }</div>
+        }
+    }
+
+    void Choice(ChoiceLine line, string field, CutKind kind, string label)
+    {
+<label class="chip"><input type="radio" name="@(field).Kind" value="@kind" checked="@(line.Row.Kind == kind.ToString())">@label</label>
+    }
+}

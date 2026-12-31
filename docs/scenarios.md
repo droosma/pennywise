@@ -19,3 +19,11 @@ A new scenario starts with the real income of each person, without an end. The s
 The amount and the duration of a benefit for your situation come from UWV. Pennywise does not calculate them.
 
 A month without any income of a person is allowed. The page names these months. In a browser without a month picker, type a month as `2027-03`.
+
+## What can be cut
+
+On the page of a scenario, select `What can be cut` (`/scenarios/{id}/kosten`). The page shows the joint and the personal budget lines. For each line, choose `Stays`, `Can be cheaper` with a new amount per month, or `Can go`, and the month from which the choice counts. The first month is the start of the scenario.
+
+A saving line starts as `Can go`. Every other line starts as `Stays`. `Everything in this group can go` sets all lines of one group. The choices are kept only when you select `Save`.
+
+The page shows for each line, group and the total: the amount now, the amount in the scenario and the difference. The amounts are per month, in the latest month from which one of your choices counts. A line that you add to the budget after you saved the choices has the word `new`.

@@ -386,6 +386,29 @@ nav.links { align-items: center; }
   .quick > * { flex: 1 1 100%; }
 }
 
+/* A scenario: what can be cut, with now, the scenario and the difference */
+.ledger.cuts { --cols: minmax(0, 1fr) 8rem 8rem 8rem; }
+.ledger.cuts > h2 { margin: 24px 0 4px; }
+.ledger.cuts .name small { font-weight: 400; }
+.ledger.cuts .all { padding: 8px 12px 0 33px; }
+.ledger.cuts .choice { padding-bottom: 12px; border-top: 1px solid var(--rule); margin-top: 8px; scroll-margin-top: 3rem; }
+.ledger.cuts .pick-one { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; padding: 4px 12px 0 33px; }
+.ledger.cuts .pick-one label:not(.chip) { display: grid; gap: 2px; font-size: .875rem; color: var(--muted); }
+.ledger.cuts .pick-one label:not(.chip) input { width: 11rem; font-size: 1rem; }
+.ledger.cuts .pick-one .error { flex: 1 0 100%; }
+@media (max-width: 44rem) {
+  .ledger.cuts { --cols: repeat(3, minmax(0, 1fr)); }
+  .ledger.cuts .r { gap: 0 8px; }
+  .ledger.cuts .r > :nth-child(n) { display: block; }
+  .ledger.cuts .r > .name { grid-column: 1 / -1; }
+  .ledger.cuts .cap > .name { display: none; }
+  .ledger.cuts .all, .ledger.cuts .pick-one { padding-inline: 8px 0; }
+  .ledger.cuts .reasons { gap: 6px; }
+  .ledger.cuts .chip { padding: 0 12px; }
+  .ledger.cuts .pick-one label:not(.chip) { flex: 1 1 9rem; }
+  .ledger.cuts .pick-one label:not(.chip) input { width: 100%; }
+}
+
 /* Proposals: the payments behind a count */
 .behind summary { cursor: pointer; font-size: .875rem; color: var(--muted); padding: 4px 0; }
 .behind ul { margin: 0 0 4px; padding-left: 18px; font-size: .875rem; }
