@@ -19,16 +19,8 @@ public static class Split
         return Over(amount, ordered.Select(line => line.Id).ToList(), weights);
     }
 
-    private static decimal Weight(BudgetLine line, DateOnly date)
-    {
-        var day = date >= line.StoppedFrom ? line.StoppedFrom.Value.AddDays(-1) : date;
-        if (day < line.Start)
-        {
-            day = line.Start.Value;
-        }
-
-        return Math.Abs(BudgetLine.PerYear(line.Kind, line.IgnoringStop(day)!));
-    }
+    private static decimal Weight(BudgetLine line, DateOnly date) =>
+        Math.Abs(BudgetLine.PerYear(line.Kind, Bills.Budgeted(line, date)));
 
     public static decimal? AboveLines(decimal amount, IReadOnlyList<BudgetLine> lines, DateOnly date)
     {

@@ -5,7 +5,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Transactions;
 
-public sealed record UsedRule(Rule Rule, string Sentence, int Used);
+public sealed record UsedRule(Rule Rule, string Sentence, int Used, long? Bill);
 
 [ExpiredForm]
 public sealed class RulesModel(
@@ -80,9 +80,20 @@ public sealed class RulesModel(
         Rules = described
             .Select(one => new UsedRule(one.Rule,
                 $"{PlacementWords.Sentence(one.Conditions)}{alike.GetValueOrDefault(one.Rule.Id)}, {words.Goes(one.Rule.Target)}.",
-                used.GetValueOrDefault(one.Rule.Id)))
+                used.GetValueOrDefault(one.Rule.Id), BillOf(one.Rule, payments)))
             .ToList();
     }
+
+    private static long? BillOf(Rule rule, IReadOnlyList<Payment> payments) =>
+        rule.Target is RuleTarget.Bill or RuleTarget.Lines { Ids.Count: > 1 }
+            ? payments
+                .Where(payment => payment.Transaction.Amount < 0m
+                    && (payment.Parts.Any(part => part.RuleId == rule.Id)
+                        || Core.Rules.Match(payment.Transaction, [], [rule]) is not null))
+                .OrderBy(payment => payment.Transaction.Date)
+                .ThenBy(payment => payment.Id)
+                .LastOrDefault()?.Id
+            : null;
 
     private static BankTransaction? Example(Rule rule, IReadOnlyList<Payment> payments) =>
         payments

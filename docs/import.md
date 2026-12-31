@@ -156,6 +156,16 @@ You can change the parts. They must add up to the latest payment, or Pennywise r
 - if you did not change the parts, each other payment of the question follows the budget on its own date;
 - if you changed them, the other payments of the question get the same proportion.
 
+## What is in a bill
+
+One payment can hold more than one thing, for example an insurance package. Select `There is more in this bill` at a question or on the page of a payment, or `What is in this bill` at a rule. The page starts with the lines that you chose before. Give each part its amount in this bill, add a part, or take one out. Without script, `Calculate` updates the sum and adds the part that you selected.
+
+`Use this for every bill from <date>` keeps the parts with the company and divides each next bill. The date is that of the first bill with this amount. The tick is on when you paid the company twice or more. Without the tick the parts count only for this payment.
+
+When a part differs from its budget line, `Change the budget from <date>` gives the line the new amount from that date.
+
+When a later bill has another amount, Pennywise keeps the difference as unknown and asks one question on `Questions`: which part it is. Your answer divides all bills from that date. With `It is a new part` you add a budget line for it.
+
 ## Rules
 
 Select `Always do this from now on` to make a rule from your answer. The sentence below the box says what the rule will do. The rule also places other open questions that it matches.

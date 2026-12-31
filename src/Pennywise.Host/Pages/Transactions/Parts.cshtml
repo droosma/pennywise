@@ -1,0 +1,91 @@
+@page "/transacties/rekening/{id:long}"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model PartsModel
+@{
+    ViewData["Title"] = "What is in this bill?";
+    ViewData["OwnHead"] = true;
+    var possible = Model.Impossible is null;
+}
+<div class="sheet narrow">
+<div class="head"><div><h1>What is in this bill?</h1><p class="muted">Say it once. The next bill of this company is divided in the same way.</p></div></div>
+<p class="links"><a href="@(Model.Back.Length > 0 ? Model.Back : $"/transacties/anders/{Model.Payment.Id}")">Back</a></p>
+@if (Model.Message is { } message)
+{
+<section class="card" role="alert"><p><strong>@message</strong></p></section>
+}
+@if (Model.Done is { } done)
+{
+<p class="notice" role="status">@done</p>
+}
+<partial name="_PaidFor" model="(Model.Words.Naming, Model.Question)" />
+@if (Model.Impossible is { } impossible)
+{
+<p role="alert">@impossible</p>
+}
+else if (Model.Choices.Count == 0)
+{
+<p>There are no budget lines yet. <a href="/budget">Go to the budget</a></p>
+}
+else
+{
+<form id="parts" class="parts-form" method="post" asp-page="/Transactions/Parts" asp-route-id="@Model.Payment.Id" data-paid="@Model.Paid.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+<button class="enter" name="do" value="calculate" tabindex="-1" aria-hidden="true">Calculate</button>
+<input type="hidden" name="seen" value="@Model.Seen">
+<input type="hidden" name="terug" value="@Model.Back">
+<input type="hidden" name="New" value="@(Model.Form.New ? "true" : "false")">
+@if (Model.Refused is { } refused)
+{
+<p class="error" role="alert">@refused</p>
+}
+<div class="calc inside">
+<div class="r cap"><strong>Parts</strong><span class="n">in the budget</span><span class="n">in this bill</span><span></span></div>
+@foreach (var row in Model.Rows)
+{
+<div class="r">
+<span class="name">@row.Name<small>@row.Under</small></span>
+<span class="n">@Dutch.Amount(row.Budgeted.Amount)@if (!row.Comparable) {<small> @Dutch.Rhythm(row.Budgeted.Rhythm)</small>}</span>
+<label class="field"><input type="hidden" name="Lines" value="@row.Line.Id"><input class="n" type="text" inputmode="decimal" name="Amounts[@row.Line.Id]" value="@row.Typed" aria-label="@row.Name" aria-invalid="@(row.Wrong ? "true" : null)"></label>
+<button class="drop" name="do" value="drop:@row.Line.Id" aria-label="Take out @row.Name">×</button>
+@if (row.Comparable)
+{
+<span class="differs" data-budget="@row.Budgeted.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" hidden="@(row.More is null)"><span>@(row.More is { } more ? $"{Dutch.MoreOrLess(more)} than in the budget" : "")</span><button class="plain" name="do" value="change:@row.Line.Id">Change the budget from @Dutch.Date(row.ChangeFrom)</button></span>
+}
+</div>
+}
+<div class="r add">
+<label class="name">Add a part
+<select name="Add" autofocus="@(Model.Form.New)">
+<option value="">Add a budget line…</option>
+@foreach (var line in Model.Choices.Where(line => !Model.Form.Lines.Contains(line.Id)))
+{
+<option value="@line.Id">@Model.Words.Line(line.Id)</option>
+}
+</select>
+</label>
+</div>
+<div class="r sub"><span class="name">Together</span><span></span><span class="n together">@Dutch.Amount(Model.Together)</span><span></span></div>
+<div class="r diff" hidden="@(Model.Left == 0m)"><span class="name"><strong class="left">@Dutch.Euro(Math.Abs(Model.Left)) @(Model.Left < 0 ? "too much" : "is not divided yet")</strong><small>@(Model.Higher ? $"The bill went up on {Dutch.Date(Model.Since!.Value)}. Which part is it? Change its amount, or leave it: then it is shown as unknown." : "Change an amount, or leave it: then it is shown as unknown.")</small></span><span></span><span></span><span></span></div>
+</div>
+<p class="calculate"><button class="plain" name="do" value="calculate">Calculate</button></p>
+</form>
+}
+</div>
+@if (possible)
+{
+<script src="/answer.js" defer></script>
+}
+
+@section Savebar {
+@if (possible && Model.Choices.Count > 0)
+{
+<div class="savebar"><div class="wrap"><div>
+<p><strong class="summary">@(Model.Rows.Count == 1 ? "1 part" : $"{Model.Rows.Count} parts")@(Model.Left == 0m ? "" : $", {Dutch.Euro(Math.Abs(Model.Left))} {(Model.Left < 0 ? "too much" : "unknown")}")</strong></p>
+@if (Model.From is { } from)
+{
+<label class="next"><input type="checkbox" name="Every" value="true" checked="@Model.Form.Every" form="parts"> Use this for every bill from @Dutch.Date(from)</label>
+}
+</div><button form="parts" name="do" value="save">Save what is in it</button></div></div>
+}
+}

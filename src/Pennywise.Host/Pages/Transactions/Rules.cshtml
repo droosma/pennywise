@@ -24,6 +24,10 @@ else
 {
 <p class="links"><a href="/transacties?door=@used.Rule.Id">Used for @AnswerPageModel.Count(used.Used)</a></p>
 }
+@if (used.Bill is { } bill)
+{
+<p class="links"><a href="/transacties/rekening/@bill?terug=%2Ftransacties%2Fregels">What is in this bill</a></p>
+}
 @if (Model.Removing == used.Rule.Id)
 {
 <form method="post" action="/transacties/regels">

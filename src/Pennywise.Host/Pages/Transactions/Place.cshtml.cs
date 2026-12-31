@@ -30,6 +30,8 @@ public sealed class PlaceModel(
 
     public Payment Payment => _payment;
 
+    public bool OwnAccount => _ownAccount;
+
     public override string? Seen => string.Join(';', _payment.Parts);
 
     public override string? ReturnTo => Back;

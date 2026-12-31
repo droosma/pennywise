@@ -1,0 +1,304 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Data;
+
+namespace Pennywise.Host.Tests;
+
+public sealed class PartsPageTests : IDisposable
+{
+    private const string Listed = "22222222-2222-2222-2222-222222222222";
+    private const string QuestionsPage = "/transacties/vragen";
+    private const string ImportPage = "/transacties/inlezen";
+    private const string Bills = "NL00TEST0123456789";
+    private const string Insurer = "NL00TEST0000000002";
+    private const string User = "aad:test:sam";
+
+    private const string Header =
+        "Rekeningnummer;Transactiedatum;Valutacode;CreditDebet;Bedrag;Tegenrekeningnummer;Tegenrekeninghouder;" +
+        "Betaalwijze;Omschrijving;Machtigingsnummer;Incassant ID;Referentie";
+
+    private static readonly (string Name, decimal Amount)[] Package =
+    [
+        ("Building", 41.20m), ("Contents", 14.35m), ("Legal aid", 36.90m), ("Liability", 6.10m), ("Administration", 4.00m),
+        ("Bicycle", 14.45m),
+    ];
+
+    private readonly TemporaryHost _host = new();
+    private HttpClient _browser = null!;
+
+    public PartsPageTests() => _host.Settings["Auth:AllowedUsers:0"] = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
+
+    public void Dispose() => _host.Dispose();
+
+    private TransactionStore Store => _host.Services.GetRequiredService<TransactionStore>();
+
+    private RuleStore Rules => _host.Services.GetRequiredService<RuleStore>();
+
+    private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
+
+    [Fact]
+    public async Task A_package_is_said_once_and_the_twelve_payments_of_the_year_are_divided_with_one_press()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 12, "117,00");
+        var latest = Latest();
+
+        var opened = await Read(await browser.GetAsync(Page(latest)));
+
+        Assert.Contains("What is in this bill?", opened);
+        Assert.Contains("name=\"Every\" value=\"true\" form=\"parts\"> Use this for every bill from 1 January 2026", opened.Replace(" checked=\"checked\"", ""));
+
+        var saved = await Save(browser, latest, lines, every: true);
+
+        Assert.Contains("is divided over 6 parts.", saved);
+        Assert.Contains("Every bill from 1 January 2026 is divided in this way. Also divided now: 11 payments.", saved);
+        Assert.Empty(Store.Unplaced());
+        Assert.All(Store.Payments(), payment => Assert.Equal(6, payment.Parts.Count));
+        Assert.IsType<RuleTarget.Bill>(Assert.Single(Rules.All()).Target);
+
+        await ImportMonths(browser, 13, 13, "117,00");
+
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_bill_that_goes_up_gives_one_question_and_the_chosen_part_divides_all_bills_from_that_date()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 2, "117,00");
+        await Save(browser, Latest(), lines, every: true);
+        await ImportMonths(browser, 3, 5, "119,10");
+
+        var asked = await Read(await browser.GetAsync(QuestionsPage));
+
+        Assert.Single(Regex.Matches(asked, "Which part is it\\?"));
+        Assert.Contains("This bill is € 2,10 higher since 1 March 2026. Which part is it?", asked);
+        Assert.Contains("It is a new part", asked);
+        Assert.Contains("Questions (1)</a>", asked);
+        Assert.DoesNotContain("There are no open questions.", asked);
+        var first = Store.Payments().Single(payment => payment.Transaction.Date == new DateOnly(2026, 3, 1));
+        var seen = string.Join(';', first.Parts);
+
+        var answered = await Read(await TemporaryHost.Submit(browser, QuestionsPage,
+            $"/transacties/rekening/{first.Id}?handler=Which", ("seen", seen), ("part", $"{lines[0].Line}")));
+
+        Assert.Contains("Also divided now: 2 payments.", answered);
+        Assert.DoesNotContain("Which part is it?", answered);
+        Assert.Contains("Questions (0)</a>", answered);
+        Assert.All(Store.Payments(), payment => Assert.DoesNotContain(payment.Parts, part => part.Unknown));
+        Assert.Equal(
+            [-41.20m, -41.20m, -43.30m, -43.30m, -43.30m],
+            Store.Payments().OrderBy(payment => payment.Transaction.Date)
+                .Select(payment => payment.Parts.Single(part => part.LineId == lines[0].Line).Amount));
+    }
+
+    [Fact]
+    public async Task A_new_part_gets_the_difference()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 2, "117,00");
+        await Save(browser, Latest(), lines, every: true);
+        await ImportMonths(browser, 3, 3, "119,10");
+        var glass = AddLine("Glass", 3m);
+        var latest = Latest();
+
+        var response = await TemporaryHost.Submit(browser, QuestionsPage, $"/transacties/rekening/{latest}?handler=Which",
+            ("seen", string.Join(';', Store.Payments().Single(payment => payment.Id == latest).Parts)), ("part", "new"));
+        Assert.Contains("new=true", response.Headers.Location!.OriginalString);
+
+        var page = await Read(await Press(browser, latest, "calculate",
+            [.. Fields(lines), ("Add", $"{glass}"), ("New", "true")]));
+
+        Assert.Contains($"name=\"Amounts[{glass}]\" value=\"2,10\"", page);
+        Assert.Contains("<strong class=\"summary\">7 parts</strong>", page);
+    }
+
+    [Fact]
+    public async Task A_single_invoice_for_two_persons_is_three_typed_parts_and_no_rule()
+    {
+        var browser = await SignedIn();
+        var kim = AddLine("Excess Kim", 385m);
+        var sam = AddLine("Excess Sam", 385m);
+        var dentist = AddLine("Dentist", 100m);
+        await ImportMonths(browser, 2, 2, "312,50");
+        var payment = Latest();
+
+        var opened = await Read(await browser.GetAsync(Page(payment)));
+
+        Assert.DoesNotContain("checked=\"checked\" form=\"parts\"", opened);
+        Assert.Contains("Add a budget line…", opened);
+
+        var saved = await Read(await Press(browser, payment, "save",
+            ("Lines", $"{kim}"), ($"Amounts[{kim}]", "200,00"),
+            ("Lines", $"{sam}"), ($"Amounts[{sam}]", "100,00"),
+            ("Lines", $"{dentist}"), ($"Amounts[{dentist}]", "12,50")));
+
+        Assert.Contains("is divided over 3 parts.", saved);
+        Assert.Empty(Rules.All());
+        Assert.Equal([-200m, -100m, -12.50m], Store.Payments().Single().Parts.Select(part => part.Amount));
+    }
+
+    [Fact]
+    public async Task Taking_out_the_last_part_is_refused()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Building", 41.20m);
+        await ImportMonths(browser, 1, 1, "41,20");
+        var payment = Latest();
+
+        var page = await Read(await Press(browser, payment, $"drop:{line}",
+            ("Lines", $"{line}"), ($"Amounts[{line}]", "41,20")));
+
+        Assert.Contains("A bill has at least one part. Add another part first, then take this one out.", page);
+        Assert.Contains($"name=\"Amounts[{line}]\" value=\"41,20\"", page);
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("twelve")]
+    public async Task A_part_without_an_amount_is_refused_and_nothing_is_saved(string typed)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Building", 41.20m);
+        await ImportMonths(browser, 1, 1, "41,20");
+
+        var page = await Read(await Press(browser, Latest(), "save", ("Lines", $"{line}"), ($"Amounts[{line}]", typed)));
+
+        Assert.Contains("Enter an amount for each part", page);
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_part_that_differs_from_the_budget_can_change_the_budget_from_the_date_of_the_bill()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Building", 41.20m);
+        await ImportMonths(browser, 1, 2, "41,20");
+        await ImportMonths(browser, 3, 4, "43,20");
+        var payment = Latest();
+        (string, string)[] fields = [("Lines", $"{line}"), ($"Amounts[{line}]", "43,20")];
+
+        var page = await Read(await Press(browser, payment, "calculate", fields));
+
+        Assert.Contains("€ 2,00 more than in the budget", page);
+        Assert.Contains("Change the budget from 1 March 2026", page);
+
+        var changed = await Read(await Press(browser, payment, $"change:{line}", fields));
+
+        Assert.Contains("Saved in the budget: Building is € 43,20 from 1 March 2026.", changed);
+        Assert.DoesNotContain("more than in the budget", changed);
+        var budgeted = Budget.Lines().Single();
+        Assert.Equal(41.20m, budgeted.On(new DateOnly(2026, 2, 1))!.Amount);
+        Assert.Equal(43.20m, budgeted.On(new DateOnly(2026, 3, 1))!.Amount);
+    }
+
+    [Fact]
+    public async Task The_parts_open_from_a_question_a_payment_and_a_rule()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 1, "117,00");
+        var payment = Latest();
+
+        var question = await Read(await browser.GetAsync(QuestionsPage));
+
+        Assert.Contains($"href=\"/transacties/rekening/{payment}?terug=%2Ftransacties%2Fvragen\">There is more in this bill</a>", question);
+
+        await Save(browser, payment, lines, every: true);
+        var placed = await Read(await browser.GetAsync($"/transacties/anders/{payment}"));
+        var rules = await Read(await browser.GetAsync("/transacties/regels"));
+
+        Assert.Contains($"href=\"/transacties/rekening/{payment}?terug=", placed);
+        Assert.Contains($"href=\"/transacties/rekening/{payment}?terug=%2Ftransacties%2Fregels\">What is in this bill</a>", rules);
+    }
+
+    [Fact]
+    public async Task A_payment_that_changed_meanwhile_is_not_saved()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Building", 41.20m);
+        await ImportMonths(browser, 1, 1, "41,20");
+        var payment = Latest();
+
+        var page = await Read(await TemporaryHost.Submit(browser, Page(payment), Page(payment),
+            ("seen", "something else"), ("do", "save"), ("Lines", $"{line}"), ($"Amounts[{line}]", "41,20")));
+
+        Assert.Contains("This payment was changed in the meantime. Nothing is saved.", page);
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task Money_that_came_in_has_no_parts_and_an_unknown_payment_does_not_exist()
+    {
+        var browser = await SignedIn();
+        AddLine("Building", 41.20m);
+        await Import(browser, $"{Bills};01-01-2026;EUR;Bijschrijvingen;10,00;{Insurer};Voorbeeld;Overboeking;Back;;;R1");
+
+        var page = await Read(await browser.GetAsync(Page(Latest())));
+
+        Assert.Contains("Only a payment that went out has parts.", page);
+        Assert.DoesNotContain("Save what is in it", page);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(Page(999))).StatusCode);
+    }
+
+    private static string Page(long payment) => $"/transacties/rekening/{payment}";
+
+    private long Latest() => Store.Payments().OrderBy(payment => payment.Transaction.Date).Last().Id;
+
+    private List<(long Line, decimal Amount)> AddPackage() =>
+        Package.Select(part => (AddLine(part.Name, part.Amount), part.Amount)).ToList();
+
+    private long AddLine(string name, decimal amount) => Budget.AddLine(
+        new NewLine("joint", "Home", name, null, LineKind.Bill, new AmountVersion(amount, Rhythm.Monthly, null)), User);
+
+    private static (string Name, string Value)[] Fields(List<(long Line, decimal Amount)> lines) =>
+        lines.SelectMany(part => new[]
+        {
+            ("Lines", $"{part.Line}"),
+            ($"Amounts[{part.Line}]", part.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')),
+        }).ToArray();
+
+    private async Task<HttpResponseMessage> Press(
+        HttpClient browser, long payment, string press, params (string Name, string Value)[] fields) =>
+        await TemporaryHost.Submit(browser, Page(payment), Page(payment),
+            [("seen", string.Join(';', Store.Payments().Single(known => known.Id == payment).Parts)), ("do", press), .. fields]);
+
+    private async Task<string> Save(HttpClient browser, long payment, List<(long Line, decimal Amount)> lines, bool every) =>
+        await Read(await Press(browser, payment, "save",
+            [.. Fields(lines), .. every ? new[] { ("Every", "true") } : []]));
+
+    private async Task ImportMonths(HttpClient browser, int first, int last, string amount) =>
+        await Import(browser, [.. Enumerable.Range(first, last - first + 1).Select(month =>
+            $"{Bills};01-{(month - 1) % 12 + 1:00}-{2026 + (month - 1) / 12};EUR;Afschrijvingen;{amount};{Insurer};Voorbeeld Insurer;" +
+            $"Incasso;Package;;;P{month}")]);
+
+    private async Task<HttpClient> SignedIn()
+    {
+        var browser = _browser = _host.CreateBrowser();
+        await _host.SignIn(browser, Listed);
+        Store.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
+        return browser;
+    }
+
+    private static async Task Import(HttpClient browser, params string[] rows)
+    {
+        var response = await TemporaryHost.Upload(browser, ImportPage, string.Join('\n', [Header, .. rows]));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private async Task<string> Read(HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.Redirect)
+            return await Read(await _browser.GetAsync(response.Headers.Location));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+}

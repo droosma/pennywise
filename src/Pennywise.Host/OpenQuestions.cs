@@ -29,5 +29,5 @@ public sealed class OpenQuestions(TransactionStore transactions, TogetherProposa
 
     public IReadOnlyList<Payment> Examples() => proposed.Sendable(transactions.Payments());
 
-    public int Count() => Questions().Count + Bills.OpenQuestions(transactions.Payments());
+    public int Count() => Questions().Count + Bills.Differences(transactions.Payments()).Count;
 }

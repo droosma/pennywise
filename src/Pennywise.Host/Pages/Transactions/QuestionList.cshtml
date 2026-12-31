@@ -5,11 +5,20 @@
     ViewData["Title"] = "All questions";
 }
 <div class="sheet narrow">
-@if (Model.Questions.Count == 0)
+@if (Model.Differences.Count > 0)
+{
+<ul class="rows">
+@foreach (var difference in Model.Differences)
+{
+<li><a href="/transacties/rekening/@difference.Payment.Id?terug=%2Ftransacties%2Fvragen"><span>@Model.Naming.Of(difference.Payment.Transaction).Title<small class="muted">Which part is the difference? · @Dutch.Date(difference.Payment.Transaction.Date)</small></span><span class="n">@Dutch.Amount(Math.Abs(difference.Amount))</span></a></li>
+}
+</ul>
+}
+@if (Model.Questions.Count == 0 && Model.Differences.Count == 0)
 {
 <p>There are no open questions.</p>
 }
-else
+else if (Model.Questions.Count > 0)
 {
 <p class="muted">The largest total is at the top. Pick one to answer it.</p>
 <ul class="rows">
