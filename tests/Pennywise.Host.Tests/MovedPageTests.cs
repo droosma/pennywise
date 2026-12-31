@@ -347,7 +347,7 @@ public sealed class MovedPageTests : IDisposable
 
         var refused = await Choose(browser, listed, choice);
 
-        Assert.Contains("This page is old. Nothing is changed. Try again.", refused);
+        Assert.Contains("This page is old, so nothing is changed. Try again.", refused);
         Assert.Empty(Payment(-88m).Parts);
     }
 
