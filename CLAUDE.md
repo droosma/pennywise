@@ -18,6 +18,8 @@ This repo is public and the app is about somebody's money.
 - `site/privacystatement.html` is a promise. A change that stores or sends something new changes that page in the same pull request.
 - Money is `decimal`, never `double`. Round only when showing an amount.
 - A page follows `docs/design/README.md`. Look at the example pages there before you build one, and use the classes of `docs/design/theme.css`. Compare your screenshot with them before you finish.
+- A change of a page runs `scripts/look.sh`. Look at the pictures of that page in `look/`, dark and light, at 1280 and 390 px, beside its example in `docs/design`, and put them in the pull request. The reviewer looks at them too: a page that breaks a rule of `docs/design/README.md` does not pass.
+- A new page is added to `tools/Pennywise.Demo/Pages.cs`. A page that breaks a rule of the page test is repaired, not added to the list of broken pages in `HouseholdPagesTests`: that list only gets shorter.
 - Every number on a screen can be opened to the transactions or budget lines behind it.
 - Nothing disappears silently: an import accounts for every row, and a total shows the part that it cannot explain.
 - The business logic is in `src/Pennywise.Core` and does no I/O. It gets the date passed in and never reads the clock.
