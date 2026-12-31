@@ -19,7 +19,7 @@
   <div class="wrap">
     <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="44" height="44">Pennywise</a>
     <nav aria-label="Main">
-      <a href="#how">How it works</a>
+      <a href="#how">What works now</a>
       <a href="#data">Your data</a>
       <a href="https://github.com/droosma/pennywise">GitHub</a>
     </nav>
@@ -34,40 +34,25 @@
         <div class="buttons">
           <a class="btn primary" href="https://github.com/droosma/pennywise">Follow it on GitHub</a>
         </div>
-        <p class="muted">In development: there is nothing to install yet. Free software, MIT license.</p>
+        <p class="muted">In development: there is no installer yet, so you run it from the source code. Free software, MIT license.</p>
       </div>
       <figure>
-        <div class="pot">
-          <h2><span>Bills account</span><span>€ 5,000</span></h2>
-          <div class="bar" aria-hidden="true"><i class="bill" style="width:24.8%"></i><i class="reserve" style="width:13.3%"></i><i class="buffer" style="width:5.0%"></i><i class="rest" style="flex:1"></i></div>
-          <h3 class="bill"><span>Bills that are coming</span><span>€ 1,240</span></h3>
-          <ul>
-            <li><span>Municipal taxes <small>(February)</small></span><span>€ 750</span></li>
-            <li><span>Insurance <small>(March)</small></span><span>€ 450</span></li>
-            <li><span>Water <small>(February)</small></span><span>€ 40</span></li>
-          </ul>
-          <h3 class="reserve"><span>Reserved for emergencies</span><span>€ 665</span></h3>
-          <ul>
-            <li><span>Health insurance excess <small>(full)</small></span><span>€ 385</span></li>
-            <li><span>Pest control <small>(full)</small></span><span>€ 200</span></li>
-            <li><span>Coffee machine <small>(80 of 200)</small></span><span>€ 80</span></li>
-          </ul>
-          <h3 class="buffer"><span>Buffer</span><span>€ 250</span></h3>
-          <h3 class="rest"><span>No purpose yet</span><span>€ 2,845</span></h3>
-        </div>
-        <figcaption>A sketch with made-up amounts. The screens of the app are in Dutch.</figcaption>
+        <img class="shot" src="assets/pot.png" width="390" height="1028" alt="The start page of Pennywise on a phone: a balance of € 4.000. For bills that are coming € 1.415, such as municipal taxes and car insurance. Reserved for emergencies € 955, such as home repairs. A buffer of € 250. No purpose yet € 1.380.">
+        <figcaption>The start page, with made-up data.</figcaption>
       </figure>
     </div>
   </section>
 
   <section id="how">
     <div class="wrap">
-      <h2>How it will work</h2>
+      <h2>What works now</h2>
       <ol class="steps">
         <li><h3>Your budget</h3><p>Every cost with its own rhythm: each month, each year or every few weeks. A new amount never replaces the old one, so you see what changed and when.</p></li>
-        <li><h3>Your bank file</h3><p>You download a file at your bank and give it to Pennywise. It puts each payment on its budget line and asks you about the ones it does not know.</p></li>
-        <li><h3>What is in the pot</h3><p>Each bill that is coming, with what is already there for it.</p></li>
-        <li><h3>Reserved for emergencies</h3><p>A reserve stops growing when it is full, and your monthly deposit goes down. After you use it, it fills up again.</p></li>
+        <li><h3>Your bank file</h3><p>You download the CSV file of a Knab payment account and give it to Pennywise. It recognises transfers between your own accounts, follows your rules and asks you about the rest.</p></li>
+        <li><h3>What is in the pot</h3><p>You type the balance. Pennywise shows each bill that is coming with what must be there now, your buffer, and what has no purpose yet.</p></li>
+        <li><h3>Reserved for emergencies</h3><p>A reserve stops growing when it is full, and the monthly deposit goes down. After you use it, it fills up again.</p></li>
+        <li><h3>What each person deposits</h3><p>Each share of the joint costs follows the income. Pennywise says when the deposit changes, and why.</p></li>
+        <li><h3>The coming year</h3><p>It looks 12 months ahead and warns when a month does not fit.</p></li>
       </ol>
     </div>
   </section>

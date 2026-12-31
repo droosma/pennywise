@@ -2,7 +2,7 @@
 
 The start page shows the bills account. To see it, choose the bills account on the page `Own accounts` and make a budget.
 
-Type the balance of today on the start page. Pennywise keeps each balance that you type.
+Type the balance of today on the start page. Pennywise keeps each balance that you type. Without a balance, the page shows what must stay in the account.
 
 ## The four parts
 
@@ -10,14 +10,60 @@ The four parts add up to the balance. They include only the lines of the joint b
 
 | Part | What it holds |
 |---|---|
-| For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. A bill in a rhythm of weeks counts with one full amount, or with each payment that is still due this month when that is more. The five largest bills are open |
+| For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. The five largest bills are open. On a narrow screen, such as a phone, the month is not shown |
 | Reserved for emergencies | Each reserve with its amount. A reserve is `full`, or it shows its target. After use, it shows the date and the payment |
-| Buffer | The buffer of the settings page |
-| No purpose yet | The rest. When the balance is too small, the line shows how much is short |
+| Buffer | The amount that you set on the settings page |
+| No purpose yet | The rest: the balance minus the three parts above. When the balance is too small, the line shows how much is short |
 
-If nobody typed what is already set aside for a reserve, Pennywise counts it as full before its first payment. It is full with the yearly amount that counted when the budget started, or on the start date of a line that you added later. A higher amount after that builds up like any other.
+Select the name of a bill or a reserve to see its payments. `Coming up` shows the next three bills that are not late.
 
-Select the name of a bill or a reserve to see its payments.
+## Bills that are coming
+
+For a bill that does not come every month, Pennywise calculates:
+
+    amount × months started since the last payment ÷ months between payments, at most the amount
+
+- A month that has started counts as a whole month. On the day of the payment, the result is 0.
+- The last payment is the latest money that went out on this budget line.
+- When there is no payment, you can give the month on the settings page. Pennywise then counts from one period before the first day of that month.
+- When no payment and no month is known, the bill counts in full.
+- When the next date is past and there is no new payment, the bill is late and counts in full.
+- The amount is the one of the next payment date.
+- A bill in a rhythm of weeks counts with one full amount, or with each payment that is still due this month when that is more.
+
+## Reserves
+
+A reserve is money for something that may not happen.
+
+- It gets 1/12 of its yearly amount on the first day of each month, until it holds the yearly amount. Then it is `full`.
+- A payment on its line takes money out of it. Then it fills up again. When the payment is more than the reserve held, the page shows the difference.
+- Money that comes back on its line goes into it again, at most up to the yearly amount.
+- A higher yearly amount makes it fill up to the new amount. A lower one moves the rest to `No purpose yet`.
+
+On the settings page you can type what is already set aside. The reserve then counts from that day. If nobody typed it, Pennywise counts the reserve as full before its first payment. It is full with the yearly amount that counted when the budget started, or on the start date of a line that you added later. A higher amount after that builds up like any other.
+
+### A full reserve pauses
+
+A full reserve gets nothing, so it leaves the monthly deposit. After you use it, it comes back in the deposit until it is full again. The new deposit counts from the first day of the next month, and the start page says when it changes and why. See [Deposit](budget.md#deposit).
+
+## Example
+
+This picture shows made-up data on 31 December 2026.
+
+<img src="../site/assets/pot.png" alt="The start page of Pennywise on a phone: a balance of € 4.000, bills of € 1.415, reserves of € 955, a buffer of € 250 and € 1.380 with no purpose yet" width="390">
+
+| Bill | Amount | Known | Months started | Must be there |
+|---|---|---|---|---|
+| Municipal taxes | € 780 each year | paid on 25 February 2026 | 11 of 12 | 780 × 11 ÷ 12 = € 715 |
+| Car insurance | € 600 each year | paid on 15 March 2026 | 10 of 12 | 600 × 10 ÷ 12 = € 500 |
+| Contents insurance | € 240 each year | comes in June, no payment | 7 of 12 | 240 × 7 ÷ 12 = € 140 |
+| Water | € 90 each 3 months | paid on 20 November 2026 | 2 of 3 | 90 × 2 ÷ 3 = € 60 |
+
+The bills are € 1.415 together.
+
+`Home repairs` is a reserve of € 600 each year. It was full until a payment of € 250 on 10 October, which left € 350. It got € 50 on 1 November and on 1 December, so it holds € 450. `Health insurance excess` (€ 385) and `Pest control` (€ 120) are full. The reserves are € 955 together.
+
+The buffer is € 250. No purpose yet is 4.000 − 1.415 − 955 − 250 = € 1.380.
 
 ## The next 12 months
 
@@ -25,15 +71,17 @@ When there is a balance, the page looks 12 months ahead, from this month. It sho
 
 - **In** is what the monthly deposit holds for bills that do not come every month, and for reserves. The deposit of this month counts as already in the balance.
 - **Out** is each of those bills in its month. A late bill is in this month. For a bill in a rhythm of weeks, this month has each payment that is still due, and the later months have an equal share.
-- A reserve is never spent in the forecast.
+- A reserve is never spent in the forecast. It gets money until it is full.
 - A bill without a known month is not paid in the forecast. Its full amount must stay all year.
 - Lines that come every month, savings and refunds are not in the forecast.
 
 Open `Each month` to see the 12 months.
 
+In the example, the lowest balance is € 3.175 in March, after the car insurance. From January to March, € 215 comes in each month: € 165 for the bills and € 50 for `Home repairs`. Then that reserve is full, and € 165 comes in.
+
 ## Check this
 
-The page tells you when a number can be wrong:
+A number can be wrong when Pennywise does not know enough. The part `Check this` then says why:
 
 - the balance is older than 14 days;
 - payments of the bills account are dated after the balance;
@@ -41,3 +89,5 @@ The page tells you when a number can be wrong:
 - a bill is late;
 - no payment and no month is known for a bill;
 - nobody typed what is set aside for a reserve.
+
+A doubt does not change a number.
