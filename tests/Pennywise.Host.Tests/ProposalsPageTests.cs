@@ -296,9 +296,9 @@ public sealed partial class ProposalsPageTests : IDisposable
         Assert.Contains("Not in the budget", listed);
         Assert.Contains("1 November 2026", listed);
         Assert.Contains("<span class=\"when\">2 payments</span>", listed);
-        Assert.Matches("<summary>Why</summary>\\s*<p>90% sure. A made-up trip</p>", listed);
+        Assert.Matches("<h3>Why</h3>\\s*<p>90% sure. A made-up trip</p>", listed);
         Assert.Contains("Qwen gives no reason.", listed);
-        Assert.Contains("<li>1 October 2026 · <span class=\"n\">-€ 10,00</span> Term<details class=\"behind bank\">", listed);
+        Assert.Contains("<li>1 October 2026 · <span class=\"n\">-€ 10,00</span> Term<div class=\"behind bank\">", listed);
 
         var one = await Answer(browser, Ask(listed, "Made Up 1"), "yes");
         Assert.Empty(Rules);
@@ -321,8 +321,8 @@ public sealed partial class ProposalsPageTests : IDisposable
 
         var listed = await Read(await browser.GetAsync(Page));
 
-        Assert.Contains("-€ 10,00</span> Vakantie<details class=\"behind bank\">", listed);
-        Assert.Contains("-€ 12,00</span> Cadeau<details class=\"behind bank\">", listed);
+        Assert.Contains("-€ 10,00</span> Vakantie<div class=\"behind bank\">", listed);
+        Assert.Contains("-€ 12,00</span> Cadeau<div class=\"behind bank\">", listed);
     }
 
     [Fact]

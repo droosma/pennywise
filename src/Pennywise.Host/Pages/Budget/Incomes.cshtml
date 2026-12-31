@@ -12,37 +12,47 @@
 {
 <p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>
 }
-<form class="form" method="post" action="/budget/inkomen">
+@if (Model.Current.Count > 0)
+{
+<div class="rows">
+@foreach (var income in Model.Current)
+{
+<div class="fr"><span class="nm"><bdi>@income.Owner</bdi></span><span class="f"><span class="n">@Dutch.Amount(income.Amount)</span></span></div>
+}
+</div>
+}
+<form class="change" method="post" action="/budget/inkomen">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
-<div class="pair">
-<label>Whose
-<select name="Owner">
+<p class="sentence">
+<select name="Owner" aria-label="Whose">
 <option value="">Choose</option>
 @foreach (var owner in Model.Owners)
 {
 <option value="@owner" selected="@(form.Owner == owner)">@owner</option>
 }
 </select>
-</label>
+earns
+<input class="n" type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")" aria-label="Income per month">
+per month from
+<input type="date" name="From" value="@form.From" aria-label="Counts from" aria-invalid="@Invalid("From")">
+<button>Save</button>
+</p>
+@{ Error("Owner"); }
+@{ Error("Amount"); }
+@{ Error("From"); }
+<details class="quiet block" open="@(Model.Owners.Count == 0 || !string.IsNullOrEmpty(form.NewOwner) || Model.Errors.ContainsKey("Note") || Model.Errors.ContainsKey("Owner"))">
+<summary>Somebody new, or a note</summary>
+<div class="form">
 <label>Or a new name
 <input type="text" name="NewOwner" value="@form.NewOwner">
 </label>
-</div>
-@{ Error("Owner"); }
-<label>Income per month
-<input class="n" type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
-</label>
-@{ Error("Amount"); }
-<label>Counts from
-<input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")">
-</label>
-@{ Error("From"); }
 <label>Note (can be empty)
 <textarea name="Note" rows="2">@form.Note</textarea>
 </label>
 @{ Error("Note"); }
-<button>Save</button>
+</div>
+</details>
 </form>
 @await Html.PartialAsync("_History", Model.History)
 </div>

@@ -14,6 +14,7 @@
     const best = bar.querySelector('.best'), sum = bar.querySelector('.sum');
     const always = bar.querySelector('input[name=always]'), every = bar.querySelector('input[name=every]');
     const rules = bar.querySelector('.rules');
+    const field = form.dataset.field || 'Line';
     const all = document.querySelector('.allbelow');
 
     select.remove();
@@ -32,7 +33,7 @@
     };
     const button = (line, name, small) => {
       const made = element('button', '', name);
-      made.name = 'Line';
+      made.name = field;
       made.value = line.key;
       made.setAttribute('form', 'many');
       if (line.person) made.append(element('b', line.person, 'person'));
@@ -41,7 +42,7 @@
       return made;
     };
 
-    let touched = !always.defaultChecked || !every.disabled;
+    let touched = !!always && (!always.defaultChecked || !every.disabled);
     const update = () => {
       const chosen = rows.filter(row => box(row).checked);
       bar.hidden = chosen.length === 0;
@@ -53,10 +54,12 @@
       const amounts = out && came ? `out ${money(out)}, in ${money(came)}` : money(out || came);
       sum.querySelector('span').textContent = `${count === 1 ? '1 payment' : `${count} payments`}, ${amounts}`;
 
-      const repeating = chosen.filter(row => row.dataset.repeats).length;
-      if (!touched) always.checked = repeating > 0;
-      const made = !always.checked ? 0 : touched ? chosen.filter(row => row.dataset.rule).length : repeating;
-      rules.textContent = made === 1 ? '1 rule' : `${made} rules`;
+      if (always) {
+        const repeating = chosen.filter(row => row.dataset.repeats).length;
+        if (!touched) always.checked = repeating > 0;
+        const made = !always.checked ? 0 : touched ? chosen.filter(row => row.dataset.rule).length : repeating;
+        rules.textContent = made === 1 ? '1 rule' : `${made} rules`;
+      }
 
       const score = new Map();
       for (const row of chosen) {
@@ -65,7 +68,7 @@
       }
       const fitting = [...score].sort((a, b) => b[1] - a[1]).map(([key]) => lines.find(line => line.key === key));
       best.replaceChildren(...[...new Set([...fitting, ...used])].filter(Boolean).slice(0, 2)
-        .map(line => button(line, 'plain')));
+        .map(line => button(line, 'plain', lines.some(other => other !== line && other.name === line.name && other.person === line.person))));
     };
 
     let at = 0;
@@ -147,7 +150,7 @@
       for (const row of rows) box(row).checked = e.target.checked;
       update();
     });
-    always.addEventListener('change', () => {
+    always?.addEventListener('change', () => {
       touched = true;
       every.disabled = !always.checked;
       update();

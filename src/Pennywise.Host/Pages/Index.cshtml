@@ -67,13 +67,22 @@
             waiting == 1 ? "Somebody is waiting for access" : $"{waiting} people are waiting for access",
             Link: new NoticeLink("See who", "/instellingen/toegang"), Tone: "ask", Button: true)));
     }
-    if (Model.Orders.Count > 0)
+    var news = outlook is { Differs: true } ? DepositNews.Of(outlook) : null;
+    var merged = news is not null && PageMessages.Together(Model.Orders, news, Model.Paying);
+    if (merged)
     {
-        messages.Add(Shown.Of(PageMessages.Orders(Model.Orders)));
+        messages.Add(PageMessages.OrdersAndReasons(Model.Orders, news!));
     }
-    if (outlook is { Differs: true })
+    else
     {
-        messages.Add(new Shown("_DepositNews", DepositNews.Of(outlook)));
+        if (Model.Orders.Count > 0)
+        {
+            messages.Add(Shown.Of(PageMessages.Orders(Model.Orders)));
+        }
+        if (news is not null)
+        {
+            messages.Add(new Shown("_DepositNews", news));
+        }
     }
     if (Model.Move is { } found && MoveNews.Of(found) is { } move)
     {

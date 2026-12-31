@@ -380,7 +380,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         var browser = await SignedIn();
         Import(Year("Kim Voorbeeld", Kim, 600).Where(row => row.Date.Month is 9 or 10));
         await TogetherForms.YesToAll(browser);
-        const string late = "<h3>The deposit of Kim for December is not received yet</h3>";
+        const string late = "<h3>Not received yet: Kim, December</h3>";
 
         Assert.Contains(late, await Get(browser, "/"));
 
@@ -531,10 +531,7 @@ public sealed class DepositMonthsPageTests : IDisposable
 
         var late = await Get(browser, "/");
 
-        Assert.Contains("<h3>2 deposits are not received yet</h3>", late);
-        Assert.Contains("<summary>Who and when: 2 deposits</summary>", late);
-        foreach (var person in new[] { "Kim", "Robin" })
-            Assert.Contains($"<bdi>{person}</bdi></span><span class=\"n\">December 2026</span>", late);
+        Assert.Contains("<h3>Not received yet: Kim and Robin, December</h3>", late);
 
         Budget.ChangeAmount(Budget.Lines().Single().Id, new AmountVersion(1100, Rhythm.Monthly, new(2027, 1, 1)), null, User);
 

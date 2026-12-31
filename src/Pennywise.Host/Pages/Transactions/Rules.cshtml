@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Rules";
 }
+<div class="sheet wide">
 <p class="links"><a href="/transacties">Back to the transactions</a></p>
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Rules.Count == 0)
@@ -12,9 +13,12 @@
 <p>There are no rules yet. You make a rule with “Always do this from now on” at a <a href="/transacties/vragen">question</a>.</p>
 </section>
 }
+<div class="rules">
 @foreach (var used in Model.Rules)
 {
-<section class="card question" id="regel-@used.Rule.Id">
+<details class="tx rule" id="regel-@used.Rule.Id" open="@(Model.Removing == used.Rule.Id)">
+<summary><span class="nm">@used.Who</span><span class="to">@if (used.Goes.Person is { } person) {<b class="person">@person</b>}<span>@used.Goes.Label</span><small>@used.Goes.Small</small></span><span class="n">@used.Used</span></summary>
+<div class="txmore">
 <p>@used.Sentence</p>
 @if (used.Used == 0)
 {
@@ -54,7 +58,10 @@ else
 }
 else
 {
-<p class="links"><a href="/transacties/regels?weg=@used.Rule.Id#regel-@used.Rule.Id">Remove</a></p>
+<p class="tools"><a class="button plain" href="/transacties/regels?weg=@used.Rule.Id#regel-@used.Rule.Id">Remove</a></p>
 }
-</section>
+</div>
+</details>
 }
+</div>
+</div>

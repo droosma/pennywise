@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Access";
 }
+<div class="sheet">
 @if (Model.Message is { } message)
 {
 <p class="notice" role="alert">@message</p>
@@ -50,14 +51,11 @@ else
 }
 else
 {
-<ul class="people">
+<div class="rows">
 @foreach (var request in Model.Waiting)
 {
-<li class="card">
-<h3><bdi>@AccessModel.Name(request.Name)</bdi></h3>
-<p><code>@request.Id</code></p>
-<p>Signed in on @Model.When(request.At)</p>
-<div class="actions">
+<div class="fr long"><span class="nm"><bdi>@AccessModel.Name(request.Name)</bdi><small><code>@request.Id</code> · signed in on @Model.When(request.At)</small></span>
+<span class="f">
 <form method="get" action="/instellingen/toegang">
 <input type="hidden" name="toevoegen" value="@request.Id">
 <button>Add</button>
@@ -65,26 +63,23 @@ else
 <form method="post" action="/instellingen/toegang?handler=Weigeren">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@request.Id">
-<button class="secondary">Decline</button>
+<button class="plain">Decline</button>
 </form>
-</div>
-</li>
+</span></div>
 }
-</ul>
+</div>
 }
 </section>
-}
 <section>
 <h2>May come in</h2>
-<ul class="people">
+<div class="rows">
 @foreach (var user in Model.Listed)
 {
-<li class="card">
-<h3><bdi>@AccessModel.Name(user.Name)</bdi>@(user.Id == Model.Me ? " (you)" : "")</h3>
-<p><code>@user.Id</code></p>
+<div class="fr long"><span class="nm"><bdi>@AccessModel.Name(user.Name)</bdi>@(user.Id == Model.Me ? " (you)" : "")<small><code>@user.Id</code></small></span>
+<span class="f">
 @if (Model.Persons.Count > 0)
 {
-<form method="post" action="/instellingen/toegang?handler=Persoon">
+<form class="person-of" method="post" action="/instellingen/toegang?handler=Persoon">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@user.Id">
 <label>This is
@@ -96,19 +91,19 @@ else
 }
 </select>
 </label>
-<p><button>Save</button></p>
+<button class="plain">Save</button>
 </form>
 }
 @if (user.Id != Model.Me)
 {
-<div class="actions">
 <form method="get" action="/instellingen/toegang">
 <input type="hidden" name="verwijderen" value="@user.Id">
-<button class="secondary">Remove</button>
+<button class="plain">Remove</button>
 </form>
+}
+</span></div>
+}
 </div>
-}
-</li>
-}
-</ul>
 </section>
+}
+</div>

@@ -30,7 +30,7 @@
 }
 @if (Model.Look is { } look)
 {
-    await Html.RenderPartialAsync("_AccountShops", (look, Model.Naming));
+    await Html.RenderPartialAsync("_AccountShops", look);
 }
 else
 {
@@ -333,6 +333,10 @@ else
 </div>
 
 @section Savebar {
+@if (Model.Look is { Shops.Count: > 0 } shops)
+{
+<partial name="_ShopBar" model="shops" />
+}
 @if (Model.RefusedForm is { } refused)
 {
 <div class="savebar"><div class="wrap"><p><strong>@(refused == "stays" || refused.StartsWith("joint-stays-", StringComparison.Ordinal) ? "Your change is not saved." : "This account is not saved.")</strong></p><button form="@refused">@(refused == "stays" || refused.StartsWith("joint-stays-", StringComparison.Ordinal) || refused.StartsWith("change-", StringComparison.Ordinal) ? "Save" : "Add")</button></div></div>

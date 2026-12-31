@@ -290,7 +290,7 @@ public sealed partial class BankWordsPageTests : IDisposable
 
         var page = await Get(browser, "/transacties/voorstellen");
 
-        Assert.Matches("<small>due 1 December</small>\\s*<details class=\"behind bank\">", page);
+        Assert.Matches("<summary>Details</summary>\\s*<p>due 1 December</p>\\s*<h3>What the bank says of the 2 payments</h3>", page);
     }
 
     [Fact]
@@ -405,6 +405,6 @@ public sealed partial class BankWordsPageTests : IDisposable
         return browser;
     }
 
-    [GeneratedRegex("<details class=\"behind bank[^\"]*\"[^>]*>.*?</details>", RegexOptions.Singleline)]
+    [GeneratedRegex("<(?<tag>details|div) class=\"behind bank[^\"]*\"[^>]*>.*?</\\k<tag>>", RegexOptions.Singleline)]
     private static partial Regex BankSays();
 }

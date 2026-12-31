@@ -49,7 +49,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Contains("Part of -€ 30,00", page);
         Assert.DoesNotContain("Wonen · Riool:", page);
         Assert.DoesNotContain("Vorig jaar", page);
-        Assert.Contains($"href=\"/transacties?regel={water}\">Payments of this line</a>", await Get(browser, $"/budget/regel/{water}"));
+        Assert.Contains($"href=\"/transacties?regel={water}\">3 payments</a>", await Get(browser, $"/budget/regel/{water}"));
     }
 
     [Fact]

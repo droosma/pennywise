@@ -1,52 +1,30 @@
 @using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Transactions
-@model (Looking Look, Naming Naming)
+@model Looking
 @{
-    var held = Model.Look.Held;
-    var single = held.LineIds.Count == 1;
+    var held = Model.Held;
 }
 <section id="shops">
 <h2>Payments of @held.Account.Name by shop</h2>
 <p class="links"><a href="/transacties/rekeningen">Back to the accounts</a></p>
-@foreach (var row in Model.Look.Shops)
-{
-<div class="other">
-<p><strong><bdi>@row.Name</bdi></strong> <span class="n">@(row.Shop.Total > 0 ? $"{Dutch.Euro(row.Shop.Total)} came back" : Dutch.Euro(-row.Shop.Total))</span></p>
-<details>
-<summary><span>@OwnAccountsModel.Count(row.Shop.Payments.Count, "payment")</span></summary>
-@await Html.PartialAsync("_PaymentLinks", (Model.Naming, row.Shop.Payments))
-</details>
-<form method="post" action="/transacties/rekeningen?handler=Shop">
+<div class="mqh"><label class="allbelow" hidden><input type="checkbox" autocomplete="off"> All @Model.Shops.Count below</label><span>The largest total first</span></div>
+<form id="many" class="mqs" method="post" action="/transacties/rekeningen?handler=Shop" autocomplete="off" data-field="choice">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@held.Account.Id">
-<input type="hidden" name="payment" value="@row.Shop.Latest.Id">
-<p class="tools">
-@foreach (var line in Model.Look.Lines)
+@foreach (var row in Model.Shops)
 {
-<button class="plain" name="choice" value="line:@line.Id">@(single ? "Yes" : line.Name)</button>
+    var total = row.Shop.Total;
+    var count = row.Shop.Payments.Count;
+<label class="mq" data-count="@count" data-out="@((long)(row.Shop.Payments.Sum(payment => Math.Max(-payment.Transaction.Amount, 0)) * 100))" data-in="@((long)(row.Shop.Payments.Sum(payment => Math.Max(payment.Transaction.Amount, 0)) * 100))" data-fits="@string.Join('|', held.LineIds.Select(line => $"line:{line}"))"><input type="checkbox" name="payment" value="@row.Shop.Latest.Id"><span class="nm"><bdi>@row.Name</bdi></span><span class="cnt">@OwnAccountsModel.Count(count, "payment")</span><span class="n">@(total > 0 ? $"{Dutch.Euro(total)} came back" : Dutch.Euro(-total))</span><a class="open1" href="/transacties?rekening=@held.Account.Id&amp;zoek=@Uri.EscapeDataString(row.Name)" aria-label="Open the payments of @row.Name">Open</a></label>
 }
-<button class="plain" name="choice" value="outside">Not in the budget</button>
-</p>
-<details>
-<summary>Another line</summary>
-<p class="tools"><select name="another" aria-label="Another line for @row.Name">
-<option value="">Choose a line</option>
-@foreach (var line in Model.Look.Others)
-{
-<option value="@line.Id">@line.Name</option>
-}
-</select> <button class="plain" name="choice" value="another">Save</button></p>
-</details>
 </form>
-</div>
-}
-@if (single)
+@if (held.LineIds.Count == 1)
 {
 <form method="post" action="/transacties/rekeningen?handler=Shops">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@held.Account.Id">
-<p class="tools"><button name="answer" value="all">Yes, all the rest</button></p>
+<p class="tools"><button class="plain" name="answer" value="all">Yes, all the rest</button></p>
 </form>
 }
 </section>

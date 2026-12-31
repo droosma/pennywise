@@ -5,14 +5,23 @@
 @{
     var line = Model.Line;
     var form = Model.Form;
-    ViewData["Title"] = line is null ? "Add a line" : "Edit the line";
+    ViewData["Title"] = line is null ? "Add a line" : line.Title;
+    ViewData["OwnHead"] = line is not null;
     var action = line is null ? "/budget/regel" : $"/budget/regel/{line.Id}";
 }
 <div class="sheet">
-<p class="links"><a href="@Back()">Back to the budget</a>@if (line is not null)
+<p class="links"><a href="@Back()">Back to the budget</a></p>
+@if (line is not null)
 {
-<a href="/transacties?regel=@line.Id">Payments of this line</a><a href="/budget/regel/@line.Id/berekening">How is this calculated?</a>
-}</p>
+var paid = Model.Rows?.List.Rows.Count ?? 0;
+<div class="head">
+<div>
+<h1>@line.Title</h1>
+<p class="muted">@IndexModel.Label(line.Owner) · @LineModel.KindLabel(line.Kind).ToLowerInvariant() · @line.Group</p>
+</div>
+<p class="tools"><a class="button plain" href="/transacties?regel=@line.Id">@(paid == 1 ? "1 payment" : $"{paid} payments")</a><a class="button plain" href="/budget/regel/@line.Id/berekening">Calculation</a><a class="button plain" href="/budget/geschiedenis?regel=@line.Id">History</a></p>
+</div>
+}
 @if (Model.Rows?.Notice is null || !Model.Rows.Shown.Any(row => row.Payment.Id == Model.Rows.Open))
 {
 @await Html.PartialAsync("_Notice", Model.Notice)
@@ -20,12 +29,6 @@
 @if (Model.Errors.Count > 0)
 {
 <p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>
-}
-@if (Model.Costs is { } costs)
-{
-<div class="total">
-@await Html.PartialAsync("/Pages/Shared/_Costs.cshtml", new Pennywise.Host.CostsShown(costs, line!.Id, $"/transacties?regel={line.Id}", true))
-</div>
 }
 @if (Model.PaidThrough is { } through)
 {
@@ -63,32 +66,46 @@
 }
 else
 {
-<form class="form" method="post" action="@action">
+<form class="change" id="line" method="post" action="@action">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
-<label>Amount
-<input class="n" type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")">
-</label>
-@{ Error("Amount"); }
-<div class="pair">
-<label>Every
-<input type="text" inputmode="numeric" name="Every" value="@form.Every" aria-invalid="@Invalid("Every")">
-</label>
-<label>Period
-<select name="Unit">
+<p class="sentence">
+<input class="n" type="text" inputmode="decimal" name="Amount" value="@(form.Amount ?? "")" aria-invalid="@Invalid("Amount")" aria-label="Amount">
+every
+<input class="every" type="text" inputmode="numeric" name="Every" value="@form.Every" aria-label="Every" aria-invalid="@Invalid("Every")">
+<select name="Unit" aria-label="Period">
 <option value="@BudgetForms.Months" selected="@(form.Unit == BudgetForms.Months)">months</option>
 <option value="@BudgetForms.Weeks" selected="@(form.Unit == BudgetForms.Weeks)">weeks</option>
 <option value="@BudgetForms.Years" selected="@(form.Unit == BudgetForms.Years)">years</option>
 </select>
-</label>
-</div>
+from
+<input type="date" name="From" value="@form.From" aria-label="Counts from" aria-invalid="@Invalid("From")">
+<button>Save</button>
+</p>
+@{ Error("Amount"); }
 @{ Error("Every"); }
-<label>Counts from
-<input type="date" name="From" value="@form.From" aria-invalid="@Invalid("From")">
-</label>
 @{ Error("From"); }
+</form>
+@if (Model.Costs is { } costs)
+{
+<h2>This year</h2>
+<div class="costs">
+@await Html.PartialAsync("/Pages/Shared/_Costs.cshtml", new Pennywise.Host.CostsShown(costs, line.Id, $"/transacties?regel={line.Id}", true, true))
+</div>
+}
+<details class="quiet block" id="correct" open="@Correcting()">
+<summary>Correct the name, the group, the kind or the person</summary>
+<div class="form">
+<label>Name
+<input form="line" type="text" name="Name" value="@form.Name" aria-invalid="@Invalid("Name")">
+</label>
+@{ Error("Name"); }
+<label>Part (can be empty)
+<input form="line" type="text" name="Part" value="@form.Part" aria-invalid="@Invalid("Part")">
+</label>
+@{ Error("Part"); }
 <label>Group
-<input type="text" name="Group" value="@form.Group" list="groups" aria-invalid="@Invalid("Group")">
+<input form="line" type="text" name="Group" value="@form.Group" list="groups" aria-invalid="@Invalid("Group")">
 </label>
 <datalist id="groups">
 @foreach (var group in Model.Groups)
@@ -97,34 +114,22 @@ else
 }
 </datalist>
 @{ Error("Group"); }
-<label>Name
-<input type="text" name="Name" value="@form.Name" aria-invalid="@Invalid("Name")">
-</label>
-@{ Error("Name"); }
-<label>Part (can be empty)
-<input type="text" name="Part" value="@form.Part" aria-invalid="@Invalid("Part")">
-</label>
-@{ Error("Part"); }
 @if (line.Owner != BudgetView.Joint)
 {
-<label class="next"><input type="checkbox" name="ThroughJoint" value="true" checked="@form.ThroughJoint" aria-invalid="@Invalid("ThroughJoint")"> Paid through the joint account</label>
+<label class="next"><input form="line" type="checkbox" name="ThroughJoint" value="true" checked="@form.ThroughJoint" aria-invalid="@Invalid("ThroughJoint")"> Paid through the joint account</label>
 <p class="hint">The joint account pays it, and this person deposits it on top of their share.</p>
     Error("ThroughJoint");
 }
 <label>Note (can be empty)
-<textarea name="Note" rows="2">@form.Note</textarea>
+<textarea form="line" name="Note" rows="2">@form.Note</textarea>
 </label>
 @{ Error("Note"); }
-<button>Save</button>
-</form>
-}
-@if (line is not null)
-{
-<section id="correct">
-<h2>Kind and owner</h2>
+<button class="plain" form="line">Save the name and the group</button>
+</div>
 <form class="form" method="post" action="@action?handler=Correct#correct">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
+<h2>Kind and owner</h2>
 <p class="hint">This also changes the past: use it to correct a mistake.</p>
 @if (Model.AskOwner is { } asked)
 {
@@ -144,9 +149,12 @@ else
 <button class="plain">Correct the line</button>
 }
 </form>
-</section>
-<section>
-<h2>Stop</h2>
+</details>
+}
+@if (line is not null)
+{
+<details class="quiet block" open="@(Model.Errors.ContainsKey("StopFrom") || Model.Errors.ContainsKey("StopNote"))">
+<summary>Stop this line</summary>
 <form class="form" method="post" action="@action?handler=Stop">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
@@ -161,9 +169,8 @@ else
 @{ Error("StopNote"); }
 <button class="plain">Stop the line</button>
 </form>
-</section>
+</details>
 @await Html.PartialAsync("_History", Model.History)
-<p class="links"><a href="/budget/geschiedenis?regel=@line.Id">What changed in the amount of this line</a></p>
 @if (Model.Rows is { List.Rows.Count: > 0 } rows)
 {
 <section id="payments">
@@ -187,6 +194,9 @@ else
     string Back() => Model.Line is null && Model.Form.Back is not null && Model.Form.Group is { } group
         ? LineModel.BudgetAddress(Model.Form.Owner ?? BudgetView.Joint, group, LineModel.GroupAnchor(group))
         : "/budget";
+
+    bool Correcting() => Model.AskOwner is not null ||
+        new[] { "Name", "Part", "Group", "ThroughJoint", "Note", "Kind", "Owner", "CorrectNote" }.Any(Model.Errors.ContainsKey);
 
     bool Focus(string field) =>
         new[] { "Name", "Part", "Amount", "Every", "Month", "From", "Kind", "Group", "Owner", "ThroughJoint", "Note" }

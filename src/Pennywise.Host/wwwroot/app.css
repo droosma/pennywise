@@ -796,6 +796,14 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
   .calc.inside .r > .differs:not([hidden]) { display: flex; grid-column: 1 / -1; }
   .calc.inside .r.diff > .name { grid-column: 1 / -1; grid-row: auto; }
 }
+/* the start page: deposits that are late are one line, the standing orders and their reasons one message */
+.news.line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; padding-block: 4px; } .news.line > * { margin: 0; } .news.line .links { margin: 0; }
+.news.orders { padding: 12px 16px 2px; } .news.orders .ledger { margin: 0; }
+.news .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; } .news .foot > details[open] { flex: 1 0 100%; order: 2; } .news .foot .links { margin: 0 0 0 auto; }
+.news .foot summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
+.news .foot summary::before { content: ""; width: 7px; height: 7px; margin: 0 12px 0 2px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.news .foot details[open] > summary::before { transform: rotate(45deg); }
+
 /* Messages: rows behind a title, and at most three messages before the rest */
 .ledger.rows { --cols: minmax(0, 1fr); max-width: 40rem; }
 .ledger.rows-1 { --cols: minmax(0, 1fr) 9rem; }
@@ -839,7 +847,7 @@ main > .more-messages { max-width: 44rem; margin-bottom: 24px; }
 .pair.moved { grid-template-columns: minmax(0, 1fr) 17rem; align-items: start; }
 .for { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .for p { margin: 0; }
 .for button, .for summary { min-height: 44px; } .for button { overflow-wrap: anywhere; }
-.for button.line { display: grid; justify-items: center; align-content: center; line-height: 1.3; } .for button small { font-weight: 400; }
+.for .best { grid-template-columns: minmax(0, 1fr); gap: 8px; } .for .pick1.fit { min-height: 52px; line-height: 1.3; }
 .for .other { padding: 0 8px; border: 1px solid var(--rule); border-radius: 8px; } .for .other[open] { padding-bottom: 8px; } .for summary { display: flex; justify-content: center; align-items: center; cursor: pointer; }
 .pair.moved:has(.other[open]) { grid-template-columns: minmax(0, 1fr); }
 .for [hidden] { display: none; }
@@ -912,7 +920,7 @@ main > .more-messages { max-width: 44rem; margin-bottom: 24px; }
 .mq { scroll-margin: 10rem 0 16rem; user-select: none; } .mq .n { text-align: right; font-variant-numeric: tabular-nums; }
 .allbelow[hidden], .savebar.many [hidden], .hits[hidden] { display: none; }
 .many .best { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 44rem) { .many .best { flex: 2 1 auto; } .many .best button { flex: 1 1 auto; padding-inline: 10px; font-size: .9375rem; } }
+@media (max-width: 44rem) { .many .best { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; } .many .best button { flex: none; white-space: nowrap; padding-inline: 10px; font-size: .9375rem; } }
 .put select { flex: 1 1 16rem; min-width: 0; }
 .hits p { margin: 0; padding: 10px 12px; } .hits p a { display: inline-flex; align-items: center; min-height: 44px; }
 
@@ -1019,12 +1027,10 @@ body:has(.savebar:not([hidden])) .outsave { display: none; }
 .readline .tick input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--bill); }
 .meterlist { border-top: 2px solid var(--rule-strong); margin-bottom: 24px; }
 .meterlist > div { padding: 8px 12px; border-bottom: 1px solid var(--rule); }
-.meterlist summary { min-height: 44px; padding-top: 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.meterlist table { border-collapse: collapse; } .meterlist td { padding: 2px 16px 2px 0; }
-.meterlist td button { white-space: nowrap; }
-.meterlist .counted { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
+.meterlist .counted { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 24px; }
+@media (max-width: 56rem) { .meterlist .counted { grid-template-columns: minmax(0, 1fr); } .meterchoose select { width: 9rem; } }
 .counted p { margin: 0; } .counted p a { display: inline-flex; align-items: center; min-height: 44px; }
-.meterchoose { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.meterchoose { display: flex; flex-wrap: wrap; gap: 8px 16px; } .meterchoose select { width: 12rem; }
 .meterchoose label { display: flex; align-items: center; gap: 8px; }
 #rows ~ form { margin-bottom: 24px; }
 
@@ -1124,3 +1130,41 @@ main.wrap:has(.tlsheet) { max-width: 80rem; }
 .ans.full .save { display: inline-flex; margin-top: 10px; }
 .ans .more-lines { margin-top: 8px; }
 .ans > .shut { display: flex; align-items: center; min-height: 44px; margin: -4px -4px 4px auto; }
+
+/* the menu, the name and Sign out in one row */
+@media (min-width: 68.75rem) {
+  .top .wrap { flex-wrap: nowrap; gap: 0 24px; } .top .brand, .top .who { flex: none; } .top nav { flex: 0 1 auto; gap: 0 18px; }
+  .top .who bdi { display: inline-block; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; } .top .who button { white-space: nowrap; }
+}
+/* the payments of a shop stay one press away on a phone */
+@media (max-width: 44rem) { .mqs[data-field="choice"] .mq .open1 { display: inline-flex; align-items: center; justify-self: end; grid-column: 3; grid-row: 2; min-height: 32px; } }
+/* a budget line: the change as one sentence, the rest closed below it */
+.head h1 + p.muted { margin: 0; }
+.change .sentence input.n { width: 8.5rem; } .change .sentence input.every { width: 4rem; } .change .sentence { max-width: none; margin-bottom: 16px; row-gap: 10px; }
+.costs { border-top: 2px solid var(--rule-strong); margin: 8px 0 24px; } .costs .row { padding: 10px 12px; border-bottom: 1px solid var(--rule); } .costs .row strong a { display: inline-flex; align-items: center; min-height: 32px; }
+.quiet.block { display: block; margin-top: 8px; } .quiet.block > summary { display: list-item; min-height: 44px; padding-top: 10px; } .quiet.block > :not(summary) { margin-bottom: 20px; }
+.person-of { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; } .person-of label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.fr .f form { margin: 0; } .fr code { overflow-wrap: anywhere; }
+/* the rules: one row for each */
+.rules { border-top: 2px solid var(--rule-strong); }
+.tx.rule > summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3rem; } .tx.rule > summary .n { text-align: right; color: var(--muted); }
+.tx.rule .txmore { padding-left: 12px; } .tx.rule .txmore .tools { margin-top: 8px; }
+@media (max-width: 44rem) { .tx.rule > summary { grid-template-columns: minmax(0, 1fr) auto; } .tx.rule .to { grid-column: 1; grid-row: 2; } .tx.rule .n { grid-column: 2; grid-row: 1; } }
+
+/* a proposal: the payment, below it what is proposed, the buttons beside the first line */
+.proposals .pair:not(.done) { align-items: start; }
+.proposals .pair .r .when { margin-left: 8px; grid-row: auto; white-space: nowrap; font-weight: 400; font-size: .8125rem; }
+.proposals .pair .r .name, .proposals .pair .r .n { grid-row: 1; }
+.proposals .pair .goes small { margin-left: 8px; font-weight: 400; font-size: .8125rem; color: var(--muted); }
+@media (max-width: 44rem) { .proposals .pair .r .when.date { display: none; } }
+.proposals .behind h3 { margin: 10px 0 2px; font-size: .875rem; } .proposals .behind ul { margin: 0; padding-left: 20px; }
+
+/* the meters: one row for each, in columns, the readings behind the row */
+.head .act > summary { list-style: none; } .head .act > summary::-webkit-details-marker { display: none; } .head .tools:has(.act[open]) { flex: 1 0 100%; align-items: start; } .head .act[open] { flex: 1 1 20rem; }
+.meters { border-top: 2px solid var(--rule-strong); margin-bottom: 24px; }
+.mh, .meterrow > summary { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) 9rem; gap: 0 16px; align-items: center; padding: 4px 12px; }
+.mh { min-height: 34px; color: var(--muted); font-size: .875rem; border-bottom: 1px solid var(--rule); }
+.meterrow { border-bottom: 1px solid var(--rule); } .meterrow > summary { min-height: 46px; cursor: pointer; list-style: none; } .meterrow > summary::-webkit-details-marker { display: none; } .meterrow > summary:hover, .meterrow[open] > summary { background: var(--band); }
+.meterrow small.under { display: block; color: var(--muted); font-size: .8125rem; }
+.meterrow .readings { padding: 8px 12px 16px; background: var(--band); } .readings table { border-collapse: collapse; } .readings td { padding: 2px 16px 2px 0; } .readings td button { white-space: nowrap; }
+@media (max-width: 44rem) { .mh { display: none; } .meterrow > summary { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; } .meterrow > summary > .n { grid-column: 2; grid-row: 2; } .meterrow > summary > span:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; } .meterrow .used { grid-column: 1; grid-row: 2; font-size: .875rem; } .readings td { padding-right: 8px; } }

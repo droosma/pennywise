@@ -16,7 +16,9 @@ public sealed record NoticeRows(
 
 public sealed record PageMessage(
     string Title, IReadOnlyList<string>? Lines = null, NoticeRows? Rows = null, NoticeLink? Link = null,
-    string Tone = "", bool Button = false, bool Status = false);
+    string Tone = "", bool Button = false, bool Status = false, bool Line = false);
+
+public sealed record OrderNews(PageMessage Message, DepositNews Why);
 
 public sealed record Shown(string Partial, object Model, bool Pinned = false)
 {

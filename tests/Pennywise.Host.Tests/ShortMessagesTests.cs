@@ -68,7 +68,7 @@ public sealed class ShortMessagesTests : IDisposable
             Assert.Contains($"<bdi>Reserve number {number}</bdi>", start);
         foreach (var name in new[] { "Car insurance", "Water board charges", "Home insurance" })
             Assert.Contains(name, start);
-        Assert.Contains("The deposit goes up from 1 January", start);
+        Assert.Contains("Change 2 standing orders from January", start);
         Assert.Contains("Why: 5 bills<", start);
         Assert.Contains("href=\"/budget/inleg\">See the deposits</a>", start);
         var deposit = await Get(browser, "/budget/inleg");
@@ -87,11 +87,11 @@ public sealed class ShortMessagesTests : IDisposable
 
         var order = new[]
         {
-            "2 deposits are not received yet",
+            "Not received yet: ",
             "What is already set aside for 6 reserves?",
             "more messages</summary>",
             "Somebody is waiting for access",
-            "The deposit goes up from 1 January",
+            "Change 2 standing orders from January",
         }.Select(text => start.IndexOf(text, StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(-1, order);
         Assert.Equal(order.Order(), order);

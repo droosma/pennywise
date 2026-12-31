@@ -116,8 +116,7 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
                 : "for all direct debits of this company");
         if (rule.TextContains is { } text)
         {
-            string?[] codes = [rule.Mandate, rule.CreditorId, .. example is null ? [] : BankWords.Codes(example)];
-            var words = BankWords.WithoutCodes(text, codes);
+            var words = Words(rule, example, text);
             var number = words.Count(char.IsLetterOrDigit) < text.Count(char.IsLetterOrDigit) ? " and a number" : "";
             conditions.Add(words.Length > 0
                 ? $"with ‘{words}’{number} in the name or description"
@@ -136,6 +135,20 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
 
         return $"{money} {string.Join(", ", conditions)}";
     }
+
+    public string Who(Rule rule, BankTransaction? example)
+    {
+        if (Called(rule, example) is { } called)
+            return called;
+
+        if (rule.TextContains is { } text && Words(rule, example, text) is { Length: > 0 } words)
+            return $"‘{words}’";
+
+        return rule.CounterAccount ?? rule.CreditorId ?? "A payment";
+    }
+
+    private static string Words(Rule rule, BankTransaction? example, string text) =>
+        BankWords.WithoutCodes(text, [rule.Mandate, rule.CreditorId, .. example is null ? [] : BankWords.Codes(example)]);
 
     public string Goes(RuleTarget? target) => target switch
     {
