@@ -9,10 +9,19 @@
         ? $"on {(parts.Count == 1 ? words.Line(parts[0].LineId!.Value) : $"{parts.Count} lines")}"
         : parts[0].OtherAccountId is { } account ? $"as a transfer ({words.Account(account)})"
         : $"outside the budget ({parts[0].Reason})";
+    var lowered = words.Lowered(saved);
+    var count = AnswerPageModel.Count(saved.Answered.Count);
 }
 <section class="saved" id="saved" role="status">
 <div>
-<p class="what">Saved: @PlacementWords.Who(saved.Latest.Transaction), @AnswerPageModel.Count(saved.Answered.Count) @where</p>
+@if (lowered is null)
+{
+<p class="what">Saved: @PlacementWords.Who(saved.Latest.Transaction), @count @where</p>
+}
+else
+{
+<p class="what">Saved: @count @(saved.Answered.Count == 1 ? "lowers" : "lower") the cost of @lowered</p>
+}
 @foreach (var sentence in saved.Done)
 {
 <p class="muted">@sentence</p>

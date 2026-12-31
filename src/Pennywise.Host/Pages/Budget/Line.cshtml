@@ -18,6 +18,12 @@
 {
 <p class="notice" role="alert">Nothing is saved. Look at the fields with a message.</p>
 }
+@if (Model.Costs is { } costs)
+{
+<div class="total">
+@await Html.PartialAsync("/Pages/Shared/_Costs.cshtml", new Pennywise.Host.CostsShown(costs, line!.Id, $"/transacties?regel={line.Id}", true))
+</div>
+}
 @if (line?.StoppedFrom is { } stopped)
 {
 <p class="notice">This line stops on @Dutch.Date(stopped).</p>

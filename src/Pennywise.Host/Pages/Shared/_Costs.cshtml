@@ -1,0 +1,38 @@
+@using Pennywise.Host
+@model CostsShown
+@{
+    var costs = Model.Costs;
+    var own = costs.OwnCosts < 0
+        ? $"{Dutch.Euro(-costs.OwnCosts)} more came back than was paid"
+        : Dutch.Euro(costs.OwnCosts);
+}
+<div class="row"><span>Paid</span>@Amount(Dutch.Euro(costs.Paid))</div>
+@if (costs.CameBack != 0)
+{
+<div class="row"><span>Came back</span>@Amount(Dutch.Euro(costs.CameBack))</div>
+<div class="row"><span>Own costs</span>@Amount(own)</div>
+@if (Model.ShowBudget)
+{
+<div class="row"><span class="when">Budget <small class="muted">@Dutch.Date(costs.From) up to and including @Dutch.Date(costs.Until)</small></span><strong><a href="/budget/regel/@Model.LineId">@Dutch.Euro(costs.Budget)</a></strong></div>
+}
+}
+
+@functions {
+    Microsoft.AspNetCore.Html.IHtmlContent Amount(string text)
+    {
+        var shown = new Microsoft.AspNetCore.Mvc.Rendering.TagBuilder("strong");
+        if (Model.Link is { } link)
+        {
+            var anchor = new Microsoft.AspNetCore.Mvc.Rendering.TagBuilder("a");
+            anchor.Attributes["href"] = link;
+            anchor.InnerHtml.Append(text);
+            shown.InnerHtml.AppendHtml(anchor);
+        }
+        else
+        {
+            shown.InnerHtml.Append(text);
+        }
+
+        return shown;
+    }
+}

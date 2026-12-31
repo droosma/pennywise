@@ -76,6 +76,8 @@ public abstract class AnswerPageModel(
     public IReadOnlyList<LineChoice> LineChoices(Question question) =>
         Fits.Choices(Words.Lines, question.Latest.Transaction.Date);
 
+    public bool IsCost(long lineId) => Words.Lines.Any(line => line.Id == lineId && LineCosts.IsCost(line.Kind));
+
     public IReadOnlyList<Fit> FitsFor(Question question)
     {
         var asked = question.Payments.Select(payment => payment.Id).ToHashSet();

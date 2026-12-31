@@ -13,6 +13,7 @@ public static class Fits
     public const string Guess = "the guess of the model";
     public const string SameAmount = "same amount";
     public const string NameFits = "the name fits";
+    public const string PaysPart = "pays a part of this cost";
 
     private const int Most = 4;
     private const int ShortestWord = 4;
@@ -48,6 +49,15 @@ public static class Fits
         if (proposal is { Kind: ProposalKind.Lines })
             Add(proposal.LineIds, Guess, 2);
 
+        var said = WordsOf(latest.Description);
+        var named = choices.Where(choice => WordsOf(choice.Words).Overlaps(said)).ToList();
+        if (latest.Amount > 0)
+        {
+            var costs = lines.Where(line => LineCosts.IsCost(line.Kind)).Select(line => line.Id).ToHashSet();
+            foreach (var choice in named.Where(choice => choice.LineIds.All(costs.Contains)))
+                Add(choice.LineIds, PaysPart, 3);
+        }
+
         var paid = Math.Abs(latest.Amount);
         foreach (var choice in choices
             .Where(choice => choice.Amount is { Amount: not 0m } version
@@ -57,8 +67,7 @@ public static class Fits
             Add(choice.LineIds, SameAmount, 3);
         }
 
-        var said = WordsOf(latest.Description);
-        foreach (var choice in choices.Where(choice => WordsOf(choice.Words).Overlaps(said)))
+        foreach (var choice in named)
             Add(choice.LineIds, NameFits, 4);
 
         return found.Take(Most).ToList();
@@ -75,11 +84,11 @@ public static class Fits
                 return;
             }
 
-            var named = ids.Distinct()
+            var singles = ids.Distinct()
                 .Select(id => choices.FirstOrDefault(choice => choice.LineIds.Count == 1 && choice.LineIds[0] == id))
                 .ToList();
-            if (named.All(choice => choice is not null))
-                found.Add(new Fit(ids, string.Join(" and ", named.Select(choice => choice!.Name)), why, order));
+            if (singles.All(choice => choice is not null))
+                found.Add(new Fit(ids, string.Join(" and ", singles.Select(choice => choice!.Name)), why, order));
         }
     }
 

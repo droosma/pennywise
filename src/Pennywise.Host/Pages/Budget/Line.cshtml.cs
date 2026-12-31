@@ -31,6 +31,7 @@ public sealed class LineModel(
     BudgetStore store, TransactionStore transactions, Users users, SavedNotices notices, TimeProvider time) : PageModel
 {
     public BudgetLine? Line { get; private set; }
+    public LineCosts? Costs { get; private set; }
     public LineForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
     public object? Notice { get; private set; }
@@ -441,7 +442,14 @@ public sealed class LineModel(
         Line = lines.SingleOrDefault(line => line.Id == id);
         History = BudgetForms.History(changes.Where(change => id is not null && change.LineId == id), users, time);
         _changes = changes;
+        Costs = Line is null ? null : CostsOf(Line);
         return id is null || Line is not null;
+    }
+
+    private LineCosts? CostsOf(BudgetLine line)
+    {
+        var paid = PaymentList.Of(transactions.Payments(), new PaymentFilter(line.Id));
+        return paid.Rows.Count == 0 ? null : LineCosts.Of(paid, line, null, null, Today(time));
     }
 
     private IReadOnlyList<Change> _changes = [];

@@ -43,11 +43,47 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var page = await Get(browser, $"{Page}?regel={water}&van=2026-01-01&tot=2026-12-31");
 
-        Assert.Contains("2 payments on Wonen · Water</span><strong>Total -€ 15,00</strong>", page);
+        Assert.Contains("2 payments on Wonen · Water</span><strong>Paid € 15,00</strong>", page);
         Assert.Contains("Part of -€ 30,00", page);
         Assert.DoesNotContain("Wonen · Riool:", page);
         Assert.DoesNotContain("Vorig jaar", page);
         Assert.Contains($"href=\"/transacties?regel={water}\">Payments of this line</a>", await Get(browser, $"/budget/regel/{water}"));
+    }
+
+    [Fact]
+    public async Task Money_that_came_back_on_a_line_shows_paid_came_back_own_costs_and_the_budget()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        Store.Place(Add("2026-03-01", -1000m, "Waterbedrijf"), new Placement.OnLines([(water, -1000m)]), new PlacedBy.Person(User));
+        Store.Place(Add("2026-05-01", 400m, "Werkgever"), new Placement.OnLines([(water, 400m)]), new PlacedBy.Person(User));
+        const string period = "van=2026-01-01&tot=2026-12-31";
+
+        var list = Text(await Get(browser, $"{Page}?regel={water}&{period}"));
+        var line = Text(await Get(browser, $"/budget/regel/{water}"));
+        var march = Text(await Get(browser, $"{Page}?regel={water}&van=2026-03-01&tot=2026-03-31"));
+        var searched = Text(await Get(browser, $"{Page}?regel={water}&{period}&zoek=W"));
+
+        Assert.Contains("Paid € 1.000,00 Came back € 400,00 Own costs € 600,00 " +
+            "Budget 1 January 2026 up to and including 31 December 2026 € 100,00", list);
+        Assert.Contains("Paid € 1.000,00 Came back € 400,00 Own costs € 600,00 Budget 1 March 2026", line);
+        Assert.Contains("Paid € 1.000,00", march);
+        Assert.DoesNotContain("Came back", march);
+        Assert.Contains("Own costs € 600,00", searched);
+        Assert.DoesNotContain("Budget 1 January", searched);
+    }
+
+    [Fact]
+    public async Task More_that_came_back_than_was_paid_is_said_in_words()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        Store.Place(Add("2026-03-01", -100m, "Waterbedrijf"), new Placement.OnLines([(water, -100m)]), new PlacedBy.Person(User));
+        Store.Place(Add("2026-05-01", 150m, "Werkgever"), new Placement.OnLines([(water, 150m)]), new PlacedBy.Person(User));
+
+        var list = Text(await Get(browser, $"{Page}?regel={water}"));
+
+        Assert.Contains("Own costs € 50,00 more came back than was paid", list);
     }
 
     [Fact]
@@ -74,7 +110,7 @@ public sealed partial class TransactionsPageTests : IDisposable
         Assert.Contains("The rule that placed this payment before still exists", after);
         Assert.Contains("1 payment on Wonen · Water", after);
         var moved = await Get(browser, $"{Page}?regel={sewer}");
-        Assert.Contains("1 payment on Wonen · Riool</span><strong>Total -€ 30,00</strong>", moved);
+        Assert.Contains("1 payment on Wonen · Riool</span><strong>Paid € 30,00</strong>", moved);
         Assert.Contains("Placed by", moved);
     }
 
@@ -524,6 +560,9 @@ public sealed partial class TransactionsPageTests : IDisposable
             amount, Shop, party, "Incasso", "Termijn", null, null);
         return Store.Import([row], "knab.csv", User).Added.Single().Id;
     }
+
+    private static string Text(string html) =>
+        Regex.Replace(Regex.Replace(html, "<[^>]+>", " "), @"\s+", " ");
 
     private static async Task<string> Get(HttpClient browser, string url) => await Read(await browser.GetAsync(url));
 
