@@ -82,7 +82,11 @@ public sealed class EditModel(ScenarioStore store, BudgetStore budget, SavedNoti
                 return true;
             case ["benefit", var text] when add is not null && Index(text, Form.Stops.Count) is { } person
                 && Form.Stops[person].Owner is { } owner && people.Contains(owner):
-                Form.AddBenefit(owner);
+                Form.AddIncome(owner, ScenarioForm.BenefitName);
+                return true;
+            case ["job", var text] when add is not null && Index(text, Form.Stops.Count) is { } person
+                && Form.Stops[person].Owner is { } owner && people.Contains(owner):
+                Form.AddIncome(owner, ScenarioForm.NewJobName);
                 return true;
             case ["oneoff"] when add is not null:
                 Form.OneOffs.Add(new OneOffRow());

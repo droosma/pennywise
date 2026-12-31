@@ -30,6 +30,7 @@ public sealed class StopRow
 public sealed class ScenarioForm
 {
     public const string BenefitName = "Benefit";
+    public const string NewJobName = "New job";
     private const string MonthFormat = "yyyy-MM";
 
     public string? Name { get; set; }
@@ -99,13 +100,13 @@ public sealed class ScenarioForm
         }
     }
 
-    public void AddBenefit(string owner)
+    public void AddIncome(string owner, string name)
     {
         var last = TryMonth(Incomes.LastOrDefault(income => income.Owner == owner)?.UpTo);
         Incomes.Add(new IncomeRow
         {
             Owner = owner,
-            Name = BenefitName,
+            Name = name,
             From = last is { } month ? InputMonth(month.AddMonths(1)) : null,
         });
     }
