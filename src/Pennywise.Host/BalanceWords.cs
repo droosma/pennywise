@@ -43,7 +43,7 @@ public static class BalanceWords
                 .Select(gap => $"no payments from {Short(gap.First, end)} to {Short(gap.Last, end)}"));
         }
 
-        var unsaid = words.Count == 0 || now.From.Date > end;
+        var unsaid = words.Count == 0 || now.From.Date < before || now.From.Date > end;
         if (year is { HasYear: true, Start: { } start } && start.Coverage.Cover != StatementCover.Whole
             && (start.From.Date != before.AddDays(1) || start.Transfers.Count > 0))
             words.Add($"1 January: {Transfers(start, before, end)}");

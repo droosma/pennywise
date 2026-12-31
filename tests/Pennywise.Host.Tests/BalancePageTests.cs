@@ -338,6 +338,18 @@ public sealed class BalancePageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_statement_that_ends_before_today_does_not_hide_that_an_older_balance_uses_transfers()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 1, 2), 10m), (new(2026, 12, 28), 10m));
+        Balances.Add(new Balance(_joint, new(2025, 6, 1), 1000, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<small class=\"said\">statement until 28 December, in part transfers only since 1 June 2025</small>", page);
+    }
+
+    [Fact]
     public async Task A_statement_with_a_gap_inside_the_year_names_it_in_the_row()
     {
         var browser = await SignedIn();

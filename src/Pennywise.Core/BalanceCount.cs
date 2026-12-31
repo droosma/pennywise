@@ -198,7 +198,8 @@ public sealed record Overview(int Year, DateOnly End, IReadOnlyList<int> Years, 
 
         if (typedBoth)
         {
-            first = BalanceCount.On(opening, history, before);
+            if (!stated || opening[0].Date > first!.From.Date)
+                first = BalanceCount.On(opening, history, before);
             if (!running)
                 last = BalanceCount.On(closing, history, end);
         }
