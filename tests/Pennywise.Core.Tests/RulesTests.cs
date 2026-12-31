@@ -161,6 +161,37 @@ public class RulesTests
             Lines(10),
             Rules.Match(Payment(-10m), Own, [Rule(1, Lines(10), counter: "NL00 TEST 0000 0000 02")]));
 
+    [Fact]
+    public void A_rule_divides_a_payment_older_than_a_line_in_the_same_way_as_a_question_does()
+    {
+        BudgetLine[] lines = [Line(10, 300m, null), Line(20, 100m, new DateOnly(2027, 1, 1))];
+        var transaction = Payment(-100m);
+        var question = Questions.Group([new OpenPayment(1, 1, transaction)])[0];
+        var proposal = new Proposal(ProposalKind.Lines, [10, 20], 100, "");
+
+        var byRule = Rules.Place(transaction, Own, [Rule(1, Lines(10, 20), counter: Company)], lines);
+        var byQuestion = Approval.Of(question, proposal, lines, "none").Placements[0].Placement;
+
+        Assert.Equal([(10L, -75m), (20L, -25m)], Assert.IsType<Placement.OnLines>(byRule?.Placement).Parts);
+        Assert.Equal([(10L, -75m), (20L, -25m)], Assert.IsType<Placement.OnLines>(byQuestion).Parts);
+    }
+
+    [Fact]
+    public void A_next_bill_that_is_older_than_a_line_keeps_the_parts_that_were_said()
+    {
+        BudgetLine[] lines = [Line(10, 300m, null), Line(20, 100m, new DateOnly(2027, 1, 1))];
+        var transaction = Payment(-100m);
+        var party = Core.Bills.PartyKey(transaction)!;
+        var parts = new BillParts(1, party, [new(10, 40m), new(20, 60m)], new DateOnly(2026, 1, 1));
+
+        var placed = Rules.Place(transaction, Own, [Rule(1, new RuleTarget.Bill(party), counter: Company)], lines, [parts]);
+
+        Assert.Equal([(10L, -40m), (20L, -60m)], Assert.IsType<Placement.OnLines>(placed?.Placement).Parts);
+    }
+
+    private static BudgetLine Line(long id, decimal amount, DateOnly? from) =>
+        new(id, "joint", "Huis", $"Regel {id}", null, LineKind.Bill, [new AmountVersion(amount, Rhythm.Yearly, from)], null);
+
     private static RuleTarget.Lines Lines(params long[] ids) => new(ids);
 
     private static Rule Rule(long id, RuleTarget target, string? counter = null, string? creditor = null,
