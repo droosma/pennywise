@@ -57,20 +57,21 @@
         }
 
         var saved = Model.Saved(item);
+        var more = saved is { Latest.Parts.Count: 0 } ? saved.Done.Skip(1) : [];
         var meaning = item.Outcome switch
         {
             ProposalOutcome.Yes => Target(shown),
             ProposalOutcome.No => "back to the questions",
             _ when saved is not null => saved.Latest.Parts.Count == 1
                 ? Model.Words.Belongs(saved.Latest.Parts[0])
-                : saved.Latest.Parts.Count > 1 ? $"split over {saved.Latest.Parts.Count} lines" : string.Join(' ', saved.Done),
+                : saved.Latest.Parts.Count > 1 ? $"split over {saved.Latest.Parts.Count} lines" : saved.Done.FirstOrDefault(),
             _ => null,
         };
 <li class="pair done" id="q@(item.Key)" tabindex="-1">
 @{ Problem(item); }
 @if (item.Outcome is ProposalOutcome.Divided divided)
 {
-<p role="status"><span aria-hidden="true">✓</span> @string.Join(' ', divided.Lines)</p>
+    Said(divided.Lines);
 }
 else if (meaning is null)
 {
@@ -78,7 +79,13 @@ else if (meaning is null)
 }
 else
 {
+<div>
 <p><span aria-hidden="true">✓</span> <bdi>@who</bdi>: @meaning</p>
+@foreach (var sentence in more)
+{
+<p>@sentence</p>
+}
+</div>
 <form method="post" asp-page-handler="Undo">
 <input type="hidden" name="visit" value="@Model.VisitKey">
 <input type="hidden" name="answer" value="@item.Outcome!.Id">
@@ -155,8 +162,19 @@ else
 
         if (Model.Divided is { } divided && divided.Key == item.Key)
         {
-<p role="status"><span aria-hidden="true">✓</span> @divided.Text</p>
+            Said(divided.Lines);
         }
+    }
+
+    void Said(IReadOnlyList<string> lines)
+    {
+<div role="status">
+<p><span aria-hidden="true">✓</span> @lines[0]</p>
+@foreach (var line in lines.Skip(1))
+{
+<p>@line</p>
+}
+</div>
     }
 }
 

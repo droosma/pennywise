@@ -32,7 +32,7 @@ public sealed class ProposalsModel(
 
     public (string Key, string Message)? Refused { get; private set; }
 
-    public (string Key, string Text)? Divided { get; private set; }
+    public (string Key, IReadOnlyList<string> Lines)? Divided { get; private set; }
 
     public string? ModelName => proposed.ModelName;
 
@@ -80,7 +80,7 @@ public sealed class ProposalsModel(
                     }
 
                     if (current.ContainsKey(billed.Key))
-                        Divided = (billed.Key, string.Join(' ', divided.Lines));
+                        Divided = (billed.Key, divided.Lines);
                     else
                         billed.Outcome = new ProposalOutcome.Divided(melding!, divided.Lines);
                 }
@@ -206,6 +206,6 @@ public sealed class ProposalsModel(
 
     private RedirectToPageResult Old() => RedirectToPage(new
     {
-        melding = notices.Add(new Notice(["This page is old. Nothing is changed. Try again."])),
+        melding = notices.Add(new Notice(["This page is old, so nothing is changed. Try again."])),
     });
 }
