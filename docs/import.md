@@ -164,7 +164,7 @@ One payment can hold more than one thing, for example an insurance package. Sele
 
 When a part differs from its budget line, `Change the budget from <date>` gives the line the new amount from that date.
 
-When a later bill has another amount, Pennywise keeps the difference as unknown and asks one question on `Questions`: which part it is. Your answer divides all bills from that date. With `It is a new part` you add a budget line for it.
+When a later bill has another amount, Pennywise keeps the difference as unknown and asks one question on `Questions`: which part it is. Your answer divides all bills from that date. With `It is a new part` you add it on the page of the bill. When there is no budget line for it yet, add the line in the budget first. The page has a link to the budget.
 
 ## Rules
 
