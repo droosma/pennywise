@@ -59,6 +59,7 @@ public sealed partial class TogetherPageTests : IDisposable
         Assert.Contains("These belong together", listed);
         var shown = Values(listed);
         Assert.Equal(5, shown.Count);
+        Assert.Contains("5 groups, 10 payments in this list.", listed);
         Assert.Equal(10, Store.Unplaced().Count);
 
         var saved = await Press(browser, shown, shown.Skip(1).ToList());
@@ -185,6 +186,45 @@ public sealed partial class TogetherPageTests : IDisposable
 
         Assert.Contains("Also settled: Parking, -€ 45,00.", saved);
         Assert.Equal([noor], Store.Unplaced().Select(payment => payment.Id));
+    }
+
+    [Fact]
+    public async Task An_open_advance_chosen_in_a_question_is_paid_back_and_undo_opens_it_again()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Out("01-03-2026", "80,00", 1, "Dinner"), In("20-03-2026", "50,00", 2, "Noor"));
+        Settlement.PaidFor(IdOf("Dinner"), "Kim", User);
+        var advance = Assert.Single(Settlement.Open()).Id;
+        var noor = IdOf("Noor");
+
+        var saved = await Answer(browser, ("ids", $"{noor}"), ("Other", "Paid back to us"), ("Back", $"a{advance}"),
+            ("Always", "true"));
+
+        Assert.Contains("Paid back by Kim: Dinner.", saved);
+        Assert.Contains("No rule is made for this kind of answer.", saved);
+        Assert.Empty(Store.Unplaced());
+        Assert.Equal(50m, Assert.Single(Settlement.Open()).Back);
+
+        var key = Regex.Match(saved, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
+        await TemporaryHost.Submit(browser, ImportPage, $"{QuestionsPage}?handler=Undo", ("key", key));
+
+        Assert.Equal([noor], Store.Unplaced().Select(payment => payment.Id));
+        Assert.Equal(0m, Assert.Single(Settlement.Open()).Back);
+    }
+
+    [Theory]
+    [InlineData("", "Sam")]
+    [InlineData("Kim", "Kim")]
+    public async Task A_typed_name_goes_before_the_chosen_person(string typed, string expected)
+    {
+        var browser = await SignedIn();
+        await Import(browser, Out("01-03-2026", "120,00", 1, "Concert tickets"));
+
+        var saved = await Answer(browser, ("ids", $"{Store.Unplaced()[0].Id}"), ("Other", "for"),
+            ("Person", "Sam"), ("PersonName", typed));
+
+        Assert.Contains($"Still to come back from {expected}: € 120,00.", saved);
+        Assert.Equal(expected, Assert.Single(Settlement.Open()).For);
     }
 
     [Fact]

@@ -90,7 +90,7 @@ else
 @if (Model.List.ToSettle.Count > 0)
 {
 var payments = Model.List.ToSettle.Sum(together => together.Others.Count + 1);
-<div class="savebar"><div class="wrap"><p><strong>@Pennywise.Host.Pages.Transactions.TogetherModel.Groups(Model.List.ToSettle.Count), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments).</strong> <span class="muted">You can undo this.</span></p><button form="together">These belong together</button></div></div>
+<div class="savebar"><div class="wrap"><p><strong>@Pennywise.Host.Pages.Transactions.TogetherModel.Groups(Model.List.ToSettle.Count), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments) in this list.</strong> <span class="muted">You can undo this.</span></p><button form="together">These belong together</button></div></div>
 }
 }
 
