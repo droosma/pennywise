@@ -243,8 +243,7 @@ public sealed class PartsModel(
         var lines = Form.Lines.Select(id => Choices.Single(line => line.Id == id)).ToList();
         var usual = lines.GroupBy(line => Bills.Budgeted(line, date).Rhythm).MaxBy(group => group.Count())?.Key;
         Since = Bills.Since(_payment, _payments);
-        var before = paid.TakeWhile(other => other.Id != _payment.Id)
-            .LastOrDefault(other => other.Transaction.Date < Since);
+        var before = Bills.Before(_payment, _payments);
         Higher = before is not null && -before.Transaction.Amount < Paid;
         From = Bills.PartyKey(_payment.Transaction) is null ? null : Start(Since.Value);
         Together = lines.Sum(line => Typed(line.Id) ?? 0m);

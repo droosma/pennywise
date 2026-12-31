@@ -77,6 +77,22 @@ public static class Bills
             .DefaultIfEmpty(payment.Transaction.Date)
             .Last();
 
+    public static Payment? Before(Payment payment, IEnumerable<Payment> payments)
+    {
+        var paid = payments.ToList();
+        var since = Since(payment, paid);
+        return PaidTo(payment, paid)
+            .TakeWhile(other => other.Id != payment.Id)
+            .LastOrDefault(other => other.Transaction.Date < since);
+    }
+
+    public static bool Changed(Payment payment, IEnumerable<Payment> payments, decimal difference)
+    {
+        var paid = payments.ToList();
+        return Before(payment, paid) is { } before
+            && Math.Abs(before.Transaction.Amount - payment.Transaction.Amount - difference) <= Rounding;
+    }
+
     public static AmountVersion Budgeted(BudgetLine line, DateOnly date)
     {
         var day = date >= line.StoppedFrom ? line.StoppedFrom.Value.AddDays(-1) : date;
@@ -97,6 +113,7 @@ public static class Bills
 
         var gaps = paid.Order().Zip(paid.Order().Skip(1), (one, next) => next.DayNumber - one.DayNumber).Order().ToList();
         var days = line.Months > 0 ? line.Months * DaysPerMonth : line.Weeks * 7;
-        return Math.Abs(gaps[gaps.Count / 2] - days) <= DaysOff;
+        var margin = line.Weeks > 0 ? 1 : line.Months == 1 ? 2 : DaysOff;
+        return Math.Abs(gaps[gaps.Count / 2] - days) <= margin;
     }
 }
