@@ -14,7 +14,7 @@ public sealed record OtherAccount(OwnAccountGuess Guess, AccountForm Form, IRead
 [ExpiredForm]
 public sealed partial class AccountsModel(
     TransactionStore store, BalanceStore balances, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    BankNames names, BudgetStore budget, OpenQuestions open, AccountUndos undos) : PageModel
+    BankNames names, BudgetStore budget, OpenQuestions open, AccountUndos undos, TimeProvider time) : PageModel
 {
     public const string JointQuestion = "Does the money for bills wait on the joint account?";
 

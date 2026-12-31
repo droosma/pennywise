@@ -11,17 +11,14 @@ public sealed class AccountBalances(TransactionStore transactions, BalanceStore 
         date);
 
     public Move? Move(
-        Account savings, decimal? savingsBalance, IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
-        DateOnly today)
+        Account savings, IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments, DateOnly today)
     {
         var accounts = transactions.Accounts();
         var files = transactions.Files();
-        var joint = accounts
-            .Where(account => account.Kind == AccountKind.Joint)
-            .Select(account => new JointAccountState(account, balances.All(account.Id),
-                AccountHistory.Of(account, accounts, payments, files.GetValueOrDefault(account.Id) ?? [])))
-            .ToList();
-        return Moves.For(new MoveInput(joint, savings, savingsBalance, balances.Stays, lines, payments,
+        AccountState State(Account account) => new(account, balances.All(account.Id),
+            AccountHistory.Of(account, accounts, payments, files.GetValueOrDefault(account.Id) ?? []));
+        var joint = accounts.Where(account => account.Kind == AccountKind.Joint).Select(State).ToList();
+        return Moves.For(new MoveInput(joint, State(savings), balances.StaysSet(), lines, payments,
             transactions.Linked(), balances.DueMonths()), today);
     }
 

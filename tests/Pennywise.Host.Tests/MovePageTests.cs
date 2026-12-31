@@ -149,7 +149,7 @@ public sealed class MovePageTests : IDisposable
         Balance(1500);
 
         var saved = await TemporaryHost.Submit(browser, AccountsPage, $"{AccountsPage}?handler=JointStays",
-            ("id", $"{_joint}"), ("stays", "400,00"));
+            ("id", $"{_joint}"), ("was", "250,00"), ("stays", "400,00"));
 
         Assert.Contains("Saved: € 400,00 always stays on the joint account.", await Get(browser, saved.Headers.Location!.OriginalString));
         Assert.Contains("<h3>Can go to Bills savings: € 490,00</h3>", await Get(browser, "/"));
@@ -163,12 +163,43 @@ public sealed class MovePageTests : IDisposable
         var browser = await SignedIn();
 
         var response = await TemporaryHost.Submit(browser, AccountsPage, $"{AccountsPage}?handler=JointStays",
-            ("id", $"{_joint}"), ("stays", typed));
+            ("id", $"{_joint}"), ("was", "250,00"), ("stays", typed));
         var page = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
         Assert.Contains(said, page);
         Assert.Contains($"name=\"stays\" value=\"{typed}\"", page);
         Assert.Equal(250m, Balances.Stays);
+    }
+
+    [Fact]
+    public async Task What_stays_is_not_saved_over_an_amount_that_somebody_else_saved()
+    {
+        var browser = await SignedIn();
+        Balances.SetStays(300, Today);
+
+        var response = await TemporaryHost.Submit(browser, AccountsPage, $"{AccountsPage}?handler=JointStays",
+            ("id", $"{_joint}"), ("was", "250,00"), ("stays", "400,00"));
+        var page = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.Contains("The amount was changed while you were busy, so nothing is saved.", page);
+        Assert.Contains("name=\"stays\" value=\"300,00\"", page);
+        Assert.Equal(300m, Balances.Stays);
+    }
+
+    [Fact]
+    public async Task After_the_one_move_nothing_is_asked_again()
+    {
+        var browser = await SignedIn();
+        Balance(1500);
+        Balances.Add(new Balance(_savings, Today, 5000, User));
+        YearlyBillPaid();
+        Pay(Today, -160, new Placement.Transfer(_savings));
+        Balance(1340);
+
+        var page = await Get(browser, "/");
+
+        Assert.DoesNotContain("Can go to", page);
+        Assert.DoesNotContain("May come back", page);
     }
 
     private void Balance(decimal amount) => Balances.Add(new Balance(_joint, Today, amount, User));

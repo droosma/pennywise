@@ -50,6 +50,13 @@ public sealed record MoveNews(
                 new("Always stays there", null, Minus(answer.Stays), $"/transacties/rekeningen?change={answer.JointId}#account-{answer.JointId}"),
             };
             rows.AddRange(answer.ToCome.Select(bill => Row(bill, Minus(bill.Amount))));
+            if (answer.CanGo > 0)
+            {
+                rows.AddRange(answer.Kept.Select(bill => new MoveRow(bill.Name,
+                    $"paid {Dutch.Date(bill.Date)}, kept here after your move", Minus(bill.Amount),
+                    $"/transacties?regel={bill.LineId}")));
+            }
+
             if (answer.RoundedOff > 0)
             {
                 rows.Add(new MoveRow("Rounded down to tens", null, Minus(answer.RoundedOff)));

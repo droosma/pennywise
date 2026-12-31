@@ -65,6 +65,99 @@ public class MovesTests
         var answer = Answer(input);
 
         Assert.Empty(answer.ComeBack);
+        Assert.Equal((0m, 0m, 0m), (answer.CanGo, answer.Missing, answer.Net));
+    }
+
+    [Fact]
+    public void Money_that_was_moved_back_as_the_page_showed_is_not_asked_to_go_again()
+    {
+        var answer = Answer(Input(1340, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480)],
+            Paid(new(2026, 12, 24), 2, 480), Moved(new(2026, 12, 26), 480)));
+
+        Assert.Empty(answer.ComeBack);
+        Assert.Equal(0m, answer.Net);
+    }
+
+    [Fact]
+    public void What_was_kept_back_can_go_again_after_the_next_deposit()
+    {
+        var answer = Answer(Input(1340, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480)],
+            Paid(new(2026, 11, 24), 2, 480), Moved(new(2026, 11, 26), -160)));
+
+        Assert.Empty(answer.Kept);
+        Assert.Equal(480m, answer.CanGo);
+    }
+
+    [Fact]
+    public void An_older_bill_that_is_not_listed_does_not_hide_the_move_that_the_page_showed()
+    {
+        var answer = Answer(Input(1340, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480), Yearly(3, "Tax", 300)],
+            Paid(new(2026, 9, 20), 3, 300), Paid(new(2026, 12, 24), 2, 480), Moved(new(2026, 12, 26), -160)));
+
+        Assert.Empty(answer.ComeBack);
+    }
+
+    [Theory]
+    [InlineData(26)]
+    [InlineData(28)]
+    public void A_change_of_what_stays_does_not_bring_a_settled_bill_back(int day)
+    {
+        var input = Input(1340, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480)],
+            Paid(new(2026, 12, 24), 2, 480), Moved(new(2026, 12, 26), -160)) with
+        {
+            Stays = [new StaysSet(new(2026, 12, day), 400)],
+        };
+
+        var answer = Answer(input);
+
+        Assert.Empty(answer.ComeBack);
+        Assert.Equal((400m, 0m), (answer.Stays, answer.Net));
+    }
+
+    [Fact]
+    public void A_bill_at_the_end_of_the_month_counts_before_a_deposit_on_the_first()
+    {
+        var today = new DateOnly(2027, 1, 28);
+        var input = Input(1500, [Line(1, "Power", 610)], typed: today, others:
+            [Paid(new(2026, 10, 31), 1, 610), Paid(new(2026, 11, 30), 1, 610), Paid(new(2026, 12, 31), 1, 610)]);
+
+        var answer = Assert.IsType<Move.Answer>(Moves.For(input, today));
+
+        Assert.Equal(new DateOnly(2027, 1, 31), Assert.Single(answer.ToCome).Date);
+    }
+
+    [Fact]
+    public void A_new_bill_that_starts_before_the_next_deposit_counts()
+    {
+        var line = new BudgetLine(6, "joint", "Home", "Rent", null, LineKind.Bill,
+            [new AmountVersion(900, Rhythm.Monthly, new DateOnly(2027, 1, 1))], null);
+
+        var answer = Answer(Input(1500, [line], Deposited(new(2026, 12, 25))));
+
+        Assert.Equal(new MoveBill(6, "Rent", new(2027, 1, 1), 900), Assert.Single(answer.ToCome));
+    }
+
+    [Fact]
+    public void A_newer_payment_on_another_account_does_not_make_the_balance_old()
+    {
+        var interest = Paid(Today.AddDays(-1), 9, -2) with { AccountId = Savings.Id };
+
+        var move = Moves.For(Input(1500, [], typed: Today.AddDays(-3), others: [interest]), Today);
+
+        Assert.IsType<Move.Answer>(move);
+    }
+
+    [Fact]
+    public void An_old_balance_of_the_savings_is_asked_again_when_something_may_come_back()
+    {
+        var input = Input(1500, [Yearly(2, "Home insurance", 480)], Paid(new(2026, 12, 24), 2, 480)) with
+        {
+            Savings = SavingsOn(Today.AddDays(-100), 100),
+        };
+
+        var ask = Assert.IsType<Move.NeedsBalance>(Moves.For(input, Today));
+
+        Assert.Equal((Savings, Today.AddDays(-100)), (ask.Account, ask.KnownTo));
     }
 
     [Fact]
@@ -118,7 +211,7 @@ public class MovesTests
     {
         var input = Input(1500, [Yearly(2, "Home insurance", 480)], Paid(new(2026, 12, 24), 2, 480)) with
         {
-            SavingsBalance = 100,
+            Savings = SavingsOn(Today, 100),
         };
 
         var answer = Answer(input);
@@ -131,7 +224,7 @@ public class MovesTests
     {
         var input = Input(1500, [Yearly(2, "Home insurance", 480)], Paid(new(2026, 12, 24), 2, 480)) with
         {
-            SavingsBalance = null,
+            Savings = new AccountState(Savings, [], AccountHistory.Empty),
         };
 
         var ask = Assert.IsType<Move.NeedsBalance>(Moves.For(input, Today));
@@ -186,7 +279,7 @@ public class MovesTests
     }
 
     [Fact]
-    public void A_bill_every_four_weeks_counts_each_time_before_the_deposit()
+    public void A_bill_every_week_counts_each_time_before_the_deposit()
     {
         var line = new BudgetLine(4, "joint", "Home", "Pet food", null, LineKind.Bill,
             [new AmountVersion(45, Rhythm.EveryWeeks(1), null)], null);
@@ -242,7 +335,7 @@ public class MovesTests
 
     [Fact]
     public void Nothing_is_said_when_the_money_waits_on_the_joint_account() =>
-        Assert.Null(Moves.For(Input(1500, []) with { Savings = Joint }, Today));
+        Assert.Null(Moves.For(Input(1500, []) with { Savings = new AccountState(Joint, [], AccountHistory.Empty) }, Today));
 
     private static Move.Answer Answer(MoveInput input) => Assert.IsType<Move.Answer>(Moves.For(input, Today));
 
@@ -252,9 +345,12 @@ public class MovesTests
     private MoveInput Input(decimal balance, BudgetLine[] lines, DateOnly typed, Payment[]? others = null)
     {
         var payments = others ?? [];
-        var joint = new JointAccountState(Joint, [new Balance(Joint.Id, typed, balance, "user")], AccountHistory.Empty);
-        return new MoveInput([joint], Savings, 5000, 250, lines, payments, [], new Dictionary<long, int>());
+        var joint = new AccountState(Joint, [new Balance(Joint.Id, typed, balance, "user")], AccountHistory.Empty);
+        return new MoveInput([joint], SavingsOn(Today, 5000), [], lines, payments, [], new Dictionary<long, int>());
     }
+
+    private static AccountState SavingsOn(DateOnly typed, decimal balance) =>
+        new(Savings, [new Balance(Savings.Id, typed, balance, "user")], AccountHistory.Empty);
 
     private static BudgetLine Line(long id, string name, decimal amount) =>
         new(id, "joint", "Home", name, null, LineKind.Bill, [new AmountVersion(amount, Rhythm.Monthly, null)], null);

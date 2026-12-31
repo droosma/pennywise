@@ -98,6 +98,23 @@ public sealed class ShortMessagesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_move_with_its_reasons_is_never_folded_under_more_messages()
+    {
+        var browser = await SignedIn();
+        Household();
+        _host.Services.GetRequiredService<AccessRequests>().Refused(new CurrentUser("sample", "Robin Voorbeeld"));
+        var joint = Transactions.Accounts().Single(account => account.Kind == AccountKind.Joint).Id;
+        _host.Services.GetRequiredService<BalanceStore>().Add(new Balance(joint, Today, 5000, User));
+
+        var start = await Get(browser, "/");
+
+        var fold = start.IndexOf("<details class=\"more-messages\">", StringComparison.Ordinal);
+        var move = start.IndexOf("<h3>Can go to Bills account:", StringComparison.Ordinal);
+        Assert.InRange(move, 0, fold);
+        Assert.Contains("<summary>4 more messages</summary>", start);
+    }
+
+    [Fact]
     public async Task The_rules_for_messages_apply_to_every_screen_width()
     {
         var css = await _host.CreateBrowser().GetStringAsync("/app.css");

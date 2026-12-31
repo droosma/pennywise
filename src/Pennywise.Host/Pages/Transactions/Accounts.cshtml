@@ -153,6 +153,7 @@ var wrongJoint = Model.RefusedForm == joint ? Model.JointError : null;
 <form id="@joint" class="form" method="post" action="/transacties/rekeningen?handler=JointStays">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@account.Id">
+<input type="hidden" name="was" value="@Model.JointStaysShown">
 <label>Always stays here
 <input type="text" inputmode="decimal" name="stays" value="@(wrongJoint is null ? Model.JointStaysShown : Model.TypedJoint)" aria-invalid="@(wrongJoint is null ? null : "true")">
 </label>
