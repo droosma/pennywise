@@ -231,6 +231,26 @@ public class BalanceCountTests
     }
 
     [Fact]
+    public void A_statement_from_1_January_counts_the_start_back_and_not_from_an_earlier_balance()
+    {
+        var year = Year([Typed(1, new(2025, 12, 24), 900), Typed(1, Today, 1000)], [Own(1, 1, 2, 300)],
+            new() { [1] = [new(new(2026, 1, 2), Today)] });
+
+        var joint = year.Accounts[0];
+        Assert.True(joint.HasYear);
+        Assert.Equal((700m, Today), (joint.Start!.Amount, joint.Start.From.Date));
+    }
+
+    [Fact]
+    public void A_balance_of_1_January_is_the_start_also_when_a_statement_covers_an_older_one()
+    {
+        var year = Year([Typed(1, new(2025, 3, 1), 900), Typed(1, new(2026, 1, 1), 300), Typed(1, Today, 500)], [],
+            new() { [1] = [new(new(2025, 1, 2), Today)] });
+
+        Assert.Equal((300m, new DateOnly(2026, 1, 1)), (year.Accounts[0].Start!.Amount, year.Accounts[0].Start!.From.Date));
+    }
+
+    [Fact]
     public void An_older_balance_does_not_take_away_a_year_that_is_over()
     {
         var files = new Dictionary<long, IReadOnlyList<Period>> { [1] = [new(new(2025, 1, 2), new(2026, 12, 31))] };
