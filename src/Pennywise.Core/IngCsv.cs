@@ -7,6 +7,7 @@ public static partial class IngCsv
 {
     private const int Required = 9;
     private const string CardPayment = "BA";
+    private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 
     private static readonly string[] English =
     [
@@ -31,7 +32,9 @@ public static partial class IngCsv
     }
 
     internal static bool Looks(IReadOnlyList<string> header) =>
-        new[] { English, Dutch }.Any(names => header.Contains(names[1]) || header.Contains(names[5]));
+        new[] { English, Dutch }.Any(names => Has(header, names[1]) || Has(header, names[5]));
+
+    private static bool Has(IReadOnlyList<string> header, string name) => header.Contains(name, Names);
 
     public static BankStatement Read(TextReader reader)
     {
@@ -42,14 +45,14 @@ public static partial class IngCsv
             return Refused([new RowError(1, "The file is empty.")]);
 
         var header = records[0];
-        var names = header.Fields.Contains(Dutch[0]) || header.Fields.Contains(Dutch[5]) ? Dutch : English;
-        var missing = names.Take(Required).Where(column => !header.Fields.Contains(column)).ToList();
+        var names = Has(header.Fields, Dutch[0]) || Has(header.Fields, Dutch[5]) ? Dutch : English;
+        var missing = names.Take(Required).Where(column => !Has(header.Fields, column)).ToList();
         if (missing.Count > 0)
             return Refused([new RowError(header.Line,
                 $"This is not a full export of ING. {missing.Count} {(missing.Count == 1 ? "column is" : "columns are")} missing.",
                 missing)]);
 
-        var positions = names.Select(name => header.Fields.ToList().IndexOf(name)).ToList();
+        var positions = names.Select(name => header.Fields.ToList().FindIndex(field => Names.Equals(field, name))).ToList();
         var hasBalance = positions[9] >= 0;
         var rows = new List<(int Line, BankTransaction Payment, string Content, decimal? Balance)>();
         var errors = new List<RowError>();
@@ -216,7 +219,9 @@ public static partial class IngCsv
             {
                 var start = labels[i].Match.Index + labels[i].Match.Length;
                 var end = i + 1 < labels.Count ? labels[i + 1].Match.Index : text.Length;
-                values.TryAdd(labels[i].Kind, text[start..end].Trim());
+                var value = text[start..end].Trim();
+                values.TryAdd(labels[i].Kind,
+                    labels[i].Kind is "IBAN" or "Creditor" or "Mandate" ? value.Split((char[]?)null, 2)[0] : value);
             }
 
             var free = labels.Count == 0 ? text : text[..labels[0].Match.Index];

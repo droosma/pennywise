@@ -937,7 +937,9 @@ public sealed partial class TransactionStore(Database database)
             "INSERT INTO balance(account_id, date, cents, user_id, entered_at, from_statement) " +
             "SELECT $account, $date, $cents, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 1 " +
             "WHERE NOT EXISTS (SELECT 1 FROM balance WHERE account_id = $account AND date = $date AND cents = $cents " +
-            "AND from_statement = 1)",
+            "AND from_statement = 1 AND id IN (SELECT balance_id FROM balance_removed)) " +
+            "AND $cents IS NOT (SELECT cents FROM balance WHERE account_id = $account AND date = $date " +
+            "AND from_statement = 1 AND id NOT IN (SELECT balance_id FROM balance_removed) ORDER BY id DESC LIMIT 1)",
             ("$account", account), ("$date", Text(balance.Date)), ("$cents", Cents(balance.Amount)), ("$user", userId));
     }
 
