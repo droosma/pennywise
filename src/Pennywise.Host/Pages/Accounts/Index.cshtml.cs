@@ -64,7 +64,7 @@ public sealed class IndexModel(
     public IActionResult OnPostRemove(long id, int? jaar)
     {
         if (balances.Typed().FirstOrDefault(typed => typed.Id == id) is not { } found)
-            return Said(new Notice(["This balance is already removed. Nothing is changed."]), jaar);
+            return Said(Notice.Refused(["This balance is already removed. Nothing is changed."]), jaar);
 
         var name = store.Accounts().Single(account => account.Id == found.Balance.AccountId).Name;
         var text = $"the balance of {name} of {Dutch.Date(found.Balance.Date)}";
@@ -81,7 +81,7 @@ public sealed class IndexModel(
     public IActionResult OnPostUndo(string? key, int? jaar)
     {
         if (undos.Find(key) is not { } undo)
-            return Said(new Notice(["This can no longer be undone here. Nothing is changed."]), jaar);
+            return Said(Notice.Refused(["This can no longer be undone here. Nothing is changed."]), jaar);
 
         undos.Remove(key!);
         return Said(new Notice([undo()]), jaar);

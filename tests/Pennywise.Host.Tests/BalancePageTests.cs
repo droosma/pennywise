@@ -93,6 +93,19 @@ public sealed class BalancePageTests : IDisposable
         Assert.Equal(2, Balances.Typed().Count);
     }
 
+    [Theory]
+    [InlineData("Remove", "id", "This balance is already removed. Nothing is changed.")]
+    [InlineData("Undo", "key", "This can no longer be undone here. Nothing is changed.")]
+    public async Task A_remove_or_undo_that_is_too_late_is_refused_and_the_page_says_so(string handler, string field, string said)
+    {
+        var browser = await SignedIn();
+
+        var response = await TemporaryHost.Submit(browser, TypePage, $"{Page}?handler={handler}", (field, "99"));
+
+        Assert.Contains($"<section class=\"notice\" role=\"status\">\n<div>\n<p>{said}</p>",
+            (await Get(browser, response.Headers.Location!.OriginalString)).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public async Task With_two_balances_in_one_year_each_amount_says_what_it_is_counted_from()
     {
@@ -216,7 +229,7 @@ public sealed class BalancePageTests : IDisposable
             new FormUrlEncodedContent(new Dictionary<string, string> { [$"amounts[{_joint}]"] = "10" }));
 
         Assert.Equal("/rekeningen/saldi?fout=verlopen", response.Headers.Location!.OriginalString);
-        Assert.Contains("The page had expired. Nothing is saved.", await Get(browser, "/rekeningen/saldi?fout=verlopen"));
+        Assert.Contains("The page had expired, so nothing is saved. Try again.", await Get(browser, "/rekeningen/saldi?fout=verlopen"));
         Assert.Empty(Balances.Typed());
     }
 
