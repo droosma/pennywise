@@ -62,7 +62,7 @@ public sealed partial class AccountsModel
         if (after is { LineIds.Count: > 0 } && !confirmed)
         {
             var counted = Counted(after);
-            List<string> preview = [AccountWords.Counts(counted, id, names, saved: false)];
+            List<string> preview = [string.Join(" ", AccountWords.Counts(counted, id, names, saved: false))];
             if (chosen.Count > 1)
                 preview.Add("Each transfer is divided over these lines by the budgeted amounts.");
             if (ownStatement is not null)
@@ -77,14 +77,16 @@ public sealed partial class AccountsModel
         store.SetPurpose(id, after, userId);
         importer.PlaceUnplaced();
         var openAgain = placedBefore.Except(PlacedOf(id)).Count();
-        var text = after switch
+        var (what, rows) = AccountWords.Short(
+            after is { LineIds.Count: > 0 } ? after.LineIds : before?.LineIds ?? [], budget.Lines());
+        List<string> said = after switch
         {
-            null => $"Saved: {account.Name} is not for a budget line any more. Its transfers count on no line.",
-            { LineIds.Count: 0 } => $"Saved: {account.Name} is only for saving. " +
-                AccountWords.OnlySaving(account.Name, before is { LineIds.Count: > 0 } ? AccountWords.Lines(before.LineIds, budget.Lines()) : null, openAgain),
-            _ => $"Saved: {account.Name} is for {names}. {AccountWords.Counts(Counted(after), id, names, saved: true)}",
+            null => [$"Saved: {account.Name} is not for a budget line any more. Its transfers count on no line."],
+            { LineIds.Count: 0 } when before is not { LineIds.Count: > 0 } =>
+                [$"Saved: {account.Name} is only for saving. {AccountWords.OnlySaving(account.Name, null, openAgain)}"],
+            { LineIds.Count: 0 } => [$"Saved: {account.Name} is only for saving.", AccountWords.OnlySaving(account.Name, what, openAgain)],
+            _ => [$"Saved: {account.Name} is for {what}.", .. AccountWords.Counts(Counted(after), id, what, saved: true)],
         };
-        List<string> said = [text];
         if (after is { LineIds.Count: > 0 } && ownStatement is not null)
             said.Add(ownStatement);
 
@@ -98,7 +100,7 @@ public sealed partial class AccountsModel
             store.SetPurpose(id, before, userId);
             importer.PlaceUnplaced();
             return $"Undone: the answer for {account.Name} is as it was before.";
-        });
+        }, rows: after is null ? null : rows);
     }
 
     public IActionResult OnPostShops(long id, string? answer)
@@ -112,7 +114,7 @@ public sealed partial class AccountsModel
         var answered = answer == "all" ? ShopsAnswer.All : ShopsAnswer.No;
         store.AnswerShops(id, answered, userId);
         var placed = importer.PlaceUnplaced().Keys.Intersect(held.Payments.Select(payment => payment.Id)).Count();
-        var lines = AccountWords.Lines(held.LineIds, budget.Lines());
+        var (lines, rows) = AccountWords.Short(held.LineIds, budget.Lines());
         var text = answer == "all"
             ? $"Saved: {OwnAccountsModel.Count(placed, "payment")} of {name} {(placed == 1 ? "is" : "are")} on {lines}. " +
                 $"Later payments of {name} go there by themselves."
@@ -126,7 +128,7 @@ public sealed partial class AccountsModel
 
             store.AnswerShops(id, ShopsAnswer.Unanswered, userId);
             return $"Undone: Pennywise asks again about the payments of {name}.";
-        });
+        }, rows: answer == "all" ? rows : null);
     }
 
     public IActionResult OnPostShop(long id, long payment, string? choice, long? another)
@@ -212,11 +214,12 @@ public sealed partial class AccountsModel
     private Account? Purposeful(long id) => store.Accounts().FirstOrDefault(account =>
         account.Id == id && AccountPurposes.CanHaveOne(account, balances.BillsAccount));
 
-    private RedirectToPageResult SavedWithUndo(IReadOnlyList<string> text, Func<string> undo, long? look = null)
+    private RedirectToPageResult SavedWithUndo(
+        IReadOnlyList<string> text, Func<string> undo, long? look = null, NoticeRows? rows = null)
     {
         var key = undos.Add(undo);
         var still = look is { } id && open.Held().Any(held => held.Account.Id == id) ? look : null;
-        return RedirectToPage(new { melding = notices.Add(new Notice(text)), undo = key, look = still });
+        return RedirectToPage(new { melding = notices.Add(new Notice(text) { Rows = rows }), undo = key, look = still });
     }
 
     private void LookAt(long? id)

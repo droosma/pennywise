@@ -66,7 +66,7 @@ public sealed class QuestionListModel(
     {
         (Search, Account) = (zoek, rekening);
         if (fout == "verlopen")
-            Message = "The page had expired. Nothing is saved. Try again.";
+            Message = "The page had expired, so nothing is saved. Try again.";
         if (batches.Find(melding) is { } saved)
             (Saved, SavedKey) = (saved, melding);
         else
