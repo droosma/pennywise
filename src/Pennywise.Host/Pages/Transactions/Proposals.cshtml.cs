@@ -9,7 +9,7 @@ namespace Pennywise.Host.Pages.Transactions;
 [RequestFormLimits(ValueCountLimit = 20_000)]
 public sealed class ProposalsModel(
     OpenQuestions open, OpenProposals proposed, ProposalStore proposals, TransactionStore store, BudgetStore budget,
-    Users users, SavedNotices notices) : PageModel
+    Users users, SavedNotices notices, BankNames names) : PageModel
 {
     public IReadOnlyList<Approval> Approvals { get; private set; } = [];
 
@@ -96,7 +96,7 @@ public sealed class ProposalsModel(
 
     private void Show()
     {
-        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
+        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
         Approvals = proposed.Approvals(Questions.Group(open.Payments()));
     }
 }

@@ -15,10 +15,11 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
 
     public IReadOnlyList<ListedPayment> Unplaced => Rows.Where(row => row.Parts.Count == 0).ToList();
 
-    public static PaymentList Of(IEnumerable<Payment> payments, PaymentFilter filter) => new(
+    public static PaymentList Of(
+        IEnumerable<Payment> payments, PaymentFilter filter, Naming? naming = null) => new(
         payments
             .Where(payment => !(payment.Transaction.Date < filter.From) && !(payment.Transaction.Date > filter.Until))
-            .Where(payment => Found(payment.Transaction, filter.Search))
+            .Where(payment => Found(payment.Transaction, filter.Search, naming ?? Naming.None))
             .Where(payment => filter.AccountId is not { } account || payment.AccountId == account)
             .Where(payment => filter.RuleId is not { } rule || payment.Parts.Any(part => part.RuleId == rule))
             .Where(payment => filter.LineId is not { } line || payment.Parts.Any(part => part.LineId == line))
@@ -38,8 +39,17 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
         return new ListedPayment(payment, parts, parts.Sum(part => part.Amount));
     }
 
-    private static bool Found(BankTransaction transaction, string? search) =>
-        string.IsNullOrWhiteSpace(search)
-        || new[] { transaction.CounterName, transaction.Description, transaction.CounterAccount }
-            .Any(text => text.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+    private static bool Found(BankTransaction transaction, string? search, Naming naming)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return true;
+
+        var readable = naming.Of(transaction);
+        return new[]
+            {
+                readable.Title, readable.Line, naming.GivenTo(transaction), transaction.CounterName, transaction.Description,
+                transaction.CounterAccount, transaction.Reference, transaction.Mandate, transaction.CreditorId,
+            }
+            .Any(text => text?.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) == true);
+    }
 }

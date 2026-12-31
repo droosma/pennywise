@@ -11,7 +11,7 @@ public sealed record NextSteps(int OwnAccounts, int? Proposals, int Rest);
 [RequestFormLimits(MultipartBodyLengthLimit = BodyLimit, MemoryBufferThreshold = BodyLimit)]
 public sealed class ImportModel(
     TransactionStore store, BalanceStore balances, BudgetStore budget, Users users, Importer importer,
-    OwnAccountGuesses guesses, OpenQuestions open, OpenProposals proposed) : PageModel
+    OwnAccountGuesses guesses, OpenQuestions open, OpenProposals proposed, BankNames names) : PageModel
 {
     private const int FileLimit = 10 * 1024 * 1024;
     private const int BodyLimit = FileLimit + 1024 * 1024;
@@ -89,7 +89,7 @@ public sealed class ImportModel(
         Rows = rows.Count;
         Period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
         MayBeCutOff = read.MayBeCutOff;
-        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
+        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
     }
 
     private bool AddAccounts(List<BankTransaction> rows, List<AccountForm> filled)

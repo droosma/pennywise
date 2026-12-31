@@ -1,0 +1,18 @@
+@using Pennywise.Core
+@model (Naming Naming, long PaymentId, BankTransaction Payment, string Back)
+@{
+    var (naming, id, payment, back) = Model;
+}
+@if (BankWords.PartyKey(payment) is not null)
+{
+<details class="behind">
+<summary>Call this</summary>
+<form method="post" asp-page="/Transactions/Name">
+<input type="hidden" name="id" value="@id">
+<input type="hidden" name="back" value="@back">
+<label>Call this <input type="text" name="name" maxlength="@BankWords.LongestTitle" value="@naming.GivenTo(payment)" placeholder="@naming.Of(payment).Title"></label>
+<p><small>Used for every payment of this company. Leave it empty to take the name away.</small></p>
+<p><button class="plain">Save name</button></p>
+</form>
+</details>
+}

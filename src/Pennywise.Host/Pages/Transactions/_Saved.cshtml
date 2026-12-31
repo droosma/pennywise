@@ -16,7 +16,7 @@
 <div>
 @if (lowered is null)
 {
-<p class="what">Saved: @PlacementWords.Who(saved.Latest.Transaction), @count @where</p>
+<p class="what">Saved: @words.Read(saved.Latest.Transaction).Title, @count @where</p>
 }
 else
 {

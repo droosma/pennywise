@@ -59,7 +59,7 @@ public sealed partial class ImportTests : IDisposable
 
         Assert.Contains("Rows in the file: <strong>3</strong>", page);
         AssertCounts(page, added: 1, onLines: 0, transfers: 0, outside: 0, questions: 1, known: 1, errors: 1);
-        Assert.Contains("reference T2", page);
+        Assert.Contains("<dt>Reference</dt>\n<dd>T2</dd>", page);
         Assert.Equal(3, Store.Unplaced().Count);
     }
 
@@ -286,7 +286,10 @@ public sealed partial class ImportTests : IDisposable
         Assert.Equal(added, onLines + transfers + outside + questions);
     }
 
-    private static string Text(string page) => Space().Replace(Tag().Replace(Cents().Replace(page, ""), " "), " ");
+    private static string Text(string page) => Space().Replace(Tag().Replace(Cents().Replace(BankSays().Replace(page, ""), ""), " "), " ");
+
+    [GeneratedRegex("<details class=\"behind bank\">.*?</details>", RegexOptions.Singleline)]
+    private static partial Regex BankSays();
 
     [GeneratedRegex("</?small>(?=,)|(?<=,[0-9]{2})</small>")]
     private static partial Regex Cents();

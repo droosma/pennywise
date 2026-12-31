@@ -18,9 +18,11 @@
 <p><strong>@message</strong></p>
 </section>
 }
+<div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)</div>
 <div class="sheet narrow">
 <section class="question">
-<partial name="_PaidFor" model="Model.Question" />
+<partial name="_PaidFor" model="(Model.Words.Naming, Model.Question)" />
+@{ await Html.RenderPartialAsync("_CallThis", (Model.Words.Naming, Model.Payment.Id, row, $"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}")); }
 <table class="pick paid"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
 {

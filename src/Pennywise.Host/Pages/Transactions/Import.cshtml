@@ -99,7 +99,7 @@
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var row in result.Counts.AlreadyKnown)
 {
-<tr><td class="what">@PlacementWords.Who(row)<small>@Dutch.Date(row.Date)</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
+<tr><td class="what">@Model.Words.Read(row).Title<small>@Dutch.Date(row.Date)</small><partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
 </tbody></table>
 }
@@ -112,7 +112,7 @@
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var row in result.Counts.Changed)
 {
-<tr><td class="what">@PlacementWords.Who(row)<small>@Dutch.Date(row.Date) · reference @row.Reference</small></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
+<tr><td class="what">@Model.Words.Read(row).Title<small>@Dutch.Date(row.Date)</small><partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
 </tbody></table>
 }
@@ -131,7 +131,7 @@
 {
 var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
 <tr>
-<td class="what">@PlacementWords.Who(row.Transaction)<small>@Dutch.Date(row.Transaction.Date)</small></td>
+<td class="what">@Model.Words.Read(row.Transaction).Title<small>@Dutch.Date(row.Transaction.Date)</small><partial name="_BankSays" model="row.Transaction" /></td>
 <td class="belongs">
 @switch (placement)
 {

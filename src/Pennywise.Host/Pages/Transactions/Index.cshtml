@@ -90,13 +90,15 @@ else
 @foreach (var row in Model.Shown)
 {
     var payment = row.Payment.Transaction;
+    var read = Model.Words.Read(payment);
 <tr class="payment">
-<td class="what"><strong>@PlacementWords.Who(payment)</strong>
+<td class="what"><strong>@read.Title</strong>
 <small>@Dutch.Date(payment.Date)</small>
-@if (payment.Description.Length > 0)
+@if (read.Line.Length > 0)
 {
-<small>@payment.Description</small>
+<small>@read.Line</small>
 }
+<partial name="_BankSays" model="payment" />
 @if (row.Amount != payment.Amount)
 {
 <small>Part of @Dutch.Euro(payment.Amount)</small>

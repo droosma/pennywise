@@ -55,7 +55,8 @@ public sealed record Card(Question Question, Answer Answer, Problem? Problem, IR
 }
 
 public abstract class AnswerPageModel(
-    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer) : PageModel
+    TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, BankNames names)
+    : PageModel
 {
     public Card? Active { get; protected set; }
 
@@ -81,8 +82,8 @@ public abstract class AnswerPageModel(
     public IReadOnlyList<Fit> FitsFor(Question question)
     {
         var asked = question.Payments.Select(payment => payment.Id).ToHashSet();
-        var earlier = Core.Questions.Examples(store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList());
-        return Fits.For(question, Words.Lines, earlier, Thought(question));
+        var earlier = Core.Questions.Examples(store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList(), Words.Naming);
+        return Fits.For(question, Words.Lines, earlier, Thought(question), Words.Naming);
     }
 
     protected static bool ByItself(Question question) =>
@@ -100,7 +101,7 @@ public abstract class AnswerPageModel(
     protected string UserId => CurrentUser.From(User)!.Id;
 
     protected void ReadWords() =>
-        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users));
+        Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
 
     public IReadOnlyList<BudgetLine> Choices(Question question) =>
         Words.Lines.Where(line => !(question.Latest.Transaction.Date >= line.StoppedFrom)).ToList();
@@ -109,7 +110,7 @@ public abstract class AnswerPageModel(
         Words.Accounts.Where(account => question.Payments.All(payment => payment.AccountId != account.Id)).ToList();
 
     public string RuleSentence(Question question, RuleTarget? target) =>
-        $"From now on: {PlacementWords.Conditions(question.Conditions!)}, {Words.Goes(target)}.";
+        $"From now on: {Words.Conditions(question.Conditions!, question.Latest.Transaction)}, {Words.Goes(target)}.";
 
     protected virtual IReadOnlyList<(long LineId, decimal Amount)> Suggested(
         BankTransaction latest, IReadOnlyList<BudgetLine> chosen) => Split.ByBudget(latest.Amount, chosen, latest.Date);

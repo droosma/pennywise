@@ -103,6 +103,29 @@ public sealed class TransactionStore(Database database)
         return numbers;
     }
 
+    public IReadOnlyDictionary<string, string> PartyNames()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT party_key, name FROM party_name");
+        using var reader = command.ExecuteReader();
+        var names = new Dictionary<string, string>();
+        while (reader.Read())
+            names.Add(reader.GetString(0), reader.GetString(1));
+
+        return names;
+    }
+
+    public void NameParty(string key, string? name) => Write((connection, transaction) =>
+    {
+        using var command = Command(connection, transaction,
+            string.IsNullOrWhiteSpace(name)
+                ? "DELETE FROM party_name WHERE party_key = $key"
+                : "INSERT INTO party_name(party_key, name) VALUES ($key, $name) " +
+                  "ON CONFLICT(party_key) DO UPDATE SET name = excluded.name",
+            ("$key", key), ("$name", name?.Trim()));
+        return command.ExecuteNonQuery();
+    });
+
     public IReadOnlyList<long> ConfirmOwnAccounts(
         IReadOnlyList<(string Number, string Name, AccountKind Kind, string Owner)> own, IReadOnlyList<string> notOwn,
         string userId) => Write((connection, transaction) =>

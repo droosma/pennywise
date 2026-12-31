@@ -35,14 +35,25 @@ public sealed class FitsTests
     {
         List<BudgetLine> lines = [Line(1, "Water", 20m), Line(2, "Sewer", 90m), Line(3, "Waste", 50m), Line(4, "Parking", 80m)];
         var earlier = new PlacedExample(
-            new Question([new OpenPayment(9, 1, Payment(30m, "before"))], null).ForModel(), ProposalKind.Lines, [2]);
+            new Question([new OpenPayment(9, 1, Payment(30m, "before"))], null).ForModel(Naming.None), ProposalKind.Lines, [2]);
 
         var found = Fits.For(Question(Payment(20m, "Parking")), lines, [earlier],
-            new Proposal(ProposalKind.Lines, [3], 60, "made up"));
+            new Proposal(ProposalKind.Lines, [3], 60, "made up"), Naming.None);
 
         Assert.Equal(
             [("Sewer", "chosen last time"), ("Waste", "the guess of the model"), ("Water", "same amount"), ("Parking", "the name fits")],
             found.Select(fit => (fit.Name, fit.Why)));
+    }
+
+    [Fact]
+    public void The_line_chosen_last_time_is_also_found_for_a_company_with_a_given_name()
+    {
+        var naming = new Naming(new Dictionary<string, string> { [$"account:{Town}"] = "Town hall" }, []);
+        var earlier = new PlacedExample(Question(Payment(30m, "before")).ForModel(naming), ProposalKind.Lines, [1]);
+
+        var found = Fits.For(Question(Payment(20m, "x")), [Line(1, "Water", 90m)], [earlier], null, naming);
+
+        Assert.Equal(["chosen last time"], found.Select(fit => fit.Why));
     }
 
     [Fact]
@@ -70,10 +81,10 @@ public sealed class FitsTests
     public void A_line_that_stopped_before_the_payment_is_not_a_fit()
     {
         var stopped = Line(1, "Water", 20m) with { StoppedFrom = Paid };
-        var earlier = new PlacedExample(Question(Payment(20m, "before")).ForModel(), ProposalKind.Lines, [1]);
+        var earlier = new PlacedExample(Question(Payment(20m, "before")).ForModel(Naming.None), ProposalKind.Lines, [1]);
 
         Assert.Empty(Fits.For(Question(Payment(20m, "Water")), [stopped], [earlier],
-            new Proposal(ProposalKind.Lines, [1], 60, "made up")));
+            new Proposal(ProposalKind.Lines, [1], 60, "made up"), Naming.None));
     }
 
     [Fact]
@@ -90,7 +101,7 @@ public sealed class FitsTests
     }
 
     private static IReadOnlyList<Fit> For(BankTransaction payment, IReadOnlyList<BudgetLine> lines) =>
-        Fits.For(Question(payment), lines, [], null);
+        Fits.For(Question(payment), lines, [], null, Naming.None);
 
     private static Question Question(BankTransaction payment) => new([new OpenPayment(1, 1, payment)], null);
 
