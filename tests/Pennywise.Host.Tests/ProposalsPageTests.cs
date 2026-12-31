@@ -169,6 +169,27 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bill_divided_from_something_else_comes_back_to_the_list()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-11-2026", "20,00", 1));
+        Propose(1, 95, water);
+        var link = Else().Match(await Read(await browser.GetAsync(Page))).Groups["href"].Value;
+        var question = await Read(await browser.GetAsync(link));
+        var parts = Regex.Match(question, "href=\"(?<href>[^\"]+)\">There is more in this bill</a>").Groups["href"].Value;
+        var opened = await Read(await browser.GetAsync(parts));
+        var back = Regex.Match(opened, "name=\"terug\" value=\"(?<value>[^\"]*)\"").Groups["value"].Value;
+
+        var response = await TemporaryHost.Submit(browser, parts, parts,
+            ("seen", ""), ("do", "save"), ("terug", back), ("Lines", $"{water}"), ($"Amounts[{water}]", "20,00"));
+        var returned = await browser.GetAsync(response.Headers.Location);
+
+        Assert.StartsWith($"{Page}?bezoek=", returned.Headers.Location!.OriginalString);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
     public async Task A_question_that_was_answered_meanwhile_goes_back_to_the_list_and_other_addresses_do_not()
     {
         var browser = await SignedIn();
