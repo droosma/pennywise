@@ -85,6 +85,50 @@ public class ForecastTests
     }
 
     [Fact]
+    public void A_quarterly_bill_comes_back_within_the_year_with_its_new_amount()
+    {
+        var input = Sample() with
+        {
+            Lines =
+            [
+                Line(1, "Water", 100) with
+                {
+                    Versions =
+                    [
+                        new AmountVersion(100, Rhythm.EveryMonths(3), null),
+                        new AmountVersion(130, Rhythm.EveryMonths(3), new(2027, 5, 1)),
+                    ],
+                },
+            ],
+            Payments = [Paid(1, new(2026, 11, 10), 100)],
+        };
+
+        var months = Forecast(input, Today);
+
+        Assert.Equal(
+            [
+                (new DateOnly(2027, 2, 1), 100m), (new DateOnly(2027, 5, 1), 130m),
+                (new DateOnly(2027, 8, 1), 130m), (new DateOnly(2027, 11, 1), 130m),
+            ],
+            months.Where(month => month.Out > 0).Select(month => (month.Month, month.Out)));
+    }
+
+    [Fact]
+    public void A_reserve_that_stops_no_longer_has_to_stay()
+    {
+        var input = Sample() with
+        {
+            Lines = [Line(1, "Repairs", 600) with { Kind = LineKind.Reserve, StoppedFrom = new(2027, 5, 15) }],
+            ReserveStarts = new Dictionary<long, ReserveStart> { [1] = new(Today, 500) },
+        };
+
+        var months = Forecast(input, Today);
+
+        Assert.Equal((new DateOnly(2027, 5, 1), 850m), (months[5].Month, months[5].MustStay));
+        Assert.All(months.Skip(6), month => Assert.Equal(250m, month.MustStay));
+    }
+
+    [Fact]
     public void A_line_that_stops_in_May_has_no_bill_in_June()
     {
         var input = Sample() with
