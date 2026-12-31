@@ -1004,3 +1004,26 @@ body:has(.savebar:not([hidden])) .outsave { display: none; }
 #rows ~ form { margin-bottom: 24px; }
 
 @media (max-width: 44rem) { .bal > summary .said { grid-column: 1 / -1; } .bal.noyear > summary .was { display: block; grid-column: 1 / -1; grid-row: 3; } }
+
+/* what changed in the budget: one row for each change of an amount */
+.delta { margin: 20px 0 0; } .delta b { display: block; font-size: 3rem; line-height: 1.1; }
+.delta b small { font-size: .5em; font-weight: 500; color: var(--muted); }
+.nothing { margin-top: 20px; }
+.hist { margin: 20px 0 0; }
+.hist .h { display: grid; grid-template-columns: 64px minmax(0, 1fr) 150px 150px 120px; gap: 0 16px; align-items: baseline; padding: 9px 12px; }
+.hist .change { border-top: 1px solid var(--rule); }
+.hist summary { list-style: none; cursor: pointer; } .hist summary::-webkit-details-marker { display: none; }
+.hist summary:hover, .hist .change[open] { background: var(--band); }
+.hist .h.cap { color: var(--muted); font-size: .875rem; padding-bottom: 6px; border-bottom: 2px solid var(--rule-strong); }
+.hist .h.cap + .change { border-top: 0; }
+.hist h2 { margin: 0; padding: 20px 12px 8px; font-size: 1rem; }
+.hist .n { text-align: right; font-variant-numeric: tabular-nums; }
+.hist .nm > small, .hist .n i { margin-left: 8px; font-size: .8125rem; font-style: normal; color: var(--muted); }
+.hist .was, .hist .day { color: var(--muted); } .hist .day { white-space: nowrap; }
+.hist .d { font-weight: 650; }
+.hist .part { padding-top: 0; }
+.hist .part .in { grid-column: 2 / -1; }
+.hist .sum { border-top: 2px solid var(--rule-strong); font-weight: 700; }
+.others { margin-top: 20px; }
+@media (max-width: 700px) { .hist .h { grid-template-columns: 56px minmax(0, 1fr) auto; } .hist .was, .hist .is { display: none; } .hist .cap .day { visibility: hidden; } .hist .nm .wi { display: block; margin: 2px 0 0; } .hist .wi i { font-style: normal; margin-left: 4px; } }
+@media (min-width: 701px) { .hist .wi { display: none; } }

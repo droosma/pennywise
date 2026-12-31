@@ -395,7 +395,8 @@ public sealed class RowEditTests : IDisposable
 
         var history = Regex.Replace(await Page(browser, $"/budget/geschiedenis?regel={id}"), "</?small[^>]*>", "");
 
-        var stopped = history[..history.IndexOf("amount changed", StringComparison.Ordinal)];
+        var stopped = Regex.Match(history, "<details class=\"change\">.*?</details>", RegexOptions.Singleline).Value;
+        Assert.Contains("stopped", stopped);
         Assert.Contains("€ 30,00", stopped);
         Assert.DoesNotContain("€ 20,00", stopped);
     }

@@ -6,139 +6,180 @@ using static Pennywise.Host.BudgetForms;
 
 namespace Pennywise.Host.Pages.Budget;
 
-public sealed record ChangeRow(long Id, string Subject, string Url, string When, string Who, string What,
-    string? Old, string? New, string? From, string? PerYear, string? Note);
+public sealed record TypedChange(string? Who, string? When, string? Note, bool Calculated);
 
-public sealed class HistoryModel(BudgetStore store, Users users, TimeProvider time) : PageModel
+public sealed record PartChange(AmountStep Step, TypedChange Typed);
+
+public sealed record ShownChange(ChangedAmount Row, IReadOnlyList<PartChange> Parts);
+
+public sealed record OtherChange(string When, string Who, string Subject, string What, string? Note);
+
+public sealed record ComingYear(int Year, IReadOnlyList<ShownChange> Rows);
+
+public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader reserves, TimeProvider time) : PageModel
 {
-    public const int PageSize = 50;
+    public const string Biggest = "grootste";
 
-    private const string None = "none";
+    private IReadOnlyList<Change> _changes = [];
 
     public BudgetLine? Line { get; private set; }
-    public IReadOnlyList<ChangeRow> Rows { get; private set; } = [];
-    public int Total { get; private set; }
-    public int Number { get; private set; }
-    public int Pages { get; private set; }
+    public string Owner { get; private set; } = BudgetView.Joint;
+    public IReadOnlyList<string> Owners { get; private set; } = [];
+    public IReadOnlyList<int> Years { get; private set; } = [];
+    public int Year { get; private set; }
+    public bool BiggestFirst { get; private set; }
+    public DateOnly Today { get; private set; }
+    public DateOnly? Started { get; private set; }
+    public DateOnly? Since { get; private set; }
+    public DateOnly StartDate { get; private set; }
+    public DateOnly EndDate { get; private set; }
+    public decimal StartPerMonth { get; private set; }
+    public decimal EndPerMonth { get; private set; }
+    public decimal Difference { get; private set; }
+    public decimal? CountedPerMonth { get; private set; }
+    public IReadOnlyList<ShownChange> Rows { get; private set; } = [];
+    public IReadOnlyList<ComingYear> Coming { get; private set; } = [];
+    public IReadOnlyList<OtherChange> Others { get; private set; } = [];
     public List<string> Warnings { get; } = [];
 
-    public void OnGet(string? regel, string? pagina)
+    public void OnGet(string? van, string? jaar, string? volgorde, string? regel)
     {
-        var changes = store.Changes();
-        var lines = store.Lines().ToDictionary(line => line.Id);
+        _changes = store.Changes();
+        var lines = store.Lines();
+        var incomes = store.Incomes();
+        Today = BudgetForms.Today(time);
+        Owners = BudgetView.Owners(lines, incomes);
+        BiggestFirst = volgorde == Biggest;
 
         if (!string.IsNullOrEmpty(regel))
         {
-            if (long.TryParse(regel, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && lines.TryGetValue(id, out var line))
-                Line = line;
+            if (long.TryParse(regel, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                && lines.SingleOrDefault(line => line.Id == id) is { } line)
+                (Line, Owner) = (line, line.Owner);
             else
                 Warnings.Add($"There is no budget line “{regel}”. You see all changes.");
         }
 
-        var shown = changes
-            .Where(change => Line is null || change.LineId == Line.Id)
-            .OrderByDescending(change => change.Id)
-            .ToList();
-        Total = shown.Count;
-        Pages = Math.Max(1, (Total + PageSize - 1) / PageSize);
-        Number = 1;
-
-        if (!string.IsNullOrEmpty(pagina))
+        if (Line is null && !string.IsNullOrEmpty(van))
         {
-            if (int.TryParse(pagina, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= Pages)
-                Number = number;
+            if (Owners.Contains(van))
+                Owner = van;
             else
-                Warnings.Add($"There is no page “{pagina}”. You see the newest changes.");
+                Warnings.Add($"There is no budget of “{van}”. You see the joint budget.");
         }
 
-        var names = Names(users);
-        var earlier = changes.ToLookup(change => change.LineId);
-        Rows = shown
-            .Skip((Number - 1) * PageSize)
-            .Take(PageSize)
-            .Select(change => Row(change, names, lines, earlier))
+        Others = OtherChanges(lines);
+        if (_changes.Count == 0)
+            return;
+
+        var started = _changes.Min(DayOf);
+        Started = started;
+        var addedThen = _changes
+            .Where(change => change.Kind == ChangeKind.LineAdded && DayOf(change) == started)
+            .Select(change => change.LineId!.Value)
+            .ToHashSet();
+        var shownLines = lines.Where(line => Line is null ? line.Owner == Owner : line.Id == Line.Id).ToList();
+        var changes = BudgetChanges.Of(shownLines, started, addedThen);
+        var rows = BudgetChanges.Rows(changes.Steps, step => Source(step)?.Note);
+        var counted = rows.Where(row => row.Date <= Today).ToList();
+        var coming = rows.Where(row => row.Date > Today).ToList();
+
+        Years = counted.Select(row => row.Date.Year)
+            .Concat(coming.Count > 0 ? [Today.Year] : [])
+            .Distinct()
+            .Order()
             .ToList();
-    }
+        if (Years.Count == 0)
+            return;
 
-    private ChangeRow Row(Change change, IReadOnlyDictionary<string, string> names,
-        Dictionary<long, BudgetLine> lines, ILookup<long?, Change> earlier)
-    {
-        var (old, now) = (change.Old, change.New!);
-        var line = change.LineId is { } id ? lines[id] : null;
-        var row = new ChangeRow(change.Id,
-            line is null
-                ? $"Income of {now.Owner}"
-                : $"{Title(new ChangeValue(Group: line.Group, Name: line.Name, Part: line.Part))} ({IndexModel.Label(line.Owner)})",
-            line is null ? "/budget/inkomen" : $"/budget/geschiedenis?regel={line.Id}",
-            Day(change, time), Who(names, change), "", null, null,
-            now.From is { } from ? Dutch.Date(from) : null, null, change.Note);
-
-        switch (change.Kind)
+        Year = Years[^1];
+        if (Line is null && !string.IsNullOrEmpty(jaar))
         {
-            case ChangeKind.LineAdded:
-                return row with
-                {
-                    What = "line added",
-                    Old = None,
-                    New = Money(now),
-                    From = row.From ?? "the start",
-                    PerYear = Difference(null, BudgetLine.PerYear(line!.Kind, Version(now))),
-                };
-            case ChangeKind.AmountChanged:
-                return row with
-                {
-                    What = change.Calculated ? "calculated" : "amount changed",
-                    Old = old is null ? None : Money(old),
-                    New = Money(now),
-                    PerYear = Difference(old is null ? null : BudgetLine.PerYear(line!.Kind, Version(old)),
-                        BudgetLine.PerYear(line!.Kind, Version(now))),
-                };
-            case ChangeKind.LineStopped when old is null:
-                var stopped = AmountBefore(line!, earlier[change.LineId], change.Id, now.From!.Value);
-                return row with
-                {
-                    What = "line stopped",
-                    Old = stopped is null ? None : $"{Dutch.Euro(stopped.Amount)} {Dutch.Rhythm(stopped.Rhythm)}",
-                    New = None,
-                    PerYear = stopped is null ? null : Difference(BudgetLine.PerYear(line!.Kind, stopped), 0m),
-                };
-            case ChangeKind.LineStopped:
-                return row with { What = $"stop date moved, was {Dutch.Date(old.From!.Value)}" };
-            case ChangeKind.LineKept:
-                return row with { What = $"stop taken back, was {Dutch.Date(old!.From!.Value)}" };
-            case ChangeKind.LineRenamed:
-                return row with { What = $"name changed from {Title(old!)} to {Title(now)}" };
-            case ChangeKind.LineCorrected:
-                return row with { What = $"corrected. {Correction(old!, now)}" };
-            case ChangeKind.IncomeAdded:
-                return row with
-                {
-                    What = "income entered",
-                    Old = old is null ? None : $"{Dutch.Euro(old.Amount!.Value)} per month",
-                    New = $"{Dutch.Euro(now.Amount!.Value)} per month",
-                    From = row.From ?? "the start",
-                    PerYear = Difference(old?.Amount * 12, now.Amount!.Value * 12),
-                };
-            default:
-                return row with { What = change.Kind.ToString() };
+            if (int.TryParse(jaar, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && Years.Contains(year))
+                Year = year;
+            else
+                Warnings.Add($"There are no changes in “{jaar}”. You see {Year}.");
+        }
+
+        Rows = Shown(Line is null ? counted.Where(row => row.Date.Year == Year) : counted);
+        if (Line is not null || Year == Today.Year)
+        {
+            Coming = coming.GroupBy(row => row.Date.Year)
+                .OrderBy(year => year.Key)
+                .Select(year => new ComingYear(year.Key, Shown(year)))
+                .ToList();
+        }
+
+        if (Line is not null)
+            return;
+
+        var first = new DateOnly(Year, 1, 1);
+        Since = started.Year == Year && started > first ? started : null;
+        StartDate = Since ?? first.AddDays(-1);
+        EndDate = Year < Today.Year ? new DateOnly(Year, 12, 31) : Today;
+        var before = changes.PerYearBefore(first);
+        var after = changes.PerYearOn(EndDate);
+        StartPerMonth = before / 12;
+        EndPerMonth = after / 12;
+        Difference = (after - before) / 12;
+
+        if (EndDate == Today)
+        {
+            var budget = BudgetView.Of(lines, incomes, Owner, Today, reserves.Read().Added(lines, Today)).All.Total.PerMonth;
+            if (Dutch.Euro(budget) != Dutch.Euro(EndPerMonth))
+                CountedPerMonth = budget;
         }
     }
 
-    private static AmountVersion? AmountBefore(BudgetLine line, IEnumerable<Change> changes, long before, DateOnly date)
+    public string Address(string? owner = null, int? year = null, bool? biggest = null)
     {
-        var versions = changes
-            .Where(change => change.Id < before && !change.Undone && change.Kind is ChangeKind.LineAdded or ChangeKind.AmountChanged)
-            .Select(change => Version(change.New!))
-            .ToList();
-        return (line with { Versions = versions, StoppedFrom = null }).On(date);
+        var address = $"/budget/geschiedenis?van={Uri.EscapeDataString(owner ?? Owner)}";
+        if (owner is null)
+            address += $"&jaar={year ?? Year}";
+        return biggest ?? BiggestFirst ? $"{address}&volgorde={Biggest}" : address;
     }
 
-    private static AmountVersion Version(ChangeValue value) => new(value.Amount!.Value, value.Rhythm!.Value, value.From);
-
-    private static string Difference(decimal? before, decimal after)
+    private IReadOnlyList<ShownChange> Shown(IEnumerable<ChangedAmount> rows)
     {
-        var change = YearlyChange.Between(before, after);
-        var euro = Dutch.Change(change.Amount);
-        return change.Fraction is { } fraction ? $"{euro} ({Dutch.PercentChange(fraction)})" : euro;
+        var names = Names(users);
+        return (BiggestFirst ? BudgetChanges.BiggestFirst(rows) : BudgetChanges.NewestFirst(rows))
+            .Select(row => new ShownChange(row, row.Steps.Select(step => new PartChange(step, Typed(names, Source(step)))).ToList()))
+            .ToList();
+    }
+
+    private TypedChange Typed(IReadOnlyDictionary<string, string> names, Change? change) => change is null
+        ? new TypedChange(null, null, null, false)
+        : new TypedChange(BudgetForms.Who(names, change), Day(change, time), change.Note, change.Calculated);
+
+    private Change? Source(AmountStep step) => _changes.LastOrDefault(change =>
+        change.LineId == step.Line.Id && !change.Undone && change.New?.From == step.Date
+        && (step.Is is null
+            ? change.Kind == ChangeKind.LineStopped
+            : change.Kind is ChangeKind.LineAdded or ChangeKind.AmountChanged));
+
+    private DateOnly DayOf(Change change) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(change.At, time.LocalTimeZone).DateTime);
+
+    private IReadOnlyList<OtherChange> OtherChanges(IReadOnlyList<BudgetLine> lines)
+    {
+        if (_changes.Count == 0)
+            return [];
+
+        var started = _changes.Min(DayOf);
+        var byId = lines.ToDictionary(line => line.Id);
+        var shown = _changes.Where(change => change.Kind switch
+        {
+            ChangeKind.LineRenamed or ChangeKind.LineCorrected => Line is null
+                ? byId[change.LineId!.Value].Owner == Owner || change.Old?.Owner == Owner || change.New?.Owner == Owner
+                : change.LineId == Line.Id,
+            ChangeKind.IncomeAdded => Line is null && (Owner == BudgetView.Joint || change.New!.Owner == Owner)
+                && !(DayOf(change) == started && change.New!.From is null),
+            _ => false,
+        }).OrderByDescending(change => change.Id).ToList();
+
+        return BudgetForms.History(shown, users, time)
+            .Zip(shown, (entry, change) => new OtherChange(entry.When, entry.Who,
+                change.LineId is { } id ? Named(byId[id]) : "Income", entry.What, entry.Note))
+            .ToList();
     }
 }
