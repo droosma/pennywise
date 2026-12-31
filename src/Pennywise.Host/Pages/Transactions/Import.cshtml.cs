@@ -70,7 +70,7 @@ public sealed class ImportModel(
     public PaymentRows Listed(IEnumerable<StoredTransaction> added)
     {
         var list = PaymentList.Of(added.Select(row => _stored[row.Id]), new PaymentFilter(), Words.Naming);
-        return new PaymentRows(Words, list, list.Rows, _rules, _users, "/transacties");
+        return new PaymentRows(Words, list, list.Rows, _rules, _users, "/transacties") { WithTransfers = true };
     }
 
     public void OnGet(string? fout)

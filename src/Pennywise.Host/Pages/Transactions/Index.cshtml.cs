@@ -103,6 +103,7 @@ public sealed class IndexModel(
             rules.All().ToDictionary(known => known.Id), BudgetForms.Names(users), ListUrl(Number))
         {
             WithTransfers = Filter.Kind == PaymentKind.OwnAccounts || Filter.AccountId is not null,
+            HiddenLine = Filter.LineId,
             Open = rij,
             Notice = Notice,
         };

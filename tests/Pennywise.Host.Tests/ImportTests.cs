@@ -50,6 +50,19 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task The_month_above_an_imported_transfer_counts_the_move()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        AddAccount("NL00TEST0000000003", "Sparen");
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(Row("T1", "01-12-2026", "400,00"))));
+
+        AssertCounts(page, added: 1, onLines: 0, transfers: 1, outside: 0, questions: 0, known: 0, errors: 0);
+        Assert.Contains("<h2>December 2026<span class=\"n\">− € 400<small>,00</small>", page);
+    }
+
+    [Fact]
     public async Task New_known_and_asked_rows_add_up_and_a_changed_row_is_an_error()
     {
         var browser = await SignedIn();

@@ -688,6 +688,77 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_payment_on_the_page_of_its_line_does_not_repeat_the_line_and_opens_where_asked()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
+        var other = Add("2026-02-01", -30m, "Waterbedrijf Voorbeeld");
+        Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Person(User));
+        Store.Place(other, new Placement.OnLines([(water, -30m)]), new PlacedBy.Person(User));
+
+        var line = await Get(browser, $"/budget/regel/{water}?rij={other}");
+        var filtered = await Get(browser, $"{Page}?regel={water}");
+
+        foreach (var page in new[] { line, filtered })
+        {
+            Assert.Equal(2, Regex.Count(page, "<span></span><small></small>"));
+            Assert.DoesNotContain("<span>Water</span>", page);
+        }
+
+        Assert.Contains($"id=\"r{other}\" open", line);
+        Assert.DoesNotContain($"id=\"r{payment}\" open", line);
+    }
+
+    [Fact]
+    public async Task The_page_of_a_line_has_a_hundred_payments_and_the_one_that_is_asked_for()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        var oldest = AddOnLine(water, "2025-01-01");
+        foreach (var number in Enumerable.Range(1, 101))
+            AddOnLine(water, "2026-03-01");
+
+        var line = await Get(browser, $"/budget/regel/{water}");
+        var asked = await Get(browser, $"/budget/regel/{water}?rij={oldest}");
+
+        Assert.Equal(100, Row().Count(line));
+        Assert.DoesNotContain($"id=\"r{oldest}\"", line);
+        Assert.Contains($"href=\"/transacties?regel={water}&pagina=2\">Show earlier</a>", line);
+        Assert.Equal(101, Row().Count(asked));
+        Assert.Contains($"id=\"r{oldest}\" open", asked);
+    }
+
+    [Fact]
+    public async Task A_line_that_is_not_saved_still_shows_its_payments()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water");
+        AddOnLine(water, "2026-03-01");
+        var url = $"/budget/regel/{water}";
+        var seen = Hidden(await Get(browser, url), "Seen");
+
+        var page = await Read(await TemporaryHost.Submit(browser, url, url, ("Seen", seen), ("Amount", "")));
+
+        Assert.Contains("Nothing is saved. Look at the fields with a message.", page);
+        Assert.Equal(1, Row().Count(page));
+    }
+
+    [Fact]
+    public async Task A_row_past_the_first_page_is_shown_open_on_its_own_page()
+    {
+        var browser = await SignedIn();
+        var oldest = Add("2025-01-01", -1m, "Bakker Voorbeeld");
+        foreach (var number in Enumerable.Range(1, 100))
+            Add("2026-03-01", -1m, $"Winkel {number}");
+
+        var page = await Get(browser, $"{Page}?rij={oldest}");
+
+        Assert.Contains("Page 2 of 2", page);
+        Assert.Contains($"id=\"r{oldest}\" open", page);
+    }
+
+    [Fact]
     public async Task A_person_chip_shows_only_the_part_of_that_person()
     {
         var browser = await SignedIn();
@@ -718,6 +789,13 @@ public sealed partial class TransactionsPageTests : IDisposable
         var row = new BankTransaction(Bills, Guid.NewGuid().ToString("N"), DateOnly.Parse(date, System.Globalization.CultureInfo.InvariantCulture),
             amount, Shop, party, "Incasso", "Termijn", null, null);
         return Store.Import([row], "knab.csv", User).Added.Single().Id;
+    }
+
+    private long AddOnLine(long line, string date)
+    {
+        var payment = Add(date, -1m, "Waterbedrijf Voorbeeld");
+        Store.Place(payment, new Placement.OnLines([(line, -1m)]), new PlacedBy.Person(User));
+        return payment;
     }
 
     private static string Text(string html) =>
