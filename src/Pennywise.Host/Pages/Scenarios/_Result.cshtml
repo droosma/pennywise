@@ -9,6 +9,12 @@
     var key = $"s{scenario.Id}";
     var start = Model.Runway.Months[0].Month;
     var end = Model.Runway.Months[^1].Month;
+    var sums = Model.Phases
+        .SelectMany(phase => phase.Groups
+            .Select(group => group.Total.Sum(group.Lines.Select(line => line.Total).ToList()))
+            .Append(phase.Costs.Sum(phase.Groups.Select(group => group.Total).ToList())))
+        .Select(sum => sum with { Differences = sum.Differences.Take(2).ToList() })
+        .ToList();
 }
 <article class="result" id="@key">
 <h2><bdi>@scenario.Name</bdi></h2>
@@ -66,6 +72,7 @@ foreach (var share in phase.Shares)
 </details>
 }
 </div>
+@await Html.PartialAsync("_RowSums", sums)
 </section>
 
 <section>

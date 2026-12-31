@@ -259,6 +259,20 @@ public sealed partial class ScenarioResultPageTests : IDisposable
         Assert.Contains("This scenario does not exist any more.", back);
     }
 
+    [Fact]
+    public async Task Rows_that_do_not_add_up_get_one_line_below_the_table_and_no_extra_row()
+    {
+        var browser = await SignedIn();
+        foreach (var name in new[] { "Rent", "Power", "Water" })
+            Budget.AddLine(new NewLine("joint", "Home", name, null, LineKind.Bill, new AmountVersion(100m, Rhythm.Yearly, null)), User);
+        var id = Scenario(10000m, 0m);
+
+        var page = await Page(browser, id);
+
+        Assert.DoesNotContain("Rounding difference", page);
+        Assert.Single(Regex.Matches(page, "Rows are rounded to the cent, the total is exact."));
+    }
+
     private long Add(string group, string name, decimal amount, LineKind kind = LineKind.Bill) =>
         Budget.AddLine(new NewLine("joint", group, name, null, kind, new AmountVersion(amount, Rhythm.Monthly, null)), User);
 
