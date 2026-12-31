@@ -110,7 +110,7 @@ else
 {
     var account = known.Account;
     var form = $"change-{account.Id}";
-<details class="edit" id="account-@account.Id" open="@(Model.RefusedForm == form || Model.Removing == account.Id)">
+<details class="edit" id="account-@account.Id" open="@(Model.RefusedForm == form || Model.Removing == account.Id || (known.IsBills && (Model.StaysOpen || Model.RefusedForm == "stays")))">
 <summary class="r"><span class="name"><bdi>@account.Name</bdi></span><span class="n">@OwnAccounts.LastFour(account.Number)</span><span>@AccountForm.Label(AccountForm.Kinds, account.Kind.ToString())@(known.IsBills && account.Kind != AccountKind.Bills ? " · money for bills" : "")</span><span>@AccountForm.Label(Model.Owners, account.Owner)</span></summary>
 <div class="open">
 <p class="muted">Number @account.Number</p>
@@ -127,6 +127,25 @@ else
 <p><button class="plain">Save</button></p>
 }
 </form>
+@if (known.IsBills)
+{
+<form id="stays" class="form" method="post" action="/transacties/rekeningen?handler=Buffer">
+@Html.AntiForgeryToken()
+<input type="hidden" name="seen" value="@Model.PotSeen">
+<label>Always stays here
+<input type="text" inputmode="decimal" name="buffer" value="@Model.BufferShown" aria-invalid="@(Model.BufferError is null ? null : "true")">
+</label>
+@if (Model.BufferError is { } wrong)
+{
+<p class="error">@wrong</p>
+}
+<p class="hint">The buffer: this amount never leaves the account for bills.</p>
+@if (Model.RefusedForm != "stays")
+{
+<p><button class="plain">Save</button></p>
+}
+</form>
+}
 @if (known.Kept is { } kept)
 {
 <p class="muted">@kept</p>
@@ -294,6 +313,6 @@ else
 @section Savebar {
 @if (Model.RefusedForm is { } refused)
 {
-<div class="savebar"><div class="wrap"><p><strong>This account is not saved.</strong></p><button form="@refused">@(refused.StartsWith("change-", StringComparison.Ordinal) ? "Save" : "Add")</button></div></div>
+<div class="savebar"><div class="wrap"><p><strong>@(refused == "stays" ? "Your change is not saved." : "This account is not saved.")</strong></p><button form="@refused">@(refused == "stays" || refused.StartsWith("change-", StringComparison.Ordinal) ? "Save" : "Add")</button></div></div>
 }
 }

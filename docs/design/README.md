@@ -10,7 +10,7 @@ Open the pages in a browser: [overview.html](overview.html), [budget.html](budge
 2. **The unit is in the head of the column, once.** No "per month" on a row.
 3. **Right-aligned, with digits of equal width** (`.n`), so that a longer number is a larger number.
 4. **The cents are smaller and lighter** (`<small>,39</small>`). They are there to check, not to read first.
-5. **One line of text per row**, 34 px high, 44 px on a phone. An explanation goes in the `how` column, and only when it is not the normal case: a monthly bill has none.
+5. **One line of text per row**, 34 px high, 44 px on a phone. An explanation goes in the `how` column, and only when it is not the normal case. The budget is the exception: there every line says how often and when it comes, `every month` too.
 6. **Weight shows the level:** group, line, part. Totals are bold, with a strong line above. No box around each row.
 7. **Largest first**, with a thin bar for the proportion. The bar has no number: the number is beside it.
 8. **A sheet is at most 56rem wide**, so a name and its amount stay close.

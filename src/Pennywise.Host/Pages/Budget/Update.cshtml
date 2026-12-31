@@ -35,6 +35,7 @@ else
 <form id="update" method="post" action="/budget/bijwerken" data-update class="update" novalidate>
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@Model.Seen">
+<input type="hidden" name="PotSeen" value="@Model.PotSeen">
 <input type="hidden" name="Shown" value="@BudgetForms.Input(Model.Shown)">
 <p><label class="muted">Counts from <input type="date" name="From" value="@Model.From" aria-invalid="@(Model.FromError is null ? null : "true")" autofocus="@(Model.FromError is not null)"></label></p>
 @if (Model.FromError is not null)
@@ -56,8 +57,9 @@ else
 <summary class="r"><span class="name">@group.Name</span><span></span><span></span><span></span></summary>
 @foreach (var row in group.Rows)
 {
-<label class="r leaf@(row.Value == BudgetForms.Input(row.Was.Amount) ? "" : " changed")">
-<span class="name">@row.Name</span>
+var changed = row.Value != BudgetForms.Input(row.Was.Amount) || row.Month != row.OpenedMonth;
+<div class="r leaf@(changed ? " changed" : "")">
+<label class="name" for="a@(row.Id)">@row.Name</label>
 <span class="n">@if (row.Now is { } now)
 {
 @Dutch.Amount(now.Amount)
@@ -66,8 +68,18 @@ else
 {
 @:—
 }</span>
-<input class="n" name="a@(row.Id)" inputmode="decimal" autocomplete="off" value="@row.Value" data-owner="@budget.Owner" data-old="@UpdateModel.Cents(row.Was.Amount)" data-times="@row.Times" data-over="@row.Over" data-reserve="@(row.Reserve ? "true" : null)" data-twin="@(row.Twins.Count == 0 ? null : string.Join(",", row.Twins))" aria-invalid="@(row.Error is null ? null : "true")" autofocus="@(Model.Focus == row.Id)">
-<span class="how">@row.How@if (row.Twins.Count > 0)
+<input class="n" id="a@(row.Id)" name="a@(row.Id)" inputmode="decimal" autocomplete="off" value="@row.Value" data-owner="@budget.Owner" data-old="@UpdateModel.Cents(row.Was.Amount)" data-times="@row.Times" data-over="@row.Over" data-reserve="@(row.Reserve ? "true" : null)" data-twin="@(row.Twins.Count == 0 ? null : string.Join(",", row.Twins))" aria-invalid="@(row.Error is null ? null : "true")" autofocus="@(Model.Focus == row.Id)">
+<span class="how">@row.How@if (row.Bill is { } bill)
+{
+<input type="hidden" name="o@(row.Id)" value="@row.OpenedMonth">
+<select name="m@(row.Id)" data-month-old="@row.OpenedMonth" aria-label="Month of @row.Name">
+<option value="">@(bill.Typed is null && bill.Next is { } next ? $"{Dutch.Month(next.Month)}, as paid" : bill.Typed is null ? "which month?" : "not typed")</option>
+@for (var month = 1; month <= 12; month++)
+{
+<option value="@month" selected="@(row.Month == month.ToString())">@Dutch.Month(month)</option>
+}
+</select>
+}@if (row.Twins.Count > 0)
 {
 <button type="button" class="plain same" hidden>Same for @row.Part</button>
 }</span>
@@ -75,7 +87,7 @@ else
 {
 <span class="error">@row.Error</span>
 }
-</label>
+</div>
 <input type="hidden" name="w@(row.Id)" value="@UpdateModel.Was(row.Was)">
 }
 </details>
@@ -95,7 +107,7 @@ else
 {
 @section Savebar {
 <div class="savebar"><div class="wrap">
-<p><strong data-count>@(Model.Unreadable > 0 ? $"{BudgetForms.Count(Model.Unreadable, "amount")} cannot be read" : Model.ChangedCount > 0 ? $"{BudgetForms.Count(Model.ChangedCount, "amount")} changed" : "Nothing changed yet")</strong>
+<p><strong data-count>@(Model.Unreadable > 0 ? $"{BudgetForms.Count(Model.Unreadable, "amount")} cannot be read" : Model.ChangedCount > 0 ? $"{BudgetForms.Count(Model.ChangedCount, "amount")} changed" : Model.MonthCount > 0 ? $"{BudgetForms.Count(Model.MonthCount, "month")} changed" : "Nothing changed yet")</strong>
 @foreach (var budget in Model.Budgets)
 {
 <span class="budget muted" data-budget="@budget.Owner" data-reserve-before="@budget.ReserveBefore" data-reserve-after="@budget.ReserveAfter">@IndexModel.Label(budget.Owner): <span data-total>@Dutch.Euro(budget.PerMonth) per month@(budget.Changed ? $", {Dutch.MoreOrLess(budget.Difference)}" : "")</span></span>

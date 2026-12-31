@@ -28,6 +28,21 @@
   const opened = document.querySelector('.edit[open]');
   if (opened) ready(opened);
 
+  for (const month of document.querySelectorAll('select[data-month]')) {
+    const set = month.closest('.ask1').querySelector('[data-set]');
+    set.hidden = true;
+    let typed = false;
+    month.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && month.value) { e.preventDefault(); month.form.requestSubmit(set); }
+      else typed = e.key !== 'Tab';
+    });
+    month.addEventListener('pointerdown', () => { typed = false; });
+    month.addEventListener('change', () => {
+      if (typed) set.hidden = false;
+      else if (month.value) month.form.requestSubmit(set);
+    });
+  }
+
   const form = document.querySelector('form[data-update]');
   if (form) {
     const gcd = (a, b) => b ? gcd(b, a % b) : a;
@@ -68,8 +83,17 @@
         if (changed) unsaved++;
         if (now === null) wrong++;
       }
+      const amounts = unsaved;
+      let months = 0;
+      for (const month of form.querySelectorAll('select[data-month-old]')) {
+        if (month.value === month.dataset.monthOld) continue;
+        month.closest('.r').classList.add('changed');
+        months++;
+      }
+      unsaved += months;
       count.textContent = wrong ? `${wrong} amount${wrong > 1 ? 's' : ''} cannot be read`
-        : unsaved ? `${unsaved} amount${unsaved > 1 ? 's' : ''} changed` : 'Nothing changed yet';
+        : amounts ? `${amounts} amount${amounts > 1 ? 's' : ''} changed`
+        : months ? `${months} month${months > 1 ? 's' : ''} changed` : 'Nothing changed yet';
       let stale = date.value !== shown.value;
       const moved = stale, tab = form.querySelector('input[name=Tab]:checked')?.value;
       for (const budget of budgets) {
@@ -131,6 +155,10 @@
       offer('names', inGroup.map(line => line[1]));
       offer('parts', persons.concat(inGroup.filter(line => same(line[1], name) && line[2]).map(line => line[2])));
       const year = perYear();
+      const every = Number(value('Every')) * (value('Unit') === 'years' ? 12 : 1);
+      const monthly = value('Unit') === 'weeks' || every <= 1 || add.elements.Kind.value !== 'Bill';
+      add.querySelector('[data-month]').hidden = monthly;
+      if (monthly) add.elements.Month.value = '';
       preview.hidden = !group || !name || year === null;
       preview.textContent = preview.hidden ? '' : `${[group, name, value('Part')].filter(Boolean).join(' > ')}, ${euro(year).replace('€ ', '€\u00a0')} per year`;
     };

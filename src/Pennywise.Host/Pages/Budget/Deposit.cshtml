@@ -16,7 +16,7 @@
     var messages = new List<Shown>();
     if (!Model.Empty && Model.Unsaid.Count > 0)
     {
-        messages.Add(Shown.Of(PageMessages.SetAside(Model.Unsaid.ToList())));
+        messages.Add(Shown.Of(PageMessages.SetAside(Model.Unsaid.ToList(), Model.SetAsideLink!)));
     }
     if (!Model.Empty && now.Shares.Count == 0 && next.Shares.Count == 0)
     {

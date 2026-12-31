@@ -12,7 +12,7 @@ The four parts add up to the balance. They include only the lines of the joint b
 |---|---|
 | For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. The five largest bills are open. On a narrow screen, such as a phone, the month is not shown |
 | Reserved for emergencies | Each reserve with its amount. A reserve is `full`, or it shows its target. After use, it shows the date and the payment |
-| Buffer | The amount that you set on the settings page |
+| Buffer | The amount that [always stays](#what-always-stays) on the account for bills |
 | No purpose yet | The rest: the balance minus the three parts above. When the balance is too small, the line shows how much is short |
 
 Select the name of a bill or a reserve to see its payments. `Coming up` shows the next three bills that are not late.
@@ -25,11 +25,16 @@ For a bill that does not come every month, Pennywise calculates:
 
 - A month that has started counts as a whole month. On the day of the payment, the result is 0.
 - The last payment is the latest money that went out on this budget line.
-- When there is no payment, you can give the month on the settings page. Pennywise then counts from one period before the first day of that month.
+- You can [type the month](budget.md#the-month-of-a-bill) in the budget. A typed month goes before the month of the last payment. Pennywise then counts from one period before the first day of that month.
+- With a typed month, the last payment pays the month of the bill that is nearest to it. The bill is late when the next month has passed without a payment.
 - When no payment and no month is known, the bill counts in full.
 - When the next date is past and there is no new payment, the bill is late and counts in full.
 - The amount is the one of the next payment date.
 - A bill in a rhythm of weeks counts with one full amount, or with each payment that is still due this month when that is more.
+
+## What always stays
+
+On the page `Own accounts`, open the account where the money for bills waits and type the amount at `Always stays here`. This is the buffer. It is € 250 when you never typed it.
 
 ## Reserves
 
@@ -40,7 +45,7 @@ A reserve is money for something that may not happen.
 - Money that comes back on its line goes into it again, at most up to the yearly amount.
 - A higher yearly amount makes it fill up to the new amount. A lower one moves the rest to `No purpose yet`.
 
-On the settings page you can type what is already set aside. The reserve then counts from that day. If nobody typed it, Pennywise counts the reserve as full before its first payment. It is full with the yearly amount that counted when the budget started, or on the start date of a line that you added later. A higher amount after that builds up like any other.
+In the budget, select the line of the reserve and type what is already set aside at `Set aside now`. The reserve then counts from that day. If nobody typed it, Pennywise counts the reserve as full before its first payment. It is full with the yearly amount that counted when the budget started, or on the start date of a line that you added later. A higher amount after that builds up like any other.
 
 ### A full reserve pauses
 

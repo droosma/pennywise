@@ -2,7 +2,7 @@
 @if (Model is Pennywise.Host.ChangeNotice change)
 {
 <section class="saved@(change.Undo is null ? "" : " stays")" role="status">
-@if (change.Total is null && change.When.Length == 0)
+@if (change.Total is null && change.When.Length == 0 && change.Also.Length == 0)
 {
 <p>@change.What</p>
 }
@@ -33,6 +33,10 @@ else
 {
 <p class="muted">@change.When</p>
 }
+@if (change.Also.Length > 0)
+{
+<p class="muted">@change.Also</p>
+}
 @if (change.OtherReading is { } other)
 {
 <p class="muted">You typed @Dutch.Grouped(change.After!.Amount). <a href="@other.Url">@other.Text</a></p>
@@ -43,10 +47,13 @@ else
 }
 </div>
 }
-@if (change.Total is { } total)
+@if (change.Total is not null || change.Undo is not null)
 {
 <div class="effect">
+@if (change.Total is { } total)
+{
 <p><strong>@total.Budget: @Dutch.Amount(total.PerMonth) per month</strong><br><span class="muted">@Dutch.MoreOrLess(total.Difference)</span></p>
+}
 @if (change.Link is { } link)
 {
 <p><a href="@link.Url">@link.Text</a></p>

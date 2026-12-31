@@ -34,7 +34,7 @@ public sealed class AccessTests : IDisposable
         var question = await owner.GetStringAsync($"{Page}?toevoegen={StrangerId}");
 
         Assert.Contains("Somebody is waiting for access", start);
-        Assert.Contains($"href=\"{Page}\">Access</a>", start);
+        Assert.Contains($"href=\"{Page}\" title=\"Access\"", start);
         Assert.Single(Regex.Matches(waiting, "name=\"toevoegen\""));
         Assert.Contains("can then see everything, also the personal budgets.", question);
         Assert.Null(Users.Find(StrangerId));

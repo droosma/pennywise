@@ -274,4 +274,46 @@ public class FloatTests
 
         Assert.True(Float.NeedsDueMonth(line, Today));
     }
+
+    [Theory]
+    [InlineData(12, 5, "2026-03-15", "2026-12-29", "2027-05-01", 400)]
+    [InlineData(12, 3, "2025-03-15", "2026-12-29", "2026-03-01", 600)]
+    [InlineData(12, 5, "2026-08-02", "2026-12-29", "2027-05-01", 400)]
+    [InlineData(12, 9, "2026-03-15", "2026-12-29", "2026-09-01", 600)]
+    [InlineData(3, 2, "2026-03-15", "2026-04-10", "2026-05-01", 600)]
+    public void A_typed_month_goes_before_the_month_of_the_last_payment(
+        int months, int dueMonth, string paid, string today, string next, int mustStay)
+    {
+        var result = Float.For(Bill(600, Rhythm.EveryMonths(months)), DateOnly.Parse(paid, CultureInfo.InvariantCulture), dueMonth,
+            DateOnly.Parse(today, CultureInfo.InvariantCulture));
+
+        Assert.Equal((DateOnly.Parse(next, CultureInfo.InvariantCulture), (decimal)mustStay), (result.Next!.Value, result.MustStay));
+    }
+
+    [Theory]
+    [InlineData("2027-05-31", FloatBasis.DueMonth)]
+    [InlineData("2027-06-01", FloatBasis.Overdue)]
+    public void A_bill_with_a_typed_month_is_late_when_that_month_has_passed(string today, FloatBasis basis)
+    {
+        var result = Float.For(Bill(600, Rhythm.Yearly), new DateOnly(2026, 3, 15), 5,
+            DateOnly.Parse(today, CultureInfo.InvariantCulture));
+
+        Assert.Equal(basis, result.Basis);
+    }
+
+    [Theory]
+    [InlineData(12, 5, "2025-03-01,2026-03-04", 3)]
+    [InlineData(12, 5, "2026-03-04", null)]
+    [InlineData(12, 5, "2024-03-01,2026-03-04", null)]
+    [InlineData(12, 5, "2025-03-01,2026-04-04", null)]
+    [InlineData(12, 3, "2025-03-01,2026-03-04", null)]
+    [InlineData(3, 2, "2025-11-01,2026-02-01", null)]
+    [InlineData(3, 1, "2025-11-01,2026-02-01", 2)]
+    [InlineData(1, 1, "2025-03-01,2026-03-04", null)]
+    public void Another_month_is_offered_after_two_years_in_a_row(int months, int typed, string paid, int? offered)
+    {
+        var dates = paid.Split(',').Select(date => DateOnly.Parse(date, CultureInfo.InvariantCulture));
+
+        Assert.Equal(offered, Float.OtherMonth(typed, months, dates));
+    }
 }

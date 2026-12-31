@@ -19,11 +19,13 @@ public static class Float
         var months = rhythm.Months;
         var (next, basis) = (lastPaid, dueMonth) switch
         {
+            ({ } paid, { } month) when months > 1 => (NextAfter(paid, month, months), FloatBasis.DueMonth),
             ({ } paid, _) => (rhythm.Next(paid), FloatBasis.SinceLastPayment),
             (null, { } month) when months > 0 => (NextInMonth(month, months, today), FloatBasis.DueMonth),
             _ => ((DateOnly?)null, FloatBasis.NothingKnown),
         };
-        if (basis == FloatBasis.SinceLastPayment && today > next)
+        if ((basis == FloatBasis.SinceLastPayment && today > next)
+            || (basis == FloatBasis.DueMonth && today >= next!.Value.AddMonths(1)))
         {
             basis = FloatBasis.Overdue;
         }
@@ -31,13 +33,33 @@ public static class Float
         var onNext = line.On(next ?? today);
         var amount = basis == FloatBasis.DueMonth ? HighestInMonth(line, next!.Value) : onNext?.Amount ?? 0m;
         var monthly = months == 1 && onNext is not { Rhythm.Months: not 1 };
+        var since = basis == FloatBasis.DueMonth ? next!.Value.AddMonths(-months) : lastPaid;
         var mustStay = monthly ? 0m
             : months == 0 && next is { } coming
                 ? Math.Max(amount, DueThisMonth(line, basis == FloatBasis.Overdue ? today : coming, amount, rhythm, today))
             : months == 0 || basis is FloatBasis.NothingKnown or FloatBasis.Overdue ? amount
-            : amount * Math.Min(StartedMonths(lastPaid ?? next!.Value.AddMonths(-months), today), months) / months;
+            : amount * Math.Min(StartedMonths(since!.Value, today), months) / months;
 
         return new FloatLine(line.Id, line.Title, amount, mustStay, lastPaid, next, basis);
+    }
+
+    public static int? OtherMonth(int typed, int monthsBetween, IEnumerable<DateOnly> paid)
+    {
+        if (monthsBetween <= 1)
+        {
+            return null;
+        }
+
+        var cycle = (int)System.Numerics.BigInteger.GreatestCommonDivisor(monthsBetween, 12);
+        var years = paid.GroupBy(date => date.Year)
+            .OrderByDescending(year => year.Key)
+            .Take(2)
+            .Select(year => year.Max())
+            .ToList();
+        return years is [var latest, var before] && latest.Year - before.Year == 1
+            && latest.Month % cycle == before.Month % cycle && latest.Month % cycle != typed % cycle
+                ? latest.Month
+                : null;
     }
 
     internal static decimal DueThisMonth(BudgetLine line, DateOnly due, decimal amount, Rhythm rhythm, DateOnly today)
@@ -79,6 +101,28 @@ public static class Float
 
         return due;
     }
+
+    private static DateOnly NextAfter(DateOnly paid, int month, int monthsBetween)
+    {
+        var paidIn = new DateOnly(paid.Year, paid.Month, 1);
+        var due = new DateOnly(paid.Year, month, 1);
+        while (due > paidIn)
+        {
+            due = due.AddMonths(-monthsBetween);
+        }
+
+        while (due.AddMonths(monthsBetween) <= paidIn)
+        {
+            due = due.AddMonths(monthsBetween);
+        }
+
+        var later = due.AddMonths(monthsBetween);
+        var covered = MonthsFrom(paidIn, later) < MonthsFrom(due, paidIn) ? later : due;
+        return covered.AddMonths(monthsBetween);
+    }
+
+    private static int MonthsFrom(DateOnly first, DateOnly last) =>
+        (last.Year - first.Year) * 12 + last.Month - first.Month;
 
     private static int StartedMonths(DateOnly lastPaid, DateOnly today)
     {

@@ -40,6 +40,7 @@ builder.Services.AddSingleton<OpenQuestions>();
 builder.Services.AddSingleton<ReserveReader>();
 builder.Services.AddSingleton<LinePayments>();
 builder.Services.AddSingleton<AccountUndos>();
+builder.Services.AddSingleton<PotUndos>();
 builder.Services.AddSingleton<OwnAccountGuesses>();
 builder.Services.AddSingleton<BankNames>();
 var modelProblem = builder.AddModel();
@@ -96,6 +97,7 @@ app.Use((context, next) =>
 app.MapSignIn();
 app.MapRazorPages();
 app.MapGet("/health", () => Results.Text("ok")).AllowAnonymous();
+app.MapGet("/instellingen", () => Results.Redirect("/budget"));
 
 app.Run();
 

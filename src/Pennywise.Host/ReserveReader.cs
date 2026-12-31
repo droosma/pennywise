@@ -12,6 +12,8 @@ public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next)
             .SequenceEqual(Next.Own.Select(costs => (costs.Owner, costs.PerMonth)));
 }
 
+public sealed record SetAside(decimal Held, decimal FullYear, ReserveStart? Known);
+
 public sealed class ReserveReader(BalanceStore balances, LinePayments payments)
 {
     public ReserveBook Read() =>
@@ -25,6 +27,20 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
     public IReadOnlyDictionary<long, ReserveStart> Starts => history.ToDictionary(line => line.Key, line => line.Last());
 
     public bool UnsaidIsFull => unsaidIsFull;
+
+    public SetAside SetAsideOf(BudgetLine line, DateOnly today)
+    {
+        var known = history[line.Id].LastOrDefault();
+        var spent = payments
+            .Where(payment => payment.Transaction.Date <= today)
+            .SelectMany(payment => payment.Parts
+                .Where(part => part.LineId == line.Id)
+                .Select(part => (payment.Transaction.Date, -part.Amount)))
+            .ToList();
+        var start = Reserves.StartOf(line, known, spent, today);
+        var balance = Reserves.On(line, start.Date, start.Amount, spent, today).Balance;
+        return new SetAside(known?.Amount ?? Math.Floor(balance * 100) / 100, Reserves.FullYear(line, today), known);
+    }
 
     public IReadOnlyDictionary<long, ReserveState> On(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
         Reserves.States(lines, payments, history, unsaidIsFull, date);

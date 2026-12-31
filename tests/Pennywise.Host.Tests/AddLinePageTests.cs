@@ -251,7 +251,7 @@ public sealed class AddLinePageTests : IDisposable
             "<option value=\"([^\"]*)\"").Select(match => match.Groups[1].Value).ToList();
 
     private static IReadOnlyList<string> Rows(string page) =>
-        Regex.Matches(page[page.IndexOf("<div class=\"ledger\">", StringComparison.Ordinal)..],
+        Regex.Matches(page[page.IndexOf("<div class=\"ledger when\">", StringComparison.Ordinal)..],
                 "<(?:div|summary) class=\"r (?:line|part|leaf|sum)\"><span class=\"name\">([^<]*)</span>")
             .Select(match => match.Groups[1].Value).ToList();
 

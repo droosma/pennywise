@@ -166,7 +166,7 @@ public sealed partial class PotPageTests : IDisposable
 
         var page = await Get(browser);
 
-        Assert.Contains("No payment or month is known for 3 bills. They count in full. <a href=\"/instellingen\">Give the month</a>", page);
+        Assert.Matches("No payment or month is known for 3 bills\\. They count in full\\. <a href=\"/budget\\?van=joint&open=[^\"]+#regel-[0-9]+\">Give the month</a>", page);
         Assert.Contains("<summary>3 bills</summary>", page);
         foreach (var (name, line) in bills)
             Assert.Contains($"<a href=\"/transacties?regel={line}\"><bdi>{name}</bdi></a>", page);
@@ -282,7 +282,7 @@ public sealed partial class PotPageTests : IDisposable
         Account();
         var insurance = Line("Insurance", LineKind.Bill, 600);
         var tax = Line("Tax", LineKind.Bill, 300);
-        Line("Pest control", LineKind.Reserve, 200);
+        var pests = Line("Pest control", LineKind.Reserve, 200);
         Pay(insurance, new(2025, 11, 1), 600);
         Balance(5000, Today.AddDays(-2));
         Import(Today.AddDays(-1), 10);
@@ -290,10 +290,10 @@ public sealed partial class PotPageTests : IDisposable
         var page = await Get(browser);
 
         Assert.Contains($"<a href=\"/transacties?regel={insurance}\">Insurance</a> is late: it was expected around 1 November 2026. It counts in full.", page);
-        Assert.Contains($"No payment or month is known for <a href=\"/transacties?regel={tax}\">Tax</a>. It counts in full. <a href=\"/instellingen\">Give the month</a>", page);
+        Assert.Contains($"No payment or month is known for <a href=\"/transacties?regel={tax}\">Tax</a>. It counts in full. <a href=\"/budget?van=joint&open=Home#regel-{tax}\">Give the month</a>", page);
         Assert.Contains("<h3>What is already set aside for Pest control?</h3>", page);
         Assert.Contains("It counts as full before the first payment.", page);
-        Assert.Contains("<a class=\"button plain\" href=\"/instellingen\">Fill in</a>", page);
+        Assert.Contains($"<a class=\"button plain\" href=\"/budget?van=joint&regel={pests}&field=setaside#regel-{pests}\">Fill in</a>", page);
     }
 
     [Fact]

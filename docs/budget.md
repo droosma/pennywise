@@ -110,7 +110,17 @@ Under `Deposits of <year>`, the page shows for each month and person what it sho
 
 When the share of next month differs by more than € 1 from what a person deposited last, the page says from which month the standing order must change. The sentence goes away when the new amount comes in, also when the deposit still waits for your answer. While only a part of this month or next month is in, and the month before was right, Pennywise looks at the month before. When the share of a person drops to 0, the sentence says to stop the standing order. It goes away when a deposit of another person comes in for a later month than the one in which yours must stop. The start page shows this sentence, and a deposit of this month that is late.
 
-A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. When the yearly amount changed after the first day of the month and the reserve does not hold the new amount, the page shows `does not count this month`. What a reserve needs is decided on the last day of the month before. So a reserve that fills, or that you use, changes the deposit from the first day of the next month. An amount that you type on the settings page as already set aside counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
+A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. When the yearly amount changed after the first day of the month and the reserve does not hold the new amount, the page shows `does not count this month`. What a reserve needs is decided on the last day of the month before. So a reserve that fills, or that you use, changes the deposit from the first day of the next month. An amount that you type at `Set aside now` in the row of the reserve counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
+
+## The month of a bill
+
+Each row says how often the amount comes, and when: `every month`, `every year in April`, `every 3 months, next in February`. The month is the month that you typed, or else the month of the last payment.
+
+A bill that comes less than once a month and has no known month asks `in which month?` in its row. Choose a month and Pennywise saves it at once. With the keyboard, press Enter after you chose, or select `Set`. `Undo` in the message takes it away. The chip `Without a month` shows only these lines. It is gone when there are none.
+
+To change a month, select the line and choose at `In`. `Update all amounts` has the month too, and `Add a line` asks it for a new bill. When the payments came in another month two years in a row, the row says so and offers `Use` with that month.
+
+For a reserve that the joint account pays, the row that opens also has [`Set aside now`](pot.md). One `Save` saves it with the amount. `This is right` confirms the amount that Pennywise shows when nobody typed it.
 
 ## Update all amounts
 

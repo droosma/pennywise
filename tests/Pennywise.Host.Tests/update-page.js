@@ -32,7 +32,7 @@ const check = element();
 const date = element({ value: page.date });
 const shown = element({ value: page.shown });
 const form = element({
-  querySelectorAll: () => fields,
+  querySelectorAll: selector => selector === 'input[data-old]' ? fields : [],
   querySelector: selector => selector === 'input[name=From]' ? date
     : selector === 'input[name=Shown]' ? shown : { value: page.tab },
 });
@@ -42,7 +42,7 @@ vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), {
     addEventListener() {},
     querySelector: selector => selector === 'form[data-update]' ? form
       : selector === '[data-count]' ? count : selector === '[data-check]' ? check : null,
-    querySelectorAll: () => totals,
+    querySelectorAll: selector => selector === '[data-budget]' ? totals : [],
   },
   addEventListener: (name, listener) => { window[name] = listener; },
 });

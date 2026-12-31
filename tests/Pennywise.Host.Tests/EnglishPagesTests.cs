@@ -48,7 +48,7 @@ public sealed partial class EnglishPagesTests : IDisposable
         await Get("/transacties");
         await Get("/transacties/regels");
         await Get("/transacties/rekeningen");
-        await Get("/instellingen");
+        await Get("/budget");
         await Get(ImportPage);
         await Get(QuestionsPage);
         await Send(TemporaryHost.Upload(browser, ImportPage, null));
@@ -82,11 +82,14 @@ public sealed partial class EnglishPagesTests : IDisposable
         await Get("/transacties/regels");
         await Get($"/transacties/regels?weg={_host.Services.GetRequiredService<RuleStore>().All()[0].Id}");
         await Send(TemporaryHost.Submit(browser, ImportPage, $"{QuestionsPage}?handler=Undo", ("key", key)));
-        await Send(TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "much")));
-        var saved = await TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "100"));
+        const string accounts = "/transacties/rekeningen";
+        Task<HttpResponseMessage> Buffer(string amount) =>
+            TemporaryHost.Submit(browser, accounts, $"{accounts}?handler=Buffer", ("seen", "0"), ("buffer", amount));
+        await Send(Buffer("much"));
+        var saved = await Buffer("100");
         await Get(saved.Headers.Location!.ToString());
-        await Send(TemporaryHost.Submit(browser, "/instellingen", "/instellingen", ("Seen", "0"), ("Buffer", "10")));
-        await Get("/instellingen?fout=verlopen");
+        await Send(Buffer("10"));
+        await Get($"{accounts}?fout=verlopen");
         await Get("/scenarios");
         var scenario = await TemporaryHost.Submit(browser, "/scenarios", "/scenarios", ("name", "Less"), ("start", "2027-01"));
         await Get(scenario.Headers.Location!.ToString());

@@ -1,0 +1,24 @@
+@using Pennywise.Core
+@using Pennywise.Host.Pages.Budget
+@model IndexModel
+@foreach (var id in Leaves(Model.View.All).Where(id => Model.Month(id)?.Asks == true))
+{
+<form id="month-@id" method="post" action="@Model.PotAction(id)">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Line" value="@id">
+<input type="hidden" name="PotSeen" value="@Model.PotSeen">
+</form>
+}
+@foreach (var id in Leaves(Model.View.All).Where(id => Model.Month(id)?.Other is not null))
+{
+<form id="other-@id" method="post" action="@Model.PotAction(id)">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Line" value="@id">
+<input type="hidden" name="PotSeen" value="@Model.PotSeen">
+</form>
+}
+
+@functions {
+    static IEnumerable<long> Leaves(BudgetRow row) =>
+        row.LineId is { } id ? [id] : row.Rows.SelectMany(Leaves);
+}

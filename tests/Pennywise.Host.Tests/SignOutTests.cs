@@ -33,7 +33,7 @@ public sealed class SignOutTests : IDisposable
     [InlineData("/transacties/inlezen")]
     [InlineData("/transacties/rekeningen")]
     [InlineData("/transacties/vragen")]
-    [InlineData("/instellingen")]
+    [InlineData("/budget")]
     [InlineData("/instellingen/toegang")]
     [InlineData("/aanmelden")]
     [InlineData("/Error")]
