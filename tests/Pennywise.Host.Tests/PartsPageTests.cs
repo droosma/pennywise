@@ -97,6 +97,119 @@ public sealed class PartsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_correction_of_the_first_bill_stays_ticked_and_divides_the_next_bill()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 1, "117,00");
+        var first = Latest();
+        await Save(browser, first, lines, every: true);
+
+        var opened = await Read(await browser.GetAsync(Page(first)));
+
+        Assert.Contains("checked=\"checked\" form=\"parts\"", opened);
+
+        lines[0] = (lines[0].Line, 40.20m);
+        lines[1] = (lines[1].Line, 15.35m);
+        await Save(browser, first, lines, every: true);
+        await ImportMonths(browser, 2, 2, "117,00");
+
+        Assert.Equal(-40.20m, Store.Payments().Single(payment => payment.Id == Latest())
+            .Parts.Single(part => part.LineId == lines[0].Line).Amount);
+    }
+
+    [Fact]
+    public async Task A_bill_that_goes_down_after_it_went_up_is_not_called_higher()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Building", 100m);
+        await ImportMonths(browser, 1, 1, "100,00");
+        await ImportMonths(browser, 2, 2, "130,00");
+        await Save(browser, Latest(), [(line, 130m)], every: true);
+        await ImportMonths(browser, 3, 3, "120,00");
+
+        var page = await Read(await browser.GetAsync(Page(Latest())));
+
+        Assert.Contains("€ 10,00 too much", page);
+        Assert.DoesNotContain("The bill went up", page);
+    }
+
+    [Fact]
+    public async Task Parts_of_one_payment_name_the_date_of_that_payment_in_the_question()
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 3, "117,00");
+        lines[0] = (lines[0].Line, 39.20m);
+        await Save(browser, Latest(), lines, every: false);
+
+        var asked = await Read(await browser.GetAsync(QuestionsPage));
+
+        Assert.Contains("€ 2,00 of this bill of 1 March 2026 is not divided yet. Which part is it?", asked);
+    }
+
+    [Fact]
+    public async Task A_bill_that_goes_down_takes_the_difference_from_the_chosen_part()
+    {
+        var browser = await SignedIn();
+        var lines = await ChangedBill(browser, "114,90");
+
+        var asked = await Read(await browser.GetAsync(QuestionsPage));
+
+        Assert.Contains("This bill is € 2,10 lower since 1 March 2026. Which part is it?", asked);
+
+        await Read(await Which(browser, $"{lines[0].Line}"));
+
+        Assert.Equal(-39.10m, Store.Payments().Single(payment => payment.Id == Latest())
+            .Parts.Single(part => part.LineId == lines[0].Line).Amount);
+        Assert.All(Store.Payments(), payment => Assert.DoesNotContain(payment.Parts, part => part.Unknown));
+    }
+
+    [Theory]
+    [InlineData("119,10", null, "Nothing is saved. Choose which part it is.")]
+    [InlineData("119,10", "999999", "Nothing is saved. Choose which part it is.")]
+    [InlineData("113,00", "Administration", "Nothing is saved: the difference is more than")]
+    [InlineData("111,00", "Administration", "Nothing is saved: the difference is more than")]
+    public async Task A_part_that_cannot_take_the_difference_is_refused(string amount, string? chosen, string refusal)
+    {
+        var browser = await SignedIn();
+        var lines = await ChangedBill(browser, amount);
+        var part = Array.FindIndex(Package, known => known.Name == chosen) is var at and >= 0 ? $"{lines[at].Line}" : chosen;
+        var before = Saved();
+
+        var page = await Read(await Which(browser, part));
+
+        Assert.Contains(refusal, page);
+        Assert.Equal(before, Saved());
+    }
+
+    [Fact]
+    public async Task A_question_that_changed_meanwhile_is_not_saved()
+    {
+        var browser = await SignedIn();
+        var lines = await ChangedBill(browser, "119,10");
+        var before = Saved();
+
+        var page = await Read(await Which(browser, $"{lines[0].Line}", "something else"));
+
+        Assert.Contains("Nothing is saved: this question changed in the meantime.", page);
+        Assert.Equal(before, Saved());
+    }
+
+    [Fact]
+    public async Task The_list_of_all_questions_shows_a_changed_bill_with_its_difference()
+    {
+        var browser = await SignedIn();
+        await ChangedBill(browser, "119,10");
+
+        var list = await Read(await browser.GetAsync($"{QuestionsPage}/lijst"));
+
+        Assert.Contains($"href=\"/transacties/rekening/{Latest()}?terug=%2Ftransacties%2Fvragen\"", list);
+        Assert.Contains("<span class=\"n\">€ 2<small>,10</small></span>", list);
+        Assert.DoesNotContain("There are no open questions.", list);
+    }
+
+    [Fact]
     public async Task A_new_part_gets_the_difference()
     {
         var browser = await SignedIn();
@@ -247,6 +360,27 @@ public sealed class PartsPageTests : IDisposable
         Assert.DoesNotContain("Save what is in it", page);
         Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(Page(999))).StatusCode);
     }
+
+    private async Task<List<(long Line, decimal Amount)>> ChangedBill(HttpClient browser, string amount)
+    {
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 2, "117,00");
+        await Save(browser, Latest(), lines, every: true);
+        await ImportMonths(browser, 3, 3, amount);
+        return lines;
+    }
+
+    private async Task<HttpResponseMessage> Which(HttpClient browser, string? part, string? seen = null)
+    {
+        var latest = Latest();
+        return await TemporaryHost.Submit(browser, QuestionsPage, $"/transacties/rekening/{latest}?handler=Which",
+            [("seen", seen ?? string.Join(';', Store.Payments().Single(payment => payment.Id == latest).Parts)),
+                .. part is null ? Array.Empty<(string, string)>() : [("part", part)]]);
+    }
+
+    private (string, int) Saved() =>
+        (string.Join('|', Store.Payments().Select(payment => $"{payment.Id}:{string.Join(';', payment.Parts)}")),
+            Rules.Bills().Count);
 
     private static string Page(long payment) => $"/transacties/rekening/{payment}";
 

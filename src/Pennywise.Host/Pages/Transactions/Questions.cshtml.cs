@@ -540,14 +540,13 @@ public sealed class QuestionsModel(
             return;
 
         var first = Differences[0];
-        var date = Dutch.Date(Bills.Since(first.Payment, payments));
         var amount = Dutch.Euro(Math.Abs(first.Amount));
         var standing = Bills.PartyKey(first.Payment.Transaction) is { } party
             && _rules.SaidOnce(first.Payment.Id) is null
             && Bills.For(party, first.Payment.Transaction.Date, _rules.Bills()) is not null;
         var ask = standing
-            ? $"This bill is {amount} {(first.Amount > 0 ? "higher" : "lower")} since {date}. Which part is it?"
-            : $"{amount} of this bill of {date} is not divided yet. Which part is it?";
+            ? $"This bill is {amount} {(first.Amount > 0 ? "higher" : "lower")} since {Dutch.Date(Bills.Since(first.Payment, payments))}. Which part is it?"
+            : $"{amount} of this bill of {Dutch.Date(first.Payment.Transaction.Date)} is not divided yet. Which part is it?";
         Higher = new BillQuestion(first, Words.Read(first.Payment.Transaction).Title, ask);
     }
 
