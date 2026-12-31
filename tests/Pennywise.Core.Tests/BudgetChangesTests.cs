@@ -95,6 +95,7 @@ public sealed class BudgetChangesTests
     [Theory]
     [InlineData(LineKind.Bill, LineKind.Bill, 220, 242)]
     [InlineData(LineKind.Bill, LineKind.Refund, 20, 22)]
+    [InlineData(LineKind.Refund, LineKind.Bill, -20, -22)]
     [InlineData(LineKind.Refund, LineKind.Refund, 220, 242)]
     public void Parts_with_different_rhythms_are_shown_per_year_with_the_kind_of_each_part(
         LineKind monthly, LineKind yearly, int was, int now)
@@ -108,7 +109,7 @@ public sealed class BudgetChangesTests
         var row = Assert.Single(BudgetChanges.Rows(Of(lines).Steps, _ => null));
 
         Assert.Equal((was, now, Rhythm.Yearly), (row.Was!.Amount, row.Is!.Amount, row.Is.Rhythm));
-        Assert.Equal(monthly == LineKind.Refund ? was - now : now - was, row.PerYear);
+        Assert.Equal(monthly == LineKind.Refund && yearly == LineKind.Refund ? was - now : now - was, row.PerYear);
     }
 
     [Fact]

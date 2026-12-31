@@ -32,7 +32,7 @@ public sealed record ChangedAmount(DateOnly Date, IReadOnlyList<AmountStep> Step
             return known.SingleOrDefault().Version;
         }
 
-        var sign = Line.Kind == LineKind.Refund ? -1 : 1;
+        var sign = Steps.All(step => step.Line.Kind == LineKind.Refund) ? -1 : 1;
         return known.Select(part => part.Version.Rhythm).Distinct().Count() == 1
             ? known[0].Version with
             {
