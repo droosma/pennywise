@@ -61,15 +61,22 @@ For each group of open payments that look alike, Pennywise sends:
 
 Pennywise sends no account numbers. It does not send the account number, the creditor ID, the mandate or the reference of a payment. It cannot know all that the bank or you wrote in a text, so before it sends a name or description it replaces what looks like an account number, and each number of four digits or more, with `#`. Years and dates stay. A text is at most 300 characters.
 
+Pennywise does not send:
+
+- money that comes in from a person of the household. It is asked as the [monthly deposit](import.md#deposits) of that person or as money that is paid back;
+- payments of a group in `What belongs together` that is not answered. After `No` on the group they are ordinary questions, and the model can be asked.
+
+A stored proposal for such a payment is not shown.
+
 Names of people and companies stay, in the payments and in the budget lines.
 
 The server sees all of this. Its logs and its storage are under the control of the person who runs it.
 
 ## Proposals
 
-Pennywise asks the model about the groups of the questions page in the background: at the start, after an import and after a change of the budget. It asks about four groups at the same time, and keeps the answers as proposals. A proposal places nothing until somebody approves it.
+Pennywise asks the model about the groups of the questions page in the background: at the start, after an import and after a change of the budget. It asks about four groups at the same time, and keeps the answers as proposals. A proposal places nothing until somebody approves it. Pennywise asks for the reason in English, the language of the screens. A proposal that was made for another language is not shown, and Pennywise asks again.
 
-The page `Proposals from your own model` (`/transacties/voorstellen`) lists each group with a proposal of `Model__Limit` or more, with a tick. `Everything ticked is right` places the payments of the ticked groups as your answer and makes their rules. A group with one payment outside the budget makes no rule. A group without a tick stays a question and is not in the list again. When the list changed after you opened it, nothing is saved.
+A group that is in this list is not a question too. The page `Proposals from your own model` (`/transacties/voorstellen`) lists each group with a proposal of `Model__Limit` or more, with a tick. `Everything ticked is right` places the payments of the ticked groups as your answer and makes their rules. A group with one payment outside the budget makes no rule. A group without a tick stays a question and is not in the list again. When the list changed after you opened it, nothing is saved.
 
 The questions page fills in a proposal below `Model__Limit` and shows which model thinks so. Nothing is saved until you save the answer. After an import, the page shows the number of own accounts to confirm, of proposals and of other questions. These pages also say when the model is busy (`Model: busy`) or cannot be reached (`Model: not reachable`).
 

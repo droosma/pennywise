@@ -69,7 +69,7 @@ public sealed record BackChoice(string Value, string Text, BankTransaction Payme
 
 public sealed record Offer(IReadOnlyList<string> Persons, IReadOnlyList<BackChoice> Back);
 
-public sealed record DepositOffer(string? Fit, string Why, IReadOnlyList<string> Persons);
+public sealed record DepositOffer(IReadOnlyList<string> Fits, string Why, IReadOnlyList<string> Persons);
 
 public abstract class AnswerPageModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, BankNames names)

@@ -35,6 +35,7 @@ public sealed class ProposalWorker : BackgroundService
     private readonly OpenQuestions _open;
     private readonly TransactionStore _transactions;
     private readonly BudgetStore _budget;
+    private readonly SettlementStore _settlements;
     private readonly ProposalStore _proposals;
     private readonly Importer _importer;
     private readonly TimeProvider _time;
@@ -51,12 +52,15 @@ public sealed class ProposalWorker : BackgroundService
 
     public ProposalWorker(
         OpenQuestions open, TransactionStore transactions, BudgetStore budget, ProposalStore proposals, Importer importer,
-        TimeProvider time, ILogger<ProposalWorker> logger, BankNames names, ProposingModel? model = null)
+        TimeProvider time, ILogger<ProposalWorker> logger, BankNames names, SettlementStore settlements,
+        ProposingModel? model = null)
     {
         (_open, _transactions, _budget, _proposals) = (open, transactions, budget, proposals);
         (_importer, _time, _logger, _names, _model) = (importer, time, logger, names, model);
         _state = model is null ? new ModelState.Off() : new ModelState.Ready();
+        _settlements = settlements;
         budget.Written += Wake;
+        settlements.Released += Wake;
         importer.FileImported += Wake;
         Wake();
     }
@@ -66,6 +70,7 @@ public sealed class ProposalWorker : BackgroundService
     public override void Dispose()
     {
         _budget.Written -= Wake;
+        _settlements.Released -= Wake;
         _importer.FileImported -= Wake;
         base.Dispose();
     }
@@ -117,11 +122,11 @@ public sealed class ProposalWorker : BackgroundService
         var seen = _budget.LastLineAddedOrStopped();
         var lines = _budget.Lines();
         var today = BudgetForms.Today(_time);
-        var open = Questions.Group(_open.Payments());
+        var open = _open.ForModel();
         var known = _proposals.Stored(open.Select(Questions.Key).ToList());
         var todo = open
             .Where(question => !(known.TryGetValue(Questions.Key(question), out var stored)
-                && stored.StillStands(model.Name, seen, model.Limit)))
+                && stored.StillStands(model.Name, PaymentPrompt.Language, seen, model.Limit)))
             .ToList();
         if (todo.Count == 0)
             return null;
@@ -173,12 +178,12 @@ public sealed class ProposalWorker : BackgroundService
 
     private void Keep(string key, Proposal proposal, string model, long seen)
     {
-        _proposals.Save(key, proposal, model, _time.GetUtcNow(), seen);
+        _proposals.Save(key, proposal, model, _time.GetUtcNow(), seen, PaymentPrompt.Language);
         if (!IsOpen(key))
             _proposals.Forget(key);
     }
 
-    private bool IsOpen(string key) => Questions.Group(_open.Payments()).Any(question => Questions.Key(question) == key);
+    private bool IsOpen(string key) => _open.ForModel().Any(question => Questions.Key(question) == key);
 
     private void Progress(int total)
     {

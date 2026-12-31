@@ -13,6 +13,17 @@ public sealed class DepositReader(
         .Order(StringComparer.Ordinal)
         .ToList();
 
+    public Func<BankTransaction, IReadOnlyList<string>> Payers()
+    {
+        var known = transactions.PersonAccounts();
+        var persons = Persons();
+        var surnames = DepositFind.Surnames(
+            SignIns(), transactions.Payments().Select(payment => payment.Transaction), transactions.Accounts());
+        return row => DepositFind.Payers(row, known, persons, surnames);
+    }
+
+    private IEnumerable<string> SignIns() => users.All().Where(user => user.Person is not null).Select(user => user.Name);
+
     public Func<DateOnly, IReadOnlyList<Share>> Should()
     {
         var months = Months();
@@ -57,7 +68,7 @@ public sealed class DepositReader(
             transactions.Payments()
                 .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))
                 .ToList(),
-            open, transactions.Accounts(), transactions.PersonAccounts(), Persons(),
+            open, transactions.Accounts(), transactions.PersonAccounts(), Persons(), SignIns(),
             month => months(month).Shares, month => months(month).Own);
     }
 }

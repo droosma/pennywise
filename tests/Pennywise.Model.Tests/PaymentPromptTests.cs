@@ -53,6 +53,15 @@ public sealed class PaymentPromptTests
     public void An_answer_of_another_shape_is_refused(string answer) => Assert.Null(Read(answer));
 
     [Fact]
+    public void The_prompt_asks_for_a_reason_in_English()
+    {
+        var (system, _, _) = PaymentPrompt.Make(Group(), Lines, [], Today);
+
+        Assert.Equal("en", PaymentPrompt.Language);
+        Assert.Contains("Schrijf die zin in het Engels (in English)", system);
+    }
+
+    [Fact]
     public void The_schema_offers_only_the_lines_of_that_date()
     {
         var (_, user, schema) = PaymentPrompt.Make(Group(), Lines, [], Today);

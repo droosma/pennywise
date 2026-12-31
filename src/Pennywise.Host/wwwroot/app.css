@@ -261,6 +261,7 @@ fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--rule); borde
 .option .where { display: block; font-size: .875rem; }
 .lines details { border-bottom: 1px solid var(--rule); } .lines summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 14px 0 10px; font-weight: 600; cursor: pointer; } .lines details .option { padding-left: 24px; }
 .reasons { display: flex; flex-wrap: wrap; gap: 10px; }
+.option + .reasons { margin-top: 10px; }
 .chip { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 22px; cursor: pointer; }
 .chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; } .chip:hover { background: var(--band); }
 .chip:has(:checked) { color: var(--on-action); background: var(--action); border-color: var(--action); font-weight: 600; } .chip:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -680,6 +681,7 @@ button:disabled { opacity: .4; cursor: default; }
 }
 
 /* two payments that belong together: one small question each, nothing is chosen beforehand */
+.pairs + .question { margin-top: 28px; }
 .pairs { margin: 26px 0 0; } .pairs h2 { margin: 0; } .pairs > p { margin: 0 0 8px; }
 .pairs ul { list-style: none; margin: 0; padding: 0; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; gap: 6px 32px; align-items: center; padding: 12px 0; border-top: 1px solid var(--rule); }

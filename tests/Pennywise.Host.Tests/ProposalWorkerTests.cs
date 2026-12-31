@@ -238,11 +238,59 @@ public sealed class ProposalWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Household_income_and_pairs_are_not_asked_until_the_pair_is_refused()
+    {
+        _transactions.AddAccount("NL00TEST0000000099", "Joint", AccountKind.Joint, "joint");
+        var users = new Users(_database!);
+        users.Add(User, "Sam Voorbeeld", _time.GetUtcNow());
+        users.SetPerson(User, "Sam");
+        var day = new DateOnly(2026, 12, 1);
+        _importer.Import(
+            [
+                new BankTransaction(Bills, "P1", day, -45m, "NL00TEST0000000001", "Made Up Parking", "Overboeking", "", null, null),
+                new BankTransaction(Bills, "P2", day, 45m, "NL00TEST0000000002", "Hr S Voorbeeld", "Overboeking", "", null, null),
+            ],
+            "knab.csv", User);
+        var settlements = Settlement();
+        using var worker = new ProposalWorker(
+            Open(), _transactions, _budget, _proposals, _importer, _time, _log, Names(), settlements,
+            new ProposingModel("test-model", 80, _model.Ask));
+
+        await worker.StartAsync(CancellationToken.None);
+        await Until(() => worker.State is ModelState.Ready);
+        Assert.Empty(_model.Questions);
+
+        var pair = Assert.Single(new TogetherProposals(_transactions, settlements, new BalanceStore(_database!),
+            new DepositReader(_budget, new ReserveReader(new BalanceStore(_database!), _transactions), _transactions, users))
+            .Read().ToSettle);
+        settlements.Decline([Settlements.Key(pair)], User);
+
+        await Until(() => _model.Answered.Count == 1);
+        Assert.Contains("Made Up Parking", Assert.Single(_model.Questions));
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_guess_with_a_reason_in_Dutch_is_asked_again()
+    {
+        Import(1);
+        var key = Questions.Key(Assert.Single(Questions.Group(Open().Payments())));
+        _proposals.Save(key, new Proposal(ProposalKind.Outside, [], 90, "Dit is een cadeau."), "test-model",
+            DateTimeOffset.UnixEpoch, _budget.LastLineAddedOrStopped(), "nl");
+        using var worker = Worker();
+
+        await worker.StartAsync(CancellationToken.None);
+        await Until(() => Proposals().GetValueOrDefault(key)?.Reason == "made up");
+
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task Without_a_model_the_service_does_nothing()
     {
         Import(2);
         using var worker = new ProposalWorker(
-            new OpenQuestions(_transactions), _transactions, _budget, _proposals, _importer, _time, _log, Names());
+            Open(), _transactions, _budget, _proposals, _importer, _time, _log, Names(), Settlement());
 
         await worker.StartAsync(CancellationToken.None);
         await worker.ExecuteTask!;
@@ -287,7 +335,7 @@ public sealed class ProposalWorkerTests : IDisposable
         var proposals = host.Services.GetRequiredService<ProposalStore>();
         var store = host.Services.GetRequiredService<TransactionStore>();
         var key = Questions.Key(Assert.Single(Questions.Group(host.Services.GetRequiredService<OpenQuestions>().Payments())));
-        proposals.Save(key, new Proposal(ProposalKind.Outside, [], 90, "made up"), "test-model", DateTimeOffset.UnixEpoch, 0);
+        proposals.Save(key, new Proposal(ProposalKind.Outside, [], 90, "made up"), "test-model", DateTimeOffset.UnixEpoch, 0, "en");
 
         await TemporaryHost.Submit(browser, "/transacties/vragen", "/transacties/vragen",
             ("ids", $"{Assert.Single(store.Unplaced()).Id}"), ("Other", "else"), ("Reason", "made-up gift"));
@@ -297,8 +345,20 @@ public sealed class ProposalWorkerTests : IDisposable
     }
 
     private ProposalWorker Worker(string name = "test-model") => new(
-        new OpenQuestions(_transactions), _transactions, _budget, _proposals, _importer, _time, _log, Names(),
+        Open(), _transactions, _budget, _proposals, _importer, _time, _log, Names(), Settlement(),
         new ProposingModel(name, 80, _model.Ask));
+
+    private SettlementStore Settlement() => new(_database!);
+
+    private OpenQuestions Open()
+    {
+        var users = new Users(_database!);
+        var balances = new BalanceStore(_database!);
+        var deposits = new DepositReader(_budget, new ReserveReader(balances, _transactions), _transactions, users);
+        return new OpenQuestions(_transactions,
+            new TogetherProposals(_transactions, Settlement(), balances, deposits),
+            new OpenProposals(_proposals, _budget, _time, deposits));
+    }
 
     private BankNames Names() => new(_transactions, new Users(_database!));
 
@@ -316,7 +376,7 @@ public sealed class ProposalWorkerTests : IDisposable
     {
         var payments = includePlaced
             ? _transactions.Payments().Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction))
-            : new OpenQuestions(_transactions).Payments();
+            : Open().Payments();
         return _proposals.For(Questions.Group(payments).Select(Questions.Key).ToList());
     }
 

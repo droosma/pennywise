@@ -1,12 +1,22 @@
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Model;
 
 namespace Pennywise.Host;
 
 public sealed class OpenProposals(
-    ProposalStore proposals, BudgetStore budget, TimeProvider time, ProposingModel? model = null)
+    ProposalStore proposals, BudgetStore budget, TimeProvider time, DepositReader deposits, ProposingModel? model = null)
 {
     public string? ModelName => model?.Name;
+
+    public IReadOnlyList<Question> Askable(IReadOnlyList<Question> questions)
+    {
+        var payers = deposits.Payers();
+        return questions
+            .Where(question => !question.Payments.Any(payment =>
+                payment.Transaction.Amount > 0 && payers(payment.Transaction).Count > 0))
+            .ToList();
+    }
 
     public IReadOnlyDictionary<string, Proposal> For(IReadOnlyList<Question> questions)
     {
@@ -16,10 +26,10 @@ public sealed class OpenProposals(
         var lines = budget.Lines();
         var today = BudgetForms.Today(time);
         var stored = proposals.Stored(questions.Select(Questions.Key).ToList());
-        return questions
+        return Askable(questions)
             .Select(question => (Question: question, Key: Questions.Key(question)))
             .Where(item => stored.TryGetValue(item.Key, out var found)
-                && found.Model == model.Name && !found.Declined
+                && found.Model == model.Name && found.Language == PaymentPrompt.Language && !found.Declined
                 && Approval.Fits(found.Proposal, item.Question, lines, today))
             .ToDictionary(item => item.Key, item => stored[item.Key].Proposal);
     }

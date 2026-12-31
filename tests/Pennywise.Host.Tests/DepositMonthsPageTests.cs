@@ -272,7 +272,7 @@ public sealed class DepositMonthsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_person_with_a_no_is_not_the_best_fit_of_the_question()
+    public async Task A_person_with_a_no_is_still_asked_as_the_monthly_deposit_on_top()
     {
         var browser = await SignedIn();
         Import([Row(new(2026, 12, 2), 600, "Kim Voorbeeld", Kim)]);
@@ -280,8 +280,8 @@ public sealed class DepositMonthsPageTests : IDisposable
 
         var asked = await Get(browser, Questions);
 
-        Assert.Contains("Monthly deposit of", asked);
-        Assert.DoesNotContain("Fits best", asked);
+        Assert.Contains("<h2>Fits best</h2>", asked);
+        Assert.Contains("<span>Monthly deposit of <bdi>Kim</bdi>", asked);
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public sealed class DepositMonthsPageTests : IDisposable
         Assert.Equal([new PersonAccount(Kim, "Kim")], Store.PersonAccounts());
 
         Import([Row(new(2026, 12, 28), 600, "K Voorbeeld", Kim)]);
-        var next = await Get(browser, Questions);
+        var next = await Get(browser, $"{Questions}?vraag={Store.Unplaced().Single().Id}");
 
         Assert.Contains("<h2>Fits best</h2>", next);
         Assert.Contains("<span>Monthly deposit of <bdi>Kim</bdi><small class=\"where muted\">the same as the share</small>", next);

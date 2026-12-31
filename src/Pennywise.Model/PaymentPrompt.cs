@@ -6,6 +6,8 @@ namespace Pennywise.Model;
 
 public static class PaymentPrompt
 {
+    public const string Language = "en";
+
     private const int MostExamples = 10;
     private const int MostAmounts = 24;
     private const int MostDescriptions = 5;
@@ -34,7 +36,8 @@ public static class PaymentPrompt
         Geef bij "kans" een getal van 0 tot 100: hoe zeker je bent van je antwoord.
         - 95 past als het duidelijk uit de omschrijving volgt.
         - 60 past als alleen het bedrag in de buurt komt.
-        Geef bij "reden" in één korte zin waarom.
+        Geef bij "reden" in één korte zin waarom. Schrijf die zin in het Engels (in English), ook al is de rest
+        van het bericht Nederlands.
         """;
 
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

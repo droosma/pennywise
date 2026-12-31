@@ -84,13 +84,10 @@ public sealed class ImportModel(
         var userId = CurrentUser.From(User)!.Id;
         Result = importer.Import(rows, Path.GetFileName(file.FileName), userId);
         Guessed = guesses.Read().Guesses.Count;
-        var waiting = open.Payments();
         var groups = together.Read();
-        var grouped = groups.Payments.ToHashSet();
-        var ready = proposed.For(Questions.Group(waiting)).Values.Count(proposed.Ready);
-        var rest = Questions.Group(waiting.Where(payment => !grouped.Contains(payment.Id)));
+        var ready = proposed.For(Questions.Group(open.Payments())).Values.Count(proposed.Ready);
         Next = new NextSteps(Guessed, groups.Count, proposed.ModelName is null ? null : ready,
-            rest.Count - proposed.For(rest).Values.Count(proposed.Ready));
+            open.Questions().Count);
         Rows = rows.Count;
         Period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
         MayBeCutOff = read.MayBeCutOff;

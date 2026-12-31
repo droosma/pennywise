@@ -12,6 +12,6 @@ public sealed class QuestionListModel(OpenQuestions open, BankNames names) : Pag
     public void OnGet()
     {
         Naming = names.Read();
-        Questions = Core.Questions.Group(open.Payments());
+        Questions = open.Questions();
     }
 }

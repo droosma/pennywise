@@ -8,7 +8,7 @@ public static partial class DepositMatch
 {
     private const int NextMonthFrom = 16;
     private const decimal NearShare = 0.10m;
-    private const decimal SameAmount = 0.01m;
+    private const decimal AlikeByMonth = 0.10m;
 
     public static (string Person, DateOnly Month)? For(StoredTransaction payment, IReadOnlyList<StoredTransaction> sameParty,
         IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares,
@@ -32,13 +32,8 @@ public static partial class DepositMatch
                 Math.Min(other.Amount, row.Amount), Math.Max(other.Amount, row.Amount)))
             .Sum(other => other.Amount);
 
-        var months = others
-            .Where(other => Within(other.Amount, row.Amount, SameAmount))
-            .Select(other => other.Month)
-            .Append(month)
-            .ToHashSet();
         var everyMonth = new[] { -2, -1, 0 }
-            .Any(start => Enumerable.Range(start, 3).All(offset => months.Contains(month.AddMonths(offset))));
+            .Any(start => InARow(row.Amount, month, month.AddMonths(start), others));
 
         var costs = ownCosts(month).FirstOrDefault(costs => costs.Owner == from.Person);
         var nearShare = share > 0 && (Within(row.Amount, share, NearShare) || Within(together, share, NearShare));
@@ -57,6 +52,17 @@ public static partial class DepositMatch
 
         bool OnJoint(BankTransaction received) => own.Any(account => account.Kind == AccountKind.Joint
             && Account.Normalize(account.Number) == Account.Normalize(received.Account));
+    }
+
+    private static bool InARow(decimal amount, DateOnly month, DateOnly first,
+        IReadOnlyList<(decimal Amount, DateOnly Month)> others)
+    {
+        var rest = Enumerable.Range(0, 3).Select(first.AddMonths).Where(each => each != month).ToList();
+        return others.Select(other => other.Amount).Append(amount)
+            .Where(most => most >= amount && Fits(amount, most))
+            .Any(most => rest.All(each => others.Any(other => other.Month == each && Fits(other.Amount, most))));
+
+        static bool Fits(decimal one, decimal most) => one <= most && most - one <= most * AlikeByMonth;
     }
 
     public static DateOnly MonthOf(DateOnly date, string description)

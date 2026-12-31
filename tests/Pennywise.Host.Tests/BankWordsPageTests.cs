@@ -288,7 +288,7 @@ public sealed partial class BankWordsPageTests : IDisposable
         _host.Settings["Model:Name"] = "Qwen";
         var browser = await SignedIn();
         await Import(browser, Row("REF-900001", Coded), Row("REF-900002", Coded));
-        ProposeOutside();
+        ProposeOutside(path.EndsWith("lijst", StringComparison.Ordinal) ? 50 : 95);
 
         var page = await Get(browser, path);
 
@@ -375,13 +375,13 @@ public sealed partial class BankWordsPageTests : IDisposable
         Assert.Contains("1 payment</span>", list);
     }
 
-    private void ProposeOutside()
+    private void ProposeOutside(int chance = 95)
     {
         var question = Assert.Single(Core.Questions.Group(Store.Unplaced()
             .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction))));
         _host.Services.GetRequiredService<ProposalStore>().Save(
-            Core.Questions.Key(question), new Proposal(ProposalKind.Outside, [], 95, "gift"), "Qwen",
-            DateTimeOffset.UnixEpoch, _host.Services.GetRequiredService<BudgetStore>().LastLineAddedOrStopped());
+            Core.Questions.Key(question), new Proposal(ProposalKind.Outside, [], chance, "gift"), "Qwen",
+            DateTimeOffset.UnixEpoch, _host.Services.GetRequiredService<BudgetStore>().LastLineAddedOrStopped(), "en");
     }
 
     private static string Row(string reference, string text, string account = Company) =>

@@ -359,16 +359,17 @@ public static partial class Settlements
     private static string? HouseholdName(string text, IReadOnlyList<string> household) =>
         household.Where(person => Mentions(text, person)).ToList() is [var only] ? only : null;
 
-    private static string? HouseholdInitial(string name, IReadOnlyList<string> household)
+    private static string? HouseholdInitial(string name, IReadOnlyList<string> household) =>
+        ByInitial(name, household) is { Persons: [var only] } ? only : null;
+
+    internal static (IReadOnlyList<string> Persons, string Surname)? ByInitial(string name, IReadOnlyList<string> persons)
     {
         if (InitialAndSurname().Match(name) is not { Success: true } written)
             return null;
 
-        var matches = household
-            .Where(person => !person.Contains(' ')
-                && person.StartsWith(written.Groups["initial"].Value, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        return matches is [var only] ? only : null;
+        var initial = written.Groups["initial"].Value;
+        return (persons.Where(person => person.StartsWith(initial, StringComparison.OrdinalIgnoreCase)).ToList(),
+            written.Groups["surname"].Value.Trim());
     }
 
     internal static bool Mentions(string text, string person) =>
@@ -390,7 +391,7 @@ public static partial class Settlements
     private static partial Regex AfterVan();
 
     [GeneratedRegex(
-        @"^(?:(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+)?(?<initial>\p{Lu})(?:\.\s*|\s+)(?!.*(?:\ben\b|&|\be/o\b))\p{L}[\p{L}' -]+$",
+        @"^(?:(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+)?(?<initial>\p{Lu})(?:\.\s*|\s+)(?:\p{Lu}(?:\.\s*|\s+))*(?!.*(?:\ben\b|&|\be/o\b))(?<surname>\p{L}[\p{L}' -]+)$",
         RegexOptions.IgnoreCase)]
     private static partial Regex InitialAndSurname();
 }

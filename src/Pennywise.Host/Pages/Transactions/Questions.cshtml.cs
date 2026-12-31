@@ -9,7 +9,8 @@ namespace Pennywise.Host.Pages.Transactions;
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
     OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
-    SettlementStore settlements, TogetherProposals together, BankNames names, DepositReader deposits)
+    SettlementStore settlements, TogetherProposals together, BankNames names, DepositReader deposits,
+    TogetherVisits visits)
     : AnswerPageModel(store, budget, rules, users, importer, names)
 {
     private readonly RuleStore _rules = rules;
@@ -39,6 +40,14 @@ public sealed class QuestionsModel(
 
     public int Together { get; private set; }
 
+    public Together? Pair { get; private set; }
+
+    public TogetherWords PairWords => new(Words.Accounts, Words.Naming);
+
+    public string PairVisit { get; private set; } = "";
+
+    private Proposed _together = null!;
+
     public IReadOnlyDictionary<string, Proposal> Thoughts { get; private set; } = new Dictionary<string, Proposal>();
 
     private IReadOnlySet<string> _possiblyOwn = new HashSet<string>();
@@ -50,7 +59,10 @@ public sealed class QuestionsModel(
     }
 
     public override Proposal? Thought(Question question) =>
-        Thoughts.TryGetValue(Core.Questions.Key(question), out var proposal) && !proposed.Ready(proposal) ? proposal : null;
+        PairOf(question) is null
+        && Thoughts.TryGetValue(Core.Questions.Key(question), out var proposal) && !proposed.Ready(proposal)
+            ? proposal
+            : null;
 
     public override string Why(Fit fit) => fit.Why == Fits.Guess ? $"the guess of {proposed.ModelName}" : fit.Why;
 
@@ -85,12 +97,31 @@ public sealed class QuestionsModel(
                 return;
         }
 
-        var asked = Questions.FirstOrDefault(question => vraag is { } id && Holds(question, id))
+        var asked = (vraag is { } id ? Direct(id) : null)
             ?? Questions.FirstOrDefault(question => Notice is not null && Core.Questions.Key(question) == bij)
             ?? Next();
         if (asked is not null)
+        {
             Active = Fresh(asked);
+            Pair = PairOf(asked);
+            if (Pair is not null)
+                PairVisit = visits.Add(TogetherVisit.Of(_together, open.Unplaced().Select(payment => payment.Id).ToHashSet()));
+        }
     }
+
+    private Question? Direct(long id)
+    {
+        if (Questions.FirstOrDefault(question => Holds(question, id)) is { } listed)
+            return listed;
+
+        if (Core.Questions.Group(open.Payments()).FirstOrDefault(question => Holds(question, id)) is { } proposedOne)
+            return proposedOne;
+
+        return Core.Questions.Group(open.Unplaced().Where(payment => payment.Id == id)) is [var alone] ? alone : null;
+    }
+
+    private Together? PairOf(Question question) => _together.ToSettle.FirstOrDefault(together =>
+        TogetherWords.Payments(together).Any(payment => Holds(question, payment.Id)));
 
     private Card Fresh(Question question)
     {
@@ -116,7 +147,7 @@ public sealed class QuestionsModel(
         ReadLater(later);
         Show();
         var asked = (ids ?? "").Split(',').Select(id => long.TryParse(id, out var number) ? number : 0).ToHashSet();
-        var payments = open.Payments().Where(payment => asked.Contains(payment.Id)).ToList();
+        var payments = open.Unplaced().Where(payment => asked.Contains(payment.Id)).ToList();
         if (payments.Count == 0 || payments.Count != asked.Count
             || Core.Questions.Group(payments) is not [var question])
         {
@@ -239,11 +270,15 @@ public sealed class QuestionsModel(
         var found = deposits.Find(question.Payments
             .Select(payment => payment.Id)
             .Where(id => !declined.Contains(PersonDeposits.Declined(id))));
-        var fit = found.Count == question.Payments.Count && found.Select(deposit => deposit.Person).Distinct().Count() == 1
-            ? found[0].Person
-            : null;
-        return new DepositOffer(fit,
-            found.All(deposit => deposit.NearShare) ? "the same as the share"
+        var payers = deposits.Payers();
+        var fits = question.Payments
+            .SelectMany(payment => payers(payment.Transaction))
+            .Distinct()
+            .Where(persons.Contains)
+            .ToList();
+        return new DepositOffer(fits,
+            found.Count < question.Payments.Count ? "from somebody of the household"
+                : found.All(deposit => deposit.NearShare) ? "the same as the share"
                 : found.Any(deposit => deposit.OwnCost) ? "fits own costs in joint bills"
                 : "the same every month", persons);
     }
@@ -483,14 +518,15 @@ public sealed class QuestionsModel(
     {
         ReadWords();
         ReadOwn();
-        Questions = Core.Questions.Group(open.Payments());
-        Together = together.Read().Count;
+        Questions = open.Questions();
+        _together = together.Read();
+        Together = _together.Count;
         ReadThoughts();
     }
 
     private void ReadThoughts()
     {
-        Thoughts = proposed.For(Questions);
+        Thoughts = proposed.For(Core.Questions.Group(open.Payments()));
         Ready = Thoughts.Values.Count(proposed.Ready);
     }
 
