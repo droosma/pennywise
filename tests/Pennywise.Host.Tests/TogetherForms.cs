@@ -35,7 +35,11 @@ internal static class TogetherForms
         var form = Regex.Matches(page, "<form method=\"post\"[^>]*>(?<body>.*?)</form>", RegexOptions.Singleline)
             .Select(match => match.Groups["body"].Value)
             .Single(body => WebUtility.HtmlDecode(body).Contains($"aria-label=\"Undo {label}", StringComparison.Ordinal));
-        return Post(browser, "Undo", ("visit", Field(form, "visit")!), ("answer", Field(form, "answer")!));
+        List<(string, string)> fields = [("visit", Field(form, "visit")!), ("answer", Field(form, "answer")!)];
+        if (Field(form, "month") is { } month)
+            fields.Add(("month", month));
+
+        return Post(browser, "Undo", [.. fields]);
     }
 
     private static Task<string> Answer(HttpClient browser, Ask ask, string answer)
