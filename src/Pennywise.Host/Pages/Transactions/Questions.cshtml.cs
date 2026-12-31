@@ -174,7 +174,7 @@ public sealed class QuestionsModel(
                 "Not undone: somebody changed a payment of this answer after it. Nothing is changed.");
 
         answers.Remove(key!);
-        if (saved.Learned is { } learned)
+        if (saved.Learned is { } learned && !StillDeposits(learned))
             Store.ForgetPersonAccount(learned.Number, learned.Person, saved.Earlier);
         var text = new List<string>
         {
@@ -187,6 +187,10 @@ public sealed class QuestionsModel(
 
         return ToNotice(string.Join(' ', text), saved.Question);
     }
+
+    private bool StillDeposits(PersonAccount learned) => Store.Payments().Any(payment =>
+        Account.Normalize(payment.Transaction.CounterAccount) == learned.Number
+        && payment.Parts.Any(part => part.DepositPerson == learned.Person));
 
     private const string ChangedMeanwhile =
         "Somebody changed a payment of this answer after it. Nothing is changed.";
@@ -239,7 +243,9 @@ public sealed class QuestionsModel(
             ? found[0].Person
             : null;
         return new DepositOffer(fit,
-            found.All(deposit => deposit.NearShare) ? "the same as the share" : "the same every month", persons);
+            found.All(deposit => deposit.NearShare) ? "the same as the share"
+                : found.Any(deposit => deposit.OwnCost) ? "fits own costs in joint bills"
+                : "the same every month", persons);
     }
 
     private RedirectResult? Deposit(Question question, Answer answer)
