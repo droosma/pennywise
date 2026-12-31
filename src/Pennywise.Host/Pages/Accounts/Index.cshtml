@@ -11,18 +11,12 @@
     var end = Model.Running ? "now" : "31 December";
     var during = Model.Running ? "this year" : $"in {overview.Year}";
     var known = overview.Known.Any();
+    var leftOut = overview.LeftOut.Count();
+    var balanced = known || leftOut > 0;
+    var before = new DateOnly(overview.Year - 1, 12, 31);
 }
 <div class="sheet wide">
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
-@if (Model.UndoKey is { } undoKey)
-{
-<form class="tools" method="post" action="/rekeningen?handler=Undo">
-@Html.AntiForgeryToken()
-<input type="hidden" name="key" value="@undoKey">
-<input type="hidden" name="jaar" value="@overview.Year">
-<button class="plain">Undo</button>
-</form>
-}
 <div class="head"><div><h1>Accounts</h1></div>
 <p class="tools">@if (Model.Rows.Count > 0)
 {<a class="button" href="/rekeningen/saldi">Type balances</a>}<a class="button plain" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/rekeningen#account">Add an account</a></p></div>
@@ -43,13 +37,22 @@ else
 {
 @if (known)
 {
-<div class="year-sum"><p class="muted">Together, @during</p><p class="big">@Dutch.Signed(overview.Difference)</p><p class="muted">@Dutch.Amount(overview.Start) on 1 January, @Dutch.Amount(overview.Now) @(Model.Running ? "now" : "on 31 December")</p></div>
+<div class="year-sum"><p class="muted">Together, @during</p><p class="big">@Dutch.Signed(overview.Difference)</p><p class="muted">@Dutch.Balance(overview.Start) on 1 January, @Dutch.Balance(overview.Now) @(Model.Running ? "now" : "on 31 December")</p>
+@if (leftOut > 0)
+{
+<p class="muted">@(leftOut == 1 ? "1 account is not in it: its payments are not known" : $"{leftOut} accounts are not in it: their payments are not known")</p>
+}
+</div>
+}
+else if (balanced)
+{
+<p>No account has a known year: their payments are not known.</p>
 }
 else
 {
 <p>Type a balance of an account to see how the year went.</p>
 }
-@if (overview.Unknown > 0 && known)
+@if (overview.Unknown > 0 && balanced)
 {
 <p class="muted">@(overview.Unknown == 1 ? "1 account has no balance and is" : $"{overview.Unknown} accounts have no balance and are") not in the sum.</p>
 }
@@ -65,11 +68,20 @@ if (year.End is not { } now)
 }
 else
 {
-<details class="bal" id="account-@account.Id" open="@(Model.Open == account.Id)">
-<summary><span class="nm">@account.Name<small>@row.Role</small></span><span class="n was">@Dutch.Amount(year.Start!.Amount)</span><span class="n now">@Dutch.Amount(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span></summary>
+var note = string.Join(", ", BalanceWords.Row(year, before, overview.End));
+<details class="bal@(year.HasYear ? "" : " noyear")" id="account-@account.Id" open="@(Model.Open == account.Id)">
+<summary><span class="nm">@account.Name<small>@row.Role</small></span>@if (note.Length > 0)
+{<small class="said">@note</small>}@if (year.HasYear)
+{<span class="n was">@Dutch.Balance(year.Start!.Amount)</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span>}
+else
+{<span class="was">payments not known</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="diff">@if (KnabCsv.Reads(account.Number) || year.Coverage.Stated is not null)
+{<a href="/transacties/inlezen">Import</a>}</span>}</summary>
 <div class="txmore">
 <p>@BalanceWords.Counted(now)</p>
-<p>@BalanceWords.Counted(year.Start!, $"{Dutch.Euro(year.Start!.Amount)} on 1 January is counted")</p>
+@if (year.HasYear)
+{
+<p>@BalanceWords.Counted(year.Start!, $"{Dutch.BalanceText(year.Start!.Amount)} on 1 January is counted")</p>
+}
 @foreach (var said in BalanceWords.Statement(year.Coverage))
 {
 <p>@said</p>
@@ -85,8 +97,8 @@ else if (check.Counted is { } expected)
     if (check.Unexplained == 0m)
     {<text>, as counted</text>}
     else
-    {<text>, counted @Dutch.Euro(expected), so @Dutch.Euro(Math.Abs(check.Unexplained)) has no payment</text>}
-}</small></span><span class="f"><span class="n">@Dutch.Amount(check.Typed.Amount)</span><form method="post" action="/rekeningen?handler=Remove">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@typed.Id"><input type="hidden" name="jaar" value="@overview.Year"><button class="plain" aria-label="Remove the balance of @Dutch.Date(check.Typed.Date)">Remove</button></form></span></div>
+    {<text>, counted @Dutch.BalanceText(expected), so @Dutch.Euro(Math.Abs(check.Unexplained)) has no payment</text>}
+}</small></span><span class="f"><span class="n">@Dutch.Balance(check.Typed.Amount)</span><form method="post" action="/rekeningen?handler=Remove">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@typed.Id"><input type="hidden" name="jaar" value="@overview.Year"><button class="plain" aria-label="Remove the balance of @Dutch.Date(check.Typed.Date)">Remove</button></form></span></div>
 }
 </div>
 @if (row.Transfers.Count > 0)
@@ -107,7 +119,11 @@ else if (check.Counted is { } expected)
 }
 @if (known)
 {
-<div class="balh sum"><span>Together</span><span class="n was">@Dutch.Amount(overview.Start)</span><span class="n now">@Dutch.Amount(overview.Now)</span><span class="n diff">@Dutch.Signed(overview.Difference)</span></div>
+<div class="balh sum"><span>Together</span><span class="n was">@Dutch.Balance(overview.Start)</span><span class="n now">@Dutch.Balance(overview.Now)</span><span class="n diff">@Dutch.Signed(overview.Difference)</span></div>
+}
+@if (leftOut > 0)
+{
+<div class="balh left"><span>Not in the year</span><span class="n was"></span><span class="n now">@Dutch.Balance(overview.NowLeftOut)</span><span class="n diff"></span></div>
 }
 </div>
 }

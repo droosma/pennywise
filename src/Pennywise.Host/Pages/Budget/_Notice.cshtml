@@ -99,10 +99,17 @@ else if (Model is Pennywise.Host.Notice notice)
 <p class="links"><a href="@link.Url">@link.Text</a></p>
 }
 </div>
-@if (notice.UndoUrl is { } undoUrl)
+@if (notice.Undo is { } posted)
 {
-<form method="post" action="@undoUrl">
+<form method="post" action="@posted.Url">
 @Html.AntiForgeryToken()
+@if (posted.Fields is { } fields)
+{
+@foreach (var field in fields)
+{
+<input type="hidden" name="@field.Key" value="@field.Value">
+}
+}
 <button class="undo">Undo</button>
 </form>
 }

@@ -4,7 +4,7 @@ public sealed record Period(DateOnly First, DateOnly Last);
 
 public static class ImportGap
 {
-    internal const int QuietDays = 7;
+    public const int QuietDays = 7;
 
     public static Period? Between(Period stored, Period file)
     {

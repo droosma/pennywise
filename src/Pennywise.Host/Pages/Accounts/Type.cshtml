@@ -31,7 +31,7 @@ else
 @foreach (var field in Model.Fields)
 {
 <div class="fr"><label class="nm" for="a@(field.Account.Id)">@field.Account.Name@if (field.Counted is { } amount)
-{<small>counted: @Dutch.Euro(amount)</small>}</label><span class="f"><input class="n" type="text" inputmode="decimal" id="a@(field.Account.Id)" name="amounts[@field.Account.Id]" value="@field.Typed" aria-invalid="@(field.Wrong ? "true" : null)" autofocus="@(Model.Focus == field.Account.Id)"></span></div>
+{<small>counted: @Dutch.BalanceText(amount)</small>}</label><span class="f"><input class="n" type="text" inputmode="decimal" id="a@(field.Account.Id)" name="amounts[@field.Account.Id]" value="@field.Typed" aria-invalid="@(field.Wrong ? "true" : null)" autofocus="@(Model.Focus == field.Account.Id)"></span></div>
 }
 </div>
 </form>

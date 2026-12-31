@@ -25,6 +25,15 @@ public static partial class Dutch
         return new HtmlString($"{text[..cents]}<small>{text[cents..]}</small>");
     }
 
+    public static HtmlString Balance(decimal amount) =>
+        Math.Round(amount, 2, MidpointRounding.AwayFromZero) < 0 ? Signed(amount) : Amount(amount);
+
+    public static string BalanceText(decimal amount) =>
+        Math.Round(amount, 2, MidpointRounding.AwayFromZero) < 0 ? $"− {Euro(-amount)}" : Euro(amount);
+
+    public static string Day(DateOnly date) =>
+        string.Create(CultureInfo.InvariantCulture, $"{date.Day} {Months[date.Month - 1]}");
+
     public static HtmlString Signed(decimal amount)
     {
         var cents = Math.Round(amount, 2, MidpointRounding.AwayFromZero);

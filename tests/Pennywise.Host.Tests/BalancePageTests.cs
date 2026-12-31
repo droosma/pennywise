@@ -39,34 +39,41 @@ public sealed class BalancePageTests : IDisposable
     {
         var browser = await SignedIn();
 
+        Balances.Add(new Balance(_joint, new(2025, 12, 31), 1000, User));
+        Balances.Add(new Balance(_savings, new(2025, 12, 31), 500, User));
+        Balances.Add(new Balance(_food, new(2025, 12, 31), 20, User));
+
         var saved = await Save(browser, "2026-12-31", "1.000,00", "500,00", "20");
 
         var page = await Get(browser, saved.Headers.Location!.OriginalString);
         Assert.Contains("Saved: 3 balances of 31 December 2026.", page);
         Assert.Contains("€ 1.520<small>,00</small> on 1 January, € 1.520<small>,00</small> now", page);
-        Assert.Equal(3, Balances.Typed().Count);
+        Assert.Equal(6, Balances.Typed().Count);
+        Assert.Matches("<section class=\"saved\" role=\"status\">\\s*<div>\\s*<p>Saved: 3 balances of 31 December 2026\\.</p>\\s*</div>\\s*<form", page);
 
         var key = Regex.Match(page, "name=\"key\" value=\"([^\"]+)\"").Groups[1].Value;
         var undone = await TemporaryHost.Submit(browser, Page, "/rekeningen?handler=Undo", ("key", key));
 
         Assert.Contains("Undone: 3 balances of 31 December 2026 are removed.",
             await Get(browser, undone.Headers.Location!.OriginalString));
-        Assert.Empty(Balances.Typed());
+        Assert.Equal(3, Balances.Typed().Count);
     }
 
     [Fact]
     public async Task An_empty_field_is_left_out_and_the_sum_says_so()
     {
         var browser = await SignedIn();
-        Import((new(2026, 6, 1), 300m), (new(2026, 7, 1), -120m));
+        Import((new(2026, 1, 2), 300m), (new(2026, 12, 28), -120m));
+
+        Balances.Add(new Balance(_savings, new(2025, 12, 31), 500, User));
 
         await Save(browser, "2026-12-31", "1.000,00", "500,00", "");
         var page = await Get(browser, Page);
 
-        Assert.Equal(2, Balances.Typed().Count);
+        Assert.Equal(3, Balances.Typed().Count);
         Assert.Contains("1 account has no balance and is not in the sum.", page);
         Assert.Contains($"<a href=\"/rekeningen/saldi?rekening={_food}\">Type a balance</a>", page);
-        Assert.Matches("<span class=\"nm\">Joint account<small>pays the bills</small></span><span class=\"n was\">€ 820<small>,00</small></span><span class=\"n now\">€ 1.000<small>,00</small></span><span class=\"n diff\">\\+ € 180<small>,00</small></span>", page);
+        Assert.Matches("<span class=\"nm\">Joint account<small>pays the bills</small></span><small class=\"said\">statement until 28 December</small><span class=\"n was\">€ 820<small>,00</small></span><span class=\"n now\">€ 1.000<small>,00</small></span><span class=\"n diff\">\\+ € 180<small>,00</small></span>", page);
         Assert.Contains("€ 1.320<small>,00</small> on 1 January, € 1.500<small>,00</small> now", page);
     }
 
@@ -231,6 +238,90 @@ public sealed class BalancePageTests : IDisposable
         Assert.Equal("/rekeningen/saldi?fout=verlopen", response.Headers.Location!.OriginalString);
         Assert.Contains("The page had expired, so nothing is saved. Try again.", await Get(browser, "/rekeningen/saldi?fout=verlopen"));
         Assert.Empty(Balances.Typed());
+    }
+
+    [Fact]
+    public async Task An_account_without_a_statement_and_one_balance_shows_only_now_and_is_not_in_the_sum()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 1, 2), 300m), (new(2026, 12, 31), -100m));
+        Balances.Add(new Balance(_joint, Today, 1000, User));
+        Balances.Add(new Balance(_savings, Today, 500, User));
+        Balances.Add(new Balance(_food, Today, -12.30m, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Matches("<span class=\"nm\">Savings<small></small></span><span class=\"was\">payments not known</span>" +
+            "<span class=\"n now\">€ 500<small>,00</small></span><span class=\"diff\"><a href=\"/transacties/inlezen\">Import</a></span>", page);
+        Assert.Contains("<p class=\"big\">+ € 200<small>,00</small></p>", page);
+        Assert.Contains("2 accounts are not in it: their payments are not known", page);
+        Assert.Contains("<span>Together</span><span class=\"n was\">€ 800<small>,00</small></span><span class=\"n now\">€ 1.000<small>,00</small></span><span class=\"n diff\">+ € 200<small>,00</small></span>", page);
+        Assert.Contains("<span>Not in the year</span><span class=\"n was\"></span><span class=\"n now\">€ 487<small>,70</small></span>", page);
+        Assert.Contains("<span class=\"n now\">− € 12<small>,30</small></span>", page);
+        Assert.DoesNotContain("€ 500,00 on 1 January is counted", page);
+    }
+
+    [Fact]
+    public async Task Balances_of_1_January_and_today_make_a_year_without_a_statement()
+    {
+        var browser = await SignedIn();
+        Balances.Add(new Balance(_savings, new(2026, 1, 1), 300, User));
+        Balances.Add(new Balance(_savings, Today, 500, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<p class=\"big\">+ € 200<small>,00</small></p>", page);
+        Assert.DoesNotContain("payments not known", page);
+    }
+
+    [Fact]
+    public async Task A_statement_of_a_part_of_the_year_says_from_when_and_is_not_in_the_sum()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 3, 1), 10m), (new(2026, 12, 31), 10m));
+        Balances.Add(new Balance(_joint, Today, 1000, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<small class=\"said\">payments from 1 March</small>", page);
+        Assert.Contains("No account has a known year: their payments are not known.", page);
+        Assert.DoesNotContain("class=\"big\"", page);
+    }
+
+    [Fact]
+    public async Task A_statement_that_ends_a_few_days_before_the_balance_keeps_the_year_and_says_until_when()
+    {
+        var browser = await SignedIn();
+        Import((new(2026, 1, 2), 10m), (new(2026, 11, 27), 10m));
+        Balances.Add(new Balance(_joint, new(2026, 11, 30), 1000, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<small>pays the bills</small></span><small class=\"said\">statement until 27 November</small><span class=\"n was\">", page);
+    }
+
+    [Fact]
+    public async Task An_amount_that_is_counted_with_transfers_says_since_when_in_its_row()
+    {
+        var browser = await SignedIn();
+        Balances.Add(new Balance(_savings, new(2026, 1, 1), 300, User));
+        Balances.Add(new Balance(_savings, new(2026, 7, 1), 500, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Contains("<span class=\"nm\">Savings<small></small></span><small class=\"said\">transfers only since 1 July</small>", page);
+    }
+
+    [Fact]
+    public async Task A_bank_that_cannot_be_imported_gets_no_import_link()
+    {
+        var browser = await SignedIn();
+        var other = Transactions.AddAccount("NL00TEST0123456780", "Other bank", AccountKind.Pot, "joint");
+        Balances.Add(new Balance(other, Today, 100, User));
+
+        var page = await Get(browser, Page);
+
+        Assert.Matches("Other bank<small></small></span><span class=\"was\">payments not known</span><span class=\"n now\">€ 100<small>,00</small></span><span class=\"diff\"></span>", page);
     }
 
     private Task<HttpResponseMessage> Save(HttpClient browser, string date, string joint, string savings, string food) =>

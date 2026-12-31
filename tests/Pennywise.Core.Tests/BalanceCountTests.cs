@@ -123,7 +123,7 @@ public class BalanceCountTests
     [Fact]
     public void The_sum_holds_only_the_accounts_with_a_balance_and_says_how_many_it_does_not()
     {
-        var year = Year([Typed(1, Today, 100), Typed(2, Today, 50)], []);
+        var year = Year([Typed(1, Today, 100), Typed(2, Today, 50)], [], Stated(1, 2));
 
         Assert.Equal((2, 1), (year.Known.Count(), year.Unknown));
         Assert.Equal((150m, 150m, 0m), (year.Start, year.Now, year.Difference));
@@ -135,13 +135,83 @@ public class BalanceCountTests
     {
         var payments = new[] { Own(1, 3, 1, 10, 2025), Own(2, 3, 1, 5) };
 
-        var last = Overview.Of([Joint], payments, new Dictionary<long, IReadOnlyList<Period>>(), [Typed(1, Today, 100)], 2025, Today);
+        var files = new Dictionary<long, IReadOnlyList<Period>> { [1] = [new(new(2025, 1, 2), Today)] };
+
+        var last = Overview.Of([Joint], payments, files, [Typed(1, Today, 100)], 2025, Today);
 
         Assert.Equal([2025, 2026], last.Years);
         Assert.Equal((2025, new DateOnly(2025, 12, 31)), (last.Year, last.End));
         Assert.Equal((85m, 95m), (last.Start, last.Now));
         Assert.Equal([2026], Year([Typed(1, Today, 100)], []).Years);
     }
+
+    [Fact]
+    public void An_account_without_a_statement_and_one_balance_of_today_has_no_year()
+    {
+        var year = Year([Typed(1, Today, 100), Typed(2, Today, 500)], [Transfer(1, Joint, Savings, new(2026, 2, 1), -100)],
+            Stated(1));
+
+        Assert.False(year.Accounts[1].HasYear);
+        Assert.Equal([Joint], year.Known.Select(account => account.Account));
+        Assert.Equal((year.Accounts[0].Start!.Amount, 100m), (year.Start, year.Now));
+        Assert.Equal((Savings, 500m), (Assert.Single(year.LeftOut).Account, year.NowLeftOut));
+    }
+
+    [Theory]
+    [InlineData(2025, 12, 24, true)]
+    [InlineData(2026, 1, 1, true)]
+    [InlineData(2025, 12, 23, false)]
+    [InlineData(2026, 1, 2, false)]
+    public void A_balance_on_or_just_before_1_January_and_a_later_one_make_a_year(int year, int month, int day, bool known)
+    {
+        var overview = Year([Typed(2, new(year, month, day), 300), Typed(2, Today, 500)], []);
+
+        Assert.Equal(known, overview.Accounts[1].HasYear);
+    }
+
+    [Fact]
+    public void A_balance_typed_on_1_January_is_the_start_and_an_older_one_is_not()
+    {
+        var overview = Year([Typed(2, new(2025, 3, 1), 900), Typed(2, new(2026, 1, 1), 300), Typed(2, Today, 500)], []);
+
+        Assert.Equal((300m, 200m), (overview.Start, overview.Difference));
+    }
+
+    [Fact]
+    public void One_balance_of_1_January_without_a_statement_is_not_a_year()
+    {
+        Assert.False(Year([Typed(2, new(2026, 1, 1), 300)], []).Accounts[1].HasYear);
+    }
+
+    [Theory]
+    [InlineData(1, 1, 11, 27, 11, 30, true)]
+    [InlineData(1, 1, 11, 27, 12, 31, false)]
+    [InlineData(3, 1, 12, 31, 12, 31, false)]
+    [InlineData(1, 1, 12, 31, 12, 31, true)]
+    public void A_statement_makes_a_year_when_it_covers_until_the_newest_balance(
+        int fromMonth, int fromDay, int lastMonth, int lastDay, int typedMonth, int typedDay, bool known)
+    {
+        var overview = Year([Typed(1, new(2026, typedMonth, typedDay), 100)], [],
+            new() { [1] = [new(new(2026, fromMonth, fromDay), new(2026, lastMonth, lastDay))] });
+
+        Assert.Equal(known, overview.Accounts[0].HasYear);
+    }
+
+    [Fact]
+    public void A_year_that_is_over_needs_a_balance_at_both_ends_without_a_statement()
+    {
+        Balance[] start = [Typed(2, new(2024, 12, 31), 100), Typed(2, Today, 500)];
+
+        var open = Overview.Of([Savings], [], new Dictionary<long, IReadOnlyList<Period>>(), start, 2025, Today);
+        var closed = Overview.Of([Savings], [], new Dictionary<long, IReadOnlyList<Period>>(),
+            [.. start, Typed(2, new(2026, 1, 1), 180)], 2025, Today);
+
+        Assert.False(open.Accounts[0].HasYear);
+        Assert.Equal((100m, 180m), (closed.Start, closed.Now));
+    }
+
+    private static Dictionary<long, IReadOnlyList<Period>> Stated(params long[] accounts) =>
+        accounts.ToDictionary(account => account, _ => (IReadOnlyList<Period>)[new(new(2026, 1, 1), Today)]);
 
     private static Overview Year(
         IReadOnlyList<Balance> typed, IReadOnlyList<Payment> payments, Dictionary<long, IReadOnlyList<Period>>? files = null)

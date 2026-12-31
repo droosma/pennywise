@@ -130,14 +130,16 @@ public static class BalanceCount
 
 public sealed record AccountYear(
     Account Account, CountedBalance? Start, CountedBalance? End, Coverage Coverage,
-    IReadOnlyList<Movement> Payments, IReadOnlyList<Movement> Transfers, IReadOnlyList<BalanceCheck> Checks)
+    IReadOnlyList<Movement> Payments, IReadOnlyList<Movement> Transfers, IReadOnlyList<BalanceCheck> Checks, bool HasYear)
 {
     public decimal? Difference => End?.Amount - Start?.Amount;
 }
 
 public sealed record Overview(int Year, DateOnly End, IReadOnlyList<int> Years, IReadOnlyList<AccountYear> Accounts)
 {
-    public IEnumerable<AccountYear> Known => Accounts.Where(account => account.End is not null);
+    public IEnumerable<AccountYear> Known => Accounts.Where(account => account.HasYear);
+
+    public IEnumerable<AccountYear> LeftOut => Accounts.Where(account => account.End is not null && !account.HasYear);
 
     public int Unknown => Accounts.Count(account => account.End is null);
 
@@ -146,6 +148,8 @@ public sealed record Overview(int Year, DateOnly End, IReadOnlyList<int> Years, 
     public decimal Now => Known.Sum(account => account.End!.Amount);
 
     public decimal Difference => Now - Start;
+
+    public decimal NowLeftOut => LeftOut.Sum(account => account.End!.Amount);
 
     public static Overview Of(
         IReadOnlyList<Account> accounts, IReadOnlyList<Payment> payments,
@@ -166,15 +170,51 @@ public sealed record Overview(int Year, DateOnly End, IReadOnlyList<int> Years, 
         {
             var own = typed.Where(balance => balance.AccountId == account.Id).ToList();
             var history = AccountHistory.Of(account, accounts, payments, files.GetValueOrDefault(account.Id) ?? []);
-            var first = BalanceCount.On(own, history, before);
-            var last = BalanceCount.On(own, history, end);
-            var after = first?.From.Date < before ? first.From.Date : before;
-            var through = last?.From.Date > end ? last.From.Date : end;
-            var (paid, moved) = BalanceCount.Between(history, after, through);
-            return new AccountYear(
-                account, first, last,
-                BalanceCount.Cover(history, after, through), paid, moved,
-                BalanceCount.Checks(own, history).Reverse().ToList());
+            return YearOf(account, own, history, before, end, chosen == today.Year);
         }).ToList());
     }
+
+    private static AccountYear YearOf(
+        Account account, IReadOnlyList<Balance> own, AccountHistory history, DateOnly before, DateOnly end, bool running)
+    {
+        var first = BalanceCount.On(own, history, before);
+        var last = BalanceCount.On(own, history, end);
+        var opening = Near(own, before);
+        var closing = running ? [] : Near(own, end);
+        var typedBoth = opening.Count > 0 && (running ? last?.From.Date > before.AddDays(1) : closing.Count > 0);
+        var stated = false;
+        if (first is not null && last is not null)
+        {
+            var newest = last.From.Date;
+            var until = running && newest > before ? newest : Later(newest, end);
+            stated = BalanceCount.Cover(history, Earlier(first.From.Date, before), until).Cover == StatementCover.Whole;
+        }
+
+        if (typedBoth)
+        {
+            first = BalanceCount.On(opening, history, before);
+            if (!running)
+                last = BalanceCount.On(closing, history, end);
+        }
+
+        var after = Earlier(first?.From.Date ?? before, before);
+        var through = Later(last?.From.Date ?? end, end);
+        var (paid, moved) = BalanceCount.Between(history, after, through);
+        return new AccountYear(
+            account, first, last,
+            BalanceCount.Cover(history, after, through), paid, moved,
+            BalanceCount.Checks(own, history).Reverse().ToList(), stated || typedBoth);
+    }
+
+    private static IReadOnlyList<Balance> Near(IReadOnlyList<Balance> typed, DateOnly yearEnd)
+    {
+        var near = typed
+            .Where(balance => balance.Date >= yearEnd.AddDays(-ImportGap.QuietDays) && balance.Date <= yearEnd.AddDays(1))
+            .ToList();
+        return near.Count == 0 ? near : near.Where(balance => balance.Date == near.Max(found => found.Date)).ToList();
+    }
+
+    private static DateOnly Earlier(DateOnly one, DateOnly other) => one < other ? one : other;
+
+    private static DateOnly Later(DateOnly one, DateOnly other) => one > other ? one : other;
 }

@@ -27,6 +27,33 @@ public static class BalanceWords
         return words;
     }
 
+    public static IReadOnlyList<string> Row(AccountYear year, DateOnly before, DateOnly end)
+    {
+        var now = year.End!;
+        List<string> words = [];
+        if (year.Coverage.Stated is { } stated)
+        {
+            if ((!year.HasYear || stated.First > now.From.Date)
+                && stated.First > before.AddDays(ImportGap.QuietDays + 1) && stated.First <= end)
+                words.Add($"payments from {Short(stated.First, end)}");
+            if (stated.Last < end && stated.Last > before)
+                words.Add($"statement until {Short(stated.Last, end)}");
+            words.AddRange((year.HasYear ? now.Coverage.Gaps : year.Coverage.Gaps)
+                .Where(gap => gap.Last > before && gap.First < end)
+                .Select(gap => $"no payments from {Short(gap.First, end)} to {Short(gap.Last, end)}"));
+        }
+
+        if (words.Count == 0 && now.Coverage.Cover != StatementCover.Whole)
+            words.Add(now.From.Date < end
+                ? $"transfers only since {Short(now.From.Date, end)}"
+                : $"transfers only, counted back from {Short(now.From.Date, end)}");
+
+        return words;
+    }
+
+    private static string Short(DateOnly date, DateOnly end) =>
+        date.Year == end.Year ? Dutch.Day(date) : Dutch.Date(date);
+
     public static string Counted(CountedBalance balance, string lead = "Counted")
     {
         var (payments, transfers) = (balance.Payments.Count, balance.Transfers.Count);
