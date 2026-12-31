@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What changed in the budget - Pennywise design</title>
+<link rel="icon" href="../../site/assets/icon.svg"><link rel="stylesheet" href="theme.css">
+<style>
+.hist { margin: 20px 0 0; }
+.hist .h { display: grid; grid-template-columns: 64px minmax(0,1fr) 150px 150px 120px; gap: 0 16px; align-items: baseline; padding: 9px 12px; border-top: 1px solid var(--rule); }
+.hist a.h { color: inherit; text-decoration: none; } .hist a.h:hover { background: var(--band); }
+.hist .h.cap { color: var(--muted); font-size: .875rem; border: 0; padding-bottom: 6px; }
+.hist .h.cap + * { border-top: 2px solid var(--rule-strong); }
+.hist h2 { margin: 0; padding: 20px 12px 8px; font-size: 1rem; }
+.hist .n { text-align: right; font-variant-numeric: tabular-nums; }
+.hist .nm small, .hist .n i { margin-left: 8px; font-size: .8125rem; font-style: normal; color: var(--muted); }
+.hist .was, .hist .day { color: var(--muted); }
+.hist .d { font-weight: 650; }
+.hist .open { background: var(--band); }
+.hist .open .in { grid-column: 2 / -1; padding-top: 10px; }
+.hist .sum { border-top: 2px solid var(--rule-strong); font-weight: 700; }
+.year { margin: 20px 0 0; } .year b { display: block; font-size: 3rem; line-height: 1.1; }
+@media (max-width: 700px) { .hist .h { grid-template-columns: 52px minmax(0,1fr) auto; } .hist .was, .hist .is { display: none; } .hist .cap .day { visibility: hidden; } .hist .nm .wi { display: block; margin: 2px 0 0; } .hist .wi small { margin: 0; } }
+@media (min-width: 701px) { .hist .wi { display: none; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="overview.html"><img src="../../site/assets/icon.svg" alt="" width="32" height="32">Pennywise</a><nav aria-label="Menu"><a href="overview.html">Overview</a><a href="budget.html" aria-current=page>Budget</a><a href="transactions.html">Transactions</a><a href="many.html">Questions (6)</a><a href="accounts.html">Accounts</a><a href="#">Scenarios</a></nav><form class="who"><span>Sam</span><button type="button">Sign out</button></form></div></header>
+<main class="wrap">
+<div class="sheet"><p class="links"><a href="budget.html">Budget</a></p><div class="head"><div><h1>What changed in the budget</h1></div></div>
+<div class="chips"><a class="chip on" href="#">Joint</a><a class="chip" href="#">Kim</a><a class="chip" href="#">Sam</a></div>
+<div class="chips" style="margin-top:8px"><a class="chip" href="#">2025</a><a class="chip on" href="#">2026</a><a class="chip" href="#">Biggest first</a></div>
+<p class="year"><span class="muted">In 2026, per month</span><b>+ € 83<small>,75</small></b><span class="muted">€ 3.712,40 at the start, € 3.796,15 now</span></p>
+<div class="hist"><div class="h cap"><span class="day">From</span><span>Budget line</span><span class="n was">was</span><span class="n is">is</span><span class="n">per month</span></div>
+<a href="#" class="h"><span class="day">1 Dec</span><span class="nm">Internet<small>Subscriptions</small><small class="wi">€ 52<small>,50</small> → € 54<small>,50</small> </small></span><span class="n was">€ 52<small>,50</small></span><span class="n is">€ 54<small>,50</small></span><span class="n d">+ € 2<small>,00</small></span></a>
+<a href="#" class="h"><span class="day">1 Nov</span><span class="nm">Water<small>Home</small><small class="wi">€ 58<small>,80</small> → € 63<small>,60</small> per 3 months</small></span><span class="n was">€ 58<small>,80</small><i>per 3 months</i></span><span class="n is">€ 63<small>,60</small><i>per 3 months</i></span><span class="n d">+ € 1<small>,60</small></span></a>
+<a href="#" class="h"><span class="day">15 Aug</span><span class="nm">Newspaper<small>Subscriptions</small><small class="wi">€ 86<small>,00</small> → € 89<small>,00</small> per 3 months</small></span><span class="n was">€ 86<small>,00</small><i>per 3 months</i></span><span class="n is">€ 89<small>,00</small><i>per 3 months</i></span><span class="n d">+ € 1<small>,00</small></span></a>
+<a href="#" class="h open"><span class="day">1 Jul</span><span class="nm">Food<small>People</small><small class="wi">€ 540<small>,00</small> → € 585<small>,00</small> </small></span><span class="n was">€ 540<small>,00</small></span><span class="n is">€ 585<small>,00</small></span><span class="n d">+ € 45<small>,00</small></span><span class="in muted">Typed by Sam on 28 June. “Prices went up, three months over.”</span></a>
+<a href="#" class="h"><span class="day">1 Jul</span><span class="nm">Gym<small>Subscriptions</small><small class="wi">€ 24<small>,95</small> → stopped </small></span><span class="n was">€ 24<small>,95</small></span><span class="n is">stopped</span><span class="n d">− € 24<small>,95</small></span></a>
+<a href="#" class="h"><span class="day">12 Mar</span><span class="nm">Pest control<small>House upkeep</small><small class="wi">new → € 180<small>,00</small> a year</small></span><span class="n was">new</span><span class="n is">€ 180<small>,00</small><i>a year</i></span><span class="n d">+ € 15<small>,00</small></span></a>
+<a href="#" class="h"><span class="day">1 Feb</span><span class="nm">Local taxes<small>Home, 7 parts</small><small class="wi">€ 1.479<small>,00</small> → € 1.533<small>,00</small> a year</small></span><span class="n was">€ 1.479<small>,00</small><i>a year</i></span><span class="n is">€ 1.533<small>,00</small><i>a year</i></span><span class="n d">+ € 4<small>,50</small></span></a>
+<a href="#" class="h"><span class="day">1 Jan</span><span class="nm">Health insurance<small>People, 2 parts</small><small class="wi">€ 3.496<small>,80</small> → € 3.972<small>,00</small> a year</small></span><span class="n was">€ 3.496<small>,80</small><i>a year</i></span><span class="n is">€ 3.972<small>,00</small><i>a year</i></span><span class="n d">+ € 39<small>,60</small></span></a>
+<div class="h sum"><span></span><span>Together in 2026</span><span class="was"></span><span class="is"></span><span class="n">+ € 83<small>,75</small></span></div>
+<h2>Coming in 2027</h2>
+<a href="#" class="h"><span class="day">1 Jan</span><span class="nm">Health insurance<small>People, 2 parts</small><small class="wi">€ 3.972<small>,00</small> → € 4.140<small>,00</small> a year</small></span><span class="n was">€ 3.972<small>,00</small><i>a year</i></span><span class="n is">€ 4.140<small>,00</small><i>a year</i></span><span class="n d">+ € 14<small>,00</small></span></a>
+<a href="#" class="h"><span class="day">1 Jan</span><span class="nm">Building insurance<small>Home</small><small class="wi">€ 41<small>,20</small> → € 43<small>,90</small> </small></span><span class="n was">€ 41<small>,20</small></span><span class="n is">€ 43<small>,90</small></span><span class="n d">+ € 2<small>,70</small></span></a>
+</div>
+<details style="margin-top:20px"><summary>12 changes without another amount: names, groups and notes</summary></details></div>
+</main>
+</body>
+</html>

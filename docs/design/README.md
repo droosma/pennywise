@@ -42,7 +42,7 @@ Open the pages in a browser: [overview.html](overview.html), [budget.html](budge
 Examples: [edit.html](edit.html) and [update.html](update.html). Before, one amount took five clicks and three pages, and the group was closed again afterwards.
 
 1. **Change it where you see it.** A line in the budget opens under itself, with the amount selected. Enter saves, Escape closes. The page comes back at the same place, with the same groups open and the line marked.
-2. **What changes often is in the row; the rest is one link away.** In the row: amount, rhythm, from when. On the page of the line: name, group, stop, note, history.
+2. **What changes often is in the row; the rest is one link away.** In the row: name, group, amount, rhythm, from when. On the page of the line: stop, note, history. A line also moves to another group by dragging it; example: [budget-move.html](budget-move.html).
 3. **Many amounts are one task, not many.** `Update all amounts` has a field for every amount, one date for all, and one button. Each amount is as the bill has it, per month or per year, with the old one beside it.
 4. **Show the result before saving:** how many amounts changed, and the new total. Changed rows are marked.
 5. **The same change is made once.** Two lines with the same name, amount and rhythm for two people, such as a health insurance, usually change together. The form of the one offers `Same for Sam, now also € 1.986,00`, with the tick on. The message after saving names both. Lines that only share a group and an amount are offered with the tick off: that can be a coincidence. What was changed together before is ticked the next time.
@@ -90,6 +90,7 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [b
 9. **One change is one sentence:** `312,40 every month from January 2027`, `Save`. What is seldom needed, such as a correction or a stop, is closed below it.
 10. The menu with the name and `Sign out` is one row from 1100 pixels.
 11. **A page is judged with the full made-up household**, dark and light, at 1280 and 390 pixels: more than 50 budget lines, three budgets, a year of payments. A page that is only seen with three rows has not been seen.
+12. **A history answers "what did it do to the total?"** Example: [history.html](history.html). First the difference in the year, then one row for each change: from when, which line, was, is, and the difference per month. Who typed it and the note are behind a click. What does not change an amount is behind one link, and the first import is not a change.
 
 ## Rules for messages
 

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Move a line to another group - Pennywise design</title>
+<link rel="icon" href="../../site/assets/icon.svg"><link rel="stylesheet" href="theme.css">
+<style>
+.mv { max-width: 56rem; } .mv .g { display: grid; grid-template-columns: 24px minmax(0,1fr) 120px 120px; gap: 0 14px; align-items: center; min-height: 44px; padding: 0 12px; border-top: 1px solid var(--rule); font-weight: 650; }
+.mv .l { font-weight: 400; min-height: 40px; border: 0; padding-left: 28px; } .mv .n { text-align: right; font-variant-numeric: tabular-nums; }
+.mv .grip { color: var(--muted); font-size: 1.1rem; cursor: grab; opacity: 0; } .mv .l.hov { background: var(--band); } .mv .l.hov .grip { opacity: 1; }
+.mv .l.gone { opacity: .35; } .mv .g.over { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 8px; background: var(--band); } .mv .g.over em { margin-left: 10px; font-style: normal; font-weight: 400; color: var(--focus); }
+@media (max-width: 700px) { .mv .g { grid-template-columns: 20px minmax(0,1fr) auto; } .mv .g .n + .n, .drag, .mv .grip { display: none; } }
+.mv .newg { border: 1px dashed var(--rule-strong); border-radius: 8px; margin-top: 10px; font-weight: 400; color: var(--muted); }
+.drag { position: absolute; z-index: 1; display: flex; gap: 12px; padding: 9px 16px; border: 1px solid var(--rule-strong); border-radius: 10px; background: var(--band); box-shadow: 0 10px 30px rgb(0 0 0 / .45); font-weight: 650; }
+.two { position: relative; } @media (max-width: 700px) { .mv .drag { display: none; } } .cap2 { margin: 28px 0 10px; font-size: .875rem; color: var(--muted); }
+.of { border: 1px solid var(--rule-strong); border-radius: 10px; padding: 12px 16px 16px; margin: 4px 0; } .of .f { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin-top: 10px; } .of label { display: grid; gap: 4px; font-size: .875rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="overview.html"><img src="../../site/assets/icon.svg" alt="" width="32" height="32">Pennywise</a><nav aria-label="Menu"><a href="overview.html">Overview</a><a href="budget.html" aria-current=page>Budget</a><a href="transactions.html">Transactions</a><a href="many.html">Questions (6)</a><a href="accounts.html">Accounts</a><a href="#">Scenarios</a></nav><form class="who"><span>Sam</span><button type="button">Sign out</button></form></div></header>
+<main class="wrap">
+<div class="sheet"><div class="head"><div><h1>Budget</h1><p class="muted">24 lines, as of today</p></div></div>
+<div class="chips"><a class="chip" href="#">Joint</a><a class="chip" href="#">Kim</a><a class="chip on" href="#">Sam</a></div>
+<p class="cap2">With a mouse: take the line and drop it on a group</p>
+<div class="mv two"><div class="g op"><span class="muted">▾</span><span>Car</span><span class="n">€ 67<small>,50</small></span><span class="n">€ 810<small>,00</small></span></div><div class="g l"><span class="grip">⠿</span><span>Insurance</span><span class="n">€ 21<small>,00</small></span><span class="n">€ 252<small>,00</small></span></div><div class="g l"><span class="grip">⠿</span><span>Fuel</span><span class="n">€ 30<small>,00</small></span><span class="n">€ 360<small>,00</small></span></div><div class="g l gone"><span class="grip">⠿</span><span>Theatre</span><span class="n">€ 12<small>,50</small></span><span class="n">€ 150<small>,00</small></span></div><div class="g l hov"><span class="grip">⠿</span><span>Concert</span><span class="n">€ 4<small>,00</small></span><span class="n">€ 48<small>,00</small></span></div><div class="g over"><span class="muted">▸</span><span>Going out <em>Move here</em></span><span class="n">€ 31<small>,00</small></span><span class="n">€ 372<small>,00</small></span></div><div class="g"><span class="muted">▸</span><span>Subscriptions</span><span class="n">€ 18<small>,40</small></span><span class="n">€ 220<small>,80</small></span></div><div class="g"><span class="muted">▸</span><span>Phone</span><span class="n">€ 24<small>,00</small></span><span class="n">€ 288<small>,00</small></span></div><div class="g newg" style="grid-template-columns:24px 1fr"><span>+</span><span>Drop here for a new group</span></div><div class="drag" style="left:330px;top:214px">⠿ Theatre <span class="muted" style="font-weight:400">€ 150 a year</span></div></div>
+<p class="cap2">With the keyboard or on a phone: open the line and choose the group</p>
+<div class="mv"><div class="g op"><span class="muted">▾</span><span>Car</span><span class="n">€ 67<small>,50</small></span><span class="n">€ 810<small>,00</small></span></div><div class="g l"><span class="grip">⠿</span><span>Fuel</span><span class="n">€ 30<small>,00</small></span><span class="n">€ 360<small>,00</small></span></div><div class="of"><strong>Theatre</strong><div class="f"><label>Name<input type="text" value="Theatre" size="16"></label><label>Group<select><option>Going out</option><option>Car</option><option>New group…</option></select></label><label>Amount<input class="n" type="text" value="150,00" size="8"></label><label>Every<input type="text" value="1" size="3"></label><label>Period<select><option>years</option></select></label><button class="button">Save</button></div></div><div class="g l"><span class="grip">⠿</span><span>Concert</span><span class="n">€ 4<small>,00</small></span><span class="n">€ 48<small>,00</small></span></div></div>
+<p class="cap2">After either of them</p>
+<div class="notice"><p><strong>Theatre is now in Going out.</strong> <button class="button plain" type="button">Undo</button></p></div></div>
+</main>
+</body>
+</html>
