@@ -202,7 +202,8 @@ public sealed class CalculationModel(
 
         if (Sum!.PerYear is not null)
             return null;
-        if (form.Shared.Count > 0 && Read!.Kept.Rows.Any(row => row.SharedName == form.Shared[0].Name))
+        if (form.Shared.Count > 0 && Clean(form.Shared[0].Value) is null
+            && Read!.Kept.Rows.Any(row => row.SharedName == form.Shared[0].Name))
             return "Shared[0].Value";
 
         var first = form.Rows.FindIndex(row => !row.Out);
