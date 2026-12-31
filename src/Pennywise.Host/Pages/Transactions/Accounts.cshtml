@@ -110,7 +110,7 @@ else
 {
     var account = known.Account;
     var form = $"change-{account.Id}";
-<details class="edit" id="account-@account.Id" open="@(Model.RefusedForm == form || Model.Removing == account.Id || (known.IsBills && (Model.StaysOpen || Model.RefusedForm == "stays")))">
+<details class="edit" id="account-@account.Id" open="@(Model.RefusedForm == form || Model.RefusedForm == $"joint-stays-{account.Id}" || Model.Removing == account.Id || Model.Change == account.Id || (known.IsBills && (Model.StaysOpen || Model.RefusedForm == "stays")))">
 <summary class="r"><span class="name"><bdi>@account.Name</bdi></span><span class="n">@OwnAccounts.LastFour(account.Number)</span><span>@AccountForm.Label(AccountForm.Kinds, account.Kind.ToString())@(known.IsBills && account.Kind != AccountKind.Bills ? " · money for bills" : "")</span><span>@AccountForm.Label(Model.Owners, account.Owner)</span></summary>
 <div class="open">
 <p class="muted">Number @account.Number</p>
@@ -141,6 +141,27 @@ else
 }
 <p class="hint">The buffer: this amount never leaves the account for bills.</p>
 @if (Model.RefusedForm != "stays")
+{
+<p><button class="plain">Save</button></p>
+}
+</form>
+}
+@if (account.Kind == AccountKind.Joint && !known.IsBills)
+{
+var joint = $"joint-stays-{account.Id}";
+var wrongJoint = Model.RefusedForm == joint ? Model.JointError : null;
+<form id="@joint" class="form" method="post" action="/transacties/rekeningen?handler=JointStays">
+@Html.AntiForgeryToken()
+<input type="hidden" name="id" value="@account.Id">
+<label>Always stays here
+<input type="text" inputmode="decimal" name="stays" value="@(wrongJoint is null ? Model.JointStaysShown : Model.TypedJoint)" aria-invalid="@(wrongJoint is null ? null : "true")">
+</label>
+@if (wrongJoint is not null)
+{
+<p class="error">@wrongJoint</p>
+}
+<p class="hint">Pennywise does not move this to the savings for bills.</p>
+@if (Model.RefusedForm != joint)
 {
 <p><button class="plain">Save</button></p>
 }
@@ -313,6 +334,6 @@ else
 @section Savebar {
 @if (Model.RefusedForm is { } refused)
 {
-<div class="savebar"><div class="wrap"><p><strong>@(refused == "stays" ? "Your change is not saved." : "This account is not saved.")</strong></p><button form="@refused">@(refused == "stays" || refused.StartsWith("change-", StringComparison.Ordinal) ? "Save" : "Add")</button></div></div>
+<div class="savebar"><div class="wrap"><p><strong>@(refused == "stays" || refused.StartsWith("joint-stays-", StringComparison.Ordinal) ? "Your change is not saved." : "This account is not saved.")</strong></p><button form="@refused">@(refused == "stays" || refused.StartsWith("joint-stays-", StringComparison.Ordinal) || refused.StartsWith("change-", StringComparison.Ordinal) ? "Save" : "Add")</button></div></div>
 }
 }

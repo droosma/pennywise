@@ -1,0 +1,30 @@
+@using Pennywise.Host
+@model MoveNews
+<section class="news move @Model.Tone" role="@(Model.Tone == "trouble" ? "alert" : null)">
+<h3>@Model.Title</h3>
+@if (Model.Second is { } second)
+{
+<p>@second</p>
+}
+@if (Model.Link is { } link)
+{
+<p class="links"><a class="button plain" href="@link.Url">@link.Text</a></p>
+}
+@if (Model.Why is { Count: > 0 } tables)
+{
+<details>
+<summary>Why</summary>
+@foreach (var table in tables)
+{
+<p class="muted">@table.Head</p>
+<div class="ledger why">
+@foreach (var row in table.Rows)
+{
+<div class="r"><span class="name">@if (row.Url is { } url) {<a href="@url"><bdi>@row.Name</bdi></a>} else {<bdi>@row.Name</bdi>}@if (row.Word is { } word) {<text> </text><small>@word</small>}</span><span class="n diff">@Dutch.SmallCents(row.Amount)</span></div>
+}
+<div class="r sum"><span class="name">@table.Total</span><span class="n diff">@Dutch.SmallCents(table.TotalAmount)</span></div>
+</div>
+}
+</details>
+}
+</section>

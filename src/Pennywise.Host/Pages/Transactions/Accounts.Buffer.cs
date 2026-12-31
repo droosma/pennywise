@@ -59,4 +59,31 @@ public sealed partial class AccountsModel
         StaysOpen = true;
         return Refuse("The amount was changed while you were busy, so nothing is saved. You now see what is saved.", null);
     }
+
+    public string? TypedJoint { get; private set; }
+
+    public string? JointError { get; private set; }
+
+    public string JointStaysShown => BudgetForms.Input(balances.Stays);
+
+    public IActionResult OnPostJointStays(long id, string? stays)
+    {
+        TypedJoint = stays;
+        var amount = 0m;
+        if (BudgetForms.Clean(stays) is null)
+            JointError = "Enter an amount.";
+        else if (!Dutch.TryAmount(stays!, out amount))
+            JointError = "This is not an amount. Type for example 250,00.";
+        else if (amount < 0)
+            JointError = "An amount cannot be below zero.";
+
+        if (JointError is not null)
+            return Refuse("Nothing is saved. Look at the field with a message.", $"joint-stays-{id}");
+
+        if (amount == balances.Stays)
+            return Saved(null, ["Saved. Nothing changed."], tellChange: false);
+
+        balances.SetStays(amount);
+        return Saved(null, [$"Saved: {Dutch.Euro(amount)} always stays on the joint account."], tellChange: false);
+    }
 }

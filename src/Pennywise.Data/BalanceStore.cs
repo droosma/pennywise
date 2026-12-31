@@ -85,6 +85,12 @@ public sealed class BalanceStore(Database database)
 
     public decimal Buffer => Scalar("SELECT buffer_cents FROM pot_setting") is long cents ? Euros(cents) : DefaultBuffer;
 
+    public decimal Stays => Scalar("SELECT cents FROM joint_stays") is long cents ? Euros(cents) : Moves.DefaultStays;
+
+    public void SetStays(decimal stays) => Scalar(
+        "INSERT INTO joint_stays(id, cents) VALUES (1, $cents) ON CONFLICT(id) DO UPDATE SET cents = $cents",
+        ("$cents", Cents(stays)));
+
     public long Revision => Scalar("SELECT revision FROM pot_setting") as long? ?? 0;
 
     public long? BillsAccount =>

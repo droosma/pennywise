@@ -46,9 +46,12 @@ public sealed partial class AccountsModel(
 
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
 
-    public void OnGet(string? fout, string? melding, long? remove, long? look, string? undo, bool stays)
+    public long? Change { get; private set; }
+
+    public void OnGet(string? fout, string? melding, long? remove, long? look, string? undo, bool stays, long? change)
     {
         StaysOpen = stays;
+        Change = change;
         Notice = notices.Find(melding);
         UndoKey = undos.Find(undo) is null ? null : undo;
         LookAt(look);
