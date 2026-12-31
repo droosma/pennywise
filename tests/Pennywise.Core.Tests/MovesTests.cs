@@ -79,6 +79,83 @@ public class MovesTests
     }
 
     [Fact]
+    public void The_answer_that_the_bill_was_paid_with_that_transfer_does_not_ask_to_move_it_back()
+    {
+        var bill = Paid(new(2026, 12, 24), 2, 480);
+        var transfer = Moved(new(2026, 12, 26), 480);
+        var input = Input(1340, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480)], bill, transfer) with
+        {
+            Linked = [new Linked(bill.Id, transfer.Id, Savings.Id)],
+        };
+
+        var answer = Answer(input);
+
+        Assert.Empty(answer.ComeBack);
+        Assert.Equal(0m, answer.Net);
+    }
+
+    [Fact]
+    public void A_move_that_was_limited_by_the_savings_is_not_asked_to_go_again()
+    {
+        var input = Input(960, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480)],
+            Paid(new(2026, 12, 24), 2, 480), Moved(new(2026, 12, 26), 100)) with
+        {
+            Savings = new AccountState(Savings, [new Balance(Savings.Id, Today, 0, "user")],
+                new AccountHistory([], [], [new Movement(new(2026, 12, 26), -100)])),
+        };
+
+        var answer = Answer(input);
+
+        Assert.Equal((100m, 380m), (answer.Kept.Sum(bill => bill.Amount), answer.ComeBack.Sum(bill => bill.Amount)));
+        Assert.Equal(0m, answer.Net);
+    }
+
+    [Theory]
+    [InlineData(25)]
+    [InlineData(26)]
+    public void A_payment_that_was_not_known_at_the_move_does_not_hide_it(int day)
+    {
+        var input = Input(1020, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480)], typed: new(2026, 12, 24),
+            others:
+            [
+                Paid(new(2026, 12, 20), 2, 480), Paid(new DateOnly(2026, 12, day), 9, 45),
+                Moved(new(2026, 12, 26), 320),
+            ]);
+
+        var history = new AccountHistory(
+            [new Movement(new(2026, 12, day), -45), new Movement(new(2026, 12, 26), 320)],
+            [new Period(new(2026, 12, 25), new(2026, 12, 26))], []);
+        input = input with { Joint = [input.Joint[0] with { History = history }] };
+
+        var answer = Assert.IsType<Move.Answer>(Moves.For(input, new(2026, 12, 26)));
+
+        Assert.Empty(answer.ComeBack);
+        Assert.Equal(0m, answer.CanGo);
+    }
+
+    [Fact]
+    public void A_deposit_day_after_the_known_balance_asks_for_the_balance()
+    {
+        var input = Input(900, [Line(1, "Power", 610)], typed: Today, others:
+            [Deposited(new(2026, 11, 1)), Deposited(new(2026, 12, 1))]);
+
+        var ask = Assert.IsType<Move.NeedsBalance>(Moves.For(input, new(2027, 1, 3)));
+
+        Assert.Equal((Joint, Today), (ask.Account, ask.KnownTo));
+    }
+
+    [Fact]
+    public void A_balance_of_after_the_deposit_day_counts_to_the_deposit_after_it()
+    {
+        var input = Input(1900, [Line(1, "Power", 610)], typed: new(2027, 1, 2), others:
+            [Deposited(new(2026, 11, 1)), Deposited(new(2026, 12, 1))]);
+
+        var answer = Assert.IsType<Move.Answer>(Moves.For(input, new(2027, 1, 3)));
+
+        Assert.Equal(new DateOnly(2027, 2, 1), answer.NextDeposit);
+    }
+
+    [Fact]
     public void What_was_kept_back_can_go_again_after_the_next_deposit()
     {
         var answer = Answer(Input(1340, [Line(1, "Power", 610), Yearly(2, "Home insurance", 480)],

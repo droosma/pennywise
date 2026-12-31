@@ -65,6 +65,34 @@ public sealed class MovePageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bill_to_come_back_that_is_larger_than_what_can_go_gives_a_move_from_the_savings()
+    {
+        var browser = await SignedIn();
+        Balance(1020);
+        Balances.Add(new Balance(_savings, Today, 5000, User));
+        YearlyBillPaid();
+
+        var page = await Get(browser, "/");
+
+        Assert.Contains("<h3>May come back from Bills savings: € 320,00</h3>", page);
+        Assert.DoesNotContain("Can go to", page);
+    }
+
+    [Fact]
+    public async Task Money_that_is_missing_also_says_what_may_come_back()
+    {
+        var browser = await SignedIn();
+        Balance(770);
+        Balances.Add(new Balance(_savings, Today, 50, User));
+        YearlyBillPaid();
+
+        var page = await Get(browser, "/");
+
+        Assert.Contains("<h3>€ 90,00 is missing until the next deposit</h3>", page);
+        Assert.Contains("May come back from Bills savings: € 50,00", page);
+    }
+
+    [Fact]
     public async Task After_the_transfer_from_the_savings_the_bill_is_not_listed_any_more()
     {
         var browser = await SignedIn();
