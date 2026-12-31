@@ -13,6 +13,8 @@ public sealed partial class ImportTests : IDisposable
     private const string AccountsPage = "/transacties/rekeningen";
     private const string Bills = "NL00TEST0123456789";
     private const string User = "aad:test:sam";
+    private const string Second = "NL00TEST0000000005";
+    private const string Third = "NL00TEST0000000006";
 
     private const string Header =
         "Rekeningnummer;Transactiedatum;Valutacode;CreditDebet;Bedrag;Tegenrekeningnummer;Tegenrekeninghouder;" +
@@ -38,7 +40,7 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, Sample));
 
-        Assert.Contains("Period: 1 December 2026 up to and including 20 December 2026.", page);
+        Assert.Contains("1 December 2026 up to and including 20 December 2026 · 5 new", page);
         Assert.Contains("Rows in the file: <strong>5</strong>", page);
         AssertCounts(page, added: 5, onLines: 1, transfers: 1, outside: 1, questions: 2, known: 0, errors: 0);
         Assert.Contains("Voorbeeld Hypotheken 2 December 2026 Wonen · Hypotheek -€ 1.234,56", Text(page));
@@ -137,7 +139,7 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, Sample));
 
-        Assert.Contains("There is nothing new in this file.", page);
+        Assert.Equal(["Nothing new"], Statuses(page));
         AssertCounts(page, added: 0, onLines: 0, transfers: 0, outside: 0, questions: 0, known: 5, errors: 0);
     }
 
@@ -184,7 +186,7 @@ public sealed partial class ImportTests : IDisposable
     public async Task Two_new_bills_accounts_in_one_file_are_refused_and_no_account_is_saved()
     {
         var browser = await SignedIn();
-        const string second = "NL00TEST0000000005";
+        const string second = Second;
         var file = Csv(Row("T1", "01-12-2026", "10,00"), Row("T2", "02-12-2026", "20,00").Replace(Bills + ";", second + ";"));
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, file,
@@ -208,6 +210,152 @@ public sealed partial class ImportTests : IDisposable
         var stored = Store.Accounts().Single(account => account.Number == Bills).Id;
         Assert.Equal(stored, _host.Services.GetRequiredService<BalanceStore>().BillsAccount);
     }
+
+    [Fact]
+    public async Task Three_files_of_three_accounts_give_three_rows_and_store_all_payments()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        Store.AddAccount(Second, "Joint", AccountKind.Joint, "joint");
+        Store.AddAccount(Third, "Sparen", AccountKind.Pot, "joint");
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page,
+        [
+            ("c.csv", Csv(Row("C1", "03-12-2026", "30,00").Replace(Bills + ";", Third + ";"))),
+            ("a.csv", Csv(Row("A1", "01-12-2026", "10,00"), Row("A2", "02-12-2026", "11,00"))),
+            ("b.csv", Csv(Row("B1", "02-12-2026", "20,00").Replace(Bills + ";", Second + ";"))),
+        ]));
+
+        Assert.Equal(["Lasten …6789", "Joint …0005", "Sparen …0006"], Names(page));
+        Assert.Equal(["Done", "Done", "Done"], Statuses(page));
+        Assert.Contains("1 December 2026 up to and including 2 December 2026 · 2 new", page);
+        Assert.DoesNotContain("a.csv", page);
+        Assert.Equal(4, Store.Unplaced().Count);
+        Assert.Single(Regex.Matches(page, "class=\"button\""));
+    }
+
+    [Fact]
+    public async Task A_file_that_is_not_a_statement_is_named_and_the_others_are_saved()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        Store.AddAccount(Second, "Joint", AccountKind.Joint, "joint");
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page,
+        [
+            ("a.csv", Csv(Row("A1", "01-12-2026", "10,00"))),
+            ("notes.csv", "Name\nSample"),
+            ("b.csv", Csv(Row("B1", "02-12-2026", "20,00").Replace(Bills + ";", Second + ";"))),
+        ], ("notCsv", "photo.jpg"), ("tooLarge", "years.csv")));
+
+        Assert.Equal(["Lasten …6789", "Joint …0005", "notes.csv", "photo.jpg", "years.csv"], Names(page));
+        Assert.Equal(["Done", "Done", "Not saved", "Not saved", "Not saved"], Statuses(page));
+        Assert.Contains("This is not a full export of Knab.", page);
+        Assert.Contains("This is not a CSV file. Nothing is saved.", page);
+        Assert.Contains("This file is larger than 10 MB.", page);
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task An_unknown_account_is_asked_for_its_file_only_and_the_others_are_saved()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        Store.AddAccount(Second, "Joint", AccountKind.Joint, "joint");
+        (string, string)[] files =
+        [
+            ("a.csv", Csv(Row("A1", "01-12-2026", "10,00"))),
+            ("new.csv", Csv(Row("N1", "02-12-2026", "20,00").Replace(Bills + ";", Third + ";"))),
+            ("b.csv", Csv(Row("B1", "03-12-2026", "30,00").Replace(Bills + ";", Second + ";"))),
+        ];
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page, files));
+
+        Assert.Equal(["Lasten …6789", "Account …0006", "Joint …0005"], Names(page));
+        Assert.Equal(["Done", "Not saved", "Done"], Statuses(page));
+        Assert.Contains("File: <bdi>new.csv</bdi>", page);
+        Assert.Contains($"<legend>Account {Third}</legend>", page);
+        Assert.Single(Regex.Matches(page, "<legend>"));
+        Assert.Contains("Some files are from an account that Pennywise does not know yet.", page);
+        Assert.Contains("Not all files are saved yet.", page);
+        Assert.Equal(2, Store.Unplaced().Count);
+
+        var again = await Read(await TemporaryHost.UploadFiles(browser, Page, [files[1]],
+            ("accounts[0].Number", Third), ("accounts[0].Name", "Sparen"), ("accounts[0].Kind", "Pot"),
+            ("accounts[0].Owner", "joint")));
+
+        Assert.Equal(["Sparen …0006"], Names(again));
+        Assert.Equal(["Done"], Statuses(again));
+    }
+
+    [Fact]
+    public async Task The_same_file_twice_in_one_go_is_stored_once_and_the_second_says_nothing_new()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        var file = Csv(Row("T1", "01-12-2026", "10,00"), Row("T2", "02-12-2026", "20,00"));
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page, [("a.csv", file), ("copy.csv", file)]));
+
+        Assert.Equal(["Done", "Nothing new"], Statuses(page));
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task A_transfer_that_is_in_both_files_is_a_transfer_on_both_sides_and_in_no_budget_line()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+
+        await TemporaryHost.UploadFiles(browser, Page,
+        [
+            ("a.csv", Csv(Row("A1", "01-12-2026", "50,00").Replace("NL00TEST0000000003", Third))),
+            ("b.csv", Csv($"{Third};01-12-2026;EUR;Bijschrijvingen;50,00;{Bills};Lasten;Overboeking;Sparen;;;B1")),
+        ], ("accounts[0].Number", Third), ("accounts[0].Name", "Sparen"), ("accounts[0].Kind", "Pot"),
+            ("accounts[0].Owner", "joint"));
+
+        Assert.Empty(Store.Unplaced());
+        Assert.All(Store.Payments(), payment => Assert.All(payment.Parts, part => Assert.Null(part.LineId)));
+        Assert.Equal(2, Store.Payments().Count);
+    }
+
+    [Fact]
+    public async Task A_gap_that_another_file_of_the_same_go_fills_is_not_warned_about()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        await TemporaryHost.Upload(browser, Page, Csv(Row("T3", "20-12-2026", "30,00")));
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page,
+        [
+            ("b.csv", Csv(Row("T2", "08-12-2026", "20,00"), Row("T4", "15-12-2026", "20,00"))),
+            ("a.csv", Csv(Row("T1", "01-12-2026", "10,00"))),
+        ]));
+
+        Assert.DoesNotContain("There is a gap between the files", page);
+    }
+
+    [Fact]
+    public async Task More_than_20_files_are_refused_and_nothing_is_saved()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page,
+            [.. Enumerable.Range(1, 21).Select(number => ($"{number}.csv", Csv(Row($"T{number}", "01-12-2026", "1,00"))))]));
+
+        Assert.Contains("Choose at most 20 files at once. Nothing is saved.", page);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    private static string[] Names(string page) => [.. FileRow().Matches(page)
+        .Select(match => Space().Replace(Tag().Replace(match.Groups["name"].Value, " "), " ").Trim())];
+
+    private static string[] Statuses(string page) =>
+        [.. FileRow().Matches(page).Select(match => match.Groups["status"].Value)];
+
+    [GeneratedRegex("<p class=\"file\">\\s*<strong>(?<name>.*?)</strong>\\s*<span class=\"[a-z]*\">(?<status>[^<]*)</span>", RegexOptions.Singleline)]
+    private static partial Regex FileRow();
 
     [Theory]
     [InlineData("11-12-2026", true)]

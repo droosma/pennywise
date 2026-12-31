@@ -2,7 +2,7 @@
 
 Pennywise is a page of numbers. The design makes them easy to read, compare and trust. Decided by the owner on 2026-12-30, after a budget of about 90 lines turned out to be unreadable.
 
-Open the pages in a browser: [overview.html](overview.html), [budget.html](budget.html), [add.html](add.html), [import.html](import.html), [proposals.html](proposals.html), [together.html](together.html). All data in them is made up. [theme.css](theme.css) is the style sheet of the app: `src/Pennywise.Host/wwwroot/app.css` is a copy of it with only additions.
+Open the pages in a browser: [overview.html](overview.html), [budget.html](budget.html), [add.html](add.html), [import.html](import.html), [import-files.html](import-files.html), [proposals.html](proposals.html), [together.html](together.html). All data in them is made up. [theme.css](theme.css) is the style sheet of the app: `src/Pennywise.Host/wwwroot/app.css` is a copy of it with only additions.
 
 ## Rules for numbers
 

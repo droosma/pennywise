@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import bank files - Pennywise design</title>
+<link rel="icon" href="../../site/assets/icon.svg"><link rel="stylesheet" href="../../src/Pennywise.Host/wwwroot/app.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="overview.html"><img src="../../site/assets/icon.svg" alt="" width="32" height="32">Pennywise</a><nav aria-label="Menu"><a href="overview.html">Overview</a><a href="budget.html">Budget</a><a href="#" aria-current="page">Transactions</a><a href="proposals.html">Questions (4)</a><a href="#">Settings</a></nav><form class="who"><span>Sam</span><button type="button">Sign out</button></form></div></header>
+<main class="wrap">
+<h1>Import bank files</h1>
+<section class="card files">
+<h2>Imported</h2>
+<ul>
+<li>
+<p class="file"><strong><span><bdi>Household</bdi> <span class="muted">…6789</span></span></strong><span class="muted">Done</span></p>
+<p>1 December 2026 up to and including 30 December 2026 · 42 new</p>
+<details><summary>Details</summary><p>New, on budget lines, transfers, outside the budget, questions, already known and errors, each with its payments.</p></details>
+</li>
+<li>
+<p class="file"><strong><span><bdi>Savings</bdi> <span class="muted">…0006</span></span></strong><span class="muted">Nothing new</span></p>
+<p>2 December 2026 up to and including 28 December 2026 · 0 new</p>
+<details><summary>Details</summary><p>New, on budget lines, transfers, outside the budget, questions, already known and errors, each with its payments.</p></details>
+</li>
+<li>
+<p class="file"><strong><bdi>notes.csv</bdi></strong><span class="state">Not saved</span></p>
+<p class="why">Nothing is saved. Pennywise only saves a file when all of it can be read.</p>
+<ul><li>This is not a full export of Knab.</li></ul>
+</li>
+</ul>
+</section>
+<section class="card">
+<h2>First your own accounts, then the rest</h2>
+<ol>
+<li><p>No own accounts to confirm.</p></li>
+<li><p class="links"><a class="button" href="#">Other questions: 4</a></p></li>
+</ol>
+</section>
+<section class="card">
+<h2>Choose files of Knab</h2>
+<label class="drop">
+<span class="drop-text"><strong>Drop your files here, or click to choose</strong><span class="hint">CSV from Knab, at most 20 files of 10 MB each</span><span class="drop-chosen">Files chosen</span></span>
+<input type="file" multiple required>
+</label>
+<p class="muted">While files are dragged over the page:</p>
+<label class="drop dragging">
+<span class="drop-text"><strong>Drop your files here, or click to choose</strong><span class="hint">CSV from Knab, at most 20 files of 10 MB each</span><span class="drop-chosen">Files chosen</span><strong class="drop-over">Drop to import 3 files</strong></span>
+<input type="file" multiple required>
+</label>
+<p class="muted">While the import runs:</p>
+<ul class="progress"><li>household.csv: importing…</li><li>savings.csv: importing…</li><li>photo.jpg: not a CSV file, left out</li></ul>
+<p>The files themselves are not kept.</p>
+</section>
+</main>
+</body>
+</html>

@@ -769,3 +769,17 @@ main > .news { max-width: 44rem; margin-block: 0 24px; }
 .for .find { width: 100%; margin-bottom: 8px; }
 .for [hidden], .for button.line[hidden] { display: none; }
 @media (max-width: 44rem) { .pair.moved { grid-template-columns: minmax(0, 1fr); } }
+
+/* Several files at once: the box says what a drop does, and each file has its own row */
+.drop-over { display: none; font-weight: 650; }
+.drop.dragging input[type="file"] { border-style: solid; border-width: 4px; border-color: var(--focus); }
+.drop.dragging input[type="file"] { color: transparent; }
+.drop.dragging input[type="file"]::file-selector-button { visibility: hidden; }
+.drop.dragging .drop-text > * { display: none; }
+.drop.dragging .drop-text > .drop-over { display: block; }
+.progress { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.files > ul { margin: 0; padding: 0; list-style: none; }
+.files > ul > li { padding: 12px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.files p.file { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.files p.file strong { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.files .why { font-weight: 600; }

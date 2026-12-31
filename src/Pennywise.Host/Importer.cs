@@ -5,8 +5,7 @@ namespace Pennywise.Host;
 
 public sealed record Gap(Account Account, Period Without);
 
-public sealed record Imported(
-    ImportCounts Counts, IReadOnlyDictionary<long, Placement> Placed, IReadOnlyList<Gap> Gaps);
+public sealed record Imported(ImportCounts Counts, IReadOnlyDictionary<long, Placement> Placed);
 
 public sealed class Importer(TransactionStore transactions, RuleStore rules, BudgetStore budget)
 {
@@ -14,11 +13,10 @@ public sealed class Importer(TransactionStore transactions, RuleStore rules, Bud
 
     public Imported Import(IReadOnlyList<BankTransaction> file, string fileName, string userId)
     {
-        var gaps = Gaps(file);
         var counts = transactions.Import(file, fileName, userId);
         var placed = PlaceUnplaced();
         FileImported?.Invoke();
-        return new Imported(counts, placed, gaps);
+        return new Imported(counts, placed);
     }
 
     public IReadOnlyDictionary<long, Placement> PlaceUnplaced()
@@ -40,18 +38,19 @@ public sealed class Importer(TransactionStore transactions, RuleStore rules, Bud
         return placed;
     }
 
-    private List<Gap> Gaps(IReadOnlyList<BankTransaction> file)
+    public IReadOnlyList<Gap> Gaps(IReadOnlyList<IReadOnlyList<BankTransaction>> files)
     {
         var accounts = transactions.Accounts().ToDictionary(account => account.Number);
-        var gaps = new List<Gap>();
-        foreach (var rows in file.GroupBy(row => row.Account))
-        {
-            var account = accounts[rows.Key];
-            var period = new Period(rows.Min(row => row.Date), rows.Max(row => row.Date));
-            if (transactions.Stored(account.Id) is { } stored && ImportGap.Between(stored, period) is { } without)
-                gaps.Add(new Gap(account, without));
-        }
+        var periods = files.SelectMany(file => file.GroupBy(row => row.Account)
+            .Select(rows => (rows.Key, Period: new Period(rows.Min(row => row.Date), rows.Max(row => row.Date)))));
 
-        return gaps;
+        return periods
+            .GroupBy(file => file.Key, file => file.Period)
+            .SelectMany(group =>
+            {
+                var account = accounts[group.Key];
+                return ImportGap.Among(transactions.Stored(account.Id), group).Select(without => new Gap(account, without));
+            })
+            .ToList();
     }
 }

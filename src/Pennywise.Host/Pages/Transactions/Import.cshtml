@@ -4,7 +4,7 @@
 @using Pennywise.Host
 @model Pennywise.Host.Pages.Transactions.ImportModel
 @{
-    ViewData["Title"] = "Import a file";
+    ViewData["Title"] = "Import bank files";
 }
 @if (Model.Message is { } message)
 {
@@ -16,59 +16,106 @@
 {
 <p><span class="state">Not saved</span></p>
 }
-@if (Model.Errors.Count > 0)
+@if (Model.Files.Count > 0)
 {
-<section class="card" role="alert">
-<h2>Nothing is saved</h2>
-<p>Pennywise only saves a file when all of it can be read.</p>
+    var saved = Model.Files.Any(file => file.Counts is not null);
+<section class="card files" role="status">
+<h2>@(saved ? "Imported" : "Nothing is saved")</h2>
 <ul>
-@foreach (var error in Model.Errors)
+@foreach (var file in Model.Files)
+{
+<li>
+<p class="file">
+<strong>
+@if (file.Accounts.Count == 0)
+{
+<bdi>@file.FileName</bdi>
+}
+else
+{
+    foreach (var (name, digits) in file.Accounts)
+    {
+<span><bdi>@name</bdi> <span class="muted">…@digits</span></span>
+    }
+}
+</strong>
+<span class="@(file.Status == "Not saved" ? "state" : "muted")">@file.Status</span>
+</p>
+@if (file.Period is { } period)
+{
+<p>@Dutch.Date(period.First) up to and including @Dutch.Date(period.Last)@(file.Counts is { } counted ? $" · {counted.New} new" : "")</p>
+}
+@if (file.Problem is { } problem)
+{
+<p class="why">@problem</p>
+    if (file.Accounts.Count > 0)
+    {
+<p class="muted">File: <bdi>@file.FileName</bdi></p>
+    }
+}
+@if (file.Errors.Count > 0)
+{
+<ul>
+@foreach (var error in file.Errors)
 {
     <li>@error.Message</li>
 }
 </ul>
-</section>
 }
-@if (Model.Result is { } result)
+@if (file.Counts is { } counts)
 {
-    var added = result.Counts.Added;
-    var onLines = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.OnLines).ToList();
-    var transfers = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.Transfer).ToList();
-    var outside = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.Outside).ToList();
-    var deposits = added.Where(row => result.Placed.GetValueOrDefault(row.Id) is Placement.Deposit).ToList();
-    var questions = added.Where(row => !result.Placed.ContainsKey(row.Id)).ToList();
-
+    if (counts.Changed.Count > 0)
+    {
+<p class="why">@(counts.Changed.Count == 1 ? "1 row is not saved." : $"{counts.Changed.Count} rows are not saved.") See the errors in the details.</p>
+    }
+<details>
+<summary>Details</summary>
+@{ await Details(file, counts); }
+</details>
+}
+</li>
+}
+</ul>
+</section>
+    if (saved)
+    {
 <partial name="_NextSteps" model="Model.Next" />
-    @if (Model.BillsChange is { } change)
+    }
+    if (Model.BillsChange is { } change)
     {
 <section class="card" role="status">
 <p>@change</p>
 </section>
     }
-    @if (Model.MayBeCutOff)
+    foreach (var file in Model.Files.Where(file => file.MayBeCutOff))
     {
 <section class="card" role="alert">
 <h2>Payments may be missing</h2>
-<p>This file has 2,000 rows or more. Knab puts at most 2,000 payments in an export. Also download a shorter period and import it.</p>
+<p><bdi>@file.FileName</bdi> has 2,000 rows or more. Knab puts at most 2,000 payments in an export. Also download a shorter period and import it.</p>
 </section>
     }
-    @foreach (var gap in result.Gaps)
+    foreach (var gap in Model.Gaps)
     {
 <section class="card" role="alert">
 <h2>There is a gap between the files</h2>
 <p>@gap.Account.Name has no payment between @Dutch.Date(gap.Without.First) and @Dutch.Date(gap.Without.Last). Download that period at Knab and import it too.</p>
 </section>
     }
-<section class="card">
-<h2>Imported</h2>
-<p>Period: @Dutch.Date(Model.Period!.First) up to and including @Dutch.Date(Model.Period.Last).</p>
-    @if (result.Counts.New == 0 && result.Counts.Changed.Count == 0)
+}
+@{
+
+    async Task Details(ImportedFile file, ImportCounts counts)
     {
-<p><strong>There is nothing new in this file.</strong></p>
-    }
-<p>Rows in the file: <strong>@Model.Rows</strong>. That is new, already known and errors together.</p>
+        var added = counts.Added;
+        var onLines = added.Where(row => Model.Placed.GetValueOrDefault(row.Id) is Placement.OnLines).ToList();
+        var transfers = added.Where(row => Model.Placed.GetValueOrDefault(row.Id) is Placement.Transfer).ToList();
+        var outside = added.Where(row => Model.Placed.GetValueOrDefault(row.Id) is Placement.Outside).ToList();
+        var deposits = added.Where(row => Model.Placed.GetValueOrDefault(row.Id) is Placement.Deposit).ToList();
+        var questions = added.Where(row => !Model.Placed.ContainsKey(row.Id)).ToList();
+
+<p>Rows in the file: <strong>@file.Rows</strong>. That is new, already known and errors together.</p>
 <details>
-<summary>New: @result.Counts.New</summary>
+<summary>New: @counts.New</summary>
 <p>New is budget lines, transfers, outside the budget, deposits and questions together.</p>
 </details>
 <div class="parts">
@@ -101,11 +148,11 @@
 </details>
 </div>
 <details>
-<summary>Already known: @result.Counts.Known</summary>
-@if (result.Counts.Known > 0)
+<summary>Already known: @counts.Known</summary>
+@if (counts.Known > 0)
 {
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var row in result.Counts.AlreadyKnown)
+@foreach (var row in counts.AlreadyKnown)
 {
 <tr><td class="what">@Model.Words.Read(row).Title<small>@Dutch.Date(row.Date)</small><partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
@@ -113,19 +160,19 @@
 }
 </details>
 <details>
-<summary>Errors: @result.Counts.Changed.Count</summary>
-@if (result.Counts.Changed.Count > 0)
+<summary>Errors: @counts.Changed.Count</summary>
+@if (counts.Changed.Count > 0)
 {
 <p>These rows have the reference of a payment that is already known, but another date, amount or counter account. They are not saved.</p>
 <table class="pick paid"><thead><tr><th>Payment</th><th class="n">Amount</th></tr></thead><tbody>
-@foreach (var row in result.Counts.Changed)
+@foreach (var row in counts.Changed)
 {
 <tr><td class="what">@Model.Words.Read(row).Title<small>@Dutch.Date(row.Date)</small><partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(row.Amount)</td></tr>
 }
 </tbody></table>
 }
 </details>
-</section>
+    }
 
     async Task Payments(List<StoredTransaction> rows)
     {
@@ -137,7 +184,7 @@
 <table class="pick paid"><thead><tr><th>Payment</th><th>Belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var row in rows)
 {
-var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
+var placement = Model.Placed.GetValueOrDefault(row.Id);
 <tr>
 <td class="what">@Model.Words.Read(row.Transaction).Title<small>@Dutch.Date(row.Transaction.Date)</small><partial name="_BankSays" model="row.Transaction" /></td>
 <td class="belongs">
@@ -173,11 +220,22 @@ var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
     }
 }
 <section class="card">
-<h2>Choose a file of Knab</h2>
+<h2>Choose files of Knab</h2>
 <form id="import" method="post" enctype="multipart/form-data">
 @if (Model.Unknown.Count > 0)
 {
+@if (Model.Files.Any(file => file.Counts is not null))
+{
+<p role="alert"><strong>Some files are from an account that Pennywise does not know yet. Those are not saved yet.</strong> Fill in the details and choose them again.</p>
+}
+else if (Model.Files.Count > 1)
+{
+<p role="alert"><strong>Some files are from an account that Pennywise does not know yet. Nothing is saved yet.</strong> Fill in the details and choose the files again.</p>
+}
+else
+{
 <p role="alert"><strong>This file is from an account that Pennywise does not know yet. Nothing is saved yet.</strong> Fill in the details and choose the file again.</p>
+}
 }
 @for (var index = 0; index < Model.Unknown.Count; index++)
 {
@@ -209,18 +267,19 @@ var placement = Model.Result!.Placed.GetValueOrDefault(row.Id);
 {
 <p>A personal account needs that person in the budget first. Add an <a href="/budget/inkomen">income</a> for that person.</p>
 }
-<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab, at most 10 MB")' />
+<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab, at most 20 files of 10 MB each", true)' />
+<ul class="progress" role="status"></ul>
 @if (Model.Unknown.Count == 0)
 {
-<p><button>Import</button></p>
+<p data-auto><button class="@(Model.Files.Count > 0 ? "plain" : null)">Import</button></p>
 }
 </form>
-<p>The file itself is not kept. <a href="/transacties/rekeningen">Own accounts</a></p>
+<p>The files themselves are not kept. <a href="/transacties/rekeningen">Own accounts</a></p>
 </section>
 
 @section Savebar {
 @if (Model.Unknown.Count > 0)
 {
-<div class="savebar"><div class="wrap"><p><strong>Nothing is saved yet.</strong></p><button form="import">Import</button></div></div>
+<div class="savebar"><div class="wrap"><p><strong>@(Model.Files.Any(file => file.Counts is not null) ? "Not all files are saved yet." : "Nothing is saved yet.")</strong></p><button form="import">Import</button></div></div>
 }
 }
