@@ -64,6 +64,52 @@ public sealed class PartsPageTests : IDisposable
         Assert.Empty(Store.Unplaced());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_message_counts_each_other_bill_of_the_company_once(bool onOneLineBefore)
+    {
+        const string water = "NL00TEST0000000003";
+        var browser = await SignedIn();
+        var lines = AddPackage().Take(4).ToList();
+        await ImportMonths(browser, 1, 3, "117,00");
+        var bills = Store.Payments().OrderBy(payment => payment.Transaction.Date).Select(payment => payment.Id).ToList();
+        if (onOneLineBefore)
+        {
+            foreach (var other in new[] { bills[0], bills[2] })
+                Store.Place(other, new Placement.OnLines([(lines[0].Line, -117m)]), new PlacedBy.Person(User));
+        }
+
+        await Import(browser,
+            $"{Bills};02-01-2026;EUR;Afschrijvingen;20,00;{water};Voorbeeld Water;Incasso;Water;;;W1",
+            $"{Bills};02-02-2026;EUR;Afschrijvingen;20,00;{water};Voorbeeld Water;Incasso;Water;;;W2");
+        Rules.Add(new Rule(0, water, null, null, null, false, new RuleTarget.Outside("water")), User);
+
+        var saved = await Save(browser, bills[1], lines, every: true);
+
+        Assert.Contains("Every bill from 1 January 2026 is divided in this way. Also divided now: 2 payments.", saved);
+        Assert.Empty(Store.Unplaced());
+        Assert.All(Store.Payments().Where(payment => bills.Contains(payment.Id)), payment =>
+            Assert.Equal(5, payment.Parts.Count));
+    }
+
+    [Fact]
+    public async Task The_message_after_dividing_the_only_bill_of_the_company_has_no_count()
+    {
+        const string water = "NL00TEST0000000003";
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 1, "117,00");
+        var only = Latest();
+        await Import(browser, $"{Bills};02-01-2026;EUR;Afschrijvingen;20,00;{water};Voorbeeld Water;Incasso;Water;;;W1");
+        Rules.Add(new Rule(0, water, null, null, null, false, new RuleTarget.Outside("water")), User);
+
+        var saved = await Save(browser, only, lines, every: true);
+
+        Assert.Contains("Every bill from 1 January 2026 is divided in this way.", saved);
+        Assert.DoesNotContain("Also divided now", saved);
+    }
+
     [Fact]
     public async Task A_bill_that_goes_up_gives_one_question_and_the_chosen_part_divides_all_bills_from_that_date()
     {
