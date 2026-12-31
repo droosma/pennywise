@@ -21,6 +21,8 @@ public static partial class BankWords
     public const int LongestLine = 80;
 
     private const string Edges = " -–:;,./|*+=";
+    private const string Mark = "\u0001";
+    private const string Value = "\u0002";
 
     private static readonly SearchValues<char> Signs = SearchValues.Create("?!#$*=_~^<>{}[]|\\");
 
@@ -165,19 +167,45 @@ public static partial class BankWords
         });
         left = Removed(left, codes);
         left = Iban().Replace(left, " ");
-        left = WebAddress().Replace(left, " ");
+        left = WithoutAddresses(left);
         left = Pointer().Replace(left, " ");
         left = EmptyBrackets().Replace(left, " ");
         left = Tax().Replace(left, " ");
         left = PostalCode().Replace(left, " ");
         left = Labelled().Replace(left, " ");
         left = MonthAgainstWord().Replace(left, " ");
-        var words = string.Join(' ', left.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(word => !IsCode(word) && !IsScrambled(word))
-                .Select(Quiet))
-            .Trim(Edges.ToCharArray());
-        words = EmptyLabel().Replace(words, "").Trim(Edges.ToCharArray());
+        var kept = string.Join(' ', left.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => !IsCode(word) && !IsScrambled(word) ? Quiet(word) : word.Any(char.IsDigit) ? Value : "")
+            .Where(word => word.Length > 0));
+        var words = Spaced(WithoutEmptyLabels(kept).Replace(Value, " ")).Trim(Edges.ToCharArray());
         return (words.Length > 0 ? char.ToUpperInvariant(words[0]) + words[1..] : "", due);
+    }
+
+    private static string WithoutAddresses(string text) =>
+        string.Concat(SentenceEnd().Split(WebAddress().Replace(text, Mark)).Select(WithoutPointer)).Replace(Mark, " ");
+
+    private static string WithoutPointer(string sentence)
+    {
+        if (!sentence.Contains(Mark, StringComparison.Ordinal))
+            return sentence;
+
+        var led = LeadToAddress().Replace(sentence, "", 1);
+        return led != sentence ? RestAfterLead().Replace(led, Mark) : RestThatPoints().Replace(sentence, Mark);
+    }
+
+    private static string WithoutEmptyLabels(string words)
+    {
+        while (EmptyLabel().Match(words) is { Success: true } last && IsLabel(last))
+            words = words[..last.Index];
+
+        return words;
+    }
+
+    private static bool IsLabel(Match match)
+    {
+        var label = match.Groups["label"].Value;
+        return char.IsUpper(label[0]) || label.Equals("t/m", StringComparison.OrdinalIgnoreCase)
+            || match.Value.Contains(':') || match.Value.Contains(Value, StringComparison.Ordinal);
     }
 
     private static string Removed(string text, IReadOnlyList<string?> codes) =>
@@ -233,6 +261,9 @@ public static partial class BankWords
 
     private const string Domain = @"(?:nl|com|eu|org|net|be|info|uk|fr|io|biz|app|shop|online|ch|lu|dk|(?-i:de|DE|nu|NU))";
 
+    private const string BareDomain =
+        @"(?!(?-i:[A-Z][a-z]+|DE|NU)(?![\p{L}\p{Nd}/]))" + Domain;
+
     private const string Start =
         @"(?<![\p{L}\p{Nd}])(?:h ?t ?t ?p(?: ?s)?\s*:?\s*/\s*/\s*(?:w ?w ?w\s*\.\s*)?|w ?w ?w\s*\.\s*)";
 
@@ -240,22 +271,40 @@ public static partial class BankWords
 
     private const string WebHost =
         @"(?:" + Start + @"\S*?(?:(?:\s*\.\s*" + Domain + @"|\s+(?:nl|com|eu|org|net))\b(?:/\S*?)?)?|" +
-        Bare + @"(?:\.[a-z0-9-]+)*\." + Domain + @"(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
+        Bare + @"(?:\.[a-z0-9-]+)*\." + BareDomain + @"(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
         Bare + @" \.(?:nl|com)(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
         Bare + @" ?\. ?" + Domain + @"/\S*?|" +
         @"\b(?:https?|www)\b)" +
         @"(?=[.,;:!?)]*(?:\s|$))";
 
-    private const string Lead =
-        @"(?:\b(?:kijk|zie|ga\s+naar|bezoek|visit|(?:voor|for)\s+(?:meer|more)|" +
-        @"(?:meer|more)\s+(?:info(?:rmatie|rmation)?|uitleg))\b[^.!?]*?|\binfo(?:rmatie)?\b\s*:?\s*)";
-
-    private const string Tail =
-        @"(?:\s+(?:voor|for)\s+(?:(?:meer|more|alle|uw|de)\s+)?" +
-        @"(?:info(?:rmatie|rmation)?|uitleg|details|voorwaarden|verbruik)\b(?:\s+over\b[^.!?]*(?=[.!?]))?)?";
-
-    [GeneratedRegex(Lead + "?" + WebHost + Tail, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(WebHost, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WebAddress();
+
+    [GeneratedRegex(@"(?<=[.!?])(?=\s)")]
+    private static partial Regex SentenceEnd();
+
+    private const string SentenceRest = @".*?(?=[.!?]*$)";
+
+    private const string Verb = @"(?:vindt|vind|leest|lees|kunt|kun|staat|staan|ziet)";
+
+    [GeneratedRegex(
+        @"(?:(?:^[^\x01]*\b(?:(?:vindt|vind|leest|kunt|kun)\s+(?:u|je)|staat|staan)\b|" +
+        @"\b(?:kijk|bekijk|zie|ga\s+naar|bezoek|visit|check|raadpleeg|(?:voor|for)\s+(?:meer|more)|" +
+        @"(?:meer|more)\s+(?:info(?:rmatie|rmation)?|uitleg))\b)[^\x01]*|" +
+        @"\binfo(?:rmatie)?\b\s*:?\s*)(?=\x01)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LeadToAddress();
+
+    [GeneratedRegex(@"\x01\s*(?:voor|for|om|to|over|of|or|" + Verb + @")\b" + SentenceRest,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RestAfterLead();
+
+    [GeneratedRegex(
+        @"(?:(?:\b(?:op|via|on|at)\s+)?\x01\s*" + Verb + @"\b|" +
+        @"\x01\s*(?:voor|for)\s+(?:(?:meer|more|alle|uw|de)\s+)?" +
+        @"(?:info(?:rmatie|rmation)?|uitleg|details|voorwaarden|verbruik)\b)" + SentenceRest,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RestThatPoints();
 
     [GeneratedRegex(@"\b(?:kijk|zie)\s+voor\b.*?[.!?](?=\s|$)", RegexOptions.IgnoreCase)]
     private static partial Regex Pointer();
@@ -266,7 +315,8 @@ public static partial class BankWords
     [GeneratedRegex(@"(?<=\p{Ll})(?=(?:JAN|FEB|MRT|MAART|APR|MEI|JUNI?|JULI?|AUG|SEPT?|OKT|NOV|DEC)(?!\p{L}))")]
     private static partial Regex MonthAgainstWord();
 
-    [GeneratedRegex(@"(?:(?<![^\s,;.])(?:adres|periode|datum|betreft|omschrijving|t/m)(?![\p{L}\p{Nd}])[\s:.,;-]*)+$",
+    [GeneratedRegex(
+        @"(?<![^\s,;.\x02])(?<label>adres|periode|datum|betreft|omschrijving|t/m)(?![\p{L}\p{Nd}])[\s:.,;\x02-]*$",
         RegexOptions.IgnoreCase)]
     private static partial Regex EmptyLabel();
 
