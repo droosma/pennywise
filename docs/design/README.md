@@ -83,12 +83,13 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [s
 2. **Nothing is on a page once for every row** when it is the same for every row: no repeated link, label or button.
 3. **Whose comes first.** A personal line has the name of the person in a badge before it, and the group small behind it: `[Sam] Insurance  Motorcycle`. Never `Motorcycle · Sam`. A joint line has no badge.
 4. **Choosing a budget line:** what fits best, then `Joint`, each person and `Not in the budget` as tabs, then the groups with all their lines in sight. No list of groups with only a number behind it. The tab of the person who paid is open.
-5. **Long lists have headings** that help: the month, with the sums of that month.
-6. **Filters are chips** that show how many there are to do. One search field finds names, amounts and budget lines.
-7. **Many small answers are rows with the field at the right**, not a column of labels and wide fields. A field is as wide as its answer.
-8. **One change is one sentence:** `312,40 every month from January 2027`, `Save`. What is seldom needed, such as a correction or a stop, is closed below it.
-9. The menu with the name and `Sign out` is one row from 1100 pixels.
-10. **A page is judged with the full made-up household**, dark and light, at 1280 and 390 pixels: more than 50 budget lines, three budgets, a year of payments. A page that is only seen with three rows has not been seen.
+5. **Many of the same are answered at once.** Example: [many.html](many.html). The user ticks rows, by a click anywhere on the row, and a bar at the bottom puts them all on one line. Ticks are only of the user: the app never sets one.
+6. **Long lists have headings** that help: the month, with the sums of that month.
+7. **Filters are chips** that show how many there are to do. One search field finds names, amounts and budget lines.
+8. **Many small answers are rows with the field at the right**, not a column of labels and wide fields. A field is as wide as its answer.
+9. **One change is one sentence:** `312,40 every month from January 2027`, `Save`. What is seldom needed, such as a correction or a stop, is closed below it.
+10. The menu with the name and `Sign out` is one row from 1100 pixels.
+11. **A page is judged with the full made-up household**, dark and light, at 1280 and 390 pixels: more than 50 budget lines, three budgets, a year of payments. A page that is only seen with three rows has not been seen.
 
 ## Rules for messages
 
