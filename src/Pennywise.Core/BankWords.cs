@@ -171,29 +171,24 @@ public static partial class BankWords
         left = Removed(left, codes);
         left = Iban().Replace(left, " ");
         left = WithoutAddresses(left);
-        left = Pointer().Replace(left, " ");
         left = EmptyBrackets().Replace(left, " ");
         left = Tax().Replace(left, " ");
         left = PostalCode().Replace(left, " ");
         left = Labelled().Replace(left, " ");
         left = MonthAgainstWord().Replace(left, " ");
         var kept = string.Join(' ', left.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => !IsCode(word) && !IsScrambled(word) ? Quiet(word) : word.Any(char.IsDigit) ? Value : "")
+            .Select(word => !IsCode(word) && !IsScrambled(word) ? word : word.Any(char.IsDigit) ? Value : "")
             .Where(word => word.Length > 0));
-        var words = Spaced(WithoutEmptyLabels(kept).Replace(Value, " ")).Trim(Edges.ToCharArray());
+        var quiet = string.Join(' ', WithoutEmptyLabels(kept).Replace(Value, " ").Split(' ').Select(Quiet));
+        var words = Spaced(quiet).Trim(Edges.ToCharArray());
         return (words.Length > 0 ? char.ToUpperInvariant(words[0]) + words[1..] : "", due);
     }
 
-    private static string WithoutAddresses(string text) =>
-        string.Concat(SentenceEnd().Split(WebAddress().Replace(text, Mark)).Select(WithoutPointer)).Replace(Mark, " ");
-
-    private static string WithoutPointer(string sentence)
+    private static string WithoutAddresses(string text)
     {
-        if (!sentence.Contains(Mark, StringComparison.Ordinal))
-            return sentence;
-
-        var led = LeadToAddress().Replace(sentence, "", 1);
-        return led != sentence ? RestAfterLead().Replace(led, Mark) : RestThatPoints().Replace(sentence, Mark);
+        var marked = WebAddress().Replace(text, Mark);
+        marked = Pointer().Replace(marked, " ");
+        return LeadingPhrase().Replace(marked, " ").Replace(Mark, " ");
     }
 
     private static string WithoutEmptyLabels(string words)
@@ -283,34 +278,14 @@ public static partial class BankWords
     [GeneratedRegex(WebHost, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WebAddress();
 
-    [GeneratedRegex(@"(?<=[.!?])(?=\s)")]
-    private static partial Regex SentenceEnd();
-
-    private const string SentenceRest = @".*?(?=[.!?]*$)";
-
-    private const string Verb = @"(?:vindt|vind|leest|lees|kunt|kun|staat|staan|ziet)";
-
-    [GeneratedRegex(
-        @"(?:(?:^[^\x01]*\b(?:(?:vindt|vind|leest|kunt|kun)\s+(?:u|je)|staat|staan)\b|" +
-        @"\b(?:kijk|bekijk|zie|ga\s+naar|bezoek|visit|check|raadpleeg|(?:voor|for)\s+(?:meer|more)|" +
-        @"(?:meer|more)\s+(?:info(?:rmatie|rmation)?|uitleg))\b)[^\x01]*|" +
-        @"\binfo(?:rmatie)?\b\s*:?\s*)(?=\x01)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex LeadToAddress();
-
-    [GeneratedRegex(@"\x01\s*(?:voor|for|om|to|over|of|or|" + Verb + @")\b" + SentenceRest,
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex RestAfterLead();
-
-    [GeneratedRegex(
-        @"(?:(?:\b(?:op|via|on|at)\s+)?\x01\s*" + Verb + @"\b|" +
-        @"\x01\s*(?:voor|for)\s+(?:(?:meer|more|alle|uw|de)\s+)?" +
-        @"(?:info(?:rmatie|rmation)?|uitleg|details|voorwaarden|verbruik)\b)" + SentenceRest,
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex RestThatPoints();
-
-    [GeneratedRegex(@"\b(?:kijk|zie)\s+voor\b.*?[.!?](?=\s|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:kijk|zie)\s+voor\b.*?(?:\x01|[.!?](?=\s|$))", RegexOptions.IgnoreCase)]
     private static partial Regex Pointer();
+
+    [GeneratedRegex(
+        @"(?<![\p{L}\p{Nd}])(?:meer info(?:rmatie)?|more info(?:rmation)?|zie|see|kijk op|ga naar|lees meer op)" +
+        @"(?: (?:op|at|via)(?![\p{L}\p{Nd}]))?\s*:?\s*\x01",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LeadingPhrase();
 
     [GeneratedRegex(@"\(\s*\)")]
     private static partial Regex EmptyBrackets();
