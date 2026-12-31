@@ -62,12 +62,11 @@ var field = $"Rows[{line.Index}]";
 </div>
 </div>
 }
-@{ Difference(group.Total.Rounding(group.Lines.Select(line => line.Total).ToList()), "leaf"); }
 </details>
 }
 }
-@{ Difference(Model.Total.Rounding(Model.Owners.SelectMany(owner => owner.Groups).Select(group => group.Total).ToList()), ""); }
 </form>
+@await Html.PartialAsync("_RowSums", Model.Sums.ToList())
 }
 </div>
 
@@ -102,14 +101,6 @@ else
     void Sums(Monthly amounts)
     {
 <span class="n">@Dutch.Amount(amounts.Now)</span><span class="n">@Dutch.Amount(amounts.Then)</span><span class="n">@Dutch.Amount(amounts.Difference)</span>
-    }
-
-    void Difference(Monthly amounts, string level)
-    {
-        if (amounts != Monthly.Of(0m, 0m))
-        {
-<div class="r @level"><span class="name">Rounding difference</span>@{ Sums(amounts); }</div>
-        }
     }
 
     void Choice(ChoiceLine line, string field, CutKind kind, string label)

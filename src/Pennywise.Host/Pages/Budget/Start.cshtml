@@ -96,6 +96,7 @@ else
 </section>
 }
 </div>
+@await Html.PartialAsync("_RowSums", Model.Views.SelectMany(shown => RowSum.Of(shown.View.All)).ToList())
 <section>
 <h2>Income</h2>
 @if (Model.Result!.Incomes.Count == 0)

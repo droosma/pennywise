@@ -31,7 +31,7 @@ The rhythm says how often the amount comes: each N weeks, months or years. You t
 | Each N years | amount ÷ N |
 | Each N weeks | amount × 365.25 ÷ (7 × N) |
 
-The amount per month is the amount per year ÷ 12. Pennywise rounds only what it shows. When the rounded rows do not add up to the rounded total, a row `Rounding difference` shows the difference.
+The amount per month is the amount per year ÷ 12. Pennywise rounds only what it shows. Totals are exact. When the rounded rows do not add up to the shown total, one line below the table says `Rows are rounded to the cent, the total is exact.` A difference of more than one cent for each row is not rounding. The page then shows an error, and Pennywise writes it to the log.
 
 ## Change an amount in its row
 

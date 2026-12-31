@@ -24,10 +24,12 @@ public sealed record Monthly(decimal Now, decimal Then, decimal Difference)
         return Of(list.Sum(line => line.Now), list.Sum(line => line.Then));
     }
 
-    public Monthly Rounding(IReadOnlyList<Monthly> parts) => new(
+    public RowSum Sum(IReadOnlyList<Monthly> parts) => new(parts.Count,
+    [
         Cents(Now) - parts.Sum(part => Cents(part.Now)),
         Cents(Then) - parts.Sum(part => Cents(part.Then)),
-        Cents(Difference) - parts.Sum(part => Cents(part.Difference)));
+        Cents(Difference) - parts.Sum(part => Cents(part.Difference)),
+    ]);
 
     private static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 }
@@ -48,6 +50,9 @@ public sealed class LinesModel(ScenarioStore store, BudgetStore budget, SavedNot
     public DateOnly Month { get; private set; }
     public Monthly Total { get; private set; } = Monthly.Of(0m, 0m);
     public IReadOnlyList<ChoiceOwner> Owners { get; private set; } = [];
+    public IEnumerable<RowSum> Sums => Owners.SelectMany(owner => owner.Groups)
+        .Select(group => group.Total.Sum(group.Lines.Select(line => line.Total).ToList()))
+        .Append(Total.Sum(Owners.SelectMany(owner => owner.Groups).Select(group => group.Total).ToList()));
     public Dictionary<string, string> Errors { get; } = [];
     public HashSet<string> OpenGroups { get; } = [];
     public Notice? Notice { get; private set; }
