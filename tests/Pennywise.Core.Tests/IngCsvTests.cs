@@ -134,6 +134,50 @@ public sealed class IngCsvTests
     }
 
     [Theory]
+    [InlineData("Card sequence no.:")]
+    [InlineData("Card no:")]
+    public void Each_card_label_is_a_label_and_not_the_description(string label)
+    {
+        var payment = Only($"{label} 001 01/12/2026 12:00 Transaction: AB12C3 Term: XY1234 Value date: 01/12/2026",
+            "Bakkerij Voorbeeld", "", "BA");
+
+        Assert.Equal("", payment.Description);
+    }
+
+    [Fact]
+    public void A_move_to_savings_has_the_same_key_with_either_name_of_the_account() =>
+        Assert.Equal(Only("", "To Oranje spaarrekening A00000000", "").Reference,
+            Only("", "To Oranje savings account A00000000", "").Reference);
+
+    [Theory]
+    [InlineData(0, "01-12-2026", "“Date” is '01-12-2026', not a date as yyyymmdd.")]
+    [InlineData(2, "", "“Account” is empty.")]
+    [InlineData(5, "Out", "“Debit/credit” is 'Out', not “Debit”, “Credit”, “Af” or “Bij”.")]
+    [InlineData(6, "4.50", "“Amount (EUR)” is '4.50', not an amount as 1234,56.")]
+    [InlineData(9, "much", "“Resulting balance” is 'much', not an amount as 1234,56.")]
+    [InlineData(10, "a\";\"b", "12 fields instead of 11.")]
+    public void A_row_that_cannot_be_read_is_refused_with_its_line(int column, string value, string problem)
+    {
+        string[] fields = ["20261201", "Bakker", Own, Shop, "GT", "Debit", "4,50", "Online Banking", "", "95,50", ""];
+        fields[column] = value;
+
+        var read = Read(English, string.Join(';', fields.Select(field => $"\"{field}\"")));
+
+        Assert.Empty(read.Transactions);
+        Assert.Equal($"Line 2: {problem}", Assert.Single(read.Errors).Message);
+    }
+
+    [Fact]
+    public void A_bad_row_of_a_file_without_a_balance_saves_nothing()
+    {
+        var read = Read(English.Replace(";\"Resulting balance\";\"Tag\"", ""),
+            $"\"20261201\";\"Bakker\";\"{Own}\";\"{Shop}\";\"GT\";\"Debit\";\"4.50\";\"Online Banking\";\"\"");
+
+        Assert.Empty(read.Transactions);
+        Assert.Equal(2, Assert.Single(read.Errors).Row);
+    }
+
+    [Theory]
     [InlineData("Supermarkt Voorbeeld 12 UTRECHT NLD", "Supermarkt Voorbeeld 12")]
     [InlineData("Bakkerij Voorbeeld ARNHEM", "Bakkerij Voorbeeld")]
     [InlineData("Supermarkt Voorbeeld DEN HAAG NLD", "Supermarkt Voorbeeld")]
