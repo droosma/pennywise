@@ -95,6 +95,39 @@ public sealed class BudgetPotTests : IDisposable
     }
 
     [Fact]
+    public async Task A_form_that_is_behind_on_the_filtered_page_shows_its_row_and_says_that_nothing_is_saved()
+    {
+        var browser = await SignedIn();
+        var birthday = Add("Birthday of Bo", LineKind.Bill, 75m, Rhythm.Yearly);
+        Add("Insurance", LineKind.Bill, 600m, Rhythm.Yearly);
+        await Choose(browser, birthday, "4");
+
+        var page = await Read(await TemporaryHost.Submit(browser, "/budget", "/budget?van=joint&without=month&handler=Pot",
+            ("Line", $"{birthday}"), ("PotSeen", "0"), ("Month", "5")));
+
+        Assert.Contains($"id=\"regel-{birthday}\"", page);
+        Assert.Contains("was changed while you were busy. Nothing is saved.", page);
+        Assert.Equal(4, Balances.DueMonths()[birthday]);
+    }
+
+    [Fact]
+    public async Task A_new_line_says_that_its_month_is_not_saved_when_the_months_changed_meanwhile()
+    {
+        var browser = await SignedIn();
+        Budget.Written += () => Balances.Save(
+            new PotSettings(300m, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?>()), Balances.Revision);
+
+        var added = await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel",
+            ("Seen", "0"), ("Name", "Birthday of Bo"), ("Group", "Gifts"), ("Owner", "joint"), ("Kind", "Bill"), ("Amount", "75"),
+            ("Every", "1"), ("Unit", "years"), ("From", "2027-01-01"), ("Month", "4"));
+        var shown = await Page(browser, added.Headers.Location!.ToString());
+
+        Assert.Contains("The month is not saved", shown);
+        Assert.Single(Budget.Lines());
+        Assert.Empty(Balances.DueMonths());
+    }
+
+    [Fact]
     public async Task A_reserve_is_changed_in_its_row_and_Undo_brings_the_old_amount_back()
     {
         var browser = await SignedIn();
@@ -128,8 +161,9 @@ public sealed class BudgetPotTests : IDisposable
         Assert.Equal(100m, Balances.ReserveStarts()[reserve].Amount);
         Assert.Equal(480m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
 
-        await Undo(browser, shown);
+        var undone = await Page(browser, (await PostUndo(browser, shown)).Headers.Location!.ToString());
 
+        Assert.Contains("The next Undo brings back only the amount", undone);
         Assert.Empty(Balances.ReserveStarts());
         Assert.Equal(420m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
     }
@@ -446,8 +480,9 @@ public sealed class BudgetPotTests : IDisposable
         Assert.Equal(6, Balances.DueMonths()[bill]);
         Assert.Equal(660m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
 
-        await Undo(browser, shown);
+        var undone = await Page(browser, (await PostUndo(browser, shown)).Headers.Location!.ToString());
 
+        Assert.Contains("The next Undo brings back only the amounts, not the months.", undone);
         Assert.Empty(Balances.DueMonths());
         Assert.Equal(600m, Budget.Lines().Single().On(new DateOnly(2027, 2, 1))!.Amount);
     }

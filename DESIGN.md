@@ -72,9 +72,11 @@ The same view is used later for the other pots.
 
 **Decided.** For each `bill` that does not come every month:
 
-A month that the user typed goes before the month of the last payment (2026-12-31). The last payment then pays the month of the bill that is nearest to it, the earlier one when two are as near. The float counts from one period before the next month of the bill. A bill that does not come in the same month each time, such as every 5 or every 18 months, counts from its last payment; the typed month counts only while no payment is known.
+    float = amount × months started in this period ÷ months between payments, at most the amount
 
-    float = amount × months started since the last payment ÷ months between payments, at most the amount
+The period starts at the last payment.
+
+A month that the user typed goes before the month of the last payment (2026-12-31). The last payment then pays the month of the bill that is nearest to it, the earlier one when two are as near. The float counts from one period before the next month of the bill. A bill that does not come in the same month each time, such as every 5 or every 18 months, counts from its last payment; the typed month counts only while no payment is known.
 
 A bill with a rhythm in weeks counts with one full amount, because monthly deposits do not keep step with it. When more than one payment is still due this month, each of them counts (2026-12-31): what must stay is always enough for this month, and never says something else than the forecast. For the others a started month counts as a whole month. Deposits come once a month, so counting only full months ends one deposit short. A bill without a known payment counts in full until a payment or a due month is known. A bill that should have come but did not also counts in full, and is shown as expected.
 

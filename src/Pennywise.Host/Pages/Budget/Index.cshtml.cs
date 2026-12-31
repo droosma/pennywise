@@ -41,7 +41,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     public HashSet<string> OpenGroups { get; } = [];
     public IReadOnlySet<long> Calculated { get; private set; } = new HashSet<long>();
     public IReadOnlySet<long> Waiting { get; private set; } = new HashSet<long>();
-    public bool Filtered => _without && Waiting.Count > 0;
+    public bool Filtered => _without && Waiting.Count > 0 && (_opened is null || Waiting.Contains(_opened.Id));
 
     public void OnGet(string? datum, string? van, string? melding, string? fout, long? regel, string? bedrag,
         string? vanaf, string[] open, string? without, string? field)
@@ -244,7 +244,10 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         if (potChange is not null)
         {
             if (PotFields.TryRevert(balances, potChange))
+            {
                 potUndos.Remove(pot!);
+                kept = "The next Undo brings back only the amount, not the month or the set aside amount.";
+            }
             else
                 kept = "The month and the set aside amount were changed meanwhile and are not undone.";
         }

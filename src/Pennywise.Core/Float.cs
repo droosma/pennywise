@@ -24,6 +24,7 @@ public static class Float
             (null, { } month) when months > 0 => (NextInMonth(month, months, today), FloatBasis.DueMonth),
             _ => ((DateOnly?)null, FloatBasis.NothingKnown),
         };
+        var byMonth = basis == FloatBasis.DueMonth;
         if ((basis == FloatBasis.SinceLastPayment && today > next)
             || (basis == FloatBasis.DueMonth && today >= next!.Value.AddMonths(1)))
         {
@@ -31,7 +32,7 @@ public static class Float
         }
 
         var onNext = line.On(next ?? today);
-        var amount = basis == FloatBasis.DueMonth ? HighestInMonth(line, next!.Value) : onNext?.Amount ?? 0m;
+        var amount = byMonth ? HighestInMonth(line, next!.Value) : onNext?.Amount ?? 0m;
         var monthly = months == 1 && onNext is not { Rhythm.Months: not 1 };
         var since = basis == FloatBasis.DueMonth ? next!.Value.AddMonths(-months) : lastPaid;
         var mustStay = monthly ? 0m
@@ -45,19 +46,18 @@ public static class Float
 
     public static int? OtherMonth(int typed, int monthsBetween, IEnumerable<DateOnly> paid)
     {
-        if (monthsBetween <= 1)
+        if (monthsBetween != 12)
         {
             return null;
         }
 
-        var cycle = (int)System.Numerics.BigInteger.GreatestCommonDivisor(monthsBetween, 12);
         var years = paid.GroupBy(date => date.Year)
             .OrderByDescending(year => year.Key)
             .Take(2)
             .Select(year => year.Max())
             .ToList();
         return years is [var latest, var before] && latest.Year - before.Year == 1
-            && latest.Month % cycle == before.Month % cycle && latest.Month % cycle != typed % cycle
+            && latest.Month == before.Month && latest.Month != typed
                 ? latest.Month
                 : null;
     }

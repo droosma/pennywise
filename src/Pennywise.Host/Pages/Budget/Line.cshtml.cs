@@ -345,13 +345,22 @@ public sealed class LineModel(
         if (Errors.Count > 0)
             return Page();
 
+        var potSeen = balances.Revision;
         var id = store.AddLine(new NewLine(owner, group, name, part, kind, version, Form.ThroughJoint), UserId,
             Clean(Form.Note), Form.Seen);
-        if (month is not null)
-            balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?> { [id] = month }),
-                balances.Revision);
+        var missed = "";
+        try
+        {
+            if (month is not null)
+                balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?> { [id] = month }),
+                    potSeen);
+        }
+        catch (ChangedMeanwhileException)
+        {
+            missed = "The month is not saved: a month or a set aside amount was changed meanwhile. Choose it in the row.";
+        }
 
-        return Added(id, version);
+        return Added(id, version, missed);
     }
 
     private bool SentBefore(BudgetLine taken, NewLine line) =>
@@ -404,7 +413,7 @@ public sealed class LineModel(
         return renamed ? Renamed(line, group, name, part, marked ? Mark(through) : "") : Marked(line, through);
     }
 
-    private RedirectResult Added(long id, AmountVersion version)
+    private RedirectResult Added(long id, AmountVersion version, string missed)
     {
         var lines = store.Lines();
         var line = lines.Single(other => other.Id == id);
@@ -412,7 +421,10 @@ public sealed class LineModel(
         var notice = new ChangeNotice(
             $"Added: {Named(line.Name, line.Part)}", null, AmountText.Of(version), $"{From(from, null)}, until you stop it",
             Total(line.Owner, lines.Where(other => other.Id != id).ToList(), lines, from),
-            ChangeNotice.See(line.Owner, from), OtherReading(id, version.Amount, from));
+            ChangeNotice.See(line.Owner, from), OtherReading(id, version.Amount, from))
+        {
+            Also = missed,
+        };
         if (Form.Back is null)
             return Redirected(id, notice);
 

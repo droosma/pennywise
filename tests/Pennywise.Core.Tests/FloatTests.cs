@@ -328,6 +328,17 @@ public class FloatTests
         Assert.Equal(basis, result.Basis);
     }
 
+    [Fact]
+    public void A_late_bill_with_a_typed_month_keeps_the_highest_amount_of_that_month()
+    {
+        var line = Bill(600, Rhythm.Yearly);
+        line = line with { Versions = [.. line.Versions, new AmountVersion(660, Rhythm.Yearly, new DateOnly(2027, 5, 15))] };
+
+        var result = Float.For(line, new DateOnly(2026, 3, 15), 5, new DateOnly(2027, 6, 1));
+
+        Assert.Equal((FloatBasis.Overdue, 660m), (result.Basis, result.MustStay));
+    }
+
     [Theory]
     [InlineData(12, 5, "2025-03-01,2026-03-04", 3)]
     [InlineData(12, 5, "2026-03-04", null)]
@@ -335,7 +346,8 @@ public class FloatTests
     [InlineData(12, 5, "2025-03-01,2026-04-04", null)]
     [InlineData(12, 3, "2025-03-01,2026-03-04", null)]
     [InlineData(3, 2, "2025-11-01,2026-02-01", null)]
-    [InlineData(3, 1, "2025-11-01,2026-02-01", 2)]
+    [InlineData(3, 1, "2025-11-01,2026-02-01", null)]
+    [InlineData(18, 1, "2025-01-10,2026-07-10", null)]
     [InlineData(1, 1, "2025-03-01,2026-03-04", null)]
     public void Another_month_is_offered_after_two_years_in_a_row(int months, int typed, string paid, int? offered)
     {

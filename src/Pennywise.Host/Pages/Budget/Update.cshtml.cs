@@ -161,7 +161,10 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
         if (potChange is not null)
         {
             if (PotFields.TryRevert(balances, potChange))
+            {
                 potUndos.Remove(pot!);
+                also = "The next Undo brings back only the amounts, not the months.";
+            }
             else
                 also = "The amounts are undone. The months are not: a month or a set aside amount was changed meanwhile.";
         }
