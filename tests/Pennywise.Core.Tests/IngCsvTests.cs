@@ -112,6 +112,28 @@ public sealed class IngCsvTests
     }
 
     [Theory]
+    [InlineData("Creditor ID: NL00ZZZ000000000000 Recurrent SEPA direct debit Value date: 01/12/2026")]
+    [InlineData("Incassant ID: NL00ZZZ000000000000 Doorlopende incasso Valutadatum: 01-12-2026")]
+    public void Text_after_an_ID_is_not_a_part_of_the_ID(string after)
+    {
+        var payment = Only($"Description: Termijn IBAN: {Shop} Algemeen Mandate ID: M-001 Doorlopend {after}", counter: "");
+
+        Assert.Equal((Shop, "M-001", "NL00ZZZ000000000000"), (payment.CounterAccount, payment.Mandate, payment.CreditorId));
+        Assert.Equal(Only($"Description: Termijn IBAN: {Shop} Mandate ID: M-001 Creditor ID: NL00ZZZ000000000000", counter: "").Reference,
+            payment.Reference);
+    }
+
+    [Fact]
+    public void The_column_names_are_read_in_any_case()
+    {
+        var read = Read(Dutch.Replace("Mutatiesoort", "MutatieSoort").Replace("Af Bij", "AF BIJ"),
+            Row("20261201", "Bakker", "4,50", "91,00", side: "Af"));
+
+        Assert.Empty(read.Errors);
+        Assert.Equal(-4.5m, Assert.Single(read.Transactions).Amount);
+    }
+
+    [Theory]
     [InlineData("Supermarkt Voorbeeld 12 UTRECHT NLD", "Supermarkt Voorbeeld 12")]
     [InlineData("Bakkerij Voorbeeld ARNHEM", "Bakkerij Voorbeeld")]
     [InlineData("Supermarkt Voorbeeld DEN HAAG NLD", "Supermarkt Voorbeeld")]

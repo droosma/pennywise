@@ -89,6 +89,37 @@ public sealed class IngImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_day_that_goes_back_to_an_earlier_balance_counts_the_last_one()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Own, "Own", AccountKind.Personal, "joint");
+        var refunded = File(
+            Row("20260630", "4,50", "95,50", "Credit"), Row("20260630", "4,50", "91,00"), Row("20260630", "4,50", "95,50"));
+
+        await Upload(browser, File(Row("20260630", "4,50", "95,50")));
+        await Upload(browser, June);
+        await Upload(browser, refunded);
+        await Upload(browser, June);
+        await Upload(browser, refunded);
+
+        var balances = Balances.All(Store.Accounts().Single().Id);
+        Assert.Equal([95.5m, 91m, 95.5m], balances.Select(balance => balance.Amount));
+    }
+
+    [Fact]
+    public async Task A_removed_balance_of_a_statement_does_not_come_back()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Own, "Own", AccountKind.Personal, "joint");
+
+        await Upload(browser, June);
+        Balances.Remove([Assert.Single(Balances.Typed()).Id], "aad:test:sam");
+        await Upload(browser, June);
+
+        Assert.Empty(Balances.All(Store.Accounts().Single().Id));
+    }
+
+    [Fact]
     public async Task A_balance_that_does_not_follow_saves_nothing()
     {
         var browser = await SignedIn();
@@ -131,6 +162,27 @@ public sealed class IngImportTests : IDisposable
         Assert.Equal(came.Select(payment => payment.Id).Order(), found.Select(deposit => deposit.Payment.Id).Order());
         Assert.All(found, deposit => Assert.Equal(person, deposit.Person));
         Assert.Contains("Monthly deposit", await browser.GetStringAsync("/transacties/samen"));
+    }
+
+    [Fact]
+    public async Task A_question_about_money_from_the_own_account_is_answered_as_a_deposit()
+    {
+        const string questions = "/transacties/vragen";
+        const string person = "Sam";
+        var browser = await SignedIn();
+        _host.Services.GetRequiredService<BudgetStore>().AddIncome(new Income(person, 2000, null), "aad:test:sam");
+        Store.AddAccount(Joint, "Joint", AccountKind.Joint, "joint");
+        Store.AddAccount(Own, "Own", AccountKind.Personal, person);
+        await TemporaryHost.UploadFiles(browser, Page,
+            [("knab.csv", $"{Knab}\n{Joint};01-12-2026;EUR;Bijschrijvingen;600,00;{Own};Sam;Overboeking;Deposit;;;K1")]);
+        var id = Assert.Single(Store.Unplaced()).Id;
+
+        Assert.Contains($"deposit:{person}", await browser.GetStringAsync($"{questions}?vraag={id}"));
+        await TemporaryHost.Submit(browser, questions, questions, ("ids", $"{id}"), ("Other", $"deposit:{person}"));
+
+        Assert.Empty(Store.Unplaced());
+        Assert.Equal(person, Assert.Single(Assert.Single(Store.Payments()).Parts).DepositPerson);
+        Assert.Empty(Store.PersonAccounts());
     }
 
     private static async Task<string> Upload(HttpClient browser, string file) =>
