@@ -25,6 +25,7 @@ public static partial class Settlements
         var household = Household(own);
         var numbers = own.ToDictionary(account => Account.Normalize(account.Number), account => account.Id);
         var candidates = LookedAt(open);
+        var ownSides = candidates.ToDictionary(row => row.Id, OwnAccount);
         var taken = new HashSet<long>();
         var found = new List<Together>();
 
@@ -86,16 +87,15 @@ public static partial class Settlements
 
         (PaidWith With, long? AccountId) SourceOf(StoredTransaction incoming, IReadOnlyList<StoredTransaction> outgoing)
         {
-            if (OwnAccount(incoming) is { } from)
+            if (ownSides[incoming.Id] is { } from)
                 return (from == billsAccount ? PaidWith.FromBills : PaidWith.FromPot, from);
 
-            var later = outgoing.Where(row => row.Transaction.Date >= incoming.Transaction.Date).ToList();
-            var onTo = later.Select(OwnAccount).Distinct().ToList();
-            if (later.Count == outgoing.Count && later.All(row => OwnAccount(row) is not null
-                    || HouseholdName(row.Transaction.CounterName, household) is not null))
-                return (PaidWith.PassedOn, onTo.Count == 1 ? onTo[0] : null);
+            if (outgoing.Any(row => row.Transaction.Date < incoming.Transaction.Date
+                    || (ownSides[row.Id] is null && HouseholdName(row.Transaction.CounterName, household) is null)))
+                return (PaidWith.PaidBack, null);
 
-            return (PaidWith.PaidBack, null);
+            var onTo = outgoing.Select(row => ownSides[row.Id]).Distinct().ToList();
+            return (PaidWith.PassedOn, onTo.Count == 1 ? onTo[0] : null);
         }
 
         long? OwnAccount(StoredTransaction row) =>
@@ -189,9 +189,10 @@ public static partial class Settlements
     private static IEnumerable<(StoredTransaction Payment, IReadOnlyList<StoredTransaction> Others)> Groups(
         List<StoredTransaction> payments, int count)
     {
-        var moneyIn = payments.Where(payment => payment.Transaction.Amount > 0).ToList();
-        var moneyOut = payments.Where(payment => payment.Transaction.Amount < 0).ToList();
-        var singles = count == 1 ? moneyOut : payments;
+        var bySize = payments.OrderBy(payment => Math.Abs(payment.Transaction.Amount)).ToList();
+        var moneyIn = bySize.Where(payment => payment.Transaction.Amount > 0).ToList();
+        var moneyOut = bySize.Where(payment => payment.Transaction.Amount < 0).ToList();
+        var singles = count == 1 ? payments.Where(payment => payment.Transaction.Amount < 0) : payments;
 
         foreach (var payment in singles)
         {
@@ -199,7 +200,6 @@ public static partial class Settlements
             var tolerance = Tolerance(amount + 5m);
             var opposite = (payment.Transaction.Amount < 0 ? moneyIn : moneyOut)
                 .Where(other => Days(payment, other) <= MostDays)
-                .OrderBy(other => Math.Abs(other.Transaction.Amount))
                 .ToList();
             var amounts = opposite.Select(other => Math.Abs(other.Transaction.Amount)).ToArray();
 
