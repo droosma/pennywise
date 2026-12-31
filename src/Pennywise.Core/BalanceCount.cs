@@ -38,7 +38,7 @@ public sealed record AccountHistory(IReadOnlyList<Movement> Payments, IReadOnlyL
 
 public enum StatementCover { Whole, Part, None }
 
-public sealed record Coverage(StatementCover Cover, Period? Stated, IReadOnlyList<Period> Gaps);
+public sealed record Coverage(StatementCover Cover, Period? Stated, IReadOnlyList<Period> Gaps, bool Short = false);
 
 public sealed record CountedBalance(
     decimal Amount, Balance From, Coverage Coverage, IReadOnlyList<Movement> Payments, IReadOnlyList<Movement> Transfers)
@@ -99,14 +99,14 @@ public static class BalanceCount
         var gaps = ImportGap.Among(null, history.Files)
             .Where(gap => gap.First < through && gap.Last > first)
             .ToList();
-        var whole = gaps.Count == 0
-            && stated.First.DayNumber - first.DayNumber <= ImportGap.QuietDays
-            && through.DayNumber - stated.Last.DayNumber <= ImportGap.QuietDays;
+        var falls = stated.First.DayNumber - first.DayNumber > ImportGap.QuietDays
+            || through.DayNumber - stated.Last.DayNumber > ImportGap.QuietDays;
+        var whole = gaps.Count == 0 && !falls;
         var cover = whole ? StatementCover.Whole
             : stated.Last < first || stated.First > through ? StatementCover.None
             : StatementCover.Part;
 
-        return new Coverage(cover, stated, gaps);
+        return new Coverage(cover, stated, gaps, falls);
     }
 
     public static IReadOnlyList<BalanceCheck> Checks(IReadOnlyList<Balance> typed, AccountHistory history)

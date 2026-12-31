@@ -104,7 +104,7 @@ public sealed class BalancePageTests : IDisposable
         var page = await Get(browser, Page);
 
         Assert.Contains("<p>Counted from the balance of 1 July 2026 and 1 payment of the statement.</p>", page);
-        Assert.Contains("<p>1 January is counted from the balance of 31 December 2025. No payment is counted with it.</p>", page);
+        Assert.Contains("<p>€ 1.000,00 on 1 January is counted from the balance of 31 December 2025. No payment is counted with it.</p>", page);
     }
 
     [Fact]
@@ -118,7 +118,9 @@ public sealed class BalancePageTests : IDisposable
 
         var page = await Get(browser, Page);
 
-        Assert.Contains("<p>The statement has no payments from 5 January 2026 to 28 December 2026.</p>", page);
+        Assert.Contains("<p>The statement has no payments from 5 January 2026 to 28 December 2026. In that time Pennywise " +
+            "counts the transfers that the other statements show, so interest and other payments are not in it.</p>", page);
+        Assert.DoesNotContain("does not cover the whole period", page);
         Assert.Contains("<p>There is no statement of this account for this period.", page);
     }
 
@@ -133,6 +135,25 @@ public sealed class BalancePageTests : IDisposable
         var page = await Get(browser, Page);
 
         Assert.DoesNotContain("The statement has no payments", page);
+    }
+
+    [Fact]
+    public async Task A_quiet_account_in_a_file_with_several_accounts_is_covered_to_the_end_of_the_file()
+    {
+        var browser = await SignedIn();
+        Transactions.Import(
+            [
+                Row(Joint, new(2026, 1, 2), 10m), Row(Joint, new(2026, 12, 28), 10m),
+                Row("1000001", new(2026, 12, 1), 5m),
+            ],
+            "knab.csv", User);
+        Balances.Add(new Balance(_savings, new(2026, 11, 1), 500, User));
+
+        var page = await Get(browser, Page);
+        var start = await Get(browser, "/");
+
+        Assert.DoesNotContain("does not cover the whole period", page + start);
+        Assert.DoesNotContain("The statement has no payments", page + start);
     }
 
     [Fact]
@@ -204,10 +225,10 @@ public sealed class BalancePageTests : IDisposable
             ($"amounts[{_savings}]", savings), ($"amounts[{_food}]", food));
 
     private void Import(params (DateOnly Date, decimal Amount)[] rows) => Transactions.Import(
-        rows.Select(row => new BankTransaction(
-            Joint, $"ref-{row.Date:yyyyMMdd}", row.Date, row.Amount, "NL00TEST0000000001", "Sample shop", "Card", "Sample", null, null))
-            .ToList(),
-        "knab.csv", User);
+        rows.Select(row => Row(Joint, row.Date, row.Amount)).ToList(), "knab.csv", User);
+
+    private static BankTransaction Row(string account, DateOnly date, decimal amount) => new(
+        account, $"ref-{date:yyyyMMdd}", date, amount, "NL00TEST0000000001", "Sample shop", "Card", "Sample", null, null);
 
     private static async Task<string> Get(HttpClient browser, string path) =>
         WebUtility.HtmlDecode(await browser.GetStringAsync(path));
