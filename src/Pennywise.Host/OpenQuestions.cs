@@ -51,7 +51,11 @@ public sealed class OpenQuestions(
             .ToList();
     }
 
-    public IReadOnlyList<Payment> Examples() => proposed.Sendable(transactions.Payments());
+    public IReadOnlyList<Payment> Examples()
+    {
+        var quiet = WithoutModel();
+        return proposed.Sendable(transactions.Payments().Where(payment => !quiet.Contains(payment.AccountId)).ToList());
+    }
 
     public int Count() => Questions().Count + Held().Count + Bills.Differences(transactions.Payments()).Count;
 

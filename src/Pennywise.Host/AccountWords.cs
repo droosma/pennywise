@@ -31,6 +31,19 @@ public static class AccountWords
         return text;
     }
 
+    public static string OnlySaving(string account, string? linesBefore, int openAgain)
+    {
+        if (linesBefore is null)
+            return "Nothing changes in the budget.";
+
+        var text = $"Its transfers no longer count on {linesBefore}.";
+        if (openAgain > 0)
+            text += $" {Pages.Transactions.OwnAccountsModel.Count(openAgain, "payment")} of {account} " +
+                (openAgain == 1 ? "is open again." : "are open again.");
+
+        return text;
+    }
+
     public static string? OwnStatement(string account, DateOnly? from) => from is { } date
         ? $"{account} has its own statement from {Dutch.Date(date)}. From that day the payments in it count, " +
             "and its transfers are ordinary transfers again."

@@ -74,19 +74,27 @@ public static class AccountPurposes
             if (account is null || chosen.Count == 0 || !CanHaveOne(account, billsAccount))
                 continue;
 
+            var saving = chosen.Where(line => line.Kind == LineKind.Saving).Select(line => (long?)line.Id).ToHashSet();
+            var unused = new Dictionary<long, decimal>();
             foreach (var transfer in Counting(payments, accounts, account.Id))
             {
-                var paidFor = linked
-                    .Where(link => link.TransferId == transfer.Id)
-                    .SelectMany(link => byId[link.PaymentId].Parts)
-                    .Select(part => part.LineId)
-                    .ToHashSet();
+                var used = 0m;
+                foreach (var id in linked.Where(link => link.TransferId == transfer.Id).Select(link => link.PaymentId).Distinct())
+                {
+                    var open = unused.TryGetValue(id, out var rest)
+                        ? rest
+                        : -byId[id].Parts.Where(part => saving.Contains(part.LineId)).Sum(part => part.Amount);
+                    var taken = Math.Clamp(open, 0m, Math.Max(0m, transfer.Transaction.Amount - used));
+                    unused[id] = open - taken;
+                    used += taken;
+                }
+
                 var current = changed.GetValueOrDefault(transfer.Id, transfer);
                 changed[transfer.Id] = current with
                 {
                     Parts = current.Parts
                         .SelectMany(part => part.OtherAccountId == account.Id && part.LineId is null
-                            ? OnLines(part, chosen, transfer.Transaction.Date, paidFor)
+                            ? OnLines(part, chosen, transfer.Transaction.Date, used)
                             : [part])
                         .ToList(),
                 };
@@ -97,17 +105,14 @@ public static class AccountPurposes
     }
 
     private static IEnumerable<PlacedPart> OnLines(
-        PlacedPart transfer, List<BudgetLine> chosen, DateOnly date, HashSet<long?> paidFor)
+        PlacedPart transfer, List<BudgetLine> chosen, DateOnly date, decimal used)
     {
+        var amount = transfer.Amount - Math.Min(used, Math.Max(0m, transfer.Amount));
+        if (amount == 0m)
+            return [transfer];
+
         var running = chosen.Where(line => !(date >= line.StoppedFrom)).ToList();
-        var shares = Split.ByBudget(transfer.Amount, running.Count > 0 ? running : chosen, date);
-        var used = chosen.Where(line => line.Kind == LineKind.Saving && paidFor.Contains(line.Id))
-            .Select(line => line.Id)
-            .ToHashSet();
-        var counted = shares
-            .Where(share => !(share.Amount > 0 && used.Contains(share.LineId)))
-            .Select(share => transfer with { LineId = share.LineId, Amount = share.Amount })
-            .ToList();
-        return counted.Count > 0 ? counted : [transfer];
+        return Split.ByBudget(amount, running.Count > 0 ? running : chosen, date)
+            .Select(share => transfer with { LineId = share.LineId, Amount = share.Amount });
     }
 }
