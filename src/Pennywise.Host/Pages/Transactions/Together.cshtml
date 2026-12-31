@@ -1,0 +1,111 @@
+@page "/transacties/samen"
+@using Pennywise.Core
+@using Pennywise.Host
+@model Pennywise.Host.Pages.Transactions.TogetherModel
+@{
+    ViewData["Title"] = "What belongs together";
+    ViewData["OwnHead"] = true;
+    var list = Model.List;
+}
+<div class="sheet">
+<div class="head"><div><h1>What belongs together</h1>
+@if (list.ToSettle.Count > 0)
+{
+<p class="muted">Remove the tick where it is wrong. Those come back as a question.</p>
+}
+</div></div>
+@if (Model.Message is { } message)
+{
+<section class="card" role="alert">
+<p><strong>@message</strong></p>
+</section>
+}
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Saved is { } saved)
+{
+<section class="saved" id="saved" role="status">
+<div>
+@foreach (var line in saved.Lines)
+{
+<p>@line</p>
+}
+<form class="links" method="post" asp-page-handler="Undo">
+<input type="hidden" name="key" value="@Model.SavedKey">
+<a href="/transacties/vragen">Go to the questions</a>
+<button class="linkbutton">Undo</button>
+</form>
+</div>
+</section>
+}
+@if (list.ToSettle.Count == 0)
+{
+<section class="card">
+<p>There is nothing to put together. <a href="/transacties/vragen">Go to the questions</a></p>
+</section>
+}
+else
+{
+<form id="together" method="post">
+<table class="pick together"><thead><tr><th><span aria-hidden="true">Right</span></th><th>Payments</th><th class="n">It means</th></tr></thead><tbody>
+@foreach (var together in list.ToSettle)
+{
+    var key = Settlements.Key(together);
+    var sentence = Model.Words.Sentence(together);
+<tr>
+<td><input type="hidden" name="shown" value="@key"><input type="checkbox" name="ticked" value="@key" checked="@Model.Ticked(together)" aria-label="@sentence belongs together"></td>
+<td>@sentence
+@if (Model.Words.Difference(together) is { } difference)
+{
+<small>@difference</small>
+}
+@{ Behind(together); }
+</td>
+<td class="n">@Model.Words.Meaning(together)</td>
+</tr>
+}
+</tbody></table>
+</form>
+}
+@if (list.Bills.Count > 0)
+{
+<section class="bills">
+<h2>From the bills account</h2>
+<p class="muted">These are ordinary bills. The transfer is placed, and the bill still gets its budget line.</p>
+<table class="pick paid"><thead><tr><th>Payments</th><th class="n">It means</th></tr></thead><tbody>
+@foreach (var together in list.Bills)
+{
+<tr>
+<td class="what">@Model.Words.Sentence(together)
+@{ Behind(together); }
+</td>
+<td class="n amount">@Model.Words.Meaning(together)</td>
+</tr>
+}
+</tbody></table>
+</section>
+}
+</div>
+
+@section Savebar {
+@if (Model.List.ToSettle.Count > 0)
+{
+var payments = Model.List.ToSettle.Sum(together => together.Others.Count + 1);
+<div class="savebar"><div class="wrap"><p><strong>@Pennywise.Host.Pages.Transactions.TogetherModel.Groups(Model.List.ToSettle.Count), @Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments).</strong> <span class="muted">You can undo this.</span></p><button form="together">These belong together</button></div></div>
+}
+}
+
+@{
+    void Behind(Together together)
+    {
+        var payments = TogetherWords.Payments(together);
+<details class="behind">
+<summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(payments.Count)</summary>
+<ul>
+@foreach (var payment in payments)
+{
+    <li>@Dutch.Date(payment.Transaction.Date) · <span class="n">@Dutch.Euro(payment.Transaction.Amount)</span> @Model.Words.Who(payment) @payment.Transaction.Description</li>
+}
+</ul>
+</details>
+    }
+}

@@ -1,0 +1,24 @@
+@using Pennywise.Host
+@model IReadOnlyList<Pennywise.Host.Pages.ToCome>
+@if (Model.Count > 0)
+{
+<section class="side to-come">
+<h2>Still to come back</h2>
+<dl>
+@foreach (var item in Model)
+{
+<dt><a href="/transacties/anders/@item.PaymentId">@item.What</a><br><span class="muted"><bdi>@item.For</bdi> · since @Dutch.Date(item.Since)</span>
+<details class="behind">
+<summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(item.Behind.Count)</summary>
+<ul>
+@foreach (var payment in item.Behind)
+{
+<li>@Dutch.Date(payment.Date) · <span class="n">@Dutch.Euro(payment.Amount)</span> @PlacementWords.Who(payment)</li>
+}
+</ul>
+</details></dt>
+<dd class="n">@Dutch.Amount(item.Open)</dd>
+}
+</dl>
+</section>
+}

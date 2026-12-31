@@ -207,3 +207,10 @@ input.n { font-weight: 650; }
   .savebar button { flex: 1 0 auto; }
   .saved .effect { text-align: left; }
 }
+
+/* What belongs together */
+.together td.n { font-weight: 650; }
+.bills { margin-top: 32px; }
+@media (max-width: 44rem) {
+  .together td.n { text-align: left; }
+}

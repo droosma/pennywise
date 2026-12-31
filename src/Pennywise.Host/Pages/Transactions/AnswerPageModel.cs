@@ -8,8 +8,10 @@ public sealed class Answer
 {
     public const string Transfer = "transfer";
     public const string Else = "else";
+    public const string PaidFor = "for";
+    public const string PaidBack = "Paid back to us";
 
-    public static readonly IReadOnlyList<string> Reasons = ["Holiday or day out", "One-time purchase", "Paid back to us"];
+    public static readonly IReadOnlyList<string> Reasons = ["Holiday or day out", "One-time purchase", PaidBack];
 
     public List<long> Lines { get; set; } = [];
 
@@ -24,6 +26,12 @@ public sealed class Answer
     public string? Reason { get; set; }
 
     public bool Always { get; set; }
+
+    public string? Person { get; set; }
+
+    public string? PersonName { get; set; }
+
+    public string? Back { get; set; }
 
     public void Outside(string reason)
     {
@@ -41,6 +49,8 @@ public enum Field
     Account,
     Reason,
     Split,
+    Person,
+    Back,
 }
 
 public sealed record Problem(Field Field, string Message, string Todo);
@@ -53,6 +63,10 @@ public sealed record Card(Question Question, Answer Answer, Problem? Problem, IR
 
     public string? Wrong(Field field) => Problem?.Field == field ? Problem.Message : null;
 }
+
+public sealed record BackChoice(string Value, string Text);
+
+public sealed record Offer(IReadOnlyList<string> Persons, IReadOnlyList<BackChoice> Back);
 
 public abstract class AnswerPageModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer) : PageModel
@@ -70,6 +84,8 @@ public abstract class AnswerPageModel(
     public virtual string SaveLabel => "Save";
 
     public virtual Proposal? Thought(Question question) => null;
+
+    public virtual Offer? OfferFor(Question question) => null;
 
     public virtual string Why(Fit fit) => fit.Why;
 
@@ -274,7 +290,7 @@ public abstract class AnswerPageModel(
         Ask(question, answer, Field.Account,
             "Choose the own account of this transfer.", "Choose an own account to save this");
 
-    private (RuleTarget, List<(long, Placement)>)? Ask(
+    protected (RuleTarget, List<(long, Placement)>)? Ask(
         Question question, Answer answer, Field field, string message, string todo)
     {
         Active = new Card(question, answer, new Problem(field, message, todo), [], null);

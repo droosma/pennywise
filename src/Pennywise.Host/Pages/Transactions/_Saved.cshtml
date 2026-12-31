@@ -8,6 +8,7 @@
     var where = parts[0].LineId is not null
         ? $"on {(parts.Count == 1 ? words.Line(parts[0].LineId!.Value) : $"{parts.Count} lines")}"
         : parts[0].OtherAccountId is { } account ? $"as a transfer ({words.Account(account)})"
+        : parts[0].Reason is null ? "outside the budget"
         : $"outside the budget ({parts[0].Reason})";
     var lowered = words.Lowered(saved);
     var count = AnswerPageModel.Count(saved.Answered.Count);

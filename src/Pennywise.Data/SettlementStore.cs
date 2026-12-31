@@ -9,22 +9,25 @@ public sealed class SettlementStore(Database database)
     private const string PaidForKind = "PaidFor";
     private const string PlacedAlready = "Nothing is settled: one of these payments is placed already. Load the page again.";
 
-    public void Settle(IReadOnlyList<Together> groups, string userId)
+    public IReadOnlyList<long> Settle(IReadOnlyList<Together> groups, string userId)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
+        var made = new List<long>();
         foreach (var group in groups)
         {
             var advance = group.With is PaidWith.PaidBack or PaidWith.PassedOn
                 ? Advances(connection, transaction).SingleOrDefault(open => open.PaymentId == group.Payment.Id)
                 : null;
-            if (advance is null)
-                Settle(connection, transaction, group, userId);
-            else
-                Repay(connection, transaction, advance, group.Others, userId);
+            var id = advance is null
+                ? Settle(connection, transaction, group, userId)
+                : Repay(connection, transaction, advance, group.Others, userId);
+            if (id is { } settlement)
+                made.Add(settlement);
         }
 
         transaction.Commit();
+        return made;
     }
 
     public void Undo(long groupId)
@@ -35,22 +38,85 @@ public sealed class SettlementStore(Database database)
         transaction.Commit();
     }
 
-    public void PaidFor(long paymentId, string person, string userId)
+    public void PaidFor(long paymentId, string person, string userId) => PaidFor([paymentId], person, userId);
+
+    public void PaidFor(IReadOnlyList<long> paymentIds, string person, string userId)
     {
         if (string.IsNullOrWhiteSpace(person))
             throw new ArgumentException("Say who the payment was for.", nameof(person));
 
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
-        var (amount, placed, _) = Seen(connection, transaction, paymentId);
-        if (amount >= 0)
-            throw new InvalidOperationException("Only money that went out can be paid for somebody.");
-        if (placed is not null)
-            throw new InvalidOperationException("This payment is placed already. Load the page again.");
+        foreach (var paymentId in paymentIds)
+        {
+            var (amount, placed, _) = Seen(connection, transaction, paymentId);
+            if (amount >= 0)
+                throw new InvalidOperationException("Only money that went out can be paid for somebody.");
+            if (placed is not null)
+                throw new InvalidOperationException("This payment is placed already. Load the page again.");
 
-        var id = Add(connection, transaction, PaidForKind, paymentId, 0, person.Trim(), null, userId);
-        TransactionStore.Place(connection, transaction, paymentId, new Placement.Settled(id),
-            new PlacedBy.Person(userId));
+            var id = Add(connection, transaction, PaidForKind, paymentId, 0, person.Trim(), null, userId);
+            TransactionStore.Place(connection, transaction, paymentId, new Placement.Settled(id),
+                new PlacedBy.Person(userId));
+        }
+
+        transaction.Commit();
+    }
+
+    public IReadOnlySet<long> Members()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT transaction_id FROM settlement_member");
+        using var reader = command.ExecuteReader();
+        var members = new HashSet<long>();
+        while (reader.Read())
+            members.Add(reader.GetInt64(0));
+
+        return members;
+    }
+
+    public IReadOnlyList<long> Behind(long advanceId)
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null,
+            "SELECT a.transaction_id FROM allocation a JOIN settlement s ON s.id = a.settlement_id " +
+            "WHERE s.id = $id OR s.advance_id = $id ORDER BY a.transaction_id", ("$id", advanceId));
+        using var reader = command.ExecuteReader();
+        var payments = new List<long>();
+        while (reader.Read())
+            payments.Add(reader.GetInt64(0));
+
+        return payments;
+    }
+
+    public IReadOnlySet<string> Declined()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT key FROM together_declined");
+        using var reader = command.ExecuteReader();
+        var keys = new HashSet<string>();
+        while (reader.Read())
+            keys.Add(reader.GetString(0));
+
+        return keys;
+    }
+
+    public void Decline(IReadOnlyList<string> keys, string userId) => Each(keys,
+        "INSERT OR IGNORE INTO together_declined(key, user_id, declined_at) " +
+        "VALUES ($key, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))", ("$user", userId));
+
+    public void Allow(IReadOnlyList<string> keys) => Each(keys, "DELETE FROM together_declined WHERE key = $key");
+
+    private void Each(IReadOnlyList<string> keys, string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var key in keys)
+        {
+            using var command = Command(connection, transaction, sql, [("$key", key), .. parameters]);
+            command.ExecuteNonQuery();
+        }
+
         transaction.Commit();
     }
 
@@ -91,7 +157,7 @@ public sealed class SettlementStore(Database database)
             TakeApart(connection, transaction, group);
     }
 
-    private static void Settle(SqliteConnection connection, SqliteTransaction transaction, Together group, string userId)
+    private static long? Settle(SqliteConnection connection, SqliteTransaction transaction, Together group, string userId)
     {
         var account = group.With is PaidWith.FromPot or PaidWith.FromBills
             ? TransactionStore.ReadAccounts(connection, transaction).SingleOrDefault(own => own.Id == group.AccountId)
@@ -124,7 +190,7 @@ public sealed class SettlementStore(Database database)
         }
 
         if (placing.Count == 0)
-            return;
+            return null;
 
         var id = Add(connection, transaction, group.With.ToString(), group.Payment.Id, group.Difference, group.Person,
             null, userId);
@@ -139,9 +205,11 @@ public sealed class SettlementStore(Database database)
                 : new Placement.Outside($"Paid from {account.Name}");
             TransactionStore.Place(connection, transaction, memberId, placement, new PlacedBy.Person(userId), id);
         }
+
+        return id;
     }
 
-    private static void Repay(SqliteConnection connection, SqliteTransaction transaction, Advance advance,
+    private static long Repay(SqliteConnection connection, SqliteTransaction transaction, Advance advance,
         IReadOnlyList<StoredTransaction> repayments, string userId)
     {
         if (Settlements.Closes(advance.Amount, advance.Back))
@@ -168,6 +236,8 @@ public sealed class SettlementStore(Database database)
         foreach (var repayment in repayments)
             TransactionStore.Place(connection, transaction, repayment.Id, new Placement.Settled(id),
                 new PlacedBy.Person(userId));
+
+        return id;
     }
 
     private static long Add(SqliteConnection connection, SqliteTransaction transaction, string kind, long paymentId,

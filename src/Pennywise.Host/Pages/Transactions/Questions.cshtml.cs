@@ -8,10 +8,12 @@ namespace Pennywise.Host.Pages.Transactions;
 [ExpiredForm]
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
-    OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers)
+    OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
+    SettlementStore settlements, TogetherProposals together)
     : AnswerPageModel(store, budget, rules, users, importer)
 {
     private readonly RuleStore _rules = rules;
+    private readonly Users _users = users;
 
     private const string AlreadyAnswered = "This question is already answered. Nothing is saved.";
 
@@ -34,6 +36,8 @@ public sealed class QuestionsModel(
     public int Guessed { get; private set; }
 
     public int Ready { get; private set; }
+
+    public int Together { get; private set; }
 
     public IReadOnlyDictionary<string, Proposal> Thoughts { get; private set; } = new Dictionary<string, Proposal>();
 
@@ -120,7 +124,7 @@ public sealed class QuestionsModel(
             return ShowNext();
         }
 
-        if (Save(question, answer) is { } done)
+        if ((Belongs(question, answer) ? Settle(question, answer) : Save(question, answer)) is { } done)
             return done;
 
         return Active is null ? ShowNext() : Page();
@@ -206,6 +210,115 @@ public sealed class QuestionsModel(
             new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done)));
     }
 
+    public override Offer? OfferFor(Question question)
+    {
+        var persons = _users.Persons();
+        if (question.Latest.Transaction.Amount < 0)
+            return new Offer(persons, []);
+
+        var payments = Store.Payments();
+        var paid = payments.ToDictionary(payment => payment.Id);
+        var advances = settlements.Open()
+            .Select(advance => new BackChoice($"a{advance.Id}",
+                $"{advance.For}: {PlacementWords.Who(paid[advance.PaymentId].Transaction)}, {Dutch.Date(advance.Date)}, " +
+                $"{Dutch.Euro(advance.Amount - advance.Back)} still to come back"));
+        var near = Near(question, payments)
+            .Select(payment => new BackChoice($"p{payment.Id}",
+                $"{PlacementWords.Who(payment.Transaction)}, {Dutch.Date(payment.Transaction.Date)}, " +
+                $"{Dutch.Euro(-payment.Transaction.Amount)}"));
+        return new Offer(persons, advances.Concat(near).ToList());
+    }
+
+    private static IReadOnlyList<StoredTransaction> Near(Question question, IReadOnlyList<Payment> payments) =>
+        Settlements.PaidNear(
+            Incoming(question),
+            payments.Where(payment => payment.Parts.Count == 0)
+                .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))
+                .ToList()).Take(5).ToList();
+
+    private static List<StoredTransaction> Incoming(Question question) =>
+        question.Payments.Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction)).ToList();
+
+    private static bool Belongs(Question question, Answer answer) =>
+        question.Latest.Transaction.Amount < 0
+            ? answer.Other.Contains(Answer.PaidFor)
+            : answer.Other.Contains(Answer.PaidBack) && !string.IsNullOrEmpty(answer.Back);
+
+    private RedirectResult? Settle(Question question, Answer answer)
+    {
+        if (answer.Other.Distinct().Count() > 1 || answer.Lines.Count > 0 || answer.Whole.Count > 0
+            || answer.Account is not null || !string.IsNullOrWhiteSpace(answer.Reason))
+        {
+            Ask(question, answer, Field.Kind,
+                "You filled in more than one kind of payment. Choose which one it is.",
+                "Choose one kind of payment to save this");
+            return null;
+        }
+
+        try
+        {
+            return question.Latest.Transaction.Amount < 0 ? PaidFor(question, answer) : PaidBack(question, answer);
+        }
+        catch (InvalidOperationException refused)
+        {
+            Ask(question, answer, question.Latest.Transaction.Amount < 0 ? Field.Person : Field.Back,
+                refused.Message, "Choose something else to save this");
+            return null;
+        }
+    }
+
+    private RedirectResult? PaidFor(Question question, Answer answer)
+    {
+        var person = string.IsNullOrWhiteSpace(answer.PersonName) ? answer.Person?.Trim() : answer.PersonName.Trim();
+        if (string.IsNullOrEmpty(person))
+        {
+            Ask(question, answer, Field.Person, "Choose or type who this was for.", "Say who it was for to save this");
+            return null;
+        }
+
+        var ids = question.Payments.Select(payment => payment.Id).ToList();
+        settlements.PaidFor(ids, person, UserId);
+        return Settled(question, ids, ids,
+            $"Still to come back from {person}: {Dutch.Euro(Math.Abs(question.Total))}.");
+    }
+
+    private RedirectResult? PaidBack(Question question, Answer answer)
+    {
+        var payments = Store.Payments();
+        var incoming = Incoming(question);
+        var ids = incoming.Select(payment => payment.Id).ToList();
+        var chosen = answer.Back![1..];
+        if (answer.Back[0] == 'a'
+            && settlements.Open().FirstOrDefault(advance => $"{advance.Id}" == chosen) is { } open)
+        {
+            var paid = payments.Single(payment => payment.Id == open.PaymentId);
+            settlements.Settle(
+                [new Together(new StoredTransaction(paid.Id, paid.AccountId, paid.Transaction), incoming,
+                    PaidWith.PaidBack, null, 0, open.For)], UserId);
+            return Settled(question, ids, ids,
+                $"Paid back by {open.For}: {PlacementWords.Who(paid.Transaction)}.");
+        }
+
+        if (answer.Back[0] == 'p' && Near(question, payments).FirstOrDefault(payment => $"{payment.Id}" == chosen) is { } near)
+        {
+            settlements.Settle(
+                [new Together(near, incoming, PaidWith.PaidBack, null,
+                    -(near.Transaction.Amount + question.Total))], UserId);
+            return Settled(question, ids, [.. ids, near.Id],
+                $"Also settled: {PlacementWords.Who(near.Transaction)}, {Dutch.Euro(near.Transaction.Amount)}.");
+        }
+
+        Ask(question, answer, Field.Back, "That is not open any more. Choose again.", "Choose what is paid back to save this");
+        return null;
+    }
+
+    private RedirectResult Settled(Question question, List<long> answered, List<long> changed, string done)
+    {
+        proposals.Forget(Core.Questions.Key(question));
+        var asSaved = Store.Payments().Where(payment => changed.Contains(payment.Id)).ToList();
+        return ToSaved(answers.Add(new SavedAnswer(Core.Questions.Key(question), answered, asSaved, null, [done])));
+    }
+
     private void ShowSplit(string key)
     {
         if (Unchanged(key) is not var (saved, question))
@@ -265,6 +378,7 @@ public sealed class QuestionsModel(
         ReadWords();
         ReadOwn();
         Questions = Core.Questions.Group(open.Payments());
+        Together = together.Read().ToSettle.Count;
         ReadThoughts();
     }
 

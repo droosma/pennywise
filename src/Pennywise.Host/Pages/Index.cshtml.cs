@@ -5,10 +5,13 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages;
 
+public sealed record ToCome(
+    long PaymentId, string What, string For, DateOnly Since, decimal Open, IReadOnlyList<BankTransaction> Behind);
+
 [ExpiredForm]
 public sealed class IndexModel(
     BalanceStore balances, BudgetStore budget, TransactionStore transactions, OpenQuestions questions, SavedNotices notices,
-    ReserveReader reserves, TimeProvider time) : PageModel
+    ReserveReader reserves, SettlementStore settlements, TimeProvider time) : PageModel
 {
     private ReserveBook? _book;
 
@@ -18,6 +21,7 @@ public sealed class IndexModel(
     public Notice? Notice { get; private set; }
     public string? Typed { get; private set; }
     public string? Error { get; private set; }
+    public IReadOnlyList<ToCome> StillToCome { get; private set; } = [];
 
     public void OnGet(string? melding, string? fout)
     {
@@ -55,8 +59,23 @@ public sealed class IndexModel(
         return transactions.Accounts().FirstOrDefault(account => account.Id == id);
     }
 
+    private void ReadStillToCome()
+    {
+        var open = settlements.Open();
+        if (open.Count == 0)
+            return;
+
+        var payments = transactions.Payments().ToDictionary(payment => payment.Id, payment => payment.Transaction);
+        StillToCome = open
+            .Select(advance => new ToCome(
+                advance.PaymentId, PlacementWords.Who(payments[advance.PaymentId]), advance.For, advance.Date,
+                advance.Amount - advance.Back, settlements.Behind(advance.Id).Select(id => payments[id]).ToList()))
+            .ToList();
+    }
+
     private void Load()
     {
+        ReadStillToCome();
         var lines = budget.Lines();
         if (lines.Count == 0 || BillsAccount() is not { } account)
             return;

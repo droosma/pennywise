@@ -151,6 +151,13 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
   .saved .effect { text-align: left; }
 }
 
+/* What belongs together */
+.together td.n { font-weight: 650; }
+.bills { margin-top: 32px; }
+@media (max-width: 44rem) {
+  .together td.n { text-align: left; }
+}
+
 /* Additions of the app to docs/design/theme.css. */
 
 /* Frame: the name and Sign out stay on a phone, beside the brand */
@@ -256,6 +263,9 @@ fieldset { margin: 12px 0; padding: 0 16px; border: 1px solid var(--rule); borde
 .answer fieldset label, .for-own label, .for-else label { display: grid; gap: 2px; margin: 12px 0; }
 .answer label[hidden], .savebar [hidden] { display: none; }
 .answer:not(:has(input[value="transfer"]:checked)) .for-own:has(option[value=""]:checked), .answer:not(:has(input[value="else"]:checked)) .for-else:has(input:placeholder-shown) { display: none; }
+.for-paid label:not(.next) { display: grid; gap: 2px; margin: 12px 0; }
+.for-paid, .for-back { margin-top: 12px; }
+.answer:not(:has(input[value="for"]:checked)) .for-paid, .answer:not(:has(input[value="Paid back to us"]:checked)) .for-back { display: none; }
 .answer .more { margin-top: 16px; }
 .more summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
 .paidfor > * { overflow-wrap: anywhere; }
