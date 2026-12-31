@@ -21,7 +21,11 @@ public class ForecastTests
                 Line(4, "Road tax", 500), Line(5, "Cleaning", 40, Rhythm.EveryWeeks(4)), Line(6, "Licence", 130),
                 Line(7, "Repairs", 700) with { Kind = LineKind.Reserve },
             ],
-            Payments = [Paid(1, new(2026, 3, 15), 100), Paid(2, new(2026, 2, 24), 720), Paid(3, new(2026, 11, 10), 100)],
+            Payments =
+            [
+                Paid(1, new(2026, 3, 15), 100), Paid(2, new(2026, 2, 24), 720), Paid(3, new(2026, 11, 10), 100),
+                Paid(5, today.AddDays(-21), 40),
+            ],
             DueMonths = new Dictionary<long, int> { [4] = 4 },
             ReserveStarts = new Dictionary<long, ReserveStart> { [7] = new(today, 100) },
         };
@@ -119,6 +123,59 @@ public class ForecastTests
         var months = Forecast(input, Today);
 
         Assert.All(months, month => Assert.Equal((0m, 0m, 380m), (month.In, month.Out, month.MustStay)));
+    }
+
+    [Theory]
+    [InlineData(2026, 11, 10, 40, 30)]
+    [InlineData(2026, 11, 3, 80, 70)]
+    public void A_bill_in_weeks_takes_each_payment_still_due_this_month(int year, int month, int day, int due, int missing)
+    {
+        var input = Sample() with
+        {
+            Lines = [Line(1, "Cleaning", 40, Rhythm.EveryWeeks(4))],
+            Payments = [Paid(1, new(year, month, day), 40)],
+            Balance = new Balance(1, Today, 260, "user"),
+        };
+
+        var first = Forecast(input, Today)[0];
+
+        Assert.Equal((0m, (decimal)due, (decimal)missing), (first.In, first.Out, first.Missing));
+        Assert.Equal(new ForecastBill(1, "Cleaning", due), Assert.Single(first.Bills));
+    }
+
+    [Fact]
+    public void Without_a_shortage_the_lowest_month_has_the_least_money()
+    {
+        var input = Sample() with
+        {
+            Lines =
+            [
+                Line(1, "Insurance", 600), Line(2, "Local taxes", 660),
+                Line(3, "Repairs", 600) with { Kind = LineKind.Reserve },
+            ],
+            Payments = [Paid(1, new(2026, 2, 5), 600), Paid(2, new(2026, 8, 5), 660)],
+            ReserveStarts = new Dictionary<long, ReserveStart> { [3] = new(Today, 0) },
+            Balance = new Balance(1, Today, 2000, "user"),
+        };
+
+        var lowest = Forecasts.Lowest(Forecast(input, Today))!;
+
+        Assert.Equal((new DateOnly(2027, 2, 1), 1710m, 0m), (lowest.Month, lowest.Balance, lowest.Missing));
+    }
+
+    [Fact]
+    public void A_shortage_keeps_the_name_of_a_bill_without_a_known_month()
+    {
+        var input = Sample() with
+        {
+            Lines = [Line(1, "Licence", 130)],
+            Balance = new Balance(1, Today, 300, "user"),
+        };
+
+        var lowest = Forecasts.Lowest(Forecast(input, Today))!;
+
+        Assert.Equal(80m, lowest.Missing);
+        Assert.Equal(new ForecastBill(1, "Licence", 130), Assert.Single(lowest.Unscheduled));
     }
 
     [Fact]

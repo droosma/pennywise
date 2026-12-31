@@ -21,10 +21,10 @@ Select the name of a bill or a reserve to see its payments.
 
 ## The next 12 months
 
-When there is a balance, the page looks 12 months ahead, from this month. It shows the month with the least money, and the bills of that month. When the balance then does not hold the buffer and the reserves, it warns with the amount that is missing.
+When there is a balance, the page looks 12 months ahead, from this month. It shows the month with the least money, and the bills of that month. When the balance does not hold what must stay, it warns instead, with the month that misses the most and the amount that is missing. The warning also names each bill without a known month.
 
 - **In** is what the monthly deposit holds for bills that do not come every month, and for reserves. The deposit of this month counts as already in the balance.
-- **Out** is each of those bills in its month. A late bill is in this month. A bill in a rhythm of weeks is spread evenly over the months.
+- **Out** is each of those bills in its month. A late bill is in this month. For a bill in a rhythm of weeks, this month has each payment that is still due, and the later months have an equal share. The pot keeps one such payment. Thus, when two or more are still due, this month can miss money although the balance is what must stay now.
 - A reserve is never spent in the forecast.
 - A bill without a known month is not paid in the forecast. Its full amount must stay all year.
 - Lines that come every month, savings and refunds are not in the forecast.
