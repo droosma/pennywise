@@ -48,6 +48,8 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
             conditions.Add(called is null ? $"with creditor ID {creditor}" : $"from {called}");
         else if (called is not null)
             conditions.Add($"{direction} {called}");
+        if (rule.CounterAccount is not null && rule.CreditorId is not null && called is not null)
+            conditions.Add("on the same account");
         if (rule.Mandate is not null)
             conditions.Add("under the same mandate");
         if (rule.TextContains is { } text)

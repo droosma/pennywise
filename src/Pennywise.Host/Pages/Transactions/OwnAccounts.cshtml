@@ -1,4 +1,5 @@
 @page "/transacties/eigen-rekeningen"
+@using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Transactions
 @model OwnAccountsModel
@@ -49,7 +50,7 @@ else
 <ul>
 @foreach (var payment in line.Payments)
 {
-    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @Model.Naming.Of(payment.Transaction).Line<partial name="_BankSays" model="payment.Transaction" /></li>
+    <li><a href="/transacties/anders/@payment.Id">@OwnAccountsModel.Day(payment.Transaction.Date) · @Dutch.Euro(payment.Transaction.Amount)</a> @BankWords.Cut(BankWords.Words(payment.Transaction), BankWords.LongestLine)<partial name="_BankSays" model="payment.Transaction" /></li>
 }
 </ul>
 </details>

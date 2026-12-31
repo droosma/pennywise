@@ -82,6 +82,19 @@ public sealed partial class BankWordsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rule_with_an_account_and_a_creditor_id_still_says_that_it_needs_the_account()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Row("R1", Coded));
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, Company, Creditor, null, null, false, new RuleTarget.Outside("gift")), "aad:test:sam");
+
+        var page = await Get(browser, "/transacties/regels");
+
+        Assert.Contains("Money you pay from Diverse verzekeringen, on the same account", page);
+    }
+
+    [Fact]
     public async Task The_original_text_is_on_the_page_as_text_only()
     {
         var browser = await SignedIn();

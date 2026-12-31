@@ -28,6 +28,7 @@ public static partial class BankWords
         var name = Spaced(payment.CounterName);
         var own = IsHousehold(payment, name, household);
         var fromWords = false;
+        var fromCreditor = false;
         string title;
         if (!string.IsNullOrWhiteSpace(givenName))
             title = givenName.Trim();
@@ -36,13 +37,13 @@ public static partial class BankWords
         else if (words.Length > 0)
             (title, fromWords) = (words, true);
         else if (!string.IsNullOrWhiteSpace(payment.CreditorId) && (own || name.Length == 0))
-            title = $"Direct debit of {payment.CreditorId.Trim()}";
+            (title, fromCreditor) = ($"Direct debit of {payment.CreditorId.Trim()}", true);
         else
             title = name.Length > 0 ? name
                 : payment.CounterAccount.Length > 0 ? payment.CounterAccount
                 : "Unknown party";
 
-        var shown = Cut(title, LongestTitle);
+        var shown = fromCreditor ? title : Cut(title, LongestTitle);
         var rest = !fromWords ? words : words.Length > shown.Length ? words[shown.Length..].Trim(Edges.ToCharArray()) : "";
         if (rest.Equals(shown, StringComparison.OrdinalIgnoreCase))
             rest = "";
@@ -55,6 +56,8 @@ public static partial class BankWords
         var (words, due) = Read(payment);
         return Joined(words, due);
     }
+
+    public static string WordsWithoutDue(BankTransaction payment) => Read(payment).Words;
 
     public static string Words(string text) => Joined(Read(text, []).Words, Read(text, []).Due);
 

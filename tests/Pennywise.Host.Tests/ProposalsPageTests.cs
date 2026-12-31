@@ -105,6 +105,23 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_payment_of_a_name_of_the_household_shows_its_own_words()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
+        Store.AddAccount("1000009", "Holiday", AccountKind.Pot, "joint");
+        await Import(browser,
+            $"{Bills};01-11-2026;EUR;Afschrijvingen;5,00;1000009;Made Up 1;Overboeking;Sparen;;;S1",
+            Row("A1", "01-10-2026", "10,00", 1, "Vakantie"), Row("A2", "01-11-2026", "12,00", 1, "Cadeau"));
+        Propose(1, 90);
+
+        var listed = await Read(await browser.GetAsync(Page));
+
+        Assert.Contains("-€ 10,00</span> Vakantie<details class=\"behind bank\">", listed);
+        Assert.Contains("-€ 12,00</span> Cadeau<details class=\"behind bank\">", listed);
+    }
+
+    [Fact]
     public async Task Several_lines_show_the_split_to_the_cent_and_the_texts_are_shown_as_text()
     {
         var browser = await SignedIn();

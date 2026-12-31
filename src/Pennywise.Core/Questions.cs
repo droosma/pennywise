@@ -11,8 +11,8 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
 
     public decimal Total => Payments.Sum(payment => payment.Transaction.Amount);
 
-    public PaymentGroup ForModel(Naming? naming = null) => new(
-        (naming ?? Naming.None).Of(Latest.Transaction).Title,
+    public PaymentGroup ForModel(Naming naming) => new(
+        naming.Of(Latest.Transaction).Title,
         Latest.Transaction.Amount > 0,
         Latest.Transaction.Method,
         Payments.Count,
@@ -39,7 +39,7 @@ public static class Questions
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             Alike(question.Latest).ToString())));
 
-    public static IReadOnlyList<PlacedExample> Examples(IReadOnlyList<Payment> payments, Naming? naming = null)
+    public static IReadOnlyList<PlacedExample> Examples(IReadOnlyList<Payment> payments, Naming naming)
     {
         var byUser = payments
             .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null))

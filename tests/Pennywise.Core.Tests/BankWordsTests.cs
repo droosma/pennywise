@@ -48,6 +48,16 @@ public sealed class BankWordsTests
     }
 
     [Fact]
+    public void A_long_creditor_id_stays_whole_in_the_title()
+    {
+        const string creditor = "XX00ZZZ0000000000000000000000000000";
+
+        var read = BankWords.Of(DirectDebit("S. Voorbeeld", "1000001") with { CreditorId = creditor }, null, Household);
+
+        Assert.Equal($"Direct debit of {creditor}", read.Title);
+    }
+
+    [Fact]
     public void A_given_name_is_the_title_and_the_words_stay_in_the_line()
     {
         var read = BankWords.Of(DirectDebit("S. Voorbeeld", "Premie Vvd. 01-03-2026"), "Insurance package", Household);

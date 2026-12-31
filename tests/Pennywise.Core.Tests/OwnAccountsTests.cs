@@ -47,6 +47,15 @@ public sealed class OwnAccountsTests
     }
 
     [Fact]
+    public void The_suggested_name_has_no_code_of_the_bank_and_no_due_date()
+    {
+        var row = Row("1000001", Household, -100m, "Premie MND-TEST-001 Vvd. 01-12-2026");
+        row = row with { Transaction = row.Transaction with { Reference = "MND-TEST-001" } };
+
+        Assert.Equal("Premie", Assert.Single(Suggest(row)).Name);
+    }
+
+    [Fact]
     public void A_known_account_is_no_guess_and_its_holder_still_counts()
     {
         StoredTransaction[] rows = [Row("1000001", Household, -100m, "Sparen"), Row(Iban, Household, -10m, "")];

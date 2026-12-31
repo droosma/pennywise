@@ -109,6 +109,20 @@ public sealed class OwnAccountsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_payment_to_a_name_of_the_household_shows_its_words_in_the_list()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Bills, "Lasten", AccountKind.Bills, "joint");
+        Store.AddAccount("1000009", "Holiday", AccountKind.Pot, "joint");
+        await Import(browser, Row("T1", "1000009", "Sam Voorbeeld", "Sparen"),
+            Row("T2", Person, "Sam Voorbeeld", "Vakantie"));
+
+        var page = await Read(await browser.GetAsync($"{Page}?number={Person}"));
+
+        Assert.Contains("-€ 10,00</a> Vakantie<details class=\"behind bank\">", page);
+    }
+
+    [Fact]
     public async Task An_account_that_was_not_offered_is_not_added()
     {
         var browser = await SignedIn();
