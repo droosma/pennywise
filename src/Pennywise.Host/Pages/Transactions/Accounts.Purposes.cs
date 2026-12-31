@@ -1,0 +1,244 @@
+using Microsoft.AspNetCore.Mvc;
+using Pennywise.Core;
+
+namespace Pennywise.Host.Pages.Transactions;
+
+public sealed record LineBox(long Id, string Name, bool Chosen);
+
+public sealed record PurposeForm(Account Account, IReadOnlyList<LineBox> Fitting, IReadOnlyList<LineBox> Other);
+
+public sealed record AskedPurpose(PurposeForm Form, IReadOnlyList<Payment> Counting);
+
+public sealed record Preview(Account Account, IReadOnlyList<long> LineIds, IReadOnlyList<string> Text, IReadOnlyList<Payment> Counting);
+
+public sealed record ShopRow(Shop Shop, string Name);
+
+public sealed record Looking(HeldPayments Held, IReadOnlyList<ShopRow> Shops, IReadOnlyList<(long Id, string Name)> Lines,
+    IReadOnlyList<(long Id, string Name)> Others);
+
+public sealed partial class AccountsModel
+{
+    private IReadOnlyList<BudgetLine> _lines = [];
+
+    private IReadOnlyList<AccountPurpose> _purposes = [];
+
+    public Preview? Shown { get; private set; }
+
+    public Looking? Look { get; private set; }
+
+    public string? UndoKey { get; private set; }
+
+    public IReadOnlyList<AskedPurpose> ToAsk { get; private set; } = [];
+
+    public IReadOnlyList<HeldPayments> Held { get; private set; } = [];
+
+    public string Lines(IReadOnlyList<long> ids) => AccountWords.Lines(ids, _lines);
+
+    public IActionResult OnPostPurpose(long id, List<long> lines, bool saving, bool remove, bool confirmed)
+    {
+        if (Purposeful(id) is not { } account)
+            return Refuse("This account cannot have a budget line. Nothing is saved.", null);
+
+        var before = store.Purposes().FirstOrDefault(purpose => purpose.AccountId == id);
+        var chosen = budget.Lines().Where(line => lines.Contains(line.Id) && line.Kind != LineKind.Refund).ToList();
+        if (!remove && !saving && chosen.Count == 0)
+            return Refuse($"Choose a budget line for {account.Name}, or Only for saving. Nothing is saved.", null);
+
+        var after = remove ? null : new AccountPurpose(id, saving ? [] : chosen.Select(line => line.Id).Order().ToList());
+        var counting = AccountPurposes.Counting(store.Payments(), store.Accounts(), id);
+        var names = AccountWords.And(chosen.OrderBy(line => line.Id).Select(line => line.Title).ToList());
+        var ownStatement = AccountWords.OwnStatement(account.Name, AccountPurposes.OwnFrom(store.Payments(), id));
+        if (after is { LineIds.Count: > 0 } && !confirmed)
+        {
+            List<string> preview = [AccountWords.Counts(counting, names, saved: false)];
+            if (chosen.Count > 1)
+                preview.Add("Each transfer is divided over these lines by the budgeted amounts.");
+            if (ownStatement is not null)
+                preview.Add(ownStatement);
+            Shown = new Preview(account, after.LineIds, preview, counting);
+            Read();
+            return Page();
+        }
+
+        var userId = CurrentUser.From(User)!.Id;
+        store.SetPurpose(id, after, userId);
+        importer.PlaceUnplaced();
+        var text = after switch
+        {
+            null => $"Saved: {account.Name} is not for a budget line any more. Its transfers count on no line.",
+            { LineIds.Count: 0 } => $"Saved: {account.Name} is only for saving. Nothing changes in the budget.",
+            _ => $"Saved: {account.Name} is for {names}. {AccountWords.Counts(counting, names, saved: true)}",
+        };
+        List<string> said = [text];
+        if (after is { LineIds.Count: > 0 } && ownStatement is not null)
+            said.Add(ownStatement);
+
+        return SavedWithUndo(said, () =>
+        {
+            var now = store.Purposes().FirstOrDefault(purpose => purpose.AccountId == id);
+            var same = after is null ? now is null : now is not null && now.LineIds.SequenceEqual(after.LineIds);
+            if (!same)
+                return "Not undone: the answer for this account changed after it. Nothing is changed.";
+
+            store.SetPurpose(id, before, userId);
+            importer.PlaceUnplaced();
+            return $"Undone: the answer for {account.Name} is as it was before.";
+        });
+    }
+
+    public IActionResult OnPostShops(long id, string? answer)
+    {
+        var held = open.Held().FirstOrDefault(found => found.Account.Id == id);
+        if (held is null || answer is not ("all" or "no") || (answer == "all" && held.LineIds.Count != 1))
+            return Refuse("This question is already answered. Nothing is saved.", null);
+
+        var userId = CurrentUser.From(User)!.Id;
+        var name = held.Account.Name;
+        store.AnswerShops(id, answer == "all" ? ShopsAnswer.All : ShopsAnswer.No, userId);
+        var placed = importer.PlaceUnplaced().Keys.Intersect(held.Payments.Select(payment => payment.Id)).Count();
+        var lines = AccountWords.Lines(held.LineIds, budget.Lines());
+        var text = answer == "all"
+            ? $"Saved: {OwnAccountsModel.Count(placed, "payment")} of {name} {(placed == 1 ? "is" : "are")} on {lines}. " +
+                $"Later payments of {name} go there by themselves."
+            : $"Saved: nothing of {name} is placed by itself. Its payments are ordinary questions.";
+
+        return SavedWithUndo([text], () =>
+        {
+            store.AnswerShops(id, ShopsAnswer.Unanswered, userId);
+            return $"Undone: Pennywise asks again about the payments of {name}.";
+        });
+    }
+
+    public IActionResult OnPostShop(long id, long payment, string? choice, long? another)
+    {
+        var held = open.Held().FirstOrDefault(found => found.Account.Id == id);
+        var shop = held is null ? null
+            : AccountShops.Of(held.Payments).FirstOrDefault(found => found.Payments.Any(one => one.Id == payment));
+        if (held is null || shop is null)
+            return Refuse("These payments are already answered. Nothing is saved.", null);
+
+        var lines = budget.Lines();
+        var line = choice == "another" ? another
+            : choice?.StartsWith("line:", StringComparison.Ordinal) == true && long.TryParse(choice[5..], out var id2) ? id2
+            : null;
+        RuleTarget? target = choice == "outside" ? new RuleTarget.Outside($"Paid from {held.Account.Name}")
+            : lines.Any(known => known.Id == line) ? new RuleTarget.Lines([line!.Value])
+            : null;
+        if (target is null)
+        {
+            LookAt(id);
+            return Refuse("Choose a budget line first. Nothing is saved.", null);
+        }
+
+        var placements = shop.Payments
+            .Select(one => (one.Id, target is RuleTarget.Outside outside
+                ? (Placement)new Placement.Outside(outside.Reason)
+                : new Placement.OnLines([(line!.Value, one.Transaction.Amount)])))
+            .ToList();
+        var usual = held.LineIds is [var only] && only == line;
+        var rule = usual ? null : AccountShops.RuleFor(shop, target);
+        var userId = CurrentUser.From(User)!.Id;
+        if (store.Answer(placements, rule, userId) is not { } answered)
+            return Refuse("These payments are already answered. Nothing is saved.", null);
+
+        importer.PlaceUnplaced();
+        var ids = placements.Select(placement => placement.Id).ToHashSet();
+        var made = answered.Rule?.Id;
+        var asSaved = store.Payments()
+            .Where(one => ids.Contains(one.Id) || (made is not null && one.Parts.Any(part => part.RuleId == made)))
+            .ToList();
+        var naming = names.Read();
+        var title = naming.Of(shop.Latest.Transaction).Title;
+        var where = line is { } chosen && target is RuleTarget.Lines
+            ? $"on {lines.Single(known => known.Id == chosen).Title}"
+            : "not in the budget";
+        List<string> said = [$"Saved: {OwnAccountsModel.Count(ids.Count, "payment")} of {title} {(ids.Count == 1 ? "is" : "are")} {where}."];
+        if (rule is not null)
+            said.Add($"A rule does the same for later payments of {title}.");
+
+        return SavedWithUndo(said, () => store.Undo(asSaved, answered.Rule) is null
+            ? "Not undone: somebody changed a payment of this answer after it. Nothing is changed."
+            : $"Undone: the payments of {title} are not placed again.", id);
+    }
+
+    public IActionResult OnPostUndo(string? key)
+    {
+        if (undos.Find(key) is not { } undo)
+        {
+            var gone = notices.Add(new Notice(["This answer can no longer be undone here. Nothing is changed."]));
+            return RedirectToPage(new { melding = gone });
+        }
+
+        undos.Remove(key!);
+        return RedirectToPage(new { melding = notices.Add(new Notice([undo()])) });
+    }
+
+    private Account? Purposeful(long id) => store.Accounts().FirstOrDefault(account =>
+        account.Id == id && AccountPurposes.CanHaveOne(account, balances.BillsAccount));
+
+    private RedirectToPageResult SavedWithUndo(IReadOnlyList<string> text, Func<string> undo, long? look = null)
+    {
+        var key = undos.Add(undo);
+        var still = look is { } id && open.Held().Any(held => held.Account.Id == id) ? look : null;
+        return RedirectToPage(new { melding = notices.Add(new Notice(text)), undo = key, look = still });
+    }
+
+    private void LookAt(long? id)
+    {
+        if (open.Held().FirstOrDefault(found => found.Account.Id == id) is not { } held)
+            return;
+
+        var lines = budget.Lines();
+        var words = new PlacementWords(lines, store.Accounts(), AccountForm.Owners(users), names.Read());
+        Look = new Looking(
+            held,
+            AccountShops.Of(held.Payments)
+                .Select(shop => new ShopRow(shop, words.Read(shop.Latest.Transaction).Title))
+                .ToList(),
+            words.Lines.Where(line => held.LineIds.Contains(line.Id)).Select(line => (line.Id, line.Title)).ToList(),
+            words.Lines.Where(line => !held.LineIds.Contains(line.Id) && line.StoppedFrom is null)
+                .Select(line => (line.Id, words.Line(line.Id))).ToList());
+    }
+
+    public PurposeForm FormFor(Account account)
+    {
+        var words = new PlacementWords(_lines, store.Accounts(), AccountForm.Owners(users), Naming);
+        var chosen = _purposes.FirstOrDefault(purpose => purpose.AccountId == account.Id)?.LineIds ?? [];
+        var offered = words.Lines
+            .Where(line => line.Kind != LineKind.Refund && (line.StoppedFrom is null || chosen.Contains(line.Id)))
+            .ToList();
+        var fitting = Fits.NamedAfter(offered, account.Name).Select(line => line.Id).Concat(chosen).ToHashSet();
+        LineBox Box(BudgetLine line) => new(line.Id, words.Line(line.Id), chosen.Contains(line.Id));
+        return new PurposeForm(
+            account,
+            offered.Where(line => fitting.Contains(line.Id)).Select(Box).ToList(),
+            offered.Where(line => !fitting.Contains(line.Id)).Select(Box).ToList());
+    }
+
+    public bool CanHaveLine(Account account) => AccountPurposes.CanHaveOne(account, balances.BillsAccount);
+
+    public AccountPurpose? PurposeOf(Account account) => _purposes.FirstOrDefault(purpose => purpose.AccountId == account.Id);
+
+    public IReadOnlyList<string> PurposeLines(Account account, IReadOnlyList<Payment> payments)
+    {
+        if (PurposeOf(account) is not { LineIds.Count: > 0 } purpose || !CanHaveLine(account))
+            return [];
+
+        List<string> text = [$"{account.Name} is for {Lines(purpose.LineIds)}."];
+        if (AccountWords.OwnStatement(account.Name, AccountPurposes.OwnFrom(payments, account.Id)) is { } own)
+            text.Add(own);
+
+        return text;
+    }
+
+    private void ReadPurposes(IReadOnlyList<Account> accounts, IReadOnlyList<Payment> payments)
+    {
+        _lines = budget.Lines();
+        _purposes = store.Purposes();
+        Held = open.Held();
+        ToAsk = AccountPurposes.ToAsk(payments, accounts, _purposes, balances.BillsAccount)
+            .Where(_ => _lines.Count > 0)
+            .Select(account => new AskedPurpose(FormFor(account), AccountPurposes.Counting(payments, accounts, account.Id)))
+            .ToList();
+    }
+}

@@ -17,7 +17,8 @@ public static class Household
     private const string NoorAccount = "NL00TEST0100000003";
     private const string BillsAccount = "1000001";
     private const string PotAccount = "1000002";
-    private const int PaymentCount = 400;
+    private const string FoodAccount = "1000003";
+    private const int PaymentCount = 472;
     private const string Card = "Pinbetaling";
     private const string Debit = "Incasso";
     private const string Transfer = "Overboeking";
@@ -68,6 +69,11 @@ public static class Household
             AddPayments();
             Import();
             AddMoneyInThePots();
+            _transactions.SetPurpose(
+                _transactions.Accounts().Single(account => account.Number == FoodAccount).Id,
+                new AccountPurpose(
+                    _transactions.Accounts().Single(account => account.Number == FoodAccount).Id, [Id("Groceries")]),
+                UserId);
             AddCalculations();
             AddChanges();
             AddScenario();
@@ -152,6 +158,7 @@ public static class Household
             _transactions.AddAccount(JointAccount, "Joint account", AccountKind.Joint, Joint);
             _transactions.AddAccount(BillsAccount, "Savings for bills", AccountKind.Bills, Joint);
             _transactions.AddAccount(PotAccount, "Holiday pot", AccountKind.Pot, Joint);
+            _transactions.AddAccount(FoodAccount, "Groceries account", AccountKind.Pot, Joint);
             _transactions.AddAccount(SamAccount, "Sam's account", AccountKind.Personal, Sam);
             _transactions.AddAccount(NoorAccount, "Noor's account", AccountKind.Personal, Noor);
         }
@@ -210,12 +217,27 @@ public static class Household
                 Pay(BillsAccount, month, 27, 420m, JointAccount, "Joint account", Transfer, "For the bills");
             }
 
+            AddSpendingAccounts();
             AddTogether();
             AddOpen();
             for (var index = 0; _rows.Count < PaymentCount; index++)
                 Known(new RuleTarget.Lines([Id("Groceries")]), null,
                     Pay(JointAccount, index % 12, 2 + index / 12 * 3 % 26, -(31.15m + index * 1.37m % 58m), Party(40),
                         "Voorbeeld Supermarket", Card, "Groceries"));
+        }
+
+        private void AddSpendingAccounts()
+        {
+            for (var month = 0; month < 12; month++)
+            {
+                Pay(JointAccount, month, 2, -250m, PotAccount, "Holiday pot", Transfer, "For the holiday");
+                Pay(JointAccount, month, 2, -120m, FoodAccount, "Groceries account", Transfer, "Market money");
+            }
+
+            string[] shops = ["Market Baker", "Market Cheese", "Market Fruit", "Market Fish"];
+            for (var index = 0; index < 48; index++)
+                Pay(FoodAccount, 8 + index % 4, 3 + index % 23, -(6.40m + index % 7 * 2.15m), "",
+                    $"Voorbeeld {shops[index % shops.Length]}", Card, "Card payment");
         }
 
         private void AddTogether()

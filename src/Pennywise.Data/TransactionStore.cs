@@ -36,7 +36,7 @@ public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IRe
 
 public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed, MadeRule? Rule);
 
-public sealed class TransactionStore(Database database)
+public sealed partial class TransactionStore(Database database)
 {
     private const string WasUnplaced = "unplaced";
     private const string WasWithoutAccount = "no-account";
@@ -92,6 +92,7 @@ public sealed class TransactionStore(Database database)
         Execute(connection, transaction, "DELETE FROM allocation WHERE transaction_id IN " +
             "(SELECT transaction_id FROM allocation WHERE other_account_id = $id)", ("$id", id));
         Execute(connection, transaction, "DELETE FROM rule WHERE other_account_id = $id", ("$id", id));
+        DeletePurpose(connection, transaction, id);
         Execute(connection, transaction,
             "UPDATE pot_setting SET bills_account_id = NULL WHERE bills_account_id = $id", ("$id", id));
         Execute(connection, transaction, "DELETE FROM account WHERE id = $id", ("$id", id));
@@ -509,9 +510,10 @@ public sealed class TransactionStore(Database database)
         return divided;
     });
 
-    private static HashSet<long> Ids(SqliteConnection connection, SqliteTransaction transaction, string sql)
+    private static HashSet<long> Ids(SqliteConnection connection, SqliteTransaction transaction, string sql,
+        params (string Name, object? Value)[] parameters)
     {
-        using var command = Command(connection, transaction, sql);
+        using var command = Command(connection, transaction, sql, parameters);
         using var reader = command.ExecuteReader();
         var ids = new HashSet<long>();
         while (reader.Read())
@@ -549,6 +551,9 @@ public sealed class TransactionStore(Database database)
         Execute(connection, transaction,
             "DELETE FROM paid_with WHERE transaction_id IN (SELECT transaction_id FROM allocation WHERE placed_by_rule = $rule)",
             ("$rule", ruleId));
+        Execute(connection, transaction,
+            "DELETE FROM account_placed WHERE transaction_id IN (SELECT transaction_id FROM allocation WHERE placed_by_rule = $rule)",
+            ("$rule", ruleId));
         using var unplace = Command(connection, transaction, "DELETE FROM allocation WHERE placed_by_rule = $rule",
             ("$rule", ruleId));
         unplace.ExecuteNonQuery();
@@ -572,6 +577,8 @@ public sealed class TransactionStore(Database database)
             _ => throw new ArgumentOutOfRangeException(nameof(placement)),
         };
 
+        Execute(connection, transaction, "DELETE FROM account_placed WHERE transaction_id = $id", ("$id", transactionId));
+
         using (var delete = Command(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id",
             ("$id", transactionId)))
         {
@@ -593,8 +600,11 @@ public sealed class TransactionStore(Database database)
                 ("$open", placement is Placement.OnLines && part.LineId is null ? "unknown" : null));
     }
 
-    private static void Unplace(SqliteConnection connection, SqliteTransaction transaction, long transactionId) =>
+    private static void Unplace(SqliteConnection connection, SqliteTransaction transaction, long transactionId)
+    {
+        Execute(connection, transaction, "DELETE FROM account_placed WHERE transaction_id = $id", ("$id", transactionId));
         Execute(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id", ("$id", transactionId));
+    }
 
     private static void Keep(SqliteConnection connection, SqliteTransaction transaction, long transactionId, PlacedPart part) =>
         Insert(connection, transaction,

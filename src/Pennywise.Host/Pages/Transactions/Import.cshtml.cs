@@ -53,6 +53,8 @@ public sealed class ImportModel(
 
     public IReadOnlyList<Gap> Gaps { get; private set; } = [];
 
+    public IReadOnlySet<long> Waiting { get; private set; } = new HashSet<long>();
+
     public NextSteps Next { get; private set; } = new(0, 0, 0, 0);
 
     public string? BillsChange { get; private set; }
@@ -95,6 +97,7 @@ public sealed class ImportModel(
         var imported = saved.ToDictionary(
             upload => upload, upload => importer.Import(upload.Rows, upload.FileName, userId));
         Placed = imported.Values.SelectMany(result => result.Placed).ToDictionary();
+        Waiting = open.Held().SelectMany(held => held.Payments).Select(payment => payment.Id).ToHashSet();
 
         var known = store.Accounts().ToDictionary(account => account.Number, account => account.Name);
         Files = uploads.Select(upload =>

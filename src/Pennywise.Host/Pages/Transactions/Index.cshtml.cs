@@ -7,7 +7,7 @@ namespace Pennywise.Host.Pages.Transactions;
 
 public sealed class IndexModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices,
-    BankNames names, TimeProvider time) : PageModel
+    BankNames names, TimeProvider time, LinePayments counted) : PageModel
 {
     public const int PageSize = 50;
 
@@ -69,7 +69,7 @@ public sealed class IndexModel(
 
         Filter = new PaymentFilter(line, rule, from, until, string.IsNullOrWhiteSpace(zoek) ? null : zoek.Trim(), account?.Id);
 
-        var payments = store.Payments();
+        var payments = line is null ? store.Payments() : counted.Read();
         Empty = payments.Count == 0;
         List = PaymentList.Of(payments, Filter, Words.Naming);
         if (Words.Lines.FirstOrDefault(known => known.Id == line) is { } chosen)

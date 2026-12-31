@@ -36,7 +36,9 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
 {
     public Proposed Read()
     {
-        var payments = transactions.Payments();
+        var all = transactions.Payments();
+        var held = AccountPurposes.Held(all, transactions.Purposes());
+        var payments = all.Where(payment => !held.Contains(payment.Id)).ToList();
         var advances = settlements.Open();
         var declined = settlements.Declined();
         var accounts = transactions.Accounts();
@@ -65,7 +67,7 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
                     .OrderBy(deposit => deposit.Month).ThenBy(deposit => deposit.Payment.Id).ToList()))
                 .ToList(),
             list.Moved.Where(moved => !deposited.Contains(moved.Payment.Id)).ToList(),
-            Settlements.Earlier(settlements.Answered(), payments, accounts, linked));
+            Settlements.Earlier(settlements.Answered(), all, accounts, linked));
 
         bool Free(Together together) =>
             !together.Others.Prepend(together.Payment).Any(payment => deposited.Contains(payment.Id));

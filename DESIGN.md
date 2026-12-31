@@ -58,6 +58,16 @@ Each line has:
 
 The same view is used later for the other pots.
 
+## Money that is spent from an account of its own
+
+**Decided by the owner (2026-12-31).** Some households move money to a separate account and pay from there, for example for food. An own account can be for one or more budget lines, or only for saving. The page of accounts asks it once for each savings account that gets money from the joint account in three or more months. Nothing is decided without an answer, and the answer can be changed or taken away. This is the one exception to "a transfer says where money is, never what it was for": the user said what the account is for.
+
+- **Which transfers count:** those that the statement of the joint account shows to or from that account, for the whole history. Money to the account counts on the line as spent. Money that comes back lowers it. With more lines each transfer is divided by the budgeted amounts.
+- **A saving line** shows two numbers: `put aside` (the transfers) and `used` (the payments on the line). A payment with money from the account that is on the line counts as used, and the money moved back for it does not lower what was put aside.
+- **Why they never count twice:** when a statement of the account itself is imported, its payments are what was spent. From the first date in that statement on, the transfers are ordinary transfers again. Before that date there are no payments of the account, so no euro is in both.
+- The transfers stay stored as transfers. The count on a line is worked out each time, so taking the answer away gives all numbers as before.
+- **The payments of that account:** after an answer with a line they are not questions. The page asks once whether all go on the line (one line only), or shows them by shop, the largest total first. A shop on another line gets a rule, and a rule of the user goes before the answer of the account. With more lines each shop is asked. The model is not asked about payments of an account that has a line, or before the question about the account is answered.
+
 ## Float
 
 **Decided.** For each `bill` that does not come every month:

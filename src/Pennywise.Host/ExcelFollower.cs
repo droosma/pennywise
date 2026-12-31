@@ -34,7 +34,7 @@ public sealed class ExcelFollower : IHostedService, IDisposable
         TimeProvider time, ILogger<ExcelFollower> logger)
     {
         (_store, _users, _time, _logger) = (store, users, time, logger);
-        (_balances, _transactions, _reserves) = (balances, transactions, new ReserveReader(balances, transactions));
+        (_balances, _transactions, _reserves) = (balances, transactions, new ReserveReader(balances, new LinePayments(transactions, store, balances)));
         FilePath = Path.Combine(Path.GetFullPath(folder), FileName);
         _timer = time.CreateTimer(_ => Follow(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         store.Written += BudgetChanged;

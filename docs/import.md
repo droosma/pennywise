@@ -79,6 +79,31 @@ After an import, Pennywise can see that an account looks like your own, for exam
 
 A question about one account also has a link to this page, with `Also an own account`.
 
+### An account that you pay from
+
+Some households move money to a separate account and pay from there, for example for food. Pennywise does not read that from a statement of the joint account, which only shows the transfers. Say what the account is for, and its transfers count on the budget line.
+
+The page `Own accounts` asks `What is this account for?` once for each savings account that got money from the joint account in three or more months. For another account, open its row and select `What is this account for?`. The lines that fit the name of the account are on top, the others under `Another line`.
+
+- Tick one or more lines and select `Show what changes`. The page shows how many transfers, and how much, will count. Nothing is saved until you select `Yes, count them`.
+- `Only for saving` changes nothing in the budget, and the question does not come back.
+
+The answer counts for the whole history. Money to the account is spent on the line, and money that comes back lowers it. With more lines, each transfer is divided by the budgeted amounts. A `Saving` line shows `Put aside` and `Used` as two numbers. `Undo` takes the answer back. To change it later, open the row of the account: `Change what it is for`, or `Take the answer away`.
+
+### When you import the statement of that account
+
+The payments in the statement are then what was spent. From the first date in it, the transfers are ordinary transfers again, so nothing counts twice. The page of the account and the page of the line say from which date.
+
+The payments of the account are not questions. The page asks `310 payments of Food account are not placed yet. Put them all on Food?`:
+
+- `Yes, all` places them. A payment in a later file then goes to the line by itself, unless a rule of yours says something else. `Undo` takes it back.
+- `No` places nothing. The payments become ordinary questions.
+- `Look at them first` shows them by shop, the largest total first. Answer a shop with `Yes`, `Another line` or `Not in the budget`, and then the rest with `Yes, all the rest`. An answer other than the line of the account makes a rule for that shop.
+
+When the account is for more lines, Pennywise does not divide the payments: it asks each shop.
+
+The [local model](model.md) is not asked about payments of an account that is for a line, or about payments of an account before you answer the question.
+
 ## What happens to each row
 
 `Details` in the result of an import counts the rows of a file. `New`, `Already known` and `Errors` add up to the rows in the file.
@@ -90,6 +115,7 @@ A question about one account also has a link to this page, with `Also an own acc
 | `Transfers` | New transfers between own accounts |
 | `Outside the budget` | New payments that a rule put outside the budget, with the reason |
 | `Questions` | New payments that wait for your answer |
+| `Waiting for one answer about an own account` | New payments of an account that is for a budget line, before you said whether they all go there. Only shown when there are some |
 | `Already known` | Rows that are already stored. You can import a file twice, or two files that overlap |
 | `Errors` | Rows with the reference of a stored payment but another date, amount or other account. Pennywise does not store them |
 

@@ -23,7 +23,8 @@ public sealed record BillField(BudgetLine Line, string Title);
 
 [ExpiredForm]
 public sealed class IndexModel(
-    BalanceStore balances, BudgetStore budget, TransactionStore transactions, SavedNotices notices, TimeProvider time) : PageModel
+    BalanceStore balances, BudgetStore budget, TransactionStore transactions, SavedNotices notices, TimeProvider time,
+    LinePayments lineCounts) : PageModel
 {
     public SettingsForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
@@ -177,13 +178,17 @@ public sealed class IndexModel(
     {
         var today = Today(time);
         var starts = balances.ReserveStarts();
-        var paid = transactions.PaidLines();
+        var counted = lineCounts.Read();
+        var paid = transactions.PaidLines().Concat(counted.SelectMany(payment => payment.Parts)
+            .Where(part => part.LineId is not null && part.Amount < 0)
+            .Select(part => part.LineId!.Value))
+            .ToHashSet();
         var joint = budget.Lines()
             .Where(line => line.PaidFromJoint && !(today >= line.StoppedFrom))
             .OrderBy(line => line.Group).ThenBy(line => line.Name).ThenBy(line => line.Part)
             .ToList();
 
-        var payments = transactions.Payments().Where(payment => payment.Transaction.Date <= today).ToList();
+        var payments = counted.Where(payment => payment.Transaction.Date <= today).ToList();
         Reserves = joint
             .Where(line => line.Kind == LineKind.Reserve)
             .Select(line => Reserve(line, starts.GetValueOrDefault(line.Id), payments, today))

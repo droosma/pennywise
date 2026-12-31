@@ -111,12 +111,13 @@ else
         var transfers = added.Where(row => Model.Placed.GetValueOrDefault(row.Id) is Placement.Transfer).ToList();
         var outside = added.Where(row => Model.Placed.GetValueOrDefault(row.Id) is Placement.Outside).ToList();
         var deposits = added.Where(row => Model.Placed.GetValueOrDefault(row.Id) is Placement.Deposit).ToList();
-        var questions = added.Where(row => !Model.Placed.ContainsKey(row.Id)).ToList();
+        var waiting = added.Where(row => Model.Waiting.Contains(row.Id)).ToList();
+        var questions = added.Where(row => !Model.Placed.ContainsKey(row.Id) && !Model.Waiting.Contains(row.Id)).ToList();
 
 <p>Rows in the file: <strong>@file.Rows</strong>. That is new, already known and errors together.</p>
 <details>
 <summary>New: @counts.New</summary>
-<p>New is budget lines, transfers, outside the budget, deposits and questions together.</p>
+<p>New is budget lines, transfers, outside the budget, deposits@(waiting.Count > 0 ? ", waiting for one answer" : "") and questions together.</p>
 </details>
 <div class="parts">
 <details>
@@ -146,6 +147,14 @@ else
 }
 @{ await Payments(questions); }
 </details>
+@if (waiting.Count > 0)
+{
+<details>
+<summary>Waiting for one answer about an own account: @waiting.Count</summary>
+<p><a href="/transacties/rekeningen">Answer it</a></p>
+@{ await Payments(waiting); }
+</details>
+}
 </div>
 <details>
 <summary>Already known: @counts.Known</summary>

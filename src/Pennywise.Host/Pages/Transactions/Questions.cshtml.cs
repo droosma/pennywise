@@ -46,6 +46,8 @@ public sealed class QuestionsModel(
 
     public BillQuestion? Higher { get; private set; }
 
+    public IReadOnlyList<HeldPayments> Held { get; private set; } = [];
+
     public int Guessed { get; private set; }
 
     public int Ready { get; private set; }
@@ -531,6 +533,7 @@ public sealed class QuestionsModel(
         ReadWords();
         ReadOwn();
         Questions = open.Questions();
+        Held = open.Held();
         _together = together.Read();
         Together = _together.Count;
         ReadDifferences();

@@ -9,6 +9,8 @@ public static class Pages
         var database = new Database(folder);
         var lines = new BudgetStore(database, TimeProvider.System).Lines();
         var payments = new TransactionStore(database).Payments();
+        var store = new TransactionStore(database);
+        var spending = store.Purposes()[0];
         var car = lines.Single(line => line.Name == "Car costs").Id;
         var line = lines.First(line => line.Name == "Internet and TV").Id;
         var scenario = new ScenarioStore(database, TimeProvider.System).All()[0].Id;
@@ -25,6 +27,7 @@ public static class Pages
             "/budget?van=joint",
             "/budget/regel",
             $"/budget/regel/{line}",
+            $"/budget/regel/{spending.LineIds[0]}",
             $"/budget/regel/{car}/berekening",
             "/budget/inkomen",
             "/budget/bijwerken",
@@ -34,6 +37,7 @@ public static class Pages
             "/transacties",
             "/transacties/inlezen",
             "/transacties/rekeningen",
+            $"/transacties/rekeningen?look={spending.AccountId}",
             "/transacties/eigen-rekeningen",
             "/transacties/regels",
             $"/transacties/rekening/{package}",
