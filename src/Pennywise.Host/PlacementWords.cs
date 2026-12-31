@@ -77,8 +77,10 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         if (rule.TextContains is { } text)
         {
             string?[] codes = [rule.Mandate, rule.CreditorId, .. example is null ? [] : BankWords.Codes(example)];
-            conditions.Add(BankWords.WithoutCodes(text, codes) is { Length: > 0 } words
-                ? $"with ‘{words}’ in the name or description"
+            var words = BankWords.WithoutCodes(text, codes);
+            var number = words.Count(char.IsLetterOrDigit) < text.Count(char.IsLetterOrDigit) ? " and a number" : "";
+            conditions.Add(words.Length > 0
+                ? $"with ‘{words}’{number} in the name or description"
                 : "with the same text in the name or description");
         }
 

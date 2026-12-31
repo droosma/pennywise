@@ -248,7 +248,7 @@ public sealed partial class BankWordsPageTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Premie MND-TEST-001", "with ‘Premie’ in the name or description")]
+    [InlineData("Premie MND-TEST-001", "with ‘Premie’ and a number in the name or description")]
     [InlineData("MND-TEST-001", "with the same text in the name or description")]
     public async Task A_rule_on_a_text_does_not_show_the_mandate_number(string text, string sentence)
     {

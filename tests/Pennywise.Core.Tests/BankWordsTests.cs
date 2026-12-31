@@ -13,6 +13,20 @@ public sealed class BankWordsTests
     [InlineData("PREMIE 1234 AB Voorbeeldstad BTW 21% € 3,47 A1B2C3", "Premie Voorbeeldstad", "")]
     [InlineData("Incassant ID NL00ZZZ000000000000 Machtiging MND-TEST-001", "Direct debit of NL00ZZZ000000000000", "")]
     [InlineData("1000001 / 2000002", "Direct debit of NL00ZZZ000000000000", "")]
+    [InlineData("Referentienummer 1000001", "Direct debit of NL00ZZZ000000000000", "")]
+    [InlineData("Referentienummer: 1000001 Premie water", "Premie water", "")]
+    [InlineData("Referentienummer: AB-CDE12 Premie water", "Premie water", "")]
+    [InlineData("Referentienr 1000001 Premie water", "Premie water", "")]
+    [InlineData("Referentienr: 1000001 Premie water", "Premie water", "")]
+    [InlineData("Kenmerknummer 1000001 Premie water", "Premie water", "")]
+    [InlineData("Kenmerknummer: 1000001 Premie water", "Premie water", "")]
+    [InlineData("Mandaatnummer 1000001 Premie water", "Premie water", "")]
+    [InlineData("Mandaatnummer: 1000001 Premie water", "Premie water", "")]
+    [InlineData("Machtigingsnummer 1000001 Premie water", "Premie water", "")]
+    [InlineData("Machtigingsnummer: 1000001 Premie water", "Premie water", "")]
+    [InlineData("IncassantID NL00ZZZ000000000000 Premie water", "Premie water", "")]
+    [InlineData("IncassantID: NL00ZZZ000000000000 Premie water", "Premie water", "")]
+    [InlineData("Referentieboek 1000001", "Referentieboek", "")]
     public void A_direct_debit_of_the_household_is_named_after_its_words(string text, string title, string line)
     {
         var read = BankWords.Of(DirectDebit("S. Voorbeeld", text), Household);
@@ -23,6 +37,7 @@ public sealed class BankWordsTests
     [Theory]
     [InlineData("Sam Voorbeeld", "Water")]
     [InlineData("Hr S Voorbeeld en Noor", "Water")]
+    [InlineData("Hr S Voorbeeld en/of Mw Noor", "Water")]
     [InlineData("Voorbeeld", "Voorbeeld")]
     [InlineData("Voorbeeld Water", "Voorbeeld Water")]
     public void Only_the_name_of_somebody_of_the_household_is_replaced(string name, string title) =>
@@ -87,6 +102,20 @@ public sealed class BankWordsTests
     [InlineData("BOX 12 KENMERK 1000001", "BOX 12")]
     [InlineData("Polisnr 1000001 Home", "Home")]
     [InlineData("Machtiging BOX 12", "Machtiging BOX 12")]
+    [InlineData("Referentienummer 1000001 Home", "Home")]
+    [InlineData("Referentienummer: 1000001 Home", "Home")]
+    [InlineData("Referentienr 1000001 Home", "Home")]
+    [InlineData("Referentienr: 1000001 Home", "Home")]
+    [InlineData("Kenmerknummer 1000001 Home", "Home")]
+    [InlineData("Kenmerknummer: 1000001 Home", "Home")]
+    [InlineData("Mandaatnummer 1000001 Home", "Home")]
+    [InlineData("Mandaatnummer: 1000001 Home", "Home")]
+    [InlineData("Machtigingsnummer 1000001 Home", "Home")]
+    [InlineData("Machtigingsnummer: 1000001 Home", "Home")]
+    [InlineData("IncassantID 1000001 Home", "Home")]
+    [InlineData("IncassantID: 1000001 Home", "Home")]
+    [InlineData("Referentienummer: AB-CDE12 Home", "Home")]
+    [InlineData("Referentieboek 1000001", "Referentieboek 1000001")]
     public void A_labelled_reference_is_taken_out_of_the_text_of_a_rule(string text, string words) =>
         Assert.Equal(words, BankWords.WithoutCodes(text, []));
 
