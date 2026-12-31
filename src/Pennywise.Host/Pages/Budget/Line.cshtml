@@ -76,10 +76,10 @@ else
 <input type="text" name="Part" value="@form.Part" aria-invalid="@Invalid("Part")">
 </label>
 @{ Error("Part"); }
-@if (line is null || line.Owner != BudgetView.Joint)
+@if (line.Owner != BudgetView.Joint)
 {
 <label class="next"><input type="checkbox" name="ThroughJoint" value="true" checked="@form.ThroughJoint" aria-invalid="@Invalid("ThroughJoint")"> Paid through the joint account</label>
-<p class="hint">@(line is null ? "Only for a personal line. " : "")The joint account pays it, and this person deposits it on top of their share.</p>
+<p class="hint">The joint account pays it, and this person deposits it on top of their share.</p>
     Error("ThroughJoint");
 }
 <label>Note (can be empty)
@@ -149,7 +149,7 @@ else
         : "/budget";
 
     bool Focus(string field) =>
-        new[] { "Name", "Part", "Amount", "Every", "From", "Kind", "Group", "Owner", "Note" }
+        new[] { "Name", "Part", "Amount", "Every", "From", "Kind", "Group", "Owner", "ThroughJoint", "Note" }
             .FirstOrDefault(Model.Errors.ContainsKey) == field;
 
     static bool Same(string? one, string? other) => string.Equals(one, other?.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -243,6 +243,9 @@ else
 <small>Somebody missing? <a href="/budget/inkomen">Enter their income</a> first.</small>
 </label>
 @{ Error("Owner"); }
+<label class="option"><input type="checkbox" name="ThroughJoint" value="true" checked="@form.ThroughJoint" aria-invalid="@Invalid("ThroughJoint")" autofocus="@Focus("ThroughJoint")"><span>Paid through the joint account</span></label>
+<p class="hint">Only for a personal line. The joint account pays it, and this person deposits it on top of their share.</p>
+@{ Error("ThroughJoint"); }
 <label>Note (can be empty)
 <textarea name="Note" rows="2" autofocus="@Focus("Note")">@form.Note</textarea>
 </label>

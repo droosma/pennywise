@@ -240,7 +240,7 @@ public sealed class LineModel(
         {
             (group, name) = LineNames.Spelled(_lines, owner, group, name);
             if (version.From is { } from && LineNames.Taken(_lines, owner, group, name, part, from) is { } taken
-                && !SentBefore(taken, new NewLine(owner, group, name, part, kind, version)))
+                && !SentBefore(taken, new NewLine(owner, group, name, part, kind, version, Form.ThroughJoint)))
                 Errors["Part"] = taken.Part is null
                     ? $"{taken.Name} is already in {taken.Group}. Fill in for whom, or which part, this one is."
                     : $"{taken.Name}, {taken.Part} is already in {taken.Group}. Fill in somebody or something else.";
@@ -255,8 +255,8 @@ public sealed class LineModel(
     }
 
     private bool SentBefore(BudgetLine taken, NewLine line) =>
-        (taken.Owner, taken.Group, taken.Name, taken.Part, taken.Kind, taken.Versions[0])
-            == (line.Owner, line.Group, line.Name, line.Part, line.Kind, line.Amount)
+        (taken.Owner, taken.Group, taken.Name, taken.Part, taken.Kind, taken.Versions[0], taken.ThroughJoint)
+            == (line.Owner, line.Group, line.Name, line.Part, line.Kind, line.Amount, line.ThroughJoint)
         && _changes.Any(change => change.Kind == ChangeKind.LineAdded && change.LineId == taken.Id
             && change.UserId == UserId && change.Id > Form.Seen);
 
