@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Host.Pages.Budget;
 
 namespace Pennywise.Host.Tests;
 
@@ -296,6 +297,126 @@ public sealed class CalculationPageTests : IDisposable
         Same(Shown(server), script.Opened);
         Same(Shown(typedServer), typedScript.Typed);
         Assert.True(typedScript is { CalculateHidden: true, Unsaved: true });
+    }
+
+    [Theory]
+    [InlineData("", "PerMonth", "", "", "New row: enter a name.")]
+    [InlineData("Heating", "Nonsense", "", "", "New row: choose what kind of row it is.")]
+    [InlineData("Heating", "Usage", "Gas", "", "New row: enter the unit, such as m³ or kWh.")]
+    [InlineData("long", "PerMonth", "", "", "New row: use at most 100 characters.")]
+    [InlineData("Heating", "PerMonth", "long", "", "New row: use at most 100 characters.")]
+    [InlineData("Heating", "Usage", "", "long", "New row: use at most 100 characters.")]
+    public async Task A_row_that_cannot_be_added_says_why_and_keeps_what_was_typed(
+        string name, string kind, string block, string unit, string message)
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Filled(browser, id, "Water", Water);
+        var typed = new Dictionary<string, string>
+        {
+            ["New.Name"] = Typed(name), ["New.Block"] = Typed(block), ["New.Unit"] = Typed(unit),
+        };
+        foreach (var (field, value) in typed)
+            fields[field] = value;
+        fields["New.Kind"] = kind;
+
+        var page = await Html(await Post(browser, id, fields, "add"));
+
+        Assert.Contains($"<p>{message}</p>", page);
+        Assert.Contains("<details class=\"addrow\" open", page);
+        var after = Parse(page);
+        Assert.False(after.ContainsKey($"Rows[{Water.Length}].Name"));
+        Assert.All(typed, pair => Assert.Equal(pair.Value, after[pair.Key]));
+        if (kind != "Nonsense")
+            Assert.Contains($"<option value=\"{kind}\" selected", page);
+
+        static string Typed(string value) => value == "long" ? new string('x', 101) : value;
+    }
+
+    [Fact]
+    public async Task A_calculation_with_the_most_rows_takes_no_other_row()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Fields(browser, Address(id, "Own rows"));
+        for (var index = 0; index < CalculationModel.MostRows; index++)
+        {
+            fields[$"Rows[{index}].Block"] = "Costs";
+            fields[$"Rows[{index}].Name"] = $"Row {index}";
+            fields[$"Rows[{index}].Kind"] = "PerMonth";
+        }
+        fields["New.Name"] = "One more";
+        fields["New.Kind"] = "PerMonth";
+
+        var page = await Html(await Post(browser, id, fields, "add"));
+
+        Assert.Contains($"<p>A calculation has at most {CalculationModel.MostRows} rows.</p>", page);
+        var after = Parse(page);
+        Assert.False(after.ContainsKey($"Rows[{CalculationModel.MostRows}].Name"));
+        Assert.Equal("One more", after["New.Name"]);
+    }
+
+    [Fact]
+    public async Task A_row_typed_but_not_added_stays_in_view_after_Calculate()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        var fields = await Filled(browser, id, "Water", Water);
+        fields["New.Name"] = "Meter";
+
+        var page = await Html(await Post(browser, id, fields, "calculate"));
+
+        Assert.Contains("<details class=\"addrow\" open", page);
+        Assert.Equal("Meter", Parse(page)["New.Name"]);
+    }
+
+    [Theory]
+    [InlineData("", "Kilometres a year is missing.")]
+    [InlineData("abc", "Kilometres a year: this is not a number.")]
+    [InlineData("-5", "Kilometres a year: this is not a number.")]
+    public async Task A_car_without_good_kilometres_cannot_be_used(string kilometres, string message)
+    {
+        var browser = await SignedIn();
+        var id = Add("Car", 10);
+
+        var page = await Html(await Use(browser, id, "Car per kilometre", Car, (Kilometres, kilometres)));
+
+        Assert.Contains("Nothing is saved.", page);
+        Assert.Contains($"<p>{message}</p>", page);
+        Assert.Equal(kilometres, Parse(page)["Shared[0].Value"]);
+        Assert.Single(Line(id).Versions);
+        Assert.Null(Store.LastCalculationOf(id));
+    }
+
+    [Theory]
+    [InlineData("2027-03-01")]
+    [InlineData("2027-04-01")]
+    public async Task A_calculation_cannot_count_from_the_day_the_line_stops_or_later(string from)
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        Store.StopLine(id, new DateOnly(2027, 3, 1), User);
+        var fields = await Filled(browser, id, "Water", Water);
+        fields["From"] = from;
+
+        var page = await Html(await Post(browser, id, fields, "use"));
+
+        Assert.Contains("The line stops on 1 March 2027. A new amount must start earlier.", page);
+        Assert.Single(Line(id).Versions);
+        Assert.Null(Store.LastCalculationOf(id));
+    }
+
+    [Fact]
+    public async Task An_old_budget_tab_says_what_is_wrong_with_an_amount_for_a_line_that_got_a_calculation()
+    {
+        var browser = await SignedIn();
+        var id = Add("Water", 10);
+        await Use(browser, id, "Water", Water);
+
+        var page = await Html(await TemporaryHost.Submit(browser, "/budget", "/budget",
+            ("Line", $"{id}"), ("Seen", $"{Store.Changes().Max(change => change.Id)}"), ("Amount", "abc"), ("Every", "1"), ("Unit", "months"), ("From", "2027-02-01")));
+
+        Assert.Contains("<p>This is not an amount. Type for example 1.234,50.</p>", page);
     }
 
     private static void Same(Amounts server, Amounts script)

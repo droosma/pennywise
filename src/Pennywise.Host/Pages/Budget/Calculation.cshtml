@@ -66,6 +66,7 @@
 }
 @if (form is not null)
 {
+    var typedRow = new[] { form.New.Name, form.New.Block, form.New.Unit }.Any(text => !string.IsNullOrWhiteSpace(text));
 <form id="calc" method="post" action="@action" data-calc data-year="@Model.Year">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
@@ -151,7 +152,7 @@ else
 <div class="r sub"><span class="name">@block.Key</span><span></span><span></span><span class="n" data-sub="@block.Key">@Total(Model.Subtotal(block.Key!))</span></div>
 </div>
 }
-<details class="addrow" open="@(form.Do == "add" && Model.Errors.Count > 0 || form.Rows.Count == 0)">
+<details class="addrow" open="@(form.Do == "add" && Model.Errors.Count > 0 || typedRow || form.Rows.Count == 0)">
 <summary>Add a row</summary>
 <div class="pair" id="add">
 <label>Name<input name="New.Name" value="@form.New.Name" maxlength="100" autocomplete="off"></label>
