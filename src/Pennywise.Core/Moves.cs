@@ -60,6 +60,7 @@ public static class Moves
 
         var balance = 0m;
         var known = today;
+        var oldest = input.Joint[0].Account;
         foreach (var joint in input.Joint)
         {
             var (amount, to) = Known(joint, input.Payments, today);
@@ -69,7 +70,15 @@ public static class Moves
             }
 
             balance += counted;
-            known = to < known ? to.Value : known;
+            if (to < known)
+            {
+                (known, oldest) = (to.Value, joint.Account);
+            }
+        }
+
+        if (DepositAwaited(input.Payments, known, today))
+        {
+            return new Move.NeedsBalance(savings, oldest, known);
         }
 
         var next = NextDeposit(input.Payments, today);
@@ -114,12 +123,7 @@ public static class Moves
 
     public static DateOnly NextDeposit(IReadOnlyList<Payment> payments, DateOnly today)
     {
-        var deposits = payments
-            .Where(payment => payment.Transaction.Date <= today
-                && payment.Transaction.Date > today.AddMonths(-MonthsLookedAt)
-                && payment.Parts.Any(part => part.DepositPerson is not null))
-            .Select(payment => payment.Transaction.Date)
-            .ToList();
+        var deposits = Deposits(payments, today);
         var month = FirstOf(today);
         if (deposits.Count == 0)
         {
@@ -140,6 +144,16 @@ public static class Moves
 
         return next;
     }
+
+    private static List<DateOnly> Deposits(IReadOnlyList<Payment> payments, DateOnly today) => payments
+        .Where(payment => payment.Transaction.Date <= today
+            && payment.Transaction.Date > today.AddMonths(-MonthsLookedAt)
+            && payment.Parts.Any(part => part.DepositPerson is not null))
+        .Select(payment => payment.Transaction.Date)
+        .ToList();
+
+    private static bool DepositAwaited(IReadOnlyList<Payment> payments, DateOnly known, DateOnly today) =>
+        Deposits(payments, known).Count > 0 && NextDeposit(payments, known) <= today;
 
     private static DateOnly KnownTo(CountedBalance counted, AccountHistory history, DateOnly today)
     {
@@ -291,12 +305,8 @@ public static class Moves
             Take(paid.Where(item => item.Bill.LineId == returned.LineId), -returned.Amount);
         }
 
-        var linked = input.Linked.Select(link => link.PaymentId).ToHashSet();
+        var linked = input.Linked.ToLookup(link => link.PaymentId, link => link.TransferId);
         var used = input.Linked.Select(link => link.TransferId).ToHashSet();
-        foreach (var item in paid.Where(item => linked.Contains(item.PaymentId)))
-        {
-            item.Open = 0m;
-        }
 
         var kept = new List<(MoveBill Bill, DateOnly Until)>();
         foreach (var transfer in own)
@@ -304,54 +314,94 @@ public static class Moves
             var amount = transfer.Parts
                 .Where(part => part.LineId is null && part.OtherAccountId == input.Savings.Account.Id)
                 .Sum(part => part.Amount);
-            if (amount == 0m || used.Contains(transfer.Id))
+            if (amount == 0m)
             {
                 continue;
             }
 
             var date = transfer.Transaction.Date;
             var listed = paid
-                .Where(item => item.Open > 0 && item.Bill.Date <= date && item.Bill.Date >= date.AddDays(-ListedDays))
+                .Where(item => item.Open > 0 && item.Bill.Date <= date && item.Bill.Date >= date.AddDays(-ListedDays)
+                    && (!linked.Contains(item.PaymentId) || linked[item.PaymentId].Contains(transfer.Id)))
                 .ToList();
             var keptThen = kept.Where(item => item.Until > date).Sum(item => item.Bill.Amount);
-            if (listed.Count > 0
-                && WasTheMove(input, date, amount, listed.Sum(item => item.Open), keptThen) is { } until)
+            if (WasTheMove(input, date, amount, listed, keptThen) is { } move)
             {
-                kept.AddRange(listed.Select(item => (item.Bill with { Amount = item.Open }, until)));
-                listed.ForEach(item => item.Open = 0m);
+                var left = move.Took;
+                foreach (var item in move.Bills)
+                {
+                    var taken = Math.Min(item.Open, left);
+                    if (taken > 0)
+                    {
+                        kept.Add((item.Bill with { Amount = taken }, move.Until));
+                        item.Open -= taken;
+                        left -= taken;
+                    }
+                }
             }
-            else if (amount > 0)
+            else if (amount > 0 && !used.Contains(transfer.Id))
             {
-                Take(paid.Where(item => item.Bill.Date <= date.AddDays(AheadDays)), amount);
+                Take(paid.Where(item => item.Bill.Date <= date.AddDays(AheadDays)
+                    && !linked.Contains(item.PaymentId)), amount);
             }
         }
 
         var open = paid
-            .Where(item => item.Open > 0 && item.Bill.Date >= today.AddDays(-ListedDays))
+            .Where(item => item.Open > 0 && item.Bill.Date >= today.AddDays(-ListedDays)
+                && !linked.Contains(item.PaymentId))
             .Select(item => item.Bill with { Amount = item.Open })
             .ToList();
         return (open, kept.Where(item => item.Until > today).Select(item => item.Bill).ToList());
     }
 
-    private static DateOnly? WasTheMove(MoveInput input, DateOnly date, decimal amount, decimal open, decimal kept)
+    private static (DateOnly Until, List<Paid> Bills, decimal Took)? WasTheMove(
+        MoveInput input, DateOnly date, decimal amount, IReadOnlyList<Paid> listed, decimal kept)
     {
-        var balance = 0m;
-        foreach (var joint in input.Joint)
+        for (var known = date; known >= date.AddDays(-FreshDays); known = known.AddDays(-1))
         {
-            if (BalanceCount.On(joint.Typed, joint.History, date) is not { } counted)
+            var bills = listed.Where(item => item.Bill.Date <= known).ToList();
+            var then = input with
+            {
+                Payments = input.Payments.Where(payment => payment.Transaction.Date <= known).ToList(),
+            };
+            if (bills.Count == 0 || DepositAwaited(then.Payments, known, date))
+            {
+                continue;
+            }
+
+            var after = known == date ? amount : 0m;
+            if (Counted(input.Joint, known) is not { } joint || Counted([input.Savings], known) is not { } savings)
+            {
+                continue;
+            }
+
+            var took = Math.Min(bills.Sum(item => item.Open), Math.Max(0m, savings + after));
+            var next = NextDeposit(then.Payments, date);
+            var costs = ToCome(then, date, next).Sum(bill => bill.Amount);
+            if (took > 0 && StaysOn(input.Stays, date)
+                .Any(stays => Math.Abs(Tens(joint - after - stays - costs - kept) - took + amount) < 10m))
+            {
+                return (next, bills, took);
+            }
+        }
+
+        return null;
+    }
+
+    private static decimal? Counted(IReadOnlyList<AccountState> accounts, DateOnly date)
+    {
+        var sum = 0m;
+        foreach (var state in accounts)
+        {
+            if (BalanceCount.On(state.Typed, state.History, date) is not { } counted)
             {
                 return null;
             }
 
-            balance += counted.Amount;
+            sum += counted.Amount;
         }
 
-        var then = input with { Payments = input.Payments.Where(payment => payment.Transaction.Date <= date).ToList() };
-        var next = NextDeposit(then.Payments, date);
-        var costs = ToCome(then, date, next).Sum(bill => bill.Amount);
-        var shown = StaysOn(input.Stays, date)
-            .Any(stays => Math.Abs(Tens(balance - amount - stays - costs - kept) - open + amount) < 10m);
-        return shown ? next : null;
+        return sum;
     }
 
     private static IEnumerable<decimal> StaysOn(IReadOnlyList<StaysSet> set, DateOnly date) => set
