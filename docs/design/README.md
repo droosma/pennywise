@@ -75,6 +75,21 @@ Example: [together.html](together.html). The first version had a tick at every g
 6. What needs no answer is one closed line at the end.
 7. The text of the bank and the reason of the model are behind one click. The reason is in the language of the screen.
 
+## Rules for lists and forms
+
+Examples: [transactions.html](transactions.html), [choose.html](choose.html), [settings.html](settings.html), [line.html](line.html), [accounts.html](accounts.html). On 2026-12-31 the list of transactions was 6,500 pixels high for 50 payments, because each payment repeated `Placed by`, `Place differently` and `What the bank says`. Settings, accounts and a budget line were bare forms.
+
+1. **A row is one line, at most 48 pixels high** on a wide screen, two lines on a phone. It says who, what for and how much. All the rest is behind a click on the row, where the buttons are too.
+2. **Nothing is on a page once for every row** when it is the same for every row: no repeated link, label or button.
+3. **Whose comes first.** A personal line has the name of the person in a badge before it, and the group small behind it: `[Sam] Insurance  Motorcycle`. Never `Motorcycle · Sam`. A joint line has no badge.
+4. **Choosing a budget line:** what fits best, then `Joint`, each person and `Not in the budget` as tabs, then the groups with all their lines in sight. No list of groups with only a number behind it. The tab of the person who paid is open.
+5. **Long lists have headings** that help: the month, with the sums of that month.
+6. **Filters are chips** that show how many there are to do. One search field finds names, amounts and budget lines.
+7. **Many small answers are rows with the field at the right**, not a column of labels and wide fields. A field is as wide as its answer.
+8. **One change is one sentence:** `312,40 every month from January 2027`, `Save`. What is seldom needed, such as a correction or a stop, is closed below it.
+9. The menu with the name and `Sign out` is one row from 1100 pixels.
+10. **A page is judged with the full made-up household**, dark and light, at 1280 and 390 pixels: more than 50 budget lines, three budgets, a year of payments. A page that is only seen with three rows has not been seen.
+
 ## Rules for messages
 
 Example: [saved.html](saved.html). The first version of the message after saving had five sentences and nine amounts for a change of € 1,25.
