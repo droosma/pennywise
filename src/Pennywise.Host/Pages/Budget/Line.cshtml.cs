@@ -33,15 +33,15 @@ public sealed class LineModel(
     BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices,
     TransactionStore transactions, RuleStore rules, BankNames names, BalanceStore balances, TimeProvider time) : PageModel
 {
-    private const int Listed = 100;
-
-    public PaymentRows? Rows { get; private set; }
+    private PaymentRows? _rows;
+    private long? _open;
     private ReserveBook? _book;
     private IReadOnlyList<BudgetLine> _lines = [];
 
     private ReserveBook Book => _book ??= reserves.Read();
 
     public BudgetLine? Line { get; private set; }
+    public PaymentRows? Rows => Line is null ? null : _rows ??= PaymentsOf(Line.Id);
     public LineCosts? Costs { get; private set; }
     public IReadOnlyList<string> PaidThrough { get; private set; } = [];
     public LineForm Form { get; private set; } = new();
@@ -75,8 +75,7 @@ public sealed class LineModel(
             return Missing();
 
         Notice = fout == "verlopen" ? Host.Notice.Expired : (object?)notices.FindChange(melding) ?? notices.Find(melding);
-        if (Line is not null)
-            Rows = PaymentsOf(Line.Id, rij);
+        _open = rij;
         Form = Stored(DateOnly.TryParseExact(vanaf, DateFormat, out var at) ? at : null);
         if (Line is not null && Dutch.TryAmount(bedrag ?? "", out var amount))
             Form.Amount = Input(amount);
@@ -89,16 +88,16 @@ public sealed class LineModel(
         return Page();
     }
 
-    private PaymentRows PaymentsOf(long lineId, long? rij)
+    private PaymentRows PaymentsOf(long lineId)
     {
         var words = new PlacementWords(_lines, transactions.Accounts(), AccountForm.Owners(users), names.Read());
         var list = PaymentList.Of(Book.Payments, new PaymentFilter(lineId), words.Naming, _lines);
-        var shown = list.Rows.Where((row, index) => index < Listed || row.Payment.Id == rij).ToList();
+        var shown = list.Rows.Where((row, index) => index < Transactions.IndexModel.PageSize || row.Payment.Id == _open).ToList();
         return new PaymentRows(
             words, list, shown, rules.All().ToDictionary(rule => rule.Id), Names(users), $"/budget/regel/{lineId}")
         {
             HiddenLine = lineId,
-            Open = rij,
+            Open = _open,
         };
     }
 

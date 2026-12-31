@@ -113,5 +113,5 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
     }
 
     private static string Digits(string amount) =>
-        string.Concat(amount.Where(character => !char.IsWhiteSpace(character) && character is not ('€' or '.' or '-')));
+        string.Concat(amount.Where(character => !char.IsWhiteSpace(character) && character is not ('€' or '.' or '-' or '−' or '+')));
 }

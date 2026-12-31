@@ -67,6 +67,8 @@ public sealed class PaymentListTests
     [Theory]
     [InlineData("1234,50", 1)]
     [InlineData("€ 1.234,50", 1)]
+    [InlineData("− € 1.234,50", 1)]
+    [InlineData("+ € 1.234,50", 1)]
     [InlineData("234,50", 0)]
     public void A_search_finds_an_amount_as_it_starts(string search, int found)
     {
