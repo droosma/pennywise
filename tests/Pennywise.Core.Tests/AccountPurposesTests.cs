@@ -39,6 +39,24 @@ public sealed class AccountPurposesTests
         Assert.Equal([(1L, -75m), (2L, -25m)], counted[0].Parts.Select(part => (part.LineId!.Value, part.Amount)));
     }
 
+    [Theory]
+    [InlineData(88, 0, 0)]
+    [InlineData(100, 6, 6)]
+    public void Money_moved_back_for_a_saving_payment_is_not_divided_over_the_other_lines(
+        int back, int holiday, int furniture)
+    {
+        var paid = new Payment(8, Joint.Id, Row(Joint, 8, new DateOnly(2026, 1, 1), -88m),
+            [new PlacedPart(-88m, 1, null, null, null, null)]);
+
+        var counted = AccountPurposes.Counted(
+            [paid, Transfer(1, 1, back)], [Joint, Food], [new AccountPurpose(Food.Id, [1, 2])],
+            [Line(1, 100m, LineKind.Saving), Line(2, 100m, LineKind.Saving)], null, [new Linked(8, 1, Food.Id)]);
+
+        var onLines = counted[1].Parts.Where(part => part.LineId is not null).ToDictionary(part => part.LineId!.Value, part => part.Amount);
+        Assert.Equal(holiday, onLines.GetValueOrDefault(1));
+        Assert.Equal(furniture, onLines.GetValueOrDefault(2));
+    }
+
     [Fact]
     public void Transfers_stop_counting_on_the_first_date_of_the_statement_of_the_account()
     {
@@ -57,6 +75,6 @@ public sealed class AccountPurposesTests
     private static BankTransaction Row(Account account, long id, DateOnly date, decimal amount) =>
         new(account.Number, $"R{id}", date, amount, "", "Made Up", "Overboeking", "made up", null, null);
 
-    private static BudgetLine Line(long id, decimal amount) => new(
-        id, "joint", "Household", $"Line {id}", null, LineKind.Bill, [new AmountVersion(amount, Rhythm.Monthly, null)], null);
+    private static BudgetLine Line(long id, decimal amount, LineKind kind = LineKind.Bill) => new(
+        id, "joint", "Household", $"Line {id}", null, kind, [new AmountVersion(amount, Rhythm.Monthly, null)], null);
 }

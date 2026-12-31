@@ -306,6 +306,36 @@ public sealed partial class AccountPurposePageTests : IDisposable
     }
 
     [Fact]
+    public async Task Payments_of_an_account_with_a_line_are_no_examples_for_the_model()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        ImportShops(2, 2);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        await Shops(browser, "all");
+        var open = _host.Services.GetRequiredService<OpenQuestions>();
+
+        Assert.DoesNotContain(open.Examples(), payment => payment.AccountId == _food);
+    }
+
+    [Fact]
+    public async Task Only_for_saving_after_a_line_says_that_the_payments_are_open_again()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        ImportShops(2, 1);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        await Shops(browser, "all");
+
+        var saved = await Answer(browser, ("saving", "true"));
+
+        Assert.Contains("Its transfers no longer count on Food. 2 payments of Food account are open again.", saved);
+        Assert.DoesNotContain("Nothing changes in the budget.", saved);
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
     public async Task A_later_payment_after_the_line_stopped_is_a_question()
     {
         var browser = await Start();
@@ -413,7 +443,7 @@ public sealed partial class AccountPurposePageTests : IDisposable
         Assert.Empty(Store.Unplaced());
         Assert.Equal(0m, Spent(line));
         var rule = Assert.Single(_host.Services.GetRequiredService<RuleStore>().All());
-        Assert.Equal(new RuleTarget.Outside("Paid from Food account"), rule.Target);
+        Assert.Equal(new RuleTarget.Outside("Chosen for this shop"), rule.Target);
     }
 
     [Fact]

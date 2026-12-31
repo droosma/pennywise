@@ -73,12 +73,15 @@ public sealed partial class AccountsModel
         }
 
         var userId = CurrentUser.From(User)!.Id;
+        var placedBefore = PlacedOf(id);
         store.SetPurpose(id, after, userId);
         importer.PlaceUnplaced();
+        var openAgain = placedBefore.Except(PlacedOf(id)).Count();
         var text = after switch
         {
             null => $"Saved: {account.Name} is not for a budget line any more. Its transfers count on no line.",
-            { LineIds.Count: 0 } => $"Saved: {account.Name} is only for saving. Nothing changes in the budget.",
+            { LineIds.Count: 0 } => $"Saved: {account.Name} is only for saving. " +
+                AccountWords.OnlySaving(account.Name, before is { LineIds.Count: > 0 } ? AccountWords.Lines(before.LineIds, budget.Lines()) : null, openAgain),
             _ => $"Saved: {account.Name} is for {names}. {AccountWords.Counts(Counted(after), id, names, saved: true)}",
         };
         List<string> said = [text];
@@ -153,7 +156,8 @@ public sealed partial class AccountsModel
                 : new Placement.OnLines([(line!.Value, one.Transaction.Amount)])))
             .ToList();
         var usual = held.LineIds is [var only] && only == line;
-        var rule = usual ? null : AccountShops.RuleFor(shop, target);
+        var rule = usual ? null : AccountShops.RuleFor(
+            shop, target is RuleTarget.Outside ? new RuleTarget.Outside("Chosen for this shop") : target);
         var userId = CurrentUser.From(User)!.Id;
         if (store.Answer(placements, rule, userId) is not { } answered)
             return Refuse("These payments are already answered. Nothing is saved.", null);
@@ -199,6 +203,11 @@ public sealed partial class AccountsModel
             .Where(payment => transfers.Contains(payment.Id))
             .ToList();
     }
+
+    private List<long> PlacedOf(long accountId) => store.Payments()
+        .Where(payment => payment.AccountId == accountId && payment.Parts.Count > 0)
+        .Select(payment => payment.Id)
+        .ToList();
 
     private Account? Purposeful(long id) => store.Accounts().FirstOrDefault(account =>
         account.Id == id && AccountPurposes.CanHaveOne(account, balances.BillsAccount));
