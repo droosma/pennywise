@@ -64,7 +64,7 @@ public sealed class DepositPageTests : IDisposable
         var deposit = await Get(browser, "/budget/inleg");
         var start = await Get(browser, "/");
 
-        Assert.Contains($"<a href=\"/budget/regel/{pests}\" class=\"r leaf full\">", budget);
+        Assert.Contains($"<summary class=\"r leaf full\">", budget);
         Assert.Contains("€ 200,00 per year · reserve · full, does not count</span><span class=\"n\">€ 0<small>,00</small></span>", budget);
         Assert.Contains("datum=2026-12-30\">€ 900<small>,00</small></a>", deposit);
         Assert.Contains("€ 540<small>,00</small>", start);
@@ -94,7 +94,7 @@ public sealed class DepositPageTests : IDisposable
         var follower = _host.Services.GetRequiredService<ExcelFollower>();
         await follower.StopAsync(CancellationToken.None);
 
-        Balances.Save(new PotSettings(250, Balances.BillsAccount,
+        Balances.Save(new PotSettings(250,
             new Dictionary<long, ReserveStart> { [2] = new(new(2026, 11, 30), 200) }, new Dictionary<long, int?>()),
             Balances.Revision);
         Assert.NotNull(follower.State.BehindSince);
@@ -112,7 +112,7 @@ public sealed class DepositPageTests : IDisposable
         var pests = Sample(setAside: null);
         var before = await Get(browser, "/budget/inleg");
 
-        Balances.Save(new PotSettings(250, Balances.BillsAccount,
+        Balances.Save(new PotSettings(250,
             new Dictionary<long, ReserveStart> { [pests] = new(new(2026, 12, 15), 100) }, new Dictionary<long, int?>()),
             Balances.Revision);
         var after = await Get(browser, "/budget/inleg");
@@ -130,11 +130,12 @@ public sealed class DepositPageTests : IDisposable
         await SignedIn();
         var pests = Sample(setAside: null);
 
-        Balances.Save(new PotSettings(250, null,
+        Balances.Save(new PotSettings(250,
             new Dictionary<long, ReserveStart> { [pests] = new(new(2026, 12, 15), 200) }, new Dictionary<long, int?>()),
             Balances.Revision);
-        _host.Services.GetRequiredService<TransactionStore>()
-            .AddAccount("NL00TEST0123456780", "Other bills account", AccountKind.Bills, "joint");
+        var transactions = _host.Services.GetRequiredService<TransactionStore>();
+        transactions.ChangeAccount(transactions.Accounts().Single().Id, "Savings", AccountKind.Pot, "joint");
+        Assert.Null(Balances.BillsAccount);
 
         var (perMonth, held) = await ExcelReserve();
         Assert.Equal((16.67d, 200d), (Math.Round(perMonth, 2), held));
@@ -214,6 +215,49 @@ public sealed class DepositPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_reserve_that_is_lowered_in_the_middle_of_a_month_has_the_same_amount_in_the_app_and_the_excel_file()
+    {
+        var browser = await SignedIn();
+        var pests = Sample(setAside: 100, asOf: new(2026, 11, 30));
+        Budget.ChangeAmount(pests, new AmountVersion(400, Rhythm.Yearly, new(2026, 1, 1)), null, User);
+        Budget.ChangeAmount(pests, new AmountVersion(150, Rhythm.Yearly, new(2026, 12, 15)), null, User);
+
+        var budget = await Get(browser, "/budget");
+
+        Assert.Contains("datum=2026-12-30\">€ 933<small>,33</small></a>", await Get(browser, "/budget/inleg"));
+        Assert.Contains("€ 933<small>,33</small>", budget);
+        Assert.Equal(33.33d, Math.Round((await ExcelReserve()).PerMonth, 2));
+    }
+
+    [Fact]
+    public async Task A_reserve_that_is_raised_after_the_first_of_the_month_is_not_called_full()
+    {
+        var browser = await SignedIn();
+        var pests = Sample(setAside: 200, asOf: new(2026, 11, 30));
+        Budget.ChangeAmount(pests, new AmountVersion(400, Rhythm.Yearly, new(2026, 12, 15)), null, User);
+
+        var budget = await Get(browser, "/budget");
+
+        Assert.Contains("reserve · does not count this month", budget);
+        Assert.DoesNotContain("full, does not count", budget);
+    }
+
+    [Fact]
+    public async Task The_message_after_a_new_amount_has_the_total_of_the_budget_page()
+    {
+        var browser = await SignedIn();
+        Sample(setAside: 200, asOf: new(2026, 11, 30));
+        var rent = Budget.Lines().Single(line => line.Name == "Rent").Id;
+
+        var saved = await TemporaryHost.Submit(browser, "/budget", "/budget?van=joint",
+            ("Line", $"{rent}"), ("Amount", "950"), ("Every", "1"), ("Unit", "months"), ("From", "2027-01-01"),
+            ("Seen", $"{Budget.Changes().Max(change => change.Id)}"));
+        var page = await Get(browser, saved.Headers.Location!.ToString());
+
+        Assert.Contains("Joint: € 950<small>,00</small> per month", page);
+    }
+
+    [Fact]
     public async Task Without_a_budget_or_without_incomes_the_page_says_what_to_do()
     {
         var browser = await SignedIn();
@@ -239,7 +283,7 @@ public sealed class DepositPageTests : IDisposable
 
     private long Sample(decimal? setAside, DateOnly? asOf = null)
     {
-        var account = _host.Services.GetRequiredService<TransactionStore>()
+        _host.Services.GetRequiredService<TransactionStore>()
             .AddAccount("NL00TEST0123456789", "Bills account", AccountKind.Bills, "joint");
         Line("Rent", LineKind.Bill, 900, Rhythm.Monthly);
         var pests = Line("Pest control", LineKind.Reserve, 200, Rhythm.Yearly);
@@ -247,7 +291,7 @@ public sealed class DepositPageTests : IDisposable
         Budget.AddIncome(new Income("Sam", 2000, null), User);
         if (setAside is { } amount)
         {
-            Balances.Save(new PotSettings(250, account,
+            Balances.Save(new PotSettings(250,
                 new Dictionary<long, ReserveStart> { [pests] = new(asOf ?? new(2026, 11, 15), amount) },
                 new Dictionary<long, int?>()), Balances.Revision);
         }

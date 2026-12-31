@@ -25,6 +25,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     public List<string> Warnings { get; } = [];
     public object? Notice { get; private set; }
     public int Lines { get; private set; }
+    public IReadOnlySet<long> Holding { get; private set; } = new HashSet<long>();
     public HashSet<string> OpenGroups { get; } = [];
 
     public void OnGet(string? datum, string? van, string? melding, string? fout, long? regel, string? bedrag,
@@ -200,6 +201,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
 
         View = BudgetView.Of(_lines, incomes, Owner, Date, reserves.Added(_lines, Date));
+        Holding = reserves.Holding(_lines, Date);
         Lines = _lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
     }
 
@@ -299,8 +301,9 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date)
     {
         var incomes = store.Incomes();
-        var total = BudgetView.Of(after, incomes, owner, date).All.Total.PerMonth;
-        return new TotalText(Label(owner), total, total - BudgetView.Of(before, incomes, owner, date).All.Total.PerMonth);
+        var total = BudgetView.Of(after, incomes, owner, date, reserves.Added(after, date)).All.Total.PerMonth;
+        var earlier = BudgetView.Of(before, incomes, owner, date, reserves.Added(before, date)).All.Total.PerMonth;
+        return new TotalText(Label(owner), total, total - earlier);
     }
 
     public static UndoAction UndoOf(BudgetLine line, string? date, string[] open, IReadOnlyList<long> changes)

@@ -28,7 +28,8 @@ public sealed class LineForm
 
 [ExpiredForm]
 public sealed class LineModel(
-    BudgetStore store, TransactionStore transactions, Users users, SavedNotices notices, TimeProvider time) : PageModel
+    BudgetStore store, TransactionStore transactions, Users users, ReserveReader reserves, SavedNotices notices,
+    TimeProvider time) : PageModel
 {
     public BudgetLine? Line { get; private set; }
     public LineCosts? Costs { get; private set; }
@@ -171,9 +172,9 @@ public sealed class LineModel(
         var totals = new[] { before.Owner, owner }.Distinct()
             .Select(whose =>
             {
-                var total = BudgetView.Of(after, incomes, whose, date).All.Total.PerMonth;
-                return (Whose: whose, Total: total,
-                    Difference: total - BudgetView.Of(earlier, incomes, whose, date).All.Total.PerMonth);
+                var total = BudgetView.Of(after, incomes, whose, date, reserves.Added(after, date)).All.Total.PerMonth;
+                var old = BudgetView.Of(earlier, incomes, whose, date, reserves.Added(earlier, date)).All.Total.PerMonth;
+                return (Whose: whose, Total: total, Difference: total - old);
             })
             .Where(total => total.Difference != 0)
             .Select(total => $"{IndexModel.Label(total.Whose)} {Dutch.Euro(total.Total)} ({Dutch.Change(total.Difference)})")
@@ -314,8 +315,9 @@ public sealed class LineModel(
     private TotalText Total(string owner, IReadOnlyList<BudgetLine> before, IReadOnlyList<BudgetLine> after, DateOnly date)
     {
         var incomes = store.Incomes();
-        var total = BudgetView.Of(after, incomes, owner, date).All.Total.PerMonth;
-        return new TotalText(IndexModel.Label(owner), total, total - BudgetView.Of(before, incomes, owner, date).All.Total.PerMonth);
+        var total = BudgetView.Of(after, incomes, owner, date, reserves.Added(after, date)).All.Total.PerMonth;
+        var earlier = BudgetView.Of(before, incomes, owner, date, reserves.Added(before, date)).All.Total.PerMonth;
+        return new TotalText(IndexModel.Label(owner), total, total - earlier);
     }
 
     private NoticeLink? OtherReading(long id, decimal saved, DateOnly from) =>

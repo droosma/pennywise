@@ -128,9 +128,7 @@ public static class BudgetWorkbook
         var perYear =
             $"IF(H{row}=\"week\",F{row}*365.25/(7*G{row}),F{row}*12/(G{row}*IF(H{row}=\"jaar\",12,1)))" +
             $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)";
-        var target = reserve?.PerYearForDeposit is { } cap
-            ? $"MIN({perYear},{cap.ToString(CultureInfo.InvariantCulture)})"
-            : perYear;
+        var target = reserve?.PerYearForDeposit?.ToString(CultureInfo.InvariantCulture) ?? perYear;
         Formula(sheet.Cell(row, 10), reserve?.HeldForDeposit is { } held
             ? $"MIN({target},12*MAX(0,ROUNDDOWN({target},2)-{held.ToString(CultureInfo.InvariantCulture)}))"
             : perYear);

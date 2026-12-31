@@ -21,6 +21,9 @@ public sealed class ReserveReader(BalanceStore balances, TransactionStore transa
     public IReadOnlyDictionary<long, decimal> Added(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
         Deposits.Added(lines, ForDeposit(lines, date), date);
 
+    public IReadOnlySet<long> Holding(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
+        Deposits.Holding(lines, ForDeposit(lines, date), date);
+
     public DepositOutlook Outlook(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Income> incomes, DateOnly today)
     {
         var nextMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
