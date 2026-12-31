@@ -48,10 +48,23 @@ public static partial class DepositFind
         if (named.Count > 0)
             return named;
 
-        return Settlements.ByInitial(Spaced(row.CounterName), persons) is var (fitting, surname)
-            && Parts(surname).Any(surnames.Contains)
-                ? fitting
-                : [];
+        return ByInitials(row.CounterName, persons, surnames);
+    }
+
+    private static IReadOnlyList<string> ByInitials(
+        string holder, IReadOnlyList<string> persons, IReadOnlySet<string> surnames)
+    {
+        var names = Couple().Split(holder).Select(Spaced).ToList();
+        var shared = Settlements.ByInitial(names[^1], persons)?.Surname;
+        var read = names
+            .Select(name => Settlements.ByInitial(Initials().IsMatch(name) ? $"{name} {shared}" : name, persons))
+            .ToList();
+        return read.Contains(null)
+            ? []
+            : read.Where(written => Parts(written!.Value.Surname).Any(surnames.Contains))
+                .SelectMany(written => written!.Value.Persons)
+                .Distinct()
+                .ToList();
     }
 
     public static IReadOnlySet<string> Surnames(
@@ -64,23 +77,22 @@ public static partial class DepositFind
                 .Select(payment => payment.CounterName))
             .SelectMany(name => Couple().Split(name))
             .Select(Spaced)
-            .Select(SurnameOf)
+            .SelectMany(SurnamesOf)
             .SelectMany(Parts)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
-    private static string SurnameOf(string name)
+    private static IEnumerable<string> SurnamesOf(string name)
     {
         if (Settlements.ByInitial(name, []) is var (_, surname))
-            return surname;
+            return [surname];
 
         var words = Title().Replace(name, "").Split(' ', 2);
-        return words.Length == 2 ? words[1] : "";
+        return words.Length == 2 ? [words[1], words[1].Split(' ')[^1]] : [];
     }
 
     private static IEnumerable<string> Parts(string surname) =>
-        surname.Split(" - ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(part => part.Length > 1);
+        Hyphen().Split(surname).Where(part => part.Length > 1);
 
     private static string Spaced(string text) => Spaces().Replace(text, " ").Trim();
 
@@ -89,7 +101,13 @@ public static partial class DepositFind
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"\ben\b|&|\be/o\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*-\s*")]
+    private static partial Regex Hyphen();
+
+    [GeneratedRegex(@"^(?:(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+)?\p{Lu}(?:\.\s*\p{Lu})*\.?$", RegexOptions.IgnoreCase)]
+    private static partial Regex Initials();
+
+    [GeneratedRegex(@"\ben/of\b|\ben\b|&|\be/o\b", RegexOptions.IgnoreCase)]
     private static partial Regex Couple();
 
     [GeneratedRegex(@"^(?:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+", RegexOptions.IgnoreCase)]

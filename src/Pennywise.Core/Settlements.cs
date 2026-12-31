@@ -360,7 +360,9 @@ public static partial class Settlements
         household.Where(person => Mentions(text, person)).ToList() is [var only] ? only : null;
 
     private static string? HouseholdInitial(string name, IReadOnlyList<string> household) =>
-        ByInitial(name, household) is { Persons: [var only] } ? only : null;
+        ByInitial(name, household.Where(person => !person.Contains(' ')).ToList()) is { Persons: [var only] }
+            ? only
+            : null;
 
     internal static (IReadOnlyList<string> Persons, string Surname)? ByInitial(string name, IReadOnlyList<string> persons)
     {

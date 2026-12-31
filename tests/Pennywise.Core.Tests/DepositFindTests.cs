@@ -78,6 +78,35 @@ public sealed class DepositFindTests
     }
 
     [Theory]
+    [InlineData("Hanna Voorbeeld-Ander", "Mw. H.A. Voorbeeld - Ander")]
+    [InlineData("Hanna Voorbeeld-Ander", "H.A. Voorbeeld")]
+    [InlineData("Hanna Voorbeeld", "H.A. Voorbeeld-Ander")]
+    [InlineData("Hanna Voorbeeld - Ander", "H. Ander")]
+    [InlineData("Hanna Maria Voorbeeld", "H.M. Voorbeeld")]
+    public void A_double_surname_and_a_second_first_name_still_fit(string signIn, string holder)
+    {
+        var payers = DepositFind.Payers(Payment(1, new DateOnly(2026, 12, 2), 600, holder, Kim).Transaction, [],
+            ["Hanna", "Sam"], DepositFind.Surnames([signIn], [], Own));
+
+        Assert.Equal(["Hanna"], payers);
+    }
+
+    [Theory]
+    [InlineData("H. Voorbeeld en S. Voorbeeld", "Hanna,Sam")]
+    [InlineData("Hr H Voorbeeld & Mw S Anders", "Hanna")]
+    [InlineData("H. en S. Voorbeeld", "Hanna,Sam")]
+    [InlineData("H. Voorbeeld en/of S. Voorbeeld", "Hanna,Sam")]
+    [InlineData("H.A. e/o S. Voorbeeld", "Hanna,Sam")]
+    [InlineData("H. Voorbeeld en Zonen", "")]
+    public void A_name_of_a_couple_gives_each_person_that_fits(string holder, string persons)
+    {
+        var payers = DepositFind.Payers(Payment(1, new DateOnly(2026, 12, 2), 600, holder, Kim).Transaction, [],
+            ["Hanna", "Sam"], new HashSet<string> { "Voorbeeld" });
+
+        Assert.Equal(persons, string.Join(',', payers));
+    }
+
+    [Theory]
     [InlineData("S. Voorbeeld")]
     [InlineData("H. Jansen en S. Voorbeeld")]
     [InlineData("Sam Voorbeeld")]
