@@ -142,6 +142,21 @@ public class BillsTests
         Assert.Equal(same, Bills.SameRhythm(Rhythm.EveryMonths(every), paid, Rhythm.Monthly));
     }
 
+    [Theory]
+    [InlineData(0, 4, 28, true)]
+    [InlineData(0, 4, 30, false)]
+    [InlineData(0, 4, 31, false)]
+    [InlineData(1, 0, 28, false)]
+    [InlineData(1, 0, 30, true)]
+    [InlineData(1, 0, 31, true)]
+    public void A_line_of_every_four_weeks_is_not_a_monthly_line(int months, int weeks, int apart, bool same)
+    {
+        DateOnly[] paid = [new(2026, 1, 1), new DateOnly(2026, 1, 1).AddDays(apart), new DateOnly(2026, 1, 1).AddDays(2 * apart)];
+        var line = weeks > 0 ? Rhythm.EveryWeeks(weeks) : Rhythm.EveryMonths(months);
+
+        Assert.Equal(same, Bills.SameRhythm(line, paid, Rhythm.Monthly));
+    }
+
     private static Payment Paid(long id, int month, decimal amount) =>
         new(id, 1, Payment(amount) with { Date = new DateOnly(2026, month, 1) }, []);
 

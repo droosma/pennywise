@@ -148,6 +148,112 @@ public sealed class PartsPageTests : IDisposable
         Assert.Contains("€ 2,00 of this bill of 1 March 2026 is not divided yet. Which part is it?", asked);
     }
 
+    [Theory]
+    [InlineData("39,20", "€ 2,00 of this bill of 1 January 2026 is not divided yet. Which part is it?")]
+    [InlineData("43,20", "The parts of this bill of 1 January 2026 are € 2,00 too much. Which part is it?")]
+    public async Task A_bill_that_did_not_change_is_not_called_higher_or_lower(string building, string ask)
+    {
+        var browser = await SignedIn();
+        var lines = AddPackage();
+        await ImportMonths(browser, 1, 3, "117,00");
+        lines[0] = (lines[0].Line, decimal.Parse(building, new System.Globalization.CultureInfo("nl-NL")));
+        await Save(browser, Latest(), lines, every: true);
+
+        var asked = await Read(await browser.GetAsync(QuestionsPage));
+
+        Assert.Contains(ask, asked);
+        Assert.DoesNotContain("This bill is", asked);
+    }
+
+    [Fact]
+    public async Task A_bill_placed_on_lines_starts_with_those_lines_and_their_budget_amounts()
+    {
+        var browser = await SignedIn();
+        var building = AddLine("Building", 41.20m);
+        var contents = AddLine("Contents", 14.35m);
+        AddLine("Bicycle", 14.45m);
+        await ImportMonths(browser, 1, 1, "60,00");
+        Place(Latest(), building, contents);
+
+        var opened = await Read(await browser.GetAsync(Page(Latest())));
+
+        Assert.Equal([(building, "41,20"), (contents, "14,35")], Rows(opened));
+    }
+
+    [Fact]
+    public async Task A_new_bill_of_a_company_starts_with_the_lines_of_its_latest_placed_payment()
+    {
+        var browser = await SignedIn();
+        var building = AddLine("Building", 41.20m);
+        var contents = AddLine("Contents", 14.35m);
+        var bicycle = AddLine("Bicycle", 14.45m);
+        await ImportMonths(browser, 1, 1, "60,00");
+        Place(Latest(), bicycle);
+        await ImportMonths(browser, 2, 2, "60,00");
+        Place(Latest(), building, contents);
+        await ImportMonths(browser, 3, 3, "60,00");
+
+        var opened = await Read(await browser.GetAsync(Page(Latest())));
+
+        Assert.Equal([(building, "41,20"), (contents, "14,35")], Rows(opened));
+    }
+
+    [Fact]
+    public async Task A_bill_that_matches_a_rule_starts_with_the_lines_of_the_rule()
+    {
+        var browser = await SignedIn();
+        var building = AddLine("Building", 41.20m);
+        var contents = AddLine("Contents", 14.35m);
+        AddLine("Bicycle", 14.45m);
+        await ImportMonths(browser, 1, 1, "60,00");
+        Rules.Add(new Rule(0, Insurer, null, null, null, false, new RuleTarget.Lines([building, contents])), User);
+
+        var opened = await Read(await browser.GetAsync(Page(Latest())));
+
+        Assert.Equal([(building, "41,20"), (contents, "14,35")], Rows(opened));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("-43,20")]
+    public async Task The_budget_is_not_changed_to_a_missing_or_negative_amount(string typed)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Building", 41.20m);
+        await ImportMonths(browser, 1, 2, "41,20");
+        var before = Saved();
+
+        var page = await Read(await Press(browser, Latest(), $"change:{line}",
+            ("Lines", $"{line}"), ($"Amounts[{line}]", typed)));
+
+        Assert.Contains("The budget is not changed: enter an amount of more than zero for this part.", page);
+        Assert.Equal(41.20m, Assert.Single(Assert.Single(Budget.Lines()).Versions).Amount);
+        Assert.Equal(before, Saved());
+    }
+
+    [Fact]
+    public async Task A_transfer_between_own_accounts_has_no_parts()
+    {
+        const string savings = "NL00TEST0000000009";
+        var browser = await SignedIn();
+        var line = AddLine("Building", 41.20m);
+        Store.AddAccount(savings, "Savings", AccountKind.Pot, "joint");
+        await Import(browser, $"{Bills};01-01-2026;EUR;Afschrijvingen;41,20;{savings};Voorbeeld;Overboeking;To savings;;;T1");
+        var payment = Latest();
+        var before = Saved();
+        const string refusal = "This payment is a transfer between your own accounts, so it has no parts.";
+
+        var opened = await Read(await browser.GetAsync(Page(payment)));
+        var pressed = await Read(await TemporaryHost.Submit(browser, "/transacties/regels", Page(payment),
+            ("seen", string.Join(';', Store.Payments().Single().Parts)), ("do", "save"),
+            ("Lines", $"{line}"), ($"Amounts[{line}]", "41,20")));
+
+        Assert.Contains(refusal, opened);
+        Assert.DoesNotContain("Save what is in it", opened);
+        Assert.Contains(refusal, pressed);
+        Assert.Equal(before, Saved());
+    }
+
     [Fact]
     public async Task A_bill_that_goes_down_takes_the_difference_from_the_chosen_part()
     {
@@ -381,6 +487,14 @@ public sealed class PartsPageTests : IDisposable
     private (string, int) Saved() =>
         (string.Join('|', Store.Payments().Select(payment => $"{payment.Id}:{string.Join(';', payment.Parts)}")),
             Rules.Bills().Count);
+
+    private void Place(long payment, params long[] lines) => Store.Place(payment,
+        new Placement.OnLines(lines.Select(line => (line, -60m / lines.Length)).ToList()), new PlacedBy.Person(User));
+
+    private static List<(long Line, string Amount)> Rows(string page) =>
+        Regex.Matches(page, "name=\"Lines\" value=\"(\\d+)\"><input[^>]*?name=\"Amounts\\[\\1\\]\" value=\"([^\"]*)\"")
+            .Select(row => (long.Parse(row.Groups[1].Value), row.Groups[2].Value))
+            .ToList();
 
     private static string Page(long payment) => $"/transacties/rekening/{payment}";
 
