@@ -4,18 +4,17 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
 
 [Collection(nameof(BrowserTests))]
-public sealed class BudgetDragBrowserTests : IAsyncLifetime
+public sealed class BudgetDragBrowserTests(SharedBrowser shared) : IAsyncLifetime
 {
     private const string User = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
 
-    private const string WithMouse = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
-
     private readonly TemporaryHost _host = new();
-    private Chrome _chrome = null!;
+    private Tab _chrome = null!;
     private string _address = "";
     private long _theatre;
 
@@ -33,7 +32,7 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
         Add("Going out", "Cinema", 10);
         Add("Phone", "Mobile", 24);
 
-        _chrome = await Chrome.Start(WithMouse);
+        _chrome = await shared.Browser.NewTab();
         await Open(1280, "/budget?open=Car");
     }
 
@@ -53,20 +52,20 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
         await Press(Row(_theatre));
         await MoveTo(Heading(group));
 
-        Assert.Equal("Move here", await _chrome.Evaluate("document.querySelector('.over em').textContent"));
+        Assert.Equal("Move here", await _chrome.Text("document.querySelector('.over em').textContent"));
         Assert.Equal("Drop here for a new group",
-            await _chrome.Evaluate("document.querySelector('.newg').textContent.replace('+ ', '')"));
+            await _chrome.Text("document.querySelector('.newg').textContent.replace('+ ', '')"));
 
         await Release(Heading(group));
         await _chrome.WaitFor("document.readyState === 'complete' && document.querySelector('.saved') !== null");
 
         Assert.Equal(group, Line(_theatre).Group);
-        Assert.Contains($"Theatre is now in {group}.", await _chrome.Evaluate("document.querySelector('.saved').innerText"));
-        Assert.Equal("true", await _chrome.Evaluate($"document.getElementById('regel-{_theatre}').closest('details[data-group]').open"));
-        Assert.Equal("true", await _chrome.Evaluate(
+        Assert.Contains($"Theatre is now in {group}.", await _chrome.Text("document.querySelector('.saved').innerText"));
+        Assert.Equal("true", await _chrome.Text($"document.getElementById('regel-{_theatre}').closest('details[data-group]').open"));
+        Assert.Equal("true", await _chrome.Text(
             $"(r => r.top >= 0 && r.bottom <= innerHeight)(document.getElementById('regel-{_theatre}').getBoundingClientRect())"));
 
-        await _chrome.Evaluate("document.querySelector('.saved button.undo').click()");
+        await _chrome.Text("document.querySelector('.saved button.undo').click()");
         await _chrome.WaitFor("document.querySelector('.saved')?.innerText.includes('Undone') === true");
 
         Assert.Equal("Car", Line(_theatre).Group);
@@ -76,7 +75,7 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
     public async Task A_drag_of_a_row_that_shows_an_unsaved_amount_leaves_the_amount()
     {
         await Open(1280, $"/budget?regel={_theatre}&bedrag=999");
-        await _chrome.Evaluate($"document.getElementById('regel-{_theatre}').open = false");
+        await _chrome.Text($"document.getElementById('regel-{_theatre}').open = false");
 
         await Press(Row(_theatre));
         await MoveTo(Heading("Going out"));
@@ -115,8 +114,8 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
             await _chrome.Send("Input.dispatchKeyEvent", new { type, key = "Escape", code = "Escape", windowsVirtualKeyCode = 27 });
         await Release(Heading("Going out"));
 
-        Assert.Equal("0", await _chrome.Evaluate("document.querySelectorAll('.drag, .newg, .over, .gone').length"));
-        Assert.Equal("false", await _chrome.Evaluate($"document.getElementById('regel-{_theatre}').open"));
+        Assert.Equal("0", await _chrome.Text("document.querySelectorAll('.drag, .newg, .over, .gone').length"));
+        Assert.Equal("false", await _chrome.Text($"document.getElementById('regel-{_theatre}').open"));
         Assert.Equal("Car", Line(_theatre).Group);
     }
 
@@ -136,7 +135,7 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
         var bike = Add("Car", "Road tax", 20, "bike");
         await Open(1280, "/budget?open=Car");
 
-        Assert.Equal("0", await _chrome.Evaluate("document.querySelectorAll('summary.part[data-drag]').length"));
+        Assert.Equal("0", await _chrome.Text("document.querySelectorAll('summary.part[data-drag]').length"));
 
         await Press("document.querySelector('.r.line')");
         await MoveTo(Heading("Phone"));
@@ -158,7 +157,7 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
         await _chrome.WaitFor($"document.getElementById('regel-{_theatre}')?.querySelector('.error') !== null");
 
         Assert.Equal("Theatre is already in Going out. Choose another name or group.",
-            await _chrome.Evaluate($"document.getElementById('regel-{_theatre}').querySelector('.error').textContent"));
+            await _chrome.Text($"document.getElementById('regel-{_theatre}').querySelector('.error').textContent"));
         Assert.Equal("Car", Line(_theatre).Group);
     }
 
@@ -170,10 +169,10 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
         await Open(390, "/budget?open=Car");
 
         Assert.Equal("none", await Grip());
-        Assert.Equal("true", await _chrome.Evaluate($"{Row(_theatre)}.querySelector('.name').checkVisibility()"));
+        Assert.Equal("true", await _chrome.Text($"{Row(_theatre)}.querySelector('.name').checkVisibility()"));
     }
 
-    private Task<string> Grip() => _chrome.Evaluate($"getComputedStyle({Row(_theatre)}, '::before').content");
+    private Task<string> Grip() => _chrome.Text($"getComputedStyle({Row(_theatre)}, '::before').content");
 
     private static string Row(long id) => $"document.querySelector('#regel-{id} > summary')";
 
@@ -185,16 +184,16 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
         await _chrome.Send("Page.navigate", new { url = $"{_address}/aanmelden?returnUrl={Uri.EscapeDataString(path)}" });
         await _chrome.WaitFor("document.readyState === 'complete' && "
             + "document.querySelector('button[name=nep], .ledger') !== null");
-        if (await _chrome.Evaluate("document.querySelector('button[name=nep]') !== null") == "true")
+        if (await _chrome.Text("document.querySelector('button[name=nep]') !== null") == "true")
         {
-            await _chrome.Evaluate("document.querySelector('button[name=nep]').click()");
+            await _chrome.Text("document.querySelector('button[name=nep]').click()");
             await _chrome.WaitFor("document.readyState === 'complete' && document.querySelector('.ledger') !== null");
         }
     }
 
     private async Task<(double X, double Y)> Middle(string element)
     {
-        var at = (await _chrome.Evaluate(
+        var at = (await _chrome.Text(
             $"(r => `${{r.left + 60}} ${{r.top + r.height / 2}}`)(({element}).getBoundingClientRect())")).Split(' ');
         return (double.Parse(at[0], CultureInfo.InvariantCulture), double.Parse(at[1], CultureInfo.InvariantCulture));
     }

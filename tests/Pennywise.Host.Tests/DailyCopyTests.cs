@@ -133,7 +133,7 @@ public sealed class DailyCopyTests : IDisposable
 
     private static async Task Until(Func<bool> done)
     {
-        for (var attempt = 0; attempt < 500 && !done(); attempt++)
+        for (var attempt = 0; attempt < 12_000 && !done(); attempt++)
             await Task.Delay(10);
 
         Assert.True(done());

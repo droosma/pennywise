@@ -5,7 +5,8 @@ using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
 
-public sealed class ChooseLineBrowserTests : IAsyncLifetime
+[Collection(nameof(BrowserTests))]
+public sealed class ChooseLineBrowserTests(SharedBrowser shared) : IAsyncLifetime
 {
     private const string User = "aad:test:sam";
 
@@ -16,7 +17,7 @@ public sealed class ChooseLineBrowserTests : IAsyncLifetime
 
     private readonly Dictionary<string, long> _lines = [];
 
-    private Browser _browser = null!;
+    private Tab _browser = null!;
 
     private string _address = "";
 
@@ -42,7 +43,7 @@ public sealed class ChooseLineBrowserTests : IAsyncLifetime
             [new BankTransaction("NL00TEST0123456789", "T1", new(2026, 12, 1), -30m, "NL00TEST0000000001",
                 "Voorbeeld Shop", "Incasso", "Term", null, null)], "knab.csv", User);
 
-        _browser = await Browser.Start();
+        _browser = await shared.Browser.NewTab();
         await _browser.SignIn(_address);
     }
 
