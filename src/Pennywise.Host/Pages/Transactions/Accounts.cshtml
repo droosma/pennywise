@@ -313,7 +313,7 @@ else
 }
 <section class="card">
 <h2>Add an account</h2>
-<p>Also add your savings accounts, with the short number that Knab uses. Then saving does not count as spending.</p>
+<p>Also add your savings accounts, with the number that your bank uses. Then saving does not count as spending.</p>
 <form id="account" method="post" action="/transacties/rekeningen">
 @Html.AntiForgeryToken()
 <label>Account number <input type="text" name="Number" value="@Model.Form.Number" required></label>

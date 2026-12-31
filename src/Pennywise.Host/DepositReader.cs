@@ -15,7 +15,7 @@ public sealed class DepositReader(
 
     public Func<BankTransaction, IReadOnlyList<string>> Payers()
     {
-        var known = transactions.PersonAccounts();
+        var known = DepositFind.Known(transactions.Accounts(), transactions.PersonAccounts());
         var persons = Persons();
         var surnames = DepositFind.Surnames(
             SignIns(), transactions.Payments().Select(payment => payment.Transaction), transactions.Accounts());

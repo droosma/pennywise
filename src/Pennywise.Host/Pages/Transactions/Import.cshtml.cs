@@ -37,9 +37,9 @@ public sealed class ImportModel(
     public const int FileLimit = 10 * 1024 * 1024;
     public const int FileCount = 20;
     private const int BodyLimit = FileCount * FileLimit + 1024 * 1024;
-    private const string TooLarge = "This file is larger than 10 MB, so nothing is saved. Download a shorter period at Knab.";
+    private const string TooLarge = "This file is larger than 10 MB, so nothing is saved. Download a shorter period at your bank.";
 
-    private sealed record Upload(string FileName, List<BankTransaction> Rows, KnabResult? Read, string? Problem);
+    private sealed record Upload(string FileName, List<BankTransaction> Rows, BankStatement? Read, string? Problem);
 
     private IReadOnlyDictionary<long, Payment> _stored = new Dictionary<long, Payment>();
 
@@ -107,7 +107,8 @@ public sealed class ImportModel(
         Gaps = importer.Gaps([.. saved.Select(upload => upload.Rows)]);
         var userId = CurrentUser.From(User)!.Id;
         var imported = saved.ToDictionary(
-            upload => upload, upload => importer.Import(upload.Rows, upload.FileName, userId));
+            upload => upload,
+            upload => importer.Import(upload.Rows, upload.FileName, userId, upload.Read!.Balances));
         Placed = imported.Values.SelectMany(result => result.Placed).ToDictionary();
         Waiting = open.Held().SelectMany(held => held.Payments).Select(payment => payment.Id).ToHashSet();
 
@@ -154,9 +155,9 @@ public sealed class ImportModel(
         if (file.Length > FileLimit)
             return Refused(file.FileName, TooLarge);
 
-        KnabResult read;
+        BankStatement read;
         using (var reader = new StreamReader(file.OpenReadStream()))
-            read = KnabCsv.Read(reader);
+            read = BankFile.Read(reader);
 
         if (read.Errors.Count > 0)
             return Refused(file.FileName, "Nothing is saved. Pennywise only saves a file when all of it can be read.")

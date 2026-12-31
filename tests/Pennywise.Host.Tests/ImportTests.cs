@@ -331,7 +331,7 @@ public sealed partial class ImportTests : IDisposable
 
         Assert.Equal(["Lasten …6789", "Joint …0005", "notes.csv", "photo.jpg", "years.csv"], Names(page));
         Assert.Equal(["Done", "Done", "Not saved", "Not saved", "Not saved"], Statuses(page));
-        Assert.Contains("This is not a full export of Knab.", page);
+        Assert.Contains("It reads the export of Knab and of ING.", page);
         Assert.Contains("This is not a CSV file. Nothing is saved.", page);
         Assert.Contains("This file is larger than 10 MB, so nothing is saved.", page);
         Assert.Equal(2, Store.Unplaced().Count);

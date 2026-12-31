@@ -105,12 +105,14 @@ public static class Fits
 
     public static IReadOnlyList<Fit> For(
         Question question, IReadOnlyList<BudgetLine> lines, IReadOnlyList<PlacedExample> earlier, Proposal? proposal,
-        Naming naming)
+        Naming naming, IReadOnlyList<Account>? own = null)
     {
         var latest = question.Latest.Transaction;
         var asked = question.ForModel(naming);
         var choices = Choices(lines, latest.Date);
         var found = new List<Fit>();
+        var person = own?.FirstOrDefault(account => account.Id == question.Latest.AccountId && DepositFind.OfPerson(account))?.Owner;
+        var theirs = lines.Where(line => line.Owner == person).Select(line => line.Id).ToHashSet();
 
         if (earlier.FirstOrDefault(example => SameParty(latest, asked.Holder, example)) is { Kind: ProposalKind.Lines } last)
             Add(found, choices, last.LineIds, LastTime, 1);
@@ -131,7 +133,7 @@ public static class Fits
         foreach (var choice in named)
             Add(found, choices, choice.LineIds, NameFits, 4);
 
-        return found.Take(Most).ToList();
+        return found.OrderByDescending(fit => fit.LineIds.All(theirs.Contains)).Take(Most).ToList();
     }
 
     public static IReadOnlyList<Fit> Shown(IReadOnlyList<Fit> fits, int room)

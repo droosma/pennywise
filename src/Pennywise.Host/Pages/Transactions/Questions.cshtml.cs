@@ -271,7 +271,8 @@ public sealed class QuestionsModel(
     private bool CanBeDeposit(Question question)
     {
         var own = Store.Accounts();
-        var numbers = own.Select(account => Account.Normalize(account.Number)).ToHashSet();
+        var numbers = own.Where(account => !DepositFind.OfPerson(account))
+            .Select(account => Account.Normalize(account.Number)).ToHashSet();
         return question.Payments.All(payment => payment.Transaction.Amount > 0
                 && own.Any(account => account.Id == payment.AccountId && account.Kind == AccountKind.Joint))
             && !numbers.Contains(Account.Normalize(question.Latest.Transaction.CounterAccount));
@@ -342,7 +343,8 @@ public sealed class QuestionsModel(
         var number = Account.Normalize(question.Latest.Transaction.CounterAccount);
         var earlier = Store.PersonAccounts().FirstOrDefault(account => account.Number == number)?.Person;
         PersonAccount? learned = null;
-        if (number.Length > 0 && !Store.PersonAccounts().Contains(new PersonAccount(number, person)))
+        if (number.Length > 0 && !Store.PersonAccounts().Contains(new PersonAccount(number, person))
+            && Store.Accounts().All(account => Account.Normalize(account.Number) != number))
         {
             Store.KeepPersonAccount(number, person, UserId);
             learned = new PersonAccount(number, person);

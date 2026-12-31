@@ -77,7 +77,8 @@ public static partial class Rules
         var counter = AccountNumber(transaction.CounterAccount);
         var paidFrom = AccountNumber(transaction.Account);
         if (counter.Length > 0 && !Same(counter, paidFrom)
-            && own.FirstOrDefault(account => Same(AccountNumber(account.Number), counter)) is { } other)
+            && own.FirstOrDefault(account => Same(AccountNumber(account.Number), counter)) is { } other
+            && !MayBeDeposit(transaction, own.FirstOrDefault(account => Same(AccountNumber(account.Number), paidFrom)), other))
         {
             return (new RuleTarget.Transfer(other.Id), null);
         }
@@ -95,6 +96,9 @@ public static partial class Rules
         var targets = best.Select(rule => rule.Target).Distinct().ToList();
         return targets.Count == 1 ? (targets[0], best.Min(rule => rule.Id)) : null;
     }
+
+    private static bool MayBeDeposit(BankTransaction transaction, Account? self, Account other) =>
+        transaction.Amount > 0 && self?.Kind == AccountKind.Joint && DepositFind.OfPerson(other);
 
     private static bool Possible(RuleTarget target, Account? self, BankTransaction transaction) => target switch
     {

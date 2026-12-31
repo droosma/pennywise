@@ -92,7 +92,9 @@ public static partial class OwnAccounts
 
     private static bool IsNumber(string number) => number.Length > 0 && number.All(char.IsAsciiLetterOrDigit);
 
-    private static bool Savings(string number) => number.Length < ShortestIban && number.All(char.IsAsciiDigit);
+    private static bool Savings(string number) => number.Length is > 0 and < ShortestIban
+        && (char.IsAsciiDigit(number[0]) || char.IsAsciiLetter(number[0]) && number.Length > 6)
+        && number.Skip(1).All(char.IsAsciiDigit);
 
     private static bool Unknown(string number, IReadOnlyList<Account> known) =>
         known.All(account => Account.Normalize(account.Number) != number);

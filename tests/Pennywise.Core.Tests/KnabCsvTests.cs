@@ -13,7 +13,7 @@ public class KnabCsvTests
         string direction = "Afschrijvingen", string amount = "10,00", string description = "Test", string reference = "T1") =>
         $"{account};{date};{currency};{direction};{amount};NL00TEST0000000001;Sam Voorbeeld;Overboeking;{description};;;{reference}";
 
-    private static KnabResult Read(params string[] lines) => KnabCsv.Read(new StringReader(string.Join('\n', lines) + "\n"));
+    private static BankStatement Read(params string[] lines) => KnabCsv.Read(new StringReader(string.Join('\n', lines) + "\n"));
 
     private static string Sample => Path.Combine(AppContext.BaseDirectory, "samples", "knab.csv");
 

@@ -195,7 +195,8 @@ public sealed partial class TransactionStore(Database database)
         return added;
     });
 
-    public ImportCounts Import(IReadOnlyList<BankTransaction> transactions, string fileName, string userId) =>
+    public ImportCounts Import(IReadOnlyList<BankTransaction> transactions, string fileName, string userId,
+        IReadOnlyList<StatementBalance>? balances = null) =>
         Write((connection, transaction) =>
         {
             var accounts = ReadAccounts(connection, transaction).ToDictionary(account => account.Number, account => account.Id);
@@ -243,6 +244,10 @@ public sealed partial class TransactionStore(Database database)
                         break;
                 }
             }
+
+            foreach (var balance in balances ?? [])
+                KeepStatementBalance(connection, transaction, accounts[balance.Account], balance,
+                    transactions.Count(row => row.Account == balance.Account && row.Date == balance.Date), userId);
 
             return new ImportCounts(added, known, changed);
         });
@@ -882,12 +887,45 @@ public sealed partial class TransactionStore(Database database)
     private static bool? Same(SqliteConnection connection, SqliteTransaction transaction, long account,
         BankTransaction row, long cents)
     {
+        if (IngKey.Of(row.Reference) is { } key)
+            return key.KnownAmong(Keys(connection, transaction, account, key)) ? true : null;
+
         using var command = Command(connection, transaction,
             "SELECT date = $date AND cents = $cents AND counter_account = $counterAccount " +
             "FROM bank_transaction WHERE account_id = $account AND reference = $reference",
             ("$date", Text(row.Date)), ("$cents", cents), ("$counterAccount", row.CounterAccount),
             ("$account", account), ("$reference", row.Reference));
         return command.ExecuteScalar() is long same ? same == 1 : null;
+    }
+
+    private static List<IngKey> Keys(SqliteConnection connection, SqliteTransaction transaction, long account, IngKey key)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT reference FROM bank_transaction WHERE account_id = $account AND reference LIKE $like",
+            ("$account", account), ("$like", key.SameContent + "%"));
+        using var reader = command.ExecuteReader();
+        var keys = new List<IngKey>();
+        while (reader.Read())
+            keys.Add(IngKey.Of(reader.GetString(0))!);
+
+        return keys;
+    }
+
+    private static void KeepStatementBalance(SqliteConnection connection, SqliteTransaction transaction, long account,
+        StatementBalance balance, int inFile, string userId)
+    {
+        using var stored = Command(connection, transaction,
+            "SELECT count(*) FROM bank_transaction WHERE account_id = $account AND date = $date",
+            ("$account", account), ("$date", Text(balance.Date)));
+        if ((long)stored.ExecuteScalar()! > inFile)
+            return;
+
+        Execute(connection, transaction,
+            "INSERT INTO balance(account_id, date, cents, user_id, entered_at, from_statement) " +
+            "SELECT $account, $date, $cents, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 1 " +
+            "WHERE NOT EXISTS (SELECT 1 FROM balance WHERE account_id = $account AND date = $date AND cents = $cents " +
+            "AND from_statement = 1)",
+            ("$account", account), ("$date", Text(balance.Date)), ("$cents", Cents(balance.Amount)), ("$user", userId));
     }
 
     private static (long AccountId, decimal Amount) Payment(SqliteConnection connection, SqliteTransaction transaction,

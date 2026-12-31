@@ -105,7 +105,7 @@ else
         messages.Add(Shown.Of(new PageMessage("There is a gap between the files",
             [
                 $"{gap.Account.Name} has no payment between {Dutch.Date(gap.Without.First)} and {Dutch.Date(gap.Without.Last)}.",
-                "Download that period at Knab and import it too.",
+                "Download that period at your bank and import it too.",
             ],
             Tone: "trouble")));
     }
@@ -192,7 +192,7 @@ else
     }
 }
 <section class="card">
-<h2>Choose files of Knab</h2>
+<h2>Choose files of Knab or ING</h2>
 <form id="import" method="post" enctype="multipart/form-data">
 @if (Model.Unknown.Count > 0)
 {
@@ -236,7 +236,7 @@ else
 {
 <p>A personal account needs that person in the budget first. Add an <a href="/budget/inkomen">income</a> for that person.</p>
 }
-<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab, at most 20 files of 10 MB each", true)' />
+<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab or ING, at most 20 files of 10 MB each", true)' />
 <ul class="progress" role="status"></ul>
 @if (Model.Unknown.Count == 0)
 {

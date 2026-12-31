@@ -12,9 +12,10 @@ public sealed class Importer(
 {
     public event Action? FileImported;
 
-    public Imported Import(IReadOnlyList<BankTransaction> file, string fileName, string userId)
+    public Imported Import(IReadOnlyList<BankTransaction> file, string fileName, string userId,
+        IReadOnlyList<StatementBalance>? statement = null)
     {
-        var counts = transactions.Import(file, fileName, userId);
+        var counts = transactions.Import(file, fileName, userId, statement);
         var placed = PlaceUnplaced();
         FileImported?.Invoke();
         return new Imported(counts, placed);

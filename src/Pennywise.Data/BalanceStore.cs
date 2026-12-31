@@ -67,14 +67,15 @@ public sealed class BalanceStore(Database database)
     {
         using var connection = database.Open();
         using var command = Command(connection, null,
-            "SELECT id, account_id, date, cents, user_id, entered_at FROM balance " +
+            "SELECT id, account_id, date, cents, user_id, entered_at, from_statement FROM balance " +
             "WHERE id NOT IN (SELECT balance_id FROM balance_removed) ORDER BY date, id");
         using var reader = command.ExecuteReader();
         var balances = new List<TypedBalance>();
         while (reader.Read())
             balances.Add(new TypedBalance(
                 reader.GetInt64(0),
-                new Balance(reader.GetInt64(1), Date(reader, 2)!.Value, Euros(reader.GetInt64(3)), reader.GetString(4)),
+                new Balance(reader.GetInt64(1), Date(reader, 2)!.Value, Euros(reader.GetInt64(3)), reader.GetString(4),
+                    reader.GetInt64(6) != 0),
                 DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture)));
 
         return balances;

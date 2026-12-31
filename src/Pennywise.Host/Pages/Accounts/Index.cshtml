@@ -74,7 +74,7 @@ var note = string.Join(", ", BalanceWords.Row(year, before, overview.End));
 {<small class="said">@note</small>}@if (year.HasYear)
 {<span class="n was">@Dutch.Balance(year.Start!.Amount)</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span>}
 else
-{<span class="was">payments not known</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="diff">@if (KnabCsv.Reads(account.Number) || year.Coverage.Stated is not null)
+{<span class="was">payments not known</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="diff">@if (BankFile.Reads(account.Number) || year.Coverage.Stated is not null)
 {<a href="/transacties/inlezen">Import</a>}</span>}</summary>
 <div class="txmore">
 <p>@BalanceWords.Counted(now)</p>
@@ -90,7 +90,7 @@ else
 @foreach (var typed in row.Typed)
 {
     var check = typed.Check;
-<div class="fr long"><span class="nm">@Dutch.Date(check.Typed.Date)<small>typed by <bdi>@typed.Who</bdi>@(typed.EnteredOn == check.Typed.Date ? "" : $" on {Dutch.Date(typed.EnteredOn)}")@if (check.Replaced)
+<div class="fr long"><span class="nm">@Dutch.Date(check.Typed.Date)<small>@(check.Typed.FromStatement ? "from the statement, imported by" : "typed by") <bdi>@typed.Who</bdi>@(typed.EnteredOn == check.Typed.Date ? "" : $" on {Dutch.Date(typed.EnteredOn)}")@if (check.Replaced)
 {<text>, replaced by a later one of this date</text>}
 else if (check.Counted is { } expected)
 {
