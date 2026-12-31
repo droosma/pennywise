@@ -12,6 +12,8 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
 {
     private const string User = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
 
+    private const string WithMouse = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
     private readonly TemporaryHost _host = new();
     private Chrome _chrome = null!;
     private string _address = "";
@@ -31,7 +33,7 @@ public sealed class BudgetDragBrowserTests : IAsyncLifetime
         Add("Going out", "Cinema", 10);
         Add("Phone", "Mobile", 24);
 
-        _chrome = await Chrome.Start();
+        _chrome = await Chrome.Start(WithMouse);
         await Open(1280, "/budget?open=Car");
     }
 
