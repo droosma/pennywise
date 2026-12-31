@@ -549,7 +549,7 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 .ledger.months-table .r { gap: 0 8px; }
 .ledger.months-table .name small { display: block; color: var(--trouble); }
 .ledger.months-table .below > .n:last-child { color: var(--trouble); font-weight: 650; }
-.months > summary { min-height: 44px; padding-top: 10px; cursor: pointer; font-weight: 600; }
+.by-month > summary { min-height: 44px; padding-top: 10px; cursor: pointer; font-weight: 600; }
 .savings { margin: 0; }
 .savings svg { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
 .savings .line { fill: none; stroke: var(--bill); stroke-width: 2.5px; }
