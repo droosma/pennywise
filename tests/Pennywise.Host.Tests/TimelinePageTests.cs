@@ -49,6 +49,29 @@ public sealed partial class TimelinePageTests : IDisposable
         Assert.Contains("Unknown <b>1</b>", page);
     }
 
+    [Fact]
+    public async Task An_unplaced_payment_to_an_own_account_asks_its_question_and_is_counted()
+    {
+        var browser = await SignedIn();
+        var sent = Add(Joint, "2026-12-01", -250m, "Holiday", Holiday);
+        var received = Add(Holiday, "2026-12-01", 250m, "Joint", Joint);
+        Move(received, _joint);
+        var alone = Add(Joint, "2026-12-02", -40m, "Holiday", Holiday);
+
+        var page = await Get(browser, Page);
+        var unknown = await Get(browser, $"{Page}?toon=te-doen");
+
+        foreach (var view in new[] { page, unknown })
+        {
+            Assert.Contains($"class=\"ev ask\" id=\"r{sent}\"", view);
+            Assert.Contains($"class=\"ev ask\" id=\"r{alone}\"", view);
+            Assert.Contains("Unknown <b>2</b>", view);
+        }
+
+        Assert.Single(Regex.Matches(page, "class=\"ev mv"));
+        Assert.DoesNotContain("class=\"ev mv", unknown);
+    }
+
     [Theory]
     [InlineData(20, "What was this for?</u>", 20)]
     [InlineData(21, "?</u>", 21)]
@@ -229,6 +252,20 @@ public sealed partial class TimelinePageTests : IDisposable
         Assert.DoesNotContain("Voorbeeld December", found);
         Assert.Contains("Voorbeeld September", unknown);
         Assert.Contains("href=\"/transacties/tijdlijn?zoek=September\">Timeline</a>", list);
+    }
+
+    [Fact]
+    public async Task Show_earlier_goes_further_back_than_the_months_that_a_wanted_payment_brought()
+    {
+        var browser = await SignedIn();
+        var payments = Enumerable.Range(5, 8)
+            .Select(month => Add(Joint, $"2026-{month:00}-01", -1m, $"Voorbeeld {month}")).ToList();
+
+        var page = await Get(browser, $"{Page}?rij={payments[2]}");
+
+        Assert.Contains("Voorbeeld 7", page);
+        Assert.DoesNotContain("Voorbeeld 6", page);
+        Assert.Matches($"href=\"{Page}\\?maanden=8#r{payments[2]}\">Show earlier</a>", page);
     }
 
     [Fact]

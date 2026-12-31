@@ -42,6 +42,9 @@ public sealed record Timeline(IReadOnlyList<TimelineRow> Rows, IReadOnlyList<lon
 
     public static long? OtherAccount(Payment payment, IReadOnlyList<Account> accounts)
     {
+        if (payment.ToDo)
+            return null;
+
         var counter = Account.Normalize(payment.Transaction.CounterAccount);
         var named = accounts.FirstOrDefault(account => account.Id != payment.AccountId
             && counter.Length > 0 && Account.Normalize(account.Number) == counter);

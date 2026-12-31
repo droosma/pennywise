@@ -142,6 +142,24 @@ public sealed class TimelineTests
         Assert.Equal(2, row.LastDrawn);
     }
 
+    [Theory]
+    [InlineData(false, false, null)]
+    [InlineData(true, true, null)]
+    [InlineData(true, false, 2L)]
+    public void A_payment_that_is_still_to_do_is_not_a_move_yet(bool placed, bool unknown, long? other)
+    {
+        IReadOnlyList<Account> accounts =
+        [
+            new Account(1, "NL00TEST0123456789", "Joint", AccountKind.Joint, "joint"),
+            new Account(2, "1000009", "Holiday", AccountKind.Pot, "joint"),
+        ];
+        var payment = new Payment(1, 1,
+            new BankTransaction("NL00TEST0123456789", "T1", Day(5), -50m, "1000009", "Holiday", "Overboeking", "", null, null),
+            placed ? [new PlacedPart(-50m, null, 2, null, null, null, Unknown: unknown)] : []);
+
+        Assert.Equal(other, Timeline.OtherAccount(payment, accounts));
+    }
+
     [Fact]
     public void A_budget_with_one_account_has_only_payments()
     {
