@@ -77,6 +77,27 @@ public sealed class ShortMessagesTests : IDisposable
     }
 
     [Fact]
+    public async Task What_is_wrong_comes_before_questions_and_news_on_the_start_page()
+    {
+        var browser = await SignedIn();
+        Household();
+        _host.Services.GetRequiredService<AccessRequests>().Refused(new CurrentUser("sample", "Robin Voorbeeld"));
+
+        var start = await Get(browser, "/");
+
+        var order = new[]
+        {
+            "2 deposits are not received yet",
+            "What is already set aside for 6 reserves?",
+            "more messages</summary>",
+            "Somebody is waiting for access",
+            "The deposit goes up from 1 January",
+        }.Select(text => start.IndexOf(text, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+    }
+
+    [Fact]
     public async Task The_rules_for_messages_apply_to_every_screen_width()
     {
         var css = await _host.CreateBrowser().GetStringAsync("/app.css");

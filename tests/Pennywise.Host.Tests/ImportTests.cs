@@ -201,6 +201,13 @@ public sealed partial class ImportTests : IDisposable
         Assert.Empty(Store.Unplaced());
     }
 
+    private static void AssertNoLooseBrace(string page)
+    {
+        var form = Regex.Match(page, "<form id=\"import\".*?</form>", RegexOptions.Singleline);
+        Assert.True(form.Success);
+        Assert.DoesNotContain("}", Regex.Replace(form.Value, "<[^>]*>", ""));
+    }
+
     [Fact]
     public async Task An_unknown_account_is_asked_first_and_then_the_file_is_read()
     {
@@ -210,6 +217,7 @@ public sealed partial class ImportTests : IDisposable
 
         Assert.Contains("Pennywise does not know yet. Nothing is saved yet.", asked);
         Assert.Contains($"Account {Bills}", asked);
+        AssertNoLooseBrace(asked);
         Assert.Contains("A personal account needs that person in the budget first.", asked);
         Assert.Empty(Store.Accounts());
 
@@ -222,6 +230,7 @@ public sealed partial class ImportTests : IDisposable
         var read = await Read(await TemporaryHost.Upload(browser, Page, Sample, Account("Lasten", "Bills")));
 
         Assert.Contains("Rows in the file: <strong>5</strong>", read);
+        AssertNoLooseBrace(read);
         Assert.Equal(("Lasten", AccountKind.Bills, "joint"),
             Store.Accounts().Select(account => (account.Name, account.Kind, account.Owner)).Single());
     }
