@@ -13,10 +13,10 @@
 @if (Model.Calculated)
 {
 <div class="opened">
-@if (Model.Messages.Count > 0)
+@if (Model.Messages.Count > 0 || errors.Count > 0)
 {
 <div class="told" role="alert">
-@foreach (var message in Model.Messages)
+@foreach (var message in Model.Messages.Concat(errors.Values))
 {
 <p>@message</p>
 }
