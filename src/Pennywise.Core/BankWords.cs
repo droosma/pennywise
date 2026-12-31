@@ -281,11 +281,18 @@ public static partial class BankWords
 
     private const string SpacedEnding = @"(?:nl|com|eu|org)";
 
+    private const string Labels = @"(?:\.[a-z0-9-]+)*";
+
+    private const string NewSentence = @"(?<=\. )(?-i:\p{Lu})(?<=\A(?=.*(?-i:\p{Ll})).*)";
+
+    private const string AfterEnding = @"(?:[/?#]\S*?)?";
+
     private const string WebHost =
-        @"(?:" + Start + @"\S*?(?:(?:\s*\.\s*" + Domain + @"|\s+(?:nl|com|eu|org|net))\b(?:/\S*?)?)?|" +
-        Bare + @"(?:\.[a-z0-9-]+)*\." + BareDomain + @"(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
-        Bare + @" ?\. ?" + SpacedEnding + @"(?![\p{L}\p{Nd}@])(?:/\S*?)?|" +
-        Bare + @" ?\." + Domain + @"/\S*?|" +
+        @"(?:" + Start + @"\S*?(?:(?:\s*\.\s*" + Domain + @"|\s+(?:nl|com|eu|org|net))\b" + AfterEnding + @")?|" +
+        Bare + Labels + @"\." + BareDomain + @"(?![\p{L}\p{Nd}@])" + AfterEnding + @"|" +
+        Bare + Labels + @" ?\. ?(?!" + NewSentence + @")" + SpacedEnding + @"(?![\p{L}\p{Nd}@])" + AfterEnding + @"|" +
+        Bare + Labels + @" \." + BareDomain + @"(?![\p{L}\p{Nd}@])" + AfterEnding + @"|" +
+        Bare + Labels + @" ?\." + Domain + @"[/?#]\S*?|" +
         @"\b(?:https?|www)\b)" +
         @"(?=[.,;:!?)\]}>""'»”’]*(?:\s|$))";
 
