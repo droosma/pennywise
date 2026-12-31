@@ -90,6 +90,49 @@ public sealed class BrowserDropTests : IDisposable
     }
 
     [Fact]
+    public async Task A_double_press_on_Import_stores_the_files_once_and_names_each_file_once()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Drop(5, 300, Write("new.csv", UnknownCsv("N1")));
+        await chrome.WaitFor("document.querySelector('fieldset') !== null && document.readyState === 'complete'");
+        await chrome.Drop(5, 300, Write("new.csv", UnknownCsv("N1")), Write("b.csv", Csv("B1")));
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('2 files')");
+
+        await chrome.Evaluate("document.querySelector('input[name=\"accounts[0].Name\"]').value = 'Sparen'");
+        await chrome.Evaluate("document.querySelector('select[name=\"accounts[0].Kind\"]').value = 'Pot'");
+        await chrome.Evaluate(
+            "addEventListener('submit', e => { sessionStorage.sent = Number(sessionStorage.sent ?? 0) + (e.defaultPrevented ? 0 : 1); " +
+            "sessionStorage.shown = [...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|') })");
+        await chrome.Evaluate("(button => { button.click(); button.click() })(document.querySelector('button[form=import]'))");
+        await chrome.WaitFor("document.querySelector('.files') !== null");
+
+        Assert.Equal("1", await chrome.Evaluate("sessionStorage.sent"));
+        Assert.Equal("new.csv: importing…|b.csv: importing…", await chrome.Evaluate("sessionStorage.shown"));
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task Files_that_are_dragged_over_the_page_are_counted_until_they_leave_it()
+    {
+        const string Feedback =
+            "`${document.querySelector('.drop').classList.contains('dragging')} " +
+            "${getComputedStyle(document.querySelector('.drop-over')).display} ${document.querySelector('.drop-over').textContent}`";
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        string[] files = [Write("a.csv", Csv("A1")), Write("b.csv", Csv("B1"))];
+
+        await chrome.Drag(5, 300, files, "dragEnter", "dragOver");
+        await chrome.WaitFor("document.querySelector('.drop.dragging') !== null");
+
+        Assert.Equal("true block Drop to import 2 files", await chrome.Evaluate(Feedback));
+
+        await chrome.Drag(-20, -20, files, "dragOver");
+        await chrome.WaitFor("document.querySelector('.drop.dragging') === null");
+
+        Assert.Equal("false none Drop to import 2 files", await chrome.Evaluate(Feedback));
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
     public async Task A_second_drop_while_the_new_account_is_not_filled_in_keeps_the_first_files()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");
