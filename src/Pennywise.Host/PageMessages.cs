@@ -23,7 +23,8 @@ public static class PageMessages
     }
 
     public static PageMessage Late(IReadOnlyList<DepositCell> late) => new(
-        $"Not received yet: {AccountWords.And(late.Select(cell => cell.Person).ToList())}, {Dutch.Month(late[0].Month.Month)}",
+        "Not received yet: " + string.Join("; ", late.GroupBy(cell => cell.Month).OrderBy(month => month.Key).Select(month =>
+            $"{AccountWords.And(month.Select(cell => cell.Person).ToList())}, {Dutch.Month(month.Key.Month)}")),
         Link: new NoticeLink("See the deposits", Deposits),
         Tone: "trouble",
         Line: true);

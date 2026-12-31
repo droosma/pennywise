@@ -434,6 +434,44 @@ public sealed partial class AccountPurposePageTests : IDisposable
     }
 
     [Fact]
+    public async Task Undo_of_a_shop_answer_also_unplaces_what_the_new_rule_placed_on_another_account()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        ImportShops(2, 1);
+        Import(Row(Joint, 3, 5, -10m, "", "Made Up Shop aa"));
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var saved = await Shop(browser, Store.Unplaced().First(one => one.AccountId == _food).Id, $"line:{household}");
+        Assert.Empty(Store.Unplaced());
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Contains("Undone: the payments of Made Up Shop aa are not placed again.", undone);
+        Assert.Equal(3, Store.Unplaced().Count);
+        Assert.Empty(_host.Services.GetRequiredService<RuleStore>().All());
+    }
+
+    [Fact]
+    public async Task Undo_of_two_shops_says_that_only_a_part_is_undone_when_a_payment_of_one_changed()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        ImportShops(4, 2);
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var shops = Store.Unplaced().GroupBy(row => row.Transaction.CounterName).Select(shop => shop.First().Id).ToList();
+        var saved = await Shop(browser, shops[0], $"line:{household}", ("payment", $"{shops[1]}"));
+        Store.Place(shops[0], new Placement.Outside("made up"), new PlacedBy.Person(User));
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Contains("Only a part is undone: somebody changed a payment of this answer after it.", undone);
+        Assert.Equal(2, Store.Unplaced().Count);
+        Assert.Single(_host.Services.GetRequiredService<RuleStore>().All());
+    }
+
+    [Fact]
     public async Task With_no_shop_ticked_nothing_is_saved()
     {
         var browser = await Start();

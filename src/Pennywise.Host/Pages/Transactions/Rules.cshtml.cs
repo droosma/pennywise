@@ -90,9 +90,7 @@ public sealed class RulesModel(
 
     private static RuleGoes GoesShort(PlacementWords words, RuleTarget? target) => target switch
     {
-        RuleTarget.Lines { Ids: [var id] } => words.Find(id) is var line
-            ? new RuleGoes(words.Named(line), words.Person(line), line.Group)
-            : null!,
+        RuleTarget.Lines { Ids: [var id] } => OneLine(words, words.Find(id)),
         RuleTarget.Lines many => new RuleGoes($"Divided over {many.Ids.Count} lines"),
         RuleTarget.Transfer transfer => new RuleGoes("Transfer", Small: words.Account(transfer.AccountId)),
         RuleTarget.Outside outside => new RuleGoes("Not in the budget", Small: outside.Reason),
@@ -100,6 +98,9 @@ public sealed class RulesModel(
         RuleTarget.Bill => new RuleGoes("By what is in the bill"),
         _ => new RuleGoes("You choose each time"),
     };
+
+    private static RuleGoes OneLine(PlacementWords words, BudgetLine line) =>
+        new(words.Named(line), words.Person(line), line.Group);
 
     private static long? BillOf(Rule rule, IReadOnlyList<Payment> payments) =>
         rule.Target is RuleTarget.Bill or RuleTarget.Lines { Ids.Count: > 1 }
