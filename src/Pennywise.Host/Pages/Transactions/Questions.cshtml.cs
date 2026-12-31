@@ -9,7 +9,7 @@ namespace Pennywise.Host.Pages.Transactions;
 public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
     OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
-    SettlementStore settlements, TogetherProposals together, BankNames names)
+    SettlementStore settlements, TogetherProposals together, BankNames names, DepositReader deposits)
     : AnswerPageModel(store, budget, rules, users, importer, names)
 {
     private readonly RuleStore _rules = rules;
@@ -124,7 +124,10 @@ public sealed class QuestionsModel(
             return ShowNext();
         }
 
-        if ((Belongs(question, answer) ? Settle(question, answer) : Save(question, answer)) is { } done)
+        var said = answer.Other.Any(IsDeposit)
+            ? Deposit(question, answer)
+            : Belongs(question, answer) ? Settle(question, answer) : Save(question, answer);
+        if (said is { } done)
             return done;
 
         return Active is null ? ShowNext() : Page();
@@ -171,6 +174,8 @@ public sealed class QuestionsModel(
                 "Not undone: somebody changed a payment of this answer after it. Nothing is changed.");
 
         answers.Remove(key!);
+        if (saved.Learned is { } learned)
+            Store.ForgetPersonAccount(learned.Number, learned.Person);
         var text = new List<string>
         {
             undoneCount == 1
@@ -208,6 +213,92 @@ public sealed class QuestionsModel(
             .ToList();
         return ToSaved(answers.Add(
             new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done)));
+    }
+
+    private static bool IsDeposit(string? other) => other?.StartsWith(Answer.Deposit, StringComparison.Ordinal) == true;
+
+    private bool CanBeDeposit(Question question)
+    {
+        var own = Store.Accounts();
+        var numbers = own.Select(account => Account.Normalize(account.Number)).ToHashSet();
+        return question.Payments.All(payment => payment.Transaction.Amount > 0
+                && own.Any(account => account.Id == payment.AccountId && account.Kind == AccountKind.Joint))
+            && !numbers.Contains(Account.Normalize(question.Latest.Transaction.CounterAccount));
+    }
+
+    public override DepositOffer? DepositFor(Question question)
+    {
+        if (!CanBeDeposit(question) || deposits.Persons() is not { Count: > 0 } persons)
+            return null;
+
+        var found = deposits.Find(question.Payments.Select(payment => payment.Id));
+        var fit = found.Count == question.Payments.Count && found.Select(deposit => deposit.Person).Distinct().Count() == 1
+            ? found[0].Person
+            : null;
+        return new DepositOffer(fit,
+            found.All(deposit => deposit.NearShare) ? "the same as the share" : "the same every month", persons);
+    }
+
+    private RedirectResult? Deposit(Question question, Answer answer)
+    {
+        if (answer.Other.Distinct().Count() > 1 || answer.Lines.Count > 0 || answer.Whole.Count > 0
+            || answer.Account is not null || !string.IsNullOrWhiteSpace(answer.Reason))
+        {
+            Ask(question, answer, Field.Kind,
+                "You filled in more than one kind of payment. Choose which one it is.",
+                "Choose one kind of payment to save this");
+            return null;
+        }
+
+        var person = answer.Other.First(IsDeposit)[Answer.Deposit.Length..];
+        if (!CanBeDeposit(question) || !deposits.Persons().Contains(person))
+        {
+            Ask(question, answer, Field.Kind,
+                "This cannot be a deposit. A deposit is money of one person that comes in on the joint account.",
+                "Choose something else to save this");
+            return null;
+        }
+
+        var placements = question.Payments
+            .Select(payment => (payment.Id, (Placement)new Placement.Deposit(person,
+                DepositMatch.MonthOf(payment.Transaction.Date, payment.Transaction.Description))))
+            .ToList();
+        var amounts = question.Payments.Select(payment => payment.Transaction.Amount).ToList();
+        var rule = answer.Always && question.Conditions is { } conditions
+            ? conditions with
+            {
+                Target = new RuleTarget.Deposit(person),
+                Amounts = new AmountRange(Math.Floor(amounts.Min() * 90) / 100, Math.Ceiling(amounts.Max() * 110) / 100),
+            }
+            : null;
+        var replaces = rule is not null
+            && _rules.All().Any(old => Core.Rules.SameConditions(old, rule) && old.Target != rule.Target);
+        if (Store.Answer(placements, rule, UserId) is not { } answered)
+        {
+            Message = AlreadyAnswered;
+            return null;
+        }
+
+        var number = Account.Normalize(question.Latest.Transaction.CounterAccount);
+        PersonAccount? learned = null;
+        if (number.Length > 0 && !Store.PersonAccounts().Contains(new PersonAccount(number, person)))
+        {
+            Store.KeepPersonAccount(number, person, UserId);
+            learned = new PersonAccount(number, person);
+        }
+
+        proposals.Forget(Core.Questions.Key(question));
+        var done = rule is null ? [] : Followed(question with { Conditions = rule }, rule.Target, replaces);
+        var ids = placements.Select(placement => placement.Id).ToList();
+        var made = answered.Rule?.Id;
+        var asSaved = Store.Payments()
+            .Where(payment => ids.Contains(payment.Id)
+                || (made is not null && payment.Parts.Any(part => part.RuleId == made)))
+            .ToList();
+        return ToSaved(answers.Add(new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done)
+        {
+            Learned = learned,
+        }));
     }
 
     public override Offer? OfferFor(Question question)
@@ -382,7 +473,7 @@ public sealed class QuestionsModel(
         ReadWords();
         ReadOwn();
         Questions = Core.Questions.Group(open.Payments());
-        Together = together.Read().ToSettle.Count;
+        Together = together.Read().Count;
         ReadThoughts();
     }
 

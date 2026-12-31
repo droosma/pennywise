@@ -10,6 +10,7 @@ public sealed class Answer
     public const string Else = "else";
     public const string PaidFor = "for";
     public const string PaidBack = "Paid back to us";
+    public const string Deposit = "deposit:";
 
     public static readonly IReadOnlyList<string> Reasons = ["Holiday or day out", "One-time purchase", PaidBack];
 
@@ -68,6 +69,8 @@ public sealed record BackChoice(string Value, string Text, BankTransaction Payme
 
 public sealed record Offer(IReadOnlyList<string> Persons, IReadOnlyList<BackChoice> Back);
 
+public sealed record DepositOffer(string? Fit, string Why, IReadOnlyList<string> Persons);
+
 public abstract class AnswerPageModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, BankNames names)
     : PageModel
@@ -87,6 +90,8 @@ public abstract class AnswerPageModel(
     public virtual Proposal? Thought(Question question) => null;
 
     public virtual Offer? OfferFor(Question question) => null;
+
+    public virtual DepositOffer? DepositFor(Question question) => null;
 
     public virtual string Why(Fit fit) => fit.Why;
 

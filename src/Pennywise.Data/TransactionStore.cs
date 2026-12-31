@@ -121,6 +121,13 @@ public sealed class TransactionStore(Database database)
         return true;
     });
 
+    public void ForgetPersonAccount(string number, string person) => Write((connection, transaction) =>
+    {
+        Execute(connection, transaction, "DELETE FROM person_account WHERE number = $number AND person = $person",
+            ("$number", Account.Normalize(number)), ("$person", person));
+        return true;
+    });
+
     public IReadOnlySet<string> NotOwnAccounts()
     {
         using var connection = database.Open();

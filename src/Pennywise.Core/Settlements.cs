@@ -371,7 +371,7 @@ public static partial class Settlements
         return matches is [var only] ? only : null;
     }
 
-    private static bool Mentions(string text, string person) =>
+    internal static bool Mentions(string text, string person) =>
         Regex.IsMatch(text, $@"(?<!\w){Regex.Escape(person)}(?!\w)", RegexOptions.IgnoreCase);
 
     private static bool IsBank(string name) => Bank().IsMatch(name);

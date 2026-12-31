@@ -10,6 +10,8 @@ public sealed record SavedAnswer(
     MadeRule? Rule,
     IReadOnlyList<string> Done)
 {
+    public PersonAccount? Learned { get; init; }
+
     public Payment Latest => AsSaved.Single(payment => payment.Id == Answered[0]);
 }
 

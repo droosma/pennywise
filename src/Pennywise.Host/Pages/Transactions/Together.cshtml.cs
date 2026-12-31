@@ -14,7 +14,7 @@ public sealed class TogetherModel(
 {
     private HashSet<string> _unticked = [];
 
-    public TogetherList List { get; private set; } = null!;
+    public Proposed List { get; private set; } = null!;
 
     public TogetherWords Words { get; private set; } = null!;
 
@@ -27,6 +27,8 @@ public sealed class TogetherModel(
     public string? Message { get; private set; }
 
     public bool Ticked(Together together) => !_unticked.Contains(Settlements.Key(together));
+
+    public bool Ticked(PersonDeposits deposits) => !_unticked.Contains(deposits.Key);
 
     public void OnGet(string? melding, string? fout)
     {
@@ -43,13 +45,26 @@ public sealed class TogetherModel(
     {
         Show();
         var listed = List.ToSettle.ToDictionary(Settlements.Key);
+        var persons = List.Deposits.ToDictionary(deposits => deposits.Key);
         _unticked = shown.Except(ticked).ToHashSet();
-        if (ticked.Any(key => !listed.ContainsKey(key)))
+        if (ticked.Any(key => !listed.ContainsKey(key) && !persons.ContainsKey(key)))
             return Refuse("This list is not the same any more. Nothing is saved. Check the list and try again.");
 
-        var chosen = ticked.Distinct().Select(key => listed[key]).ToList();
+        var chosen = ticked.Distinct().Where(listed.ContainsKey).Select(key => listed[key]).ToList();
+        var deposits = ticked.Distinct().Where(persons.ContainsKey)
+            .SelectMany(key => persons[key].Deposits).ToList();
         var before = open.Payments();
         var userId = CurrentUser.From(User)!.Id;
+        var placedDeposits = deposits.Select(deposit => deposit.Payment.Id).ToHashSet();
+        if (deposits.Count > 0 && store.Answer(
+                deposits.Select(deposit => (deposit.Payment.Id,
+                    (Placement)new Placement.Deposit(deposit.Person, deposit.Month))).ToList(), null, userId) is null)
+        {
+            Show();
+            return Refuse("A deposit was placed in the meantime. Nothing is saved. Check the list and try again.");
+        }
+
+        var saved = store.Payments().Where(payment => placedDeposits.Contains(payment.Id)).ToList();
         IReadOnlyList<long> groups;
         try
         {
@@ -57,11 +72,17 @@ public sealed class TogetherModel(
         }
         catch (InvalidOperationException refused)
         {
+            store.Undo(saved, null);
             Show();
             return Refuse(refused.Message);
         }
 
-        var declined = _unticked.Where(listed.ContainsKey).ToList();
+        var declinedGroups = _unticked.Where(listed.ContainsKey).ToList();
+        var declinedPersons = _unticked.Where(persons.ContainsKey).Select(key => persons[key]).ToList();
+        var declined = declinedGroups
+            .Concat(declinedPersons.SelectMany(person => person.Deposits)
+                .Select(deposit => PersonDeposits.Declined(deposit.Payment.Id)))
+            .ToList();
         settlements.Decline(declined, userId);
 
         var waiting = open.Payments().Select(payment => payment.Id).ToHashSet();
@@ -72,17 +93,23 @@ public sealed class TogetherModel(
             thoughts.Forget(Questions.Key(question));
         }
 
+        var done = new List<string>();
+        if (chosen.Count > 0)
+            done.Add($"{Groups(chosen.Count)} settled");
+        if (deposits.Count > 0)
+            done.Add(deposits.Count == 1 ? "1 deposit" : $"{deposits.Count} deposits");
         var lines = new List<string>
         {
-            chosen.Count == 0 ? "Saved: nothing is settled."
-                : $"Saved: {Groups(chosen.Count)} settled, {AnswerPageModel.Count(placed.Count)} placed.",
+            done.Count == 0 ? "Saved: nothing is settled."
+                : $"Saved: {string.Join(", ", done)}, {AnswerPageModel.Count(placed.Count)} placed.",
         };
-        if (declined.Count > 0)
-            lines.Add(declined.Count == 1
+        var unticked = declinedGroups.Count + declinedPersons.Count;
+        if (unticked > 0)
+            lines.Add(unticked == 1
                 ? "1 group without a tick: its open payments are questions."
-                : $"{declined.Count} groups without a tick: their open payments are questions.");
+                : $"{unticked} groups without a tick: their open payments are questions.");
 
-        return RedirectToPage(new { melding = answers.Add(new SavedTogether(groups, declined, lines)) });
+        return RedirectToPage(new { melding = answers.Add(new SavedTogether(groups, declined, lines, saved)) });
     }
 
     public IActionResult OnPostUndo(string? key)
@@ -91,6 +118,12 @@ public sealed class TogetherModel(
             return RedirectToPage(new
             {
                 melding = notices.Add(new Notice(["This can no longer be undone here. Nothing is changed."])),
+            });
+
+        if (saved.Deposits.Count > 0 && store.Undo(saved.Deposits, null) is null)
+            return RedirectToPage(new
+            {
+                melding = notices.Add(new Notice(["Not undone: somebody changed a deposit after it. Nothing is changed."])),
             });
 
         foreach (var group in saved.Groups)
@@ -102,6 +135,16 @@ public sealed class TogetherModel(
     }
 
     public static string Groups(int count) => count == 1 ? "1 group" : $"{count} groups";
+
+    public static string Sentence(PersonDeposits person)
+    {
+        var (first, last) = (person.Deposits[0].Month, person.Deposits[^1].Month);
+        var count = person.Deposits.Count == 1 ? "1 deposit" : $"{person.Deposits.Count} deposits";
+        var period = first == last ? Dutch.Month(first.Month)
+            : first.Year == last.Year ? $"{Dutch.Month(first.Month)} to {Dutch.Month(last.Month)}"
+            : $"{Dutch.MonthYear(first)} to {Dutch.MonthYear(last)}";
+        return $"{person.Person}: {count}, {period}";
+    }
 
     private PageResult Refuse(string message)
     {

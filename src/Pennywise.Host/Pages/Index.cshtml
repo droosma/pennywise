@@ -27,6 +27,14 @@
     var outlook = lines.Count == 0 ? null : Model.Book.Outlook(lines, incomes, today);
 }
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@foreach (var late in Model.LateDeposits)
+{
+<p class="notice">The deposit of <bdi>@late.Person</bdi> for @Dutch.Month(late.Month.Month) is not received yet. <a href="/budget/inleg">See the deposits</a></p>
+}
+@foreach (var order in Model.Orders)
+{
+<p class="notice"><partial name="_StandingOrder" model="order" /> <a href="/budget/inleg">See the deposits</a></p>
+}
 @if (free.Count > 0)
 {
 <section class="card">

@@ -601,3 +601,20 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 .bank p, .bank dd { margin: 0 0 4px; font-size: .875rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 .bank dl { display: block; margin: 0; }
 .bank dt { font-size: .75rem; color: var(--muted); }
+
+/* What each person should deposit and what came in: four amounts, also on a phone */
+.ledger.came { --cols: minmax(0, 1fr) 8rem 8rem 9rem; }
+.ledger.came > h3 { margin: 18px 0 2px; padding-inline: 12px; font-size: 1rem; }
+.ledger.came .r > :nth-child(n) { display: block; }
+.ledger.came .r { border-bottom: 1px solid var(--rule); }
+.ledger.came summary { min-height: 34px; font-weight: 400; }
+.ledger.came .r > .n { white-space: normal; }
+.ledger.came .late { color: var(--trouble); }
+.ledger.came .sum { font-size: 1rem; }
+@media (max-width: 44.99rem) {
+  .ledger.came { --cols: repeat(3, minmax(0, 1fr)); font-size: .875rem; }
+  .ledger.came .r { gap: 0 6px; padding-inline: 4px; }
+  .ledger.came .r > .name { grid-column: 1 / -1; }
+  .ledger.came .cap > .name { display: none; }
+  .ledger.came > h3 { padding-inline: 4px; }
+}

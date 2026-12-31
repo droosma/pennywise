@@ -85,6 +85,14 @@ A page shows a payment with a title and one line below it. The title is the name
 
 `What the bank says`, next to the payment, shows the original text with all its numbers.
 
+## Deposits
+
+A deposit is money of one person that comes in on the joint account, for one month. Pennywise finds it when the account of that person is known, or when the name of the other party holds the name of one person. The amount must be at most 10% from the share of that month, or the same amount must come three months in a row.
+
+After an import, `What belongs together` (`/transacties/samen`) has one row for each person, for example `Kim: 12 deposits, January to December`. Remove the tick where it is wrong. Those payments become questions, and Pennywise does not propose them again.
+
+In a question about money that comes in on the joint account, `Monthly deposit of <person>` is under `Fits best` when Pennywise finds it, and otherwise under `Not in the budget`. Your answer also tells Pennywise whose account it is. With `Do this by itself next time`, Pennywise makes a rule for amounts near this one.
+
 ## Questions
 
 A payment that is not a transfer and that no rule places is a question. Payments that look alike are one question: the same other account, creditor ID and mandate, and the same direction (money in or out). Without those three, the name of the other party or else the description decides. Numbers of four digits or more do not count. Payments of one party with clearly different amounts are separate questions: a question holds the amounts that are at most 25% from the middle one. Direct debits stay one question. The question with the largest total is at the top.
