@@ -215,10 +215,12 @@ public sealed record Overview(int Year, DateOnly End, IReadOnlyList<int> Years, 
 
     private static IReadOnlyList<Balance> Near(IReadOnlyList<Balance> typed, DateOnly yearEnd)
     {
-        var near = typed
+        return typed
             .Where(balance => balance.Date >= yearEnd.AddDays(-ImportGap.QuietDays) && balance.Date <= yearEnd.AddDays(1))
-            .ToList();
-        return near.Count == 0 ? near : near.Where(balance => balance.Date == near.Max(found => found.Date)).ToList();
+            .GroupBy(balance => balance.Date)
+            .OrderByDescending(day => day.Key == yearEnd)
+            .ThenByDescending(day => day.Key)
+            .FirstOrDefault()?.ToList() ?? [];
     }
 
     private static DateOnly Earlier(DateOnly one, DateOnly other) => one < other ? one : other;

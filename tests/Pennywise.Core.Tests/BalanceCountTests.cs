@@ -262,6 +262,34 @@ public class BalanceCountTests
         Assert.Equal((1000m, 1000m), (joint.Start!.Amount, joint.End!.Amount));
     }
 
+    [Fact]
+    public void A_balance_of_31_December_goes_before_one_of_1_January_at_both_ends_of_a_year()
+    {
+        Balance[] typed =
+        [
+            Typed(2, new(2024, 12, 31), 9000), Typed(2, new(2025, 1, 1), 9100),
+            Typed(2, new(2025, 12, 31), 10000), Typed(2, new(2026, 1, 1), 10150), Typed(2, Today, 10500),
+        ];
+        var files = new Dictionary<long, IReadOnlyList<Period>>();
+
+        var over = Overview.Of([Savings], [], files, typed, 2025, Today);
+        var running = Overview.Of([Savings], [], files, typed, 2026, Today);
+
+        Assert.Equal((9000m, 10000m), (over.Start, over.Now));
+        Assert.Equal((10000m, 500m), (running.Start, running.Difference));
+    }
+
+    [Theory]
+    [InlineData("NL00TEST0123456789", false)]
+    [InlineData("XX00 KNAB 0123 4567 89", true)]
+    [InlineData("DE00123456780123456789", false)]
+    [InlineData("BE00123456789012", false)]
+    [InlineData("V12345678", true)]
+    public void Only_an_IBAN_of_another_bank_cannot_be_read_from_Knab(string number, bool reads)
+    {
+        Assert.Equal(reads, KnabCsv.Reads(number));
+    }
+
     private static Dictionary<long, IReadOnlyList<Period>> Stated(params long[] accounts) =>
         accounts.ToDictionary(account => account, _ => (IReadOnlyList<Period>)[new(new(2026, 1, 1), Today)]);
 

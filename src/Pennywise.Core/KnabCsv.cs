@@ -64,7 +64,7 @@ public static partial class KnabCsv
         return new KnabResult(transactions, errors, records.Count - 1 >= ExportLimit);
     }
 
-    [GeneratedRegex("^[A-Z]{2}[0-9]{2}[A-Z]{4}[0-9]+$")]
+    [GeneratedRegex("^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$")]
     private static partial Regex Iban();
 
     private static KnabResult Refused(int row, string message, IReadOnlyList<string>? named = null) => new([], [new RowError(row, message, named)], false);
