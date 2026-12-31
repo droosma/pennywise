@@ -77,7 +77,7 @@ Example: [together.html](together.html). The first version had a tick at every g
 
 ## Rules for lists and forms
 
-Examples: [transactions.html](transactions.html), [choose.html](choose.html), [settings.html](settings.html), [line.html](line.html), [accounts.html](accounts.html). On 2026-12-31 the list of transactions was 6,500 pixels high for 50 payments, because each payment repeated `Placed by`, `Place differently` and `What the bank says`. Settings, accounts and a budget line were bare forms.
+Examples: [transactions.html](transactions.html), [choose.html](choose.html), [budget-when.html](budget-when.html), [line.html](line.html), [accounts.html](accounts.html), [balances.html](balances.html). On 2026-12-31 the list of transactions was 6,500 pixels high for 50 payments, because each payment repeated `Placed by`, `Place differently` and `What the bank says`. Settings, accounts and a budget line were bare forms.
 
 1. **A row is one line, at most 48 pixels high** on a wide screen, two lines on a phone. It says who, what for and how much. All the rest is behind a click on the row, where the buttons are too.
 2. **Nothing is on a page once for every row** when it is the same for every row: no repeated link, label or button.
@@ -86,7 +86,7 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [s
 5. **Many of the same are answered at once.** Examples: [many.html](many.html), [many-find.html](many-find.html). The user ticks rows, by a click anywhere on the row, and a bar at the bottom puts them all on one line. The bar has a search field for any budget line. Ticks are only of the user: the app never sets one.
 6. **Long lists have headings** that help: the month, with the sums of that month.
 7. **Filters are chips** that show how many there are to do. One search field finds names, amounts and budget lines.
-8. **Many small answers are rows with the field at the right**, not a column of labels and wide fields. A field is as wide as its answer.
+8. **A question about a line is asked in its own row**, not on a page with questions about many lines. Many answers of one kind, such as the balances of all accounts, are rows with the field at the right, not a column of labels and wide fields. A field is as wide as its answer.
 9. **One change is one sentence:** `312,40 every month from January 2027`, `Save`. What is seldom needed, such as a correction or a stop, is closed below it.
 10. The menu with the name and `Sign out` is one row from 1100 pixels.
 11. **A page is judged with the full made-up household**, dark and light, at 1280 and 390 pixels: more than 50 budget lines, three budgets, a year of payments. A page that is only seen with three rows has not been seen.

@@ -86,6 +86,21 @@ A new monthly deposit counts from the first day of the next month. The app says 
 
 **Decided.** A 12-month forecast checks the result: with the normal monthly deposits, the savings for bills may never go below the safety buffer.
 
+### Balances of the accounts
+
+**Decided by the owner (2026-12-31).** A balance is typed at the account, not on the start page.
+
+- For every own account the user can type the balance of a date. It is kept with who typed it and when. Old balances stay.
+- **The app counts from there**, forward and back: balance + the payments after it, or − the payments before it. With a statement of the account these are its own payments. Without one these are the transfers that the other statements show, and the page says that interest and other payments are not in it.
+- A balance counts as the balance at the end of that day.
+- **A second balance is a check:** the difference between typed and counted is shown as `€ 12,40 has no payment`. The newest typed balance counts from its date on; nothing is changed to make it fit.
+- `Accounts` shows for each account and together: 1 January, now, and the difference. So the owner sees how the year went, also for the year that is running, from one typed balance.
+- The start page uses the counted balance and says from when it is.
+
+### No settings page
+
+**Decided by the owner (2026-12-31).** What belongs to a budget line is in the budget, in the row of that line: the month of a yearly bill (`every year in April`) and what is set aside for a reserve. When a month is not known, the row asks it. A month that the user typed goes before the month of the last payment. What belongs to an account is at the account: its balances, what always stays on it, and that the money for bills waits there. Who has access is behind the name of the user.
+
 ### Monthly routine
 
 **Decided:** on a fixed day the app shows how much to move from the joint account to the savings for bills:
