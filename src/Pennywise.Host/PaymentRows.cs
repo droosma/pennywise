@@ -28,17 +28,16 @@ public sealed record PaymentRows(
 
     public IReadOnlyDictionary<DateOnly, MonthTotal> Months => List.Months(WithTransfers).ToDictionary(total => total.Month);
 
-    public RowShown Show(ListedPayment row)
+    public RowShown Show(ListedPayment row, Readable read)
     {
-        var shown = Describe(row);
+        var shown = Describe(row, read);
         return shown.Person == HiddenPerson ? shown with { Person = null } : shown;
     }
 
-    private RowShown Describe(ListedPayment row)
+    private RowShown Describe(ListedPayment row, Readable read)
     {
         var parts = row.Parts;
         var payment = row.Payment.Transaction;
-        var read = Words.Read(payment);
         var note = row.Amount != payment.Amount ? $"Part of {Dutch.Euro(payment.Amount)}" : read.Due;
 
         if (row.Payment.Id == 0)

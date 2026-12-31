@@ -11,7 +11,7 @@
 <form method="post" asp-page="/Transactions/Name">
 <input type="hidden" name="id" value="@id">
 <input type="hidden" name="back" value="@back">
-<label>Call this <input type="text" name="name" maxlength="@BankWords.LongestTitle" value="@naming.Parties.Own(payment)" placeholder="@naming.Of(payment).Title"></label>
+<label>Call this <input type="text" name="name" maxlength="@BankWords.LongestTitle" value="@naming.Parties.Own(payment)" placeholder="@(ViewData["ShownTitle"] ?? naming.Of(payment).Title)"></label>
 @if (given is { FromOtherKey: true })
 {
 <p><small>@(string.IsNullOrWhiteSpace(payment.CreditorId) ? "Name from the direct debits of this company" : "Name from other payments of this account")</small></p>
