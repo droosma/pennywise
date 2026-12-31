@@ -47,7 +47,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, Ids(), ("Lines", $"{line}"), ("Always", "true"));
 
-        Assert.Contains("Saved: Voorbeeld, 12 payments on Wonen · Water", saved);
+        Assert.Contains("Saved: Voorbeeld Water, 12 payments on Wonen · Water", saved);
         Assert.Contains("goes to Wonen · Water.", saved);
         Assert.Contains("There are no open questions.", saved);
         Assert.Contains("Questions (0)</a>", saved);
@@ -85,7 +85,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, Ids(), [.. lines.Select(line => ("Lines", $"{line}"))]);
 
-        Assert.Contains("Saved: Voorbeeld, 1 payment on 7 lines", saved);
+        Assert.Contains("Saved: Voorbeeld Water, 1 payment on 7 lines", saved);
         Assert.Contains("<summary>Split</summary>", saved);
         Assert.Contains(">Change the split</a>", saved);
         Assert.Contains(">Undo</button>", saved);
@@ -190,7 +190,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var saved = await Answer(browser, ids,
             [.. chosen, ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"), ($"Parts[{waste}]", "100,00")]);
 
-        Assert.Contains("Saved: Voorbeeld, 1 payment on 3 lines", saved);
+        Assert.Contains("Saved: Voorbeeld Water, 1 payment on 3 lines", saved);
         Assert.Empty(Store.Unplaced());
         Assert.Equal($"T1 {property} -34000,T1 {sewer} -22000,T1 {waste} -10000", Allocations());
     }
@@ -219,7 +219,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var changed = await Post(browser, $"{Page}?handler=Split&key={key}", ("Lines", $"{property}"),
             ("Lines", $"{sewer}"), ($"Parts[{property}]", "400,00"), ($"Parts[{sewer}]", "100,00"));
 
-        Assert.Contains("Saved: Voorbeeld, 2 payments on 2 lines", changed);
+        Assert.Contains("Saved: Voorbeeld Water, 2 payments on 2 lines", changed);
         Assert.Equal(
             $"T1 {property} -20000,T1 {sewer} -5000,T2 {property} -40000,T2 {sewer} -10000", Allocations());
 
@@ -378,7 +378,7 @@ public sealed partial class QuestionsPageTests : IDisposable
             ("Lines", $"{waste}"), ($"Parts[{property}]", "340,00"), ($"Parts[{sewer}]", "220,00"),
             ($"Parts[{waste}]", "100,00"), ("Always", "true"));
 
-        Assert.Contains("Saved: Voorbeeld, 2 payments on 3 lines", saved);
+        Assert.Contains("Saved: Voorbeeld Water, 2 payments on 3 lines", saved);
         Assert.DoesNotContain("Note:", saved);
         Assert.Equal(
             $"T1 {property} -17000,T1 {sewer} -11000,T1 {waste} -5000," +
@@ -443,7 +443,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, first, ("Lines", $"{line}"), ("Always", "true"));
 
-        Assert.Contains("Saved: Voorbeeld, 1 payment on Wonen · Water", saved);
+        Assert.Contains("Saved: Voorbeeld Water, 1 payment on Wonen · Water", saved);
         Assert.Contains("Also placed at once from other open questions: 1 payment.", saved);
         Assert.Matches(
             "<p class=\"muted\">A rule is made for payments like this\\.</p>\\s*<details>\\s*<summary>The rule</summary>\\s*" +
@@ -527,7 +527,7 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var page = await Answer(browser, Ids(), ("Other", "else"), ("Reason", "cadeau"));
 
-        Assert.Contains("Saved: Voorbeeld, 1100 payments outside the budget (cadeau)", page);
+        Assert.Contains("Saved: Voorbeeld Water, 1100 payments outside the budget (cadeau)", page);
         Assert.Empty(Store.Unplaced());
     }
 
@@ -750,7 +750,7 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     private static string Row(string reference, string date, string amount, string counter, string creditor = "") =>
-        $"{Bills};{date};EUR;Afschrijvingen;{amount};{counter};Voorbeeld;Incasso;Termijn;;{creditor};{reference}";
+        $"{Bills};{date};EUR;Afschrijvingen;{amount};{counter};Voorbeeld Water;Incasso;Termijn;;{creditor};{reference}";
 
     private static async Task<string> Answer(HttpClient browser, List<long> ids, params (string, string)[] fields)
     {
