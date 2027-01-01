@@ -16,10 +16,7 @@ public sealed class AnswerUndo(
 
         batches.Remove(key);
         var now = store.Payments();
-        var affected = PlacedNow.Changed(before, now).Concat(saved.AsSaved.Select(payment => payment.Id)
-            .Join(now, id => id, payment => payment.Id, (_, payment) => payment))
-            .DistinctBy(payment => payment.Id).ToList();
-        var text = Now(affected, undone);
+        var text = Now(Affected(PlacedNow.Changed(before, now), saved.AsSaved, now), undone);
         if (ruled)
             text[^1] += saved.Rules.Any(EarlierIsBack)
                 ? " The earlier rules are back."
@@ -31,15 +28,18 @@ public sealed class AnswerUndo(
     public (bool Done, IReadOnlyList<string> Text) Undo(string key, SavedAnswer saved)
     {
         var ruled = saved.Rule is { } made && rules.All().Any(rule => rule.Id == made.Id);
+        var before = store.Payments();
         if (store.Undo(saved.AsSaved, saved.Rule, saved.Paired) is not { } undoneCount)
             return (false, ["Not undone: somebody changed a payment of this answer after it. Nothing is changed."]);
 
         answers.Remove(key);
         if (saved.Learned is { } learned && !StillDeposits(learned))
             store.ForgetPersonAccount(learned.Number, learned.Person, saved.Earlier);
-        var now = store.Payments().ToDictionary(payment => payment.Id);
-        var own = saved.AsSaved.Select(payment => now[payment.Id]).ToList();
-        var text = Now(own, undoneCount);
+        var payments = store.Payments();
+        var now = payments.ToDictionary(payment => payment.Id);
+        var paired = saved.Paired.Select(one => one.Id).ToHashSet();
+        var changed = PlacedNow.Changed(before, payments).Where(payment => !paired.Contains(payment.Id));
+        var text = Now(Affected(changed, saved.AsSaved, payments), undoneCount);
         if (saved.Paired.Count > 0)
         {
             var differing = saved.Paired.Where(one => !now[one.Id].Parts.SequenceEqual(one.Before))
@@ -61,6 +61,12 @@ public sealed class AnswerUndo(
 
         return (true, text);
     }
+
+    private static List<Payment> Affected(
+        IEnumerable<Payment> changed, IReadOnlyList<Payment> asSaved, IReadOnlyList<Payment> now) =>
+        changed.Concat(asSaved.Select(payment => payment.Id)
+                .Join(now, id => id, payment => payment.Id, (_, payment) => payment))
+            .DistinctBy(payment => payment.Id).ToList();
 
     private List<string> Now(IReadOnlyList<Payment> payments, int undone) =>
         payments.Any(payment => payment.Parts.Count > 0)

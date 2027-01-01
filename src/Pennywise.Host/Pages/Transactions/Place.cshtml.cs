@@ -115,9 +115,10 @@ public sealed class PlaceModel(
         IReadOnlyList<string> text = ["This answer can no longer be undone here. Nothing is changed."];
         if (placed.Find(key) is { } saved)
         {
+            var before = Store.Payments();
             text = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction) switch
             {
-                PutBackResult.Done => PutBackText(saved),
+                PutBackResult.Done => PutBackText(saved, before),
                 PutBackResult.RuleRemoved =>
                     ["Not undone: the rule that placed this payment before is removed. Nothing is changed."],
                 _ => ["Not undone: somebody changed this payment after it. Nothing is changed."],
@@ -131,11 +132,15 @@ public sealed class PlaceModel(
             : $"{Back}{(Back.Contains('?') ? '&' : '?')}melding={undone}");
     }
 
-    private List<string> PutBackText(PlacedAnswer saved)
+    private List<string> PutBackText(PlacedAnswer saved, IReadOnlyList<Payment> before)
     {
-        var now = Store.Payments().ToDictionary(payment => payment.Id);
+        var payments = Store.Payments();
+        var now = payments.ToDictionary(payment => payment.Id);
+        var named = saved.Correction.Paired.Select(one => one.Id).Append(saved.Before.Id).ToHashSet();
         var differing = saved.Correction.Paired.Where(one => !now[one.Id].Parts.SequenceEqual(one.Before))
-            .Select(one => now[one.Id]).ToList();
+            .Select(one => now[one.Id])
+            .Concat(PlacedNow.Changed(before, payments).Where(payment => !named.Contains(payment.Id)))
+            .ToList();
         var back = now[saved.Before.Id].Parts.SequenceEqual(saved.Before.Parts);
         List<string> text = back
             ? ["Undone: the payment is placed as before."]
