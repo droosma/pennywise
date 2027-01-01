@@ -15,7 +15,7 @@ public static class DataFolder
     public static string Resolve(string? setting, bool development)
     {
         if (string.IsNullOrWhiteSpace(setting))
-            return development ? Directory.CreateTempSubdirectory("pennywise-dev-").FullName : Default;
+            return development ? TemporaryFolders.Create("pennywise-dev") : Default;
 
         if (development && IsSameFolder(setting, Default))
             throw new InvalidOperationException(

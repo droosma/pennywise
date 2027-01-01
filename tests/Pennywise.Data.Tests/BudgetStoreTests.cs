@@ -11,7 +11,7 @@ public sealed class BudgetStoreTests : IDisposable
     private static readonly DateOnly March1 = new(2027, 3, 1);
     private static readonly DateOnly July1 = new(2027, 7, 1);
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Database _database;
     private readonly Clock _clock = new() { Now = new DateTimeOffset(2027, 1, 4, 10, 30, 0, TimeSpan.Zero) };
     private readonly BudgetStore _store;

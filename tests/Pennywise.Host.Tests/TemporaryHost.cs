@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Pennywise.Data;
 
 namespace Pennywise.Host.Tests;
 
@@ -17,7 +18,7 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
 {
     public const string ClientId = "test-client";
 
-    public string Folder { get; } = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    public string Folder { get; } = TemporaryFolders.Create("test");
 
     public FakeMicrosoft Microsoft { get; } = new();
 

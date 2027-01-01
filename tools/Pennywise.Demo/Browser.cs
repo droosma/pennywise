@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Pennywise.Data;
 
 namespace Pennywise.Demo;
 
@@ -22,12 +23,27 @@ public sealed class Browser : IAsyncDisposable
 
     private const int OutputKept = 50;
 
+    private const int LongestTemporaryPath = 62;
+
+    private const string EndsWithItsParent = """
+        exec 3<&0
+        "$@" </dev/null 3<&- &
+        browser=$!
+        { cat <&3 >/dev/null; kill -KILL "$browser"; } >/dev/null 2>&1 &
+        watcher=$!
+        exec 3<&-
+        wait "$browser"
+        status=$?
+        kill "$watcher" 2>/dev/null
+        exit "$status"
+        """;
+
     private readonly Process _process;
-    private readonly DirectoryInfo _profile;
+    private readonly string _profile;
     private readonly Queue<string> _output = new();
     private readonly TaskCompletionSource<Uri> _address = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private Browser(Process process, DirectoryInfo profile) => (_process, _profile) = (process, profile);
+    private Browser(Process process, string profile) => (_process, _profile) = (process, profile);
 
     private static string Installed()
     {
@@ -59,12 +75,15 @@ public sealed class Browser : IAsyncDisposable
     public static async Task<Browser> Start(string? executable = null)
     {
         executable ??= Installed();
-        var profile = Directory.CreateTempSubdirectory("pennywise-chromium-");
-        var start = new ProcessStartInfo(executable) { RedirectStandardError = true, RedirectStandardOutput = true };
+        var profile = TemporaryFolders.Create("pennywise-chromium");
+        var start = Command(executable);
+        var temporary = Path.GetDirectoryName(profile)!;
+        if (temporary.Length <= LongestTemporaryPath)
+            start.Environment["TMPDIR"] = temporary;
         foreach (var argument in new[]
         {
             "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars",
-            "--no-first-run", Mouse, "--remote-debugging-port=0", $"--user-data-dir={profile.FullName}", "about:blank",
+            "--no-first-run", Mouse, "--remote-debugging-port=0", $"--user-data-dir={profile}", "about:blank",
         })
             start.ArgumentList.Add(argument);
 
@@ -81,20 +100,32 @@ public sealed class Browser : IAsyncDisposable
         }
     }
 
+    private static ProcessStartInfo Command(string executable)
+    {
+        var windows = OperatingSystem.IsWindows();
+        var start = new ProcessStartInfo(windows ? executable : "/bin/sh")
+        {
+            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = !windows,
+        };
+        if (!windows)
+        {
+            foreach (var argument in new[] { "-c", EndsWithItsParent, "sh", executable })
+                start.ArgumentList.Add(argument);
+        }
+
+        return start;
+    }
+
     public async Task<Tab> NewTab() => await Tab.Open(await _address.Task);
 
     public async ValueTask DisposeAsync()
     {
         _process.Kill(entireProcessTree: true);
         await _process.WaitForExitAsync();
+        if (_process.StartInfo.RedirectStandardInput)
+            _process.StandardInput.Close();
         _process.Dispose();
-        try
-        {
-            _profile.Delete(recursive: true);
-        }
-        catch (IOException)
-        {
-        }
+        TemporaryFolders.Remove(_profile);
     }
 
     private async Task Listen()

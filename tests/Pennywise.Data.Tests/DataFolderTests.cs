@@ -4,7 +4,7 @@ public sealed class DataFolderTests : IDisposable
 {
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
 
     public void Dispose()
     {

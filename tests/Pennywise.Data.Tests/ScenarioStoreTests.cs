@@ -12,7 +12,7 @@ public sealed class ScenarioStoreTests : IDisposable
     private static readonly DateOnly March = new(2027, 3, 1);
     private static readonly DateOnly June = new(2027, 6, 1);
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Database _database;
     private readonly ScenarioStore _store;
     private readonly long _line;

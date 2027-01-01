@@ -4,7 +4,7 @@ namespace Pennywise.Data.Tests;
 
 public sealed class MigratorTests : IDisposable
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Database _database;
 
     public MigratorTests() => _database = new Database(Path.Combine(_root, "data"));

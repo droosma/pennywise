@@ -11,7 +11,7 @@ public sealed class DevelopmentDataTests : IDisposable
 {
     private const string Variable = "XDG_DATA_HOME";
 
-    private readonly string _home = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _home = TemporaryFolders.Create("test");
     private readonly string? _before = Environment.GetEnvironmentVariable(Variable);
 
     public DevelopmentDataTests()
@@ -34,7 +34,22 @@ public sealed class DevelopmentDataTests : IDisposable
         var second = StartWithoutSetting();
 
         Assert.NotEqual(first, second);
+        Assert.False(Directory.Exists(first));
+        Assert.False(Directory.Exists(second));
         Assert.False(Directory.Exists(DataFolder.Default));
+    }
+
+    [Fact]
+    public void A_folder_from_a_setting_stays_when_the_app_stops()
+    {
+        var chosen = Path.Combine(_home, "chosen");
+        using (var host = new TemporaryHost())
+        {
+            host.Settings["Data:Folder"] = chosen;
+            using var browser = host.CreateBrowser();
+        }
+
+        Assert.True(File.Exists(Path.Combine(chosen, "pennywise.db")));
     }
 
     [Theory]

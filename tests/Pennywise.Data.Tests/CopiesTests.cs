@@ -7,7 +7,7 @@ public sealed class CopiesTests : IDisposable
 {
     private static readonly DateTimeOffset Monday = new(2027, 1, 4, 9, 0, 0, TimeSpan.Zero);
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Database _database;
     private readonly Copies _copies;
 

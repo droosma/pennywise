@@ -5,17 +5,28 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 out=$(realpath -m "${1:-look}")
-work=$(mktemp -d)
+base=${TMPDIR:-/tmp}
+[ ${#base} -le 26 ] || base=/tmp
+work=$(mktemp -d "${base%/}/pennywise-run-$(id -u)-$$-XXXXXX")
 app=
+shoot=
+stop() {
+  [ -z "$1" ] || { kill "$1" 2>/dev/null && wait "$1" 2>/dev/null; } || true
+}
 cleanup() {
-  [ -z "$app" ] || { kill "$app" 2>/dev/null && wait "$app" 2>/dev/null; } || true
-  rm -rf "$work"
+  stop "$shoot"
+  stop "$app"
+  rm -rf "$work" 2>/dev/null || { sleep 1; rm -rf "$work"; }
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 dotnet build tools/Pennywise.Demo -v quiet -nologo >"$work/build.log" || { cat "$work/build.log"; exit 1; }
 dotnet build src/Pennywise.Host -v quiet -nologo >"$work/build.log" || { cat "$work/build.log"; exit 1; }
 demo=$PWD/tools/Pennywise.Demo/bin/Debug/net10.0/Pennywise.Demo.dll
+dotnet "$demo" tidy
+export TMPDIR=$work
 DOTNET_ENVIRONMENT=Development dotnet "$demo" fill "$work/data"
 
 (
@@ -37,5 +48,8 @@ done
 
 mkdir -p "$out"
 rm -f "$out"/*-{1280,390}-{dark,light}.png
-dotnet "$demo" shoot "$work/data" "$address" "$out"
+dotnet "$demo" shoot "$work/data" "$address" "$out" &
+shoot=$!
+wait "$shoot"
+shoot=
 echo "The pictures are in $out"

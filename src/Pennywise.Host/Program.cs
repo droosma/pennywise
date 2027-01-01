@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pennywise.Data;
 using Pennywise.Host;
@@ -6,6 +7,10 @@ using Pennywise.Host.Pages.Budget;
 var builder = WebApplication.CreateBuilder(args);
 var development = builder.Environment.IsDevelopment();
 var folderSetting = builder.Configuration["Data:Folder"];
+var excelFolder = builder.Configuration["Excel:Folder"];
+if (development)
+    TemporaryFolders.RemoveLeftOversOnce(folderSetting, excelFolder);
+var temporaryFolder = development && string.IsNullOrWhiteSpace(folderSetting);
 var folder = DataFolder.Resolve(folderSetting, development);
 var database = new Database(folder);
 Migrator.RefuseReleaseDatabase(database, development);
@@ -17,7 +22,6 @@ builder.Services.AddHostedService(services => services.GetRequiredService<DailyC
 builder.Services.AddSingleton<BudgetStore>();
 builder.Services.AddSingleton<MeterStore>();
 builder.Services.AddSingleton<ScenarioStore>();
-var excelFolder = builder.Configuration["Excel:Folder"];
 builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<ExcelFollower>(
     services, string.IsNullOrWhiteSpace(excelFolder) ? folder : excelFolder));
 builder.Services.AddHostedService(services => services.GetRequiredService<ExcelFollower>());
@@ -52,8 +56,18 @@ builder.Services.AddSingleton<ProposalWorker>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ProposalWorker>());
 builder.Services.AddRazorPages();
 var app = builder.Build();
-if (development && string.IsNullOrWhiteSpace(folderSetting))
+if (temporaryFolder)
+{
     app.Logger.LogInformation("Development without Data:Folder: the data is in the new temporary folder {Folder}", folder);
+    app.Lifetime.ApplicationStopped.Register(() =>
+    {
+        SqliteConnection.ClearAllPools();
+        TemporaryFolders.Remove(folder);
+    });
+}
+
+if (development && app.Configuration.GetValue<bool>("Testing:StopWhenInputCloses"))
+    app.StopWhenInputCloses();
 app.Logger.WarnWhenOpenToOthers(folder);
 if (modelProblem is not null)
     app.Logger.LogError("Pennywise works without a model: {Problem}", modelProblem);

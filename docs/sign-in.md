@@ -79,7 +79,7 @@ An account from before this choice has the sign-in name of its owner. When that 
 
 ## Sign-in without Microsoft, for development
 
-A Debug build in the Development environment has a fake account. `dotnet run` gives both. Use a data folder for development only. Without `Data__Folder`, each start gets a new temporary folder. To keep the data between starts, choose a folder of its own. Pennywise does not start in Development on your [real data](../README.md#development-and-your-data). A folder that an earlier version made is refused too: choose a new one.
+A Debug build in the Development environment has a fake account. `dotnet run` gives both. Use a data folder for development only. Without `Data__Folder`, each start gets a new temporary folder, which is removed when the app stops. To keep the data between starts, choose a folder of its own. Pennywise does not start in Development on your [real data](../README.md#development-and-your-data). A folder that an earlier version made is refused too: choose a new one.
 
 ```bash
 export Data__Folder="$HOME/pennywise-dev"
