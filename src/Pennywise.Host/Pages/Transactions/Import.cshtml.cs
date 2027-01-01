@@ -59,6 +59,8 @@ public sealed class ImportModel(
 
     public IReadOnlyList<string> Left { get; private set; } = [];
 
+    public bool Saved { get; private set; }
+
     public IReadOnlyList<int> Held { get; private set; } = [];
 
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
@@ -91,8 +93,9 @@ public sealed class ImportModel(
 
     public void OnPost(
         List<IFormFile> file, List<AccountForm> accounts, List<string> left, string? leave,
-        List<string> notCsv, List<string> tooLarge)
+        List<string> notCsv, List<string> tooLarge, bool saved)
     {
+        Saved = saved;
         Left = left.Append(leave ?? "").Select(Account.Normalize).Where(number => number.Length > 0).Distinct().ToList();
         foreach (var form in accounts)
             form.Number = Account.Normalize(form.Number ?? "");
@@ -101,7 +104,7 @@ public sealed class ImportModel(
         {
             Ask(accounts.Where(form => !Left.Contains(form.Number)).ToList());
             Message = accounts.Count == 0 ? "Choose a file first."
-                : leave is null ? "Choose the file again. Nothing is added yet."
+                : leave is null ? "Nothing is added yet."
                 : null;
             return;
         }
@@ -124,11 +127,11 @@ public sealed class ImportModel(
             wanted.SelectMany(upload => upload.Rows).Select(row => row.Account).Distinct().ToList(),
             accounts, adding: leave is null);
         var waiting = wanted.Where(upload => upload.Rows.Any(row => unknown.Contains(row.Account))).ToList();
-        var saved = wanted.Except(waiting).Where(upload => upload.Rows.Count > 0).ToList();
+        var readable = wanted.Except(waiting).Where(upload => upload.Rows.Count > 0).ToList();
 
-        Gaps = importer.Gaps([.. saved.Select(upload => upload.Rows)]);
+        Gaps = importer.Gaps([.. readable.Select(upload => upload.Rows)]);
         var userId = CurrentUser.From(User)!.Id;
-        var imported = saved.ToDictionary(
+        var imported = readable.ToDictionary(
             upload => upload,
             upload => importer.Import(upload.Rows, upload.FileName, userId, upload.Read!.Balances));
         Placed = imported.Values.SelectMany(result => result.Placed).ToDictionary();
@@ -161,7 +164,8 @@ public sealed class ImportModel(
             };
         }).ToList();
 
-        if (imported.Count == 0)
+        Saved |= Files.Any(file => file.Counts is not null && file.Status != "Not saved");
+        if (imported.Count == 0 && !Saved)
             return;
 
         var groups = together.Read();

@@ -76,7 +76,7 @@ else
 }
 </ul>
 </section>
-    if (Model.Unknown.Count == 0 && saved)
+    if (Model.Unknown.Count == 0 && Model.Saved)
     {
 <partial name="_NextSteps" model="Model.Next" />
     }
@@ -190,12 +190,16 @@ else
 <section class="card">
 <h2>@(Model.Unknown.Count switch { 0 => "Choose files of Knab or ING", 1 => "Is this your account?", _ => "Are these your accounts?" })</h2>
 <form id="import" method="post" enctype="multipart/form-data" data-waiting="@(Model.Held.Count > 0 ? string.Join(',', Model.Held) : null)">
-@foreach (var number in Model.Left)
-{
-<input type="hidden" name="left" value="@number">
-}
 @if (Model.Unknown.Count > 0)
 {
+    foreach (var number in Model.Left)
+    {
+<input type="hidden" name="left" value="@number">
+    }
+    if (Model.Saved)
+    {
+<input type="hidden" name="saved" value="true">
+    }
 <button hidden></button>
 }
 @for (var index = 0; index < Model.Unknown.Count; index++)

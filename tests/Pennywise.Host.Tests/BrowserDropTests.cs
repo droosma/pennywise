@@ -117,6 +117,70 @@ public sealed class BrowserDropTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_that_is_chosen_again_after_Not_my_account_is_asked_again()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        var file = Write("new.csv", UnknownCsv("N1"));
+        await chrome.Choose("input[type=file]", file);
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null");
+        await chrome.Text("document.querySelector('button[name=leave]').click()");
+        await chrome.WaitFor("document.querySelector('.newaccount') === null && document.querySelector('.files') !== null");
+
+        await chrome.Choose("input[type=file]", file);
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null");
+
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Theory]
+    [InlineData("Promise.reject(new TypeError('offline'))")]
+    [InlineData("Promise.resolve(new Response('', { status: 500 }))")]
+    public async Task An_import_that_gets_no_answer_says_so_and_takes_no_more_files(string answer)
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Text($"window.fetch = () => {answer}");
+
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")));
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('did not answer')");
+
+        Assert.Equal("a.csv: importing…|The import did not answer. Reload the page and choose the files again.", await Progress(chrome));
+
+        await chrome.Choose("input[type=file]", Write("b.csv", Csv("B1")));
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('b.csv')");
+
+        Assert.Contains("b.csv: not imported, an import is already running", await Progress(chrome));
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task The_next_steps_show_after_Not_my_account_when_the_other_file_was_saved_before()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")), Write("new.csv", UnknownCsv("N1")));
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null");
+
+        await chrome.Text("document.querySelector('button[name=leave]').click()");
+        await chrome.WaitFor("document.querySelector('.newaccount') === null && document.querySelector('.files') !== null");
+
+        Assert.Equal("true", await chrome.Text("String(document.querySelector('a[href=\"/transacties/vragen\"].button') !== null)"));
+    }
+
+    [Fact]
+    public async Task A_refused_file_is_not_put_back_in_the_box_after_too_many_files()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Drop(5, 300, Write("new.csv", UnknownCsv("N1")));
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null && document.readyState === 'complete'");
+        await chrome.Drop(5, 300, Write("photo.jpg", "not a statement"));
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('Fill in')");
+
+        await chrome.Drop(5, 300, [.. Enumerable.Range(1, 20).Select(number => Write($"{number}.csv", Csv($"A{number}")))]);
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('at most')");
+
+        Assert.Equal("new.csv", await chrome.Text("[...document.querySelector('input[type=file]').files].map(f => f.name).join()"));
+    }
+
+    [Fact]
     public async Task A_drop_before_the_new_account_is_filled_in_waits_and_still_names_the_left_out_file()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");

@@ -6,9 +6,10 @@
   const same = file => `${file.name}|${file.size}|${file.lastModified}`;
   let running = false, prompted = false, waiting = [];
   const asking = () => form.querySelector('.newaccount') !== null;
+  const refusal = file => !/\.csv$/i.test(file.name) ? 'notCsv' : file.size > limit ? 'tooLarge' : null;
   const choose = files => {
     const chosen = new DataTransfer();
-    for (const file of files) chosen.items.add(file);
+    for (const file of files) if (!refusal(file)) chosen.items.add(file);
     input.files = chosen.files;
   };
 
@@ -35,7 +36,7 @@
     for (const field of form.querySelectorAll('input[data-left]')) field.remove();
     const chosen = new DataTransfer(), lines = [], left = [], refused = [];
     for (const file of files) {
-      const reason = !/\.csv$/i.test(file.name) ? 'notCsv' : file.size > limit ? 'tooLarge' : null;
+      const reason = refusal(file);
       const item = line(`${file.name}: ${reason === 'notCsv' ? 'not a CSV file, left out' : reason ? 'larger than 10 MB, left out' : 'importing…'}`);
       lines.push(item);
       if (reason) {
