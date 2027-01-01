@@ -215,8 +215,13 @@ public sealed partial class ImportTests : IDisposable
 
         var asked = await Read(await TemporaryHost.Upload(browser, Page, Sample));
 
-        Assert.Contains("Pennywise does not know yet. Nothing is saved yet.", asked);
-        Assert.Contains($"Account {Bills}", asked);
+        Assert.Contains("<h2>Is this your account?</h2>", asked);
+        Assert.Contains($"<strong>{Bills}</strong> <span class=\"muted\">Knab · 1 December 2026 up to and including 20 December 2026 · 5 payments</span>", asked);
+        Assert.Contains("value=\"Knab 6789\"", asked);
+        Assert.Contains("<option value=\"Personal\" selected=\"selected\">", asked);
+        Assert.Contains("Choose the file again, then press Add and import.", asked);
+        Assert.DoesNotContain("Not saved", asked);
+        Assert.DoesNotContain("savebar", asked);
         AssertNoLooseBrace(asked);
         Assert.Contains("A personal account needs that person in the budget first.", asked);
         Assert.Empty(Store.Accounts());
@@ -246,7 +251,7 @@ public sealed partial class ImportTests : IDisposable
             [.. Account("Lasten", "Bills"), ("accounts[1].Number", second), ("accounts[1].Name", "Tweede"),
                 ("accounts[1].Kind", "Bills"), ("accounts[1].Owner", "joint")]));
 
-        Assert.Contains("Only one account can have the kind Savings for bills. Nothing is saved yet.", page);
+        Assert.Contains("Only one account can have the kind Savings for bills.", page);
         Assert.Empty(Store.Accounts());
     }
 
@@ -352,13 +357,15 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.UploadFiles(browser, Page, files));
 
-        Assert.Equal(["Lasten …6789", "Account …0006", "Joint …0005"], Names(page));
-        Assert.Equal(["Done", "Not saved", "Done"], Statuses(page));
-        Assert.Contains("File: <bdi>new.csv</bdi>", page);
-        Assert.Contains($"<legend>Account {Third}</legend>", page);
-        Assert.Single(Regex.Matches(page, "<legend>"));
-        Assert.Contains("Some files are from an account that Pennywise does not know yet.", page);
-        Assert.Contains("Not all files are saved yet.", page);
+        Assert.Equal(["Lasten …6789", "Joint …0005"], Names(page));
+        Assert.Equal(["Done", "Done"], Statuses(page));
+        Assert.True(page.IndexOf("<h2>Imported</h2>", StringComparison.Ordinal)
+            < page.IndexOf("<h2>Is this your account?</h2>", StringComparison.Ordinal));
+        Assert.Contains("data-waiting=\"1\"", page);
+        Assert.Contains($"<strong>{Third}</strong>", page);
+        Assert.Single(Regex.Matches(page, "class=\"newaccount\""));
+        Assert.Single(Regex.Matches(page, "<button>Add and import</button>"));
+        Assert.DoesNotContain("Not saved", page);
         Assert.Equal(2, Store.Unplaced().Count);
 
         var again = await Read(await TemporaryHost.UploadFiles(browser, Page, [files[1]],
@@ -367,6 +374,106 @@ public sealed partial class ImportTests : IDisposable
 
         Assert.Equal(["Sparen …0006"], Names(again));
         Assert.Equal(["Done"], Statuses(again));
+    }
+
+    [Fact]
+    public async Task Two_unknown_accounts_have_a_row_each_and_a_refused_file_beside_them_is_named()
+    {
+        var browser = await SignedIn();
+        AddAccount(Bills, "Lasten");
+        var ing = "\"Date\";\"Name / Description\";\"Account\";\"Counterparty\";\"Code\";\"Debit/credit\";\"Amount (EUR)\";\"Transaction type\";\"Notifications\"\n" +
+            "\"20261204\";\"Voorbeeld Water\";\"NL00TEST0000000007\";\"NL00TEST0000000003\";\"GT\";\"Debit\";\"12,00\";\"Online Banking\";\"Termijn\"";
+
+        var page = await Read(await TemporaryHost.UploadFiles(browser, Page,
+        [
+            ("known.csv", Csv(Row("A1", "01-12-2026", "10,00"))),
+            ("knab.csv", Csv(Row("N1", "02-12-2026", "20,00").Replace(Bills + ";", Third + ";"))),
+            ("again.csv", Csv(Row("N1", "02-12-2026", "20,00").Replace(Bills + ";", Third + ";"),
+                Row("N2", "05-12-2026", "21,00").Replace(Bills + ";", Third + ";"))),
+            ("ing.csv", ing),
+            ("notes.csv", "Name\nSample"),
+        ]));
+
+        Assert.Equal(["Lasten …6789", "notes.csv"], Names(page));
+        Assert.Equal(["Done", "Not saved"], Statuses(page));
+        Assert.Contains("<h2>Are these your accounts?</h2>", page);
+        Assert.Contains("Knab · 2 December 2026 up to and including 5 December 2026 · 2 payments", page);
+        Assert.Contains("ING · 4 December 2026 up to and including 4 December 2026 · 1 payment<", page);
+        Assert.Contains("value=\"ING 0007\"", page);
+        Assert.Contains("data-waiting=\"1,2,3\"", page);
+        Assert.Equal(2, Regex.Matches(page, "class=\"newaccount\"").Count);
+        Assert.Single(Regex.Matches(page, "<button>Add and import</button>"));
+        Assert.Single(Store.Accounts());
+    }
+
+    [Fact]
+    public async Task Not_my_account_leaves_the_file_out_without_an_error()
+    {
+        var browser = await SignedIn();
+        var other = Csv(Row("N1", "02-12-2026", "20,00").Replace(Bills + ";", Third + ";"));
+        (string, string)[] files = [("mine.csv", Sample), ("other.csv", other)];
+
+        var left = await Read(await TemporaryHost.UploadFiles(browser, Page, files, ("leave", Third)));
+
+        Assert.Equal(["other.csv"], Names(left));
+        Assert.Equal(["Left out"], Statuses(left));
+        Assert.DoesNotContain("role=\"alert\"", left);
+        Assert.Contains($"<input type=\"hidden\" name=\"left\" value=\"{Third}\">", left);
+        Assert.Contains("<h2>Is this your account?</h2>", left);
+        Assert.Empty(Store.Accounts());
+
+        var added = await Read(await TemporaryHost.UploadFiles(browser, Page, files,
+            [.. Account("Lasten", "Bills"), ("left", Third)]));
+
+        Assert.Equal(["Done", "Left out"], Statuses(added));
+        Assert.Equal(Bills, Assert.Single(Store.Accounts()).Number);
+        Assert.Equal(5, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task A_name_that_exists_already_is_refused_and_keeps_what_was_filled_in()
+    {
+        var browser = await SignedIn();
+        AddAccount(Second, "Lasten");
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, Sample, Account("lasten", "Pot")));
+
+        Assert.Contains("There is already an account with the name lasten. Give another name.", page);
+        Assert.Contains("value=\"lasten\"", page);
+        Assert.Single(Store.Accounts());
+    }
+
+    [Fact]
+    public async Task Without_the_file_the_page_keeps_the_question_and_what_was_filled_in()
+    {
+        var browser = await SignedIn();
+        (string, string)[] facts =
+        [
+            ("accounts[0].Bank", "Knab"), ("accounts[0].First", "2026-12-01"), ("accounts[0].Last", "2026-12-20"),
+            ("accounts[0].Payments", "5"),
+        ];
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, null, [.. Account("Lasten", "Bills"), .. facts]));
+
+        Assert.Contains("Choose the file again. Nothing is added yet.", page);
+        Assert.Contains("Knab · 1 December 2026 up to and including 20 December 2026 · 5 payments", page);
+        Assert.Contains("value=\"Lasten\"", page);
+        Assert.Contains("<option value=\"Bills\" selected=\"selected\">", page);
+        Assert.Empty(Store.Accounts());
+    }
+
+    [Fact]
+    public async Task An_account_that_the_joint_account_pays_is_not_suggested_as_personal()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Bills, "Joint", AccountKind.Joint, "joint");
+        await TemporaryHost.Upload(browser, Page,
+            Csv(Row("T1", "01-12-2026", "10,00").Replace("NL00TEST0000000003", Third).Replace("Incasso", "Overboeking")));
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page,
+            Csv(Row("N1", "02-12-2026", "20,00").Replace(Bills + ";", Third + ";"))));
+
+        Assert.Contains("<option value=\"Pot\" selected=\"selected\">", page);
     }
 
     [Fact]

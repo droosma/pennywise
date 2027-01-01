@@ -5,6 +5,8 @@ public sealed record StatementBalance(string Account, DateOnly Date, decimal Amo
 public sealed record BankStatement(IReadOnlyList<BankTransaction> Transactions, IReadOnlyList<RowError> Errors, bool MayBeCutOff)
 {
     public IReadOnlyList<StatementBalance> Balances { get; init; } = [];
+
+    public string Bank { get; init; } = "Knab";
 }
 
 public static class BankFile
@@ -16,7 +18,7 @@ public static class BankFile
     {
         var text = reader.ReadToEnd().TrimStart('\uFEFF');
         if (IngCsv.Looks(First(text, ';')) || IngCsv.Looks(First(text, ',')))
-            return IngCsv.Read(new StringReader(text));
+            return IngCsv.Read(new StringReader(text)) with { Bank = "ING" };
 
         var first = First(text, ';');
         return first.Count == 0 || KnabCsv.Looks(first)

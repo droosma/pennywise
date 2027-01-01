@@ -79,16 +79,6 @@ public sealed partial class SaveBarTests : IDisposable
     }
 
     [Fact]
-    public async Task A_file_of_an_unknown_account_has_a_save_button_for_its_form()
-    {
-        var browser = await SignedIn();
-
-        var page = await Read(await TemporaryHost.Upload(browser, ImportPage, File));
-
-        AssertNotSaved(page, "import");
-    }
-
-    [Fact]
     public async Task A_page_with_nothing_to_save_has_no_save_bar()
     {
         var browser = await SignedIn();

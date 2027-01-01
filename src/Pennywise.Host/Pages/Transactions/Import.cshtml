@@ -12,19 +12,15 @@
 <p><strong>@message</strong></p>
 </section>
 }
-@if (Model.Unknown.Count > 0)
-{
-<p><span class="state">Not saved</span></p>
-}
 @if (Model.Files.Count > 0)
 {
-    var saved = Model.Files.Any(file => file.Status != "Not saved");
+    var saved = Model.Files.Any(file => file.Counts is not null && file.Status != "Not saved");
 <section class="card files" role="status">
 <h2>@(saved ? "Imported" : "Nothing is saved")</h2>
 <ul>
 @foreach (var file in Model.Files)
 {
-<li>
+<li data-saved="@(file.Counts is null || file.Status == "Not saved" ? null : "true")">
 <p class="file">
 <strong>
 @if (file.Accounts.Count == 0)
@@ -80,7 +76,7 @@ else
 }
 </ul>
 </section>
-    if (saved)
+    if (Model.Unknown.Count == 0 && saved)
     {
 <partial name="_NextSteps" model="Model.Next" />
     }
@@ -109,7 +105,7 @@ else
             ],
             Tone: "trouble")));
     }
-    var others = 1 + (Model.Unknown.Count > 0 ? 1 : 0) + (Model.Message is null ? 0 : 1);
+    var others = 1 + (Model.Message is null ? 0 : 1);
 <partial name="_Messages" model="new Messages(messages, Math.Max(0, Messages.Most - others))" />
 }
 @{
@@ -192,26 +188,27 @@ else
     }
 }
 <section class="card">
-<h2>Choose files of Knab or ING</h2>
-<form id="import" method="post" enctype="multipart/form-data">
+<h2>@(Model.Unknown.Count switch { 0 => "Choose files of Knab or ING", 1 => "Is this your account?", _ => "Are these your accounts?" })</h2>
+<form id="import" method="post" enctype="multipart/form-data" data-waiting="@(Model.Held.Count > 0 ? string.Join(',', Model.Held) : null)">
+@foreach (var number in Model.Left)
+{
+<input type="hidden" name="left" value="@number">
+}
 @if (Model.Unknown.Count > 0)
 {
-    var (unknownSays, unknownAsks) = Model.Files.Any(file => file.Counts is not null)
-        ? ("Some files are from an account that Pennywise does not know yet. Those are not saved yet.", "Fill in the details and choose them again.")
-        : Model.Files.Count > 1
-            ? ("Some files are from an account that Pennywise does not know yet. Nothing is saved yet.", "Fill in the details and choose the files again.")
-            : ("This file is from an account that Pennywise does not know yet. Nothing is saved yet.", "Fill in the details and choose the file again.");
-<div class="warning" role="alert">
-<p><strong>@unknownSays</strong></p>
-<p>@unknownAsks</p>
-</div>
+<button hidden></button>
 }
 @for (var index = 0; index < Model.Unknown.Count; index++)
 {
     var account = Model.Unknown[index];
-<fieldset>
-<legend>Account @account.Number</legend>
+<div class="newaccount" role="group" aria-labelledby="ask-@index">
+<p id="ask-@index"><strong>@account.Number</strong> <span class="muted">@account.Bank · @Dutch.Date(account.First) up to and including @Dutch.Date(account.Last) · @(account.Payments == 1 ? "1 payment" : $"{account.Payments} payments")</span></p>
 <input type="hidden" name="accounts[@index].Number" value="@account.Number">
+<input type="hidden" name="accounts[@index].Bank" value="@account.Bank">
+<input type="hidden" name="accounts[@index].First" value="@account.First.ToString("O")">
+<input type="hidden" name="accounts[@index].Last" value="@account.Last.ToString("O")">
+<input type="hidden" name="accounts[@index].Payments" value="@account.Payments">
+<div class="fields">
 <label>Name <input type="text" name="accounts[@index].Name" value="@account.Name" required></label>
 <label>Kind
 <select name="accounts[@index].Kind" required>
@@ -224,31 +221,37 @@ else
 </label>
 <label>Whose
 <select name="accounts[@index].Owner" required>
+<option value="">Choose whose account</option>
 @foreach (var (value, label) in Model.Owners)
 {
     <option value="@value" selected="@(value == account.Owner)">@label</option>
 }
 </select>
 </label>
-</fieldset>
+<button class="plain" name="leave" value="@account.Number" formnovalidate>Not my account</button>
+</div>
+</div>
 }
 @if (Model.Unknown.Count > 0 && Model.Owners.Count == 1)
 {
 <p>A personal account needs that person in the budget first. Add an <a href="/budget/inkomen">income</a> for that person.</p>
 }
+@if (Model.Unknown.Count > 0)
+{
+<p data-again>Choose the file again, then press Add and import.</p>
+}
+<div data-again="@(Model.Unknown.Count > 0 ? "true" : null)">
 <partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab or ING, at most 20 files of 10 MB each", true)' />
+</div>
 <ul class="progress" role="status"></ul>
 @if (Model.Unknown.Count == 0)
 {
 <p data-auto><button class="@(Model.Files.Count > 0 ? "plain" : null)">Import</button></p>
 }
+else
+{
+<p><button>Add and import</button></p>
+}
 </form>
 <p>The files themselves are not kept. <a href="/transacties/rekeningen">Own accounts</a></p>
 </section>
-
-@section Savebar {
-@if (Model.Unknown.Count > 0)
-{
-<div class="savebar"><div class="wrap"><p><strong>@(Model.Files.Any(file => file.Counts is not null) ? "Not all files are saved yet." : "Nothing is saved yet.")</strong></p><button form="import">Import</button></div></div>
-}
-}
