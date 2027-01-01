@@ -357,6 +357,61 @@ public sealed class AccessTests : IDisposable
         Assert.Equal(["Robin", "Sam"], Users.Persons());
     }
 
+    [Fact]
+    public async Task A_new_person_can_be_made_on_the_own_account_when_there_is_no_person_yet()
+    {
+        var owner = await SignedIn(Owner);
+        Assert.Contains("New person…", WebUtility.HtmlDecode(await owner.GetStringAsync(Page)));
+
+        await TemporaryHost.Submit(owner, Page, $"{Page}?handler=Persoon",
+            ("id", OwnerId), ("person", AccessModel.NewPerson), ("newName", "Robin"));
+
+        Assert.Equal("Robin", Users.Find(OwnerId)!.Person);
+    }
+
+    [Fact]
+    public async Task A_taken_person_is_refused_in_the_row_of_the_request_and_nobody_gets_in()
+    {
+        var owner = await SignedIn(Owner, "Robin Voorbeeld");
+        AddLine("Sam");
+        await Choose(owner, OwnerId, "Sam");
+        await Refused();
+
+        var page = await Text(await LetIn(owner, "Sam", ""));
+
+        var row = Card(page);
+        Assert.Contains("Robin Voorbeeld already chose Sam, and a person belongs to one account.", row);
+        Assert.Null(Users.Find(StrangerId));
+        Assert.Single(Requests.Waiting);
+    }
+
+    [Fact]
+    public async Task A_person_who_only_has_budget_lines_is_not_asked_for_an_income()
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Noor");
+
+        Assert.DoesNotContain("Noor has no income yet", await owner.GetStringAsync("/"));
+    }
+
+    [Fact]
+    public async Task Two_new_persons_without_an_income_get_one_message_with_both_names()
+    {
+        var owner = await SignedIn(Owner);
+        await Refused();
+        await LetIn(owner, AccessModel.NewPerson, "Robin");
+        await TemporaryHost.Submit(owner, Page, $"{Page}?handler=Persoon",
+            ("id", OwnerId), ("person", AccessModel.NewPerson), ("newName", "Noor"));
+
+        var start = await owner.GetStringAsync("/");
+
+        Assert.Contains("2 persons have no income yet", start);
+        Assert.Contains("<bdi>Noor</bdi>", start);
+        Assert.Contains("<bdi>Robin</bdi>", start);
+        Assert.Contains("href=\"/budget/inkomen\"", start);
+        Assert.DoesNotContain("/budget/inkomen?van=", start);
+    }
+
     private static string Card(string page) =>
         Regex.Match(page, "<section class=\"card\">.*?</section>", RegexOptions.Singleline).Value;
 

@@ -67,7 +67,7 @@
             waiting == 1 ? "Somebody is waiting for access" : $"{waiting} people are waiting for access",
             Link: new NoticeLink("See who", "/instellingen/toegang"), Tone: "ask", Button: true)));
     }
-    var withoutIncome = Users.Persons().Except(incomes.Select(income => income.Owner)).ToList();
+    var withoutIncome = Users.NamedPersons().Except(incomes.Select(income => income.Owner)).ToList();
     if (withoutIncome.Count > 0)
     {
         messages.Add(Shown.Of(PageMessages.NoIncome(withoutIncome)));
