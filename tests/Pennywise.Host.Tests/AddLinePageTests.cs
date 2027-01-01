@@ -152,7 +152,8 @@ public sealed class AddLinePageTests : IDisposable
         var page = await Html(await Post(browser,
             [.. Fields(name, part, "People"), ("Kind", "Refund"), ("Note", "Typed note")]));
 
-        Assert.Matches($"name=\"{field}\"[^>]*aria-invalid=\"true\" autofocus=\"autofocus\">\\s*</label>[\\s\\S]*?<p class=\"error\">{Regex.Escape(message)}</p>", page);
+        Assert.Matches($"name=\"{field}\"[^>]*aria-invalid=\"true\" autofocus=\"autofocus\">\\s*</label>[\\s\\S]*?<p class=\"error\">{Regex.Escape(message)}</p>", TemporaryHost.WithoutLinks(page));
+        Assert.Equal(message.Contains(" is already in "), Regex.IsMatch(page, "<p class=\"error\"><a href=\"/budget/regel/\\d+\">"));
         Assert.Equal(name, Typed(page, "Name"));
         Assert.Equal(part, Typed(page, "Part"));
         Assert.Contains("name=\"Amount\" value=\"10\"", page);

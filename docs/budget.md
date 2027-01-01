@@ -26,7 +26,13 @@ Below the fields, a preview shows where the line goes and what it costs per year
 
 When a name gets its first part, the line that had no part shows as `Other` on the screen. Its amount counts once. The form uses the spelling of a group and a name that the budget already has.
 
-The form refuses a line when the budget has a line with the same group, name and part, and that line does not stop before the new one starts.
+The form refuses a line when the budget has a line with the same group, name and part, and that line does not stop before the new one starts. The message links to that line.
+
+## Names that are there already
+
+A group or a name that differs only in capitals, or in spaces at the ends, gets the spelling that the budget has. A group of lines that all have stopped does not decide the spelling when a running group has another one. Each budget has its own spelling.
+
+Pennywise refuses a second line with the same budget, group, name and part for the same period. This applies when you add a line, change its name, group or owner, move it, give it an earlier start or a later stop, and to the [start sheet](#start-sheet). The message is at the field and links to the line that is there. In the row of a line, and when you drag, all parts move together. There the name must be free in the group, whatever the parts. Pennywise does not join two lines or two groups.
 
 ## Lines
 
@@ -163,7 +169,7 @@ A new amount does not replace the old one. It has a date from which it counts (`
 | Correct a wrong amount | Save the right amount with the same date |
 | Stop a line | Select the line, then `Name, group, stop, history`, and use `Stop from`. The line counts until that date. A line that stops on its start date never counts |
 | Take back a stop | Open the page of the stopped line and select `Keep this line after all`. The line has no stop date any more, also for the past since that date. The history keeps the stop and this change. `Undo` in the message stops the line again on the same date. Pennywise refuses it when another line with the same owner, group, name and part counts now or starts later |
-| Change the group, name or part | Select the line, then `Name, group, stop, history`, and type the new name. The new name also shows on earlier dates |
+| Change the group, name or part | Select the line, then `Name, group, stop, history`, and type the new name. The new name also shows on earlier dates. A name that a line already has is [refused](#names-that-are-there-already) |
 | Change the income | `Incomes`. Type the income per month of one person and the date |
 
 The kind of a line and whose it is (`Whose`) cannot change. Stop the line and add a new one.
@@ -210,7 +216,7 @@ Sheet `Inkomen`, one row for each person:
 | `Van` | The name of a person |
 | `Bedrag` | The income per month |
 
-Each sheet holds at most 2000 rows, and a text at most 100 characters. `Van`, `Groep`, `Regel` and `Onderdeel` together must be different on each row.
+Each sheet holds at most 2000 rows, and a text at most 100 characters. `Van`, `Groep`, `Regel` and `Onderdeel` together must be different on each row. Capitals do not make them different, and an empty `Onderdeel` is the same as `Other`.
 
 `Check the file` shows the groups and totals, and saves nothing. The page says `Not saved yet`. When a row is wrong, the page names the sheet and the row. When all rows are right, `Save as my budget`, at the bottom of the screen, saves them. These amounts have no start date: they count from the beginning. Pennywise keeps no copy of the file.
 

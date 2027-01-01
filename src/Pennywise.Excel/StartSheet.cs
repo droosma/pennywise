@@ -100,8 +100,7 @@ public static class StartSheet
     private static List<StartRow> ReadRows(XLWorkbook workbook, Dictionary<string, string> owners, List<StartError> errors)
     {
         var rows = new List<StartRow>();
-        var spelled = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var placed = new List<BudgetLine>();
 
         foreach (var row in Filled(workbook, BudgetSheet, BudgetColumns, errors))
         {
@@ -125,24 +124,27 @@ public static class StartSheet
 
             if (owner is not null && group is not null && name is not null)
             {
-                var key = string.Join('\u001f', owners.GetValueOrDefault(owner, owner), group, name, part);
-                if (!seen.TryAdd(key, row.Number))
-                    row.Fail($"Duplicate line: the same “Van”, “Groep”, “Regel” and “Onderdeel” are also on row {seen[key]}.");
+                owner = First(owners, owner);
+                var line = new BudgetLine(row.Number, owner, group, name, part, LineKind.Bill,
+                    [new AmountVersion(0, Rhythm.Monthly, null)], null);
+                var place = LineNames.Place(placed, [line], DateOnly.MinValue);
+                (group, name) = (place.Group, place.Name);
+                if (place.Taken is { } taken)
+                    row.Fail($"Duplicate line: the same “Van”, “Groep”, “Regel” and “Onderdeel” are also on row {taken.Id}.");
+                else
+                    placed.Add(line with { Group = group, Name = name });
             }
 
             if (row.Errors.Count > before)
                 continue;
 
-            owner = First(owners, owner!);
-            group = First(spelled, group!);
-            name = First(spelled, name!);
             var rhythm = unitIndex switch
             {
                 0 => Rhythm.EveryMonths(count),
                 1 => Rhythm.EveryMonths(count * 12),
                 _ => Rhythm.EveryWeeks(count),
             };
-            rows.Add(new StartRow(row.Number, owner, group, name, part, known[0].Kind, amount, rhythm));
+            rows.Add(new StartRow(row.Number, owner!, group!, name!, part, known[0].Kind, amount, rhythm));
         }
 
         return rows;

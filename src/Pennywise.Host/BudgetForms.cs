@@ -8,6 +8,11 @@ namespace Pennywise.Host;
 
 public sealed record HistoryEntry(string Who, string When, string What, string? Note);
 
+public sealed record TakenLine(string Field, long Id, string Said)
+{
+    public string Address => $"/budget/regel/{Id}";
+}
+
 public static class BudgetForms
 {
     public const string DateFormat = "yyyy-MM-dd";
@@ -38,6 +43,14 @@ public static class BudgetForms
         " no longer follows its calculation: the amount was typed by hand.";
 
     public static string Named(BudgetLine line) => line.Part is null ? line.Name : $"{line.Name}, {line.Part}";
+
+    public static TakenLine Refuse(
+        IDictionary<string, string> errors, string field, BudgetLine taken, string name, string advice)
+    {
+        var said = $"{name} is already in {taken.Group}";
+        errors[field] = $"{said}. {advice}";
+        return new TakenLine(field, taken.Id, said);
+    }
 
     public static (string Every, string Unit) Every(Rhythm rhythm) => rhythm switch
     {

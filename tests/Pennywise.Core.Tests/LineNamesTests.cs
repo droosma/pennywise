@@ -7,11 +7,32 @@ public sealed class LineNamesTests
     [Theory]
     [InlineData("people", "medicines", "People", "Medicines")]
     [InlineData("PEOPLE", "Food", "People", "Food")]
+    [InlineData(" people ", " medicines ", "People", "Medicines")]
     [InlineData("Home", "medicines", "Home", "medicines")]
     public void A_group_and_a_name_take_the_spelling_that_the_budget_has(
         string group, string name, string spelledGroup, string spelledName)
     {
-        Assert.Equal((spelledGroup, spelledName), LineNames.Spelled([Line(null)], "joint", group, name));
+        var place = Place([Line(null)], Line(null) with { Group = group, Name = name });
+
+        Assert.Equal((spelledGroup, spelledName), (place.Group, place.Name));
+    }
+
+    [Theory]
+    [InlineData(null, "Car")]
+    [InlineData("2027-03-01", "CAR")]
+    public void A_group_of_stopped_lines_does_not_decide_the_spelling_when_a_running_one_has_another(
+        string? stop, string spelled)
+    {
+        var first = Line(null) with { Group = "Car", StoppedFrom = stop is null ? null : DateOnly.Parse(stop) };
+        var second = Line(null) with { Id = 2, Group = "CAR", Name = "Fuel" };
+
+        Assert.Equal(spelled, Place([first, second], Line(null) with { Group = "car", Name = "Tyres" }).Group);
+    }
+
+    [Fact]
+    public void Another_budget_does_not_decide_the_spelling()
+    {
+        Assert.Equal("people", Place([Line(null)], Line(null) with { Owner = "Kim", Group = "people" }).Group);
     }
 
     [Theory]
@@ -23,7 +44,7 @@ public sealed class LineNamesTests
     [InlineData("Robin", "Kim", "Kim", false)]
     public void The_same_budget_group_name_and_part_is_taken(string owner, string? has, string? asked, bool taken)
     {
-        Assert.Equal(taken, LineNames.Taken([Line(has)], owner, "People", "Medicines", asked, March) is not null);
+        Assert.Equal(taken, Place([Line(has)], Line(asked, March) with { Owner = owner }).Taken is not null);
     }
 
     [Theory]
@@ -34,7 +55,35 @@ public sealed class LineNamesTests
     {
         var line = Line("Kim", start is null ? null : DateOnly.Parse(start)) with { StoppedFrom = DateOnly.Parse(stop) };
 
-        Assert.Equal(taken, LineNames.Taken([line], "joint", "People", "Medicines", "Kim", March) is not null);
+        Assert.Equal(taken, Place([line], Line("Kim", March)).Taken is not null);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("2027-03-01", false)]
+    public void A_stop_before_the_day_from_which_it_counts_leaves_its_place(string? since, bool taken)
+    {
+        var line = Line(null) with { StoppedFrom = March };
+
+        var place = LineNames.Place([line], [Line(null) with { Id = 2 }], March,
+            since: since is null ? null : DateOnly.Parse(since));
+
+        Assert.Equal(taken, place.Taken is not null);
+    }
+
+    [Theory]
+    [InlineData("people", "MEDICINES", null, true)]
+    [InlineData("Car", "Medicines", null, false)]
+    [InlineData("People", "Medicines", "2027-03-01", false)]
+    public void A_name_is_held_for_a_whole_line_by_any_part_that_still_counts(
+        string group, string name, string? stop, bool held)
+    {
+        var line = Line("Kim") with { StoppedFrom = stop is null ? null : DateOnly.Parse(stop) };
+
+        var place = LineNames.Place([line], [Line(null) with { Id = 2, Group = group, Name = name }], March,
+            wholeName: true, since: March);
+
+        Assert.Equal(held, place.Taken is not null);
     }
 
     [Fact]
@@ -57,23 +106,8 @@ public sealed class LineNamesTests
         Assert.Equal(["Car", "People"], LineNames.Groups([people, car, stopped, theirs], "joint", March));
     }
 
-    [Theory]
-    [InlineData("people", "MEDICINES", null, true)]
-    [InlineData("Car", "Medicines", null, false)]
-    [InlineData("People", "Medicines", "2027-03-01", false)]
-    public void A_name_is_held_in_a_group_by_a_line_that_still_counts(string group, string name, string? stop, bool held)
-    {
-        var line = Line("Kim") with { StoppedFrom = stop is null ? null : DateOnly.Parse(stop) };
-
-        Assert.Equal(held, LineNames.Holds([line], "joint", group, name, March));
-    }
-
-    [Fact]
-    public void A_group_is_spelled_as_it_is_in_the_budget()
-    {
-        Assert.Equal("People", LineNames.SpelledGroup([Line(null)], "joint", "people"));
-        Assert.Equal("people", LineNames.SpelledGroup([Line(null)], "Kim", "people"));
-    }
+    private static LinePlace Place(IReadOnlyList<BudgetLine> others, BudgetLine placed) =>
+        LineNames.Place(others, [placed], March);
 
     private static BudgetLine Line(string? part, DateOnly? from = null) => new(
         1, "joint", "People", "Medicines", part, LineKind.Bill, [new AmountVersion(10, Rhythm.Monthly, from)], null);
