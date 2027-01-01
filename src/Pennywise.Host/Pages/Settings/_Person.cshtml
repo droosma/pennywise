@@ -4,7 +4,7 @@
     var refused = Model.Refused;
     var chosen = refused is null ? Model.Chosen : refused.Person;
 }
-<label>@Model.Label
+<label>Who is this?
 <select name="person" autofocus="@(refused is not null)" aria-invalid="@(refused is not null ? "true" : null)">
 <option value="">@Model.Empty</option>
 @foreach (var person in Model.Persons)
