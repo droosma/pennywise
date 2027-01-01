@@ -41,7 +41,7 @@ public static class Float
             : months == 0 && next is { } coming
                 ? Math.Max(amount, DueThisMonth(line, basis == FloatBasis.Overdue ? today : coming, amount, rhythm, today, calendar))
             : months == 0 || basis is FloatBasis.NothingKnown or FloatBasis.Overdue ? amount
-            : amount * Math.Min(SetAsideMonths(since!.Value, byMonth, today, calendar), months) / months;
+            : amount * Math.Min(SetAsideMonths(since!.Value, next!.Value, byMonth, months, today, calendar), months) / months;
 
         return new FloatLine(line.Id, line.Title, amount, mustStay, lastPaid, next, basis);
     }
@@ -137,17 +137,18 @@ public static class Float
     private static int MonthsFrom(DateOnly first, DateOnly last) =>
         (last.Year - first.Year) * 12 + last.Month - first.Month;
 
-    private static int SetAsideMonths(DateOnly since, bool sinceMonth, DateOnly today, HouseholdMonths months)
+    private static int SetAsideMonths(DateOnly since, DateOnly next, bool byMonth, int months, DateOnly today, HouseholdMonths household)
     {
-        if (months.IsCalendar)
+        if (household.IsCalendar)
         {
             return StartedMonths(since, today);
         }
 
-        var current = months.Of(today);
-        return Math.Max(0, sinceMonth
-            ? HouseholdMonths.Between(since, current) + 1
-            : HouseholdMonths.Between(months.Of(since), current));
+        // A start moves around weekends, so a period between two payments can hold one start less than it has months.
+        // Counted back from the next payment, the bill is full the day before it is due.
+        return Math.Max(0, byMonth
+            ? HouseholdMonths.Between(since, household.Of(today)) + 1
+            : months - HouseholdMonths.Between(household.Of(today), household.Of(next.AddDays(-1))));
     }
 
     private static int StartedMonths(DateOnly lastPaid, DateOnly today)

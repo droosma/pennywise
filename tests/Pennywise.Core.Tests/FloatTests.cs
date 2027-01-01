@@ -27,6 +27,37 @@ public class FloatTests
         Assert.Equal(new FloatLine(7, "Insurance", amount, mustStay, lastPaid, lastPaid?.AddMonths(months), basis), result);
     }
 
+    [Theory]
+    [InlineData(15)]
+    [InlineData(20)]
+    [InlineData(26)]
+    [InlineData(28)]
+    [InlineData(31)]
+    public void With_a_household_month_a_bill_is_full_the_day_before_it_is_due_and_grows_only_at_a_start(int day)
+    {
+        var household = new HouseholdMonths(day);
+        foreach (var months in new[] { 2, 3, 6, 12 })
+        {
+            var bill = Bill(120, Rhythm.EveryMonths(months));
+            for (var paid = new DateOnly(2026, 1, 1); paid < new DateOnly(2027, 1, 1); paid = paid.AddDays(1))
+            {
+                var due = paid.AddMonths(months);
+                var before = Float.For(bill, paid, null, paid, household).MustStay;
+                Assert.True(before <= 120m / months, $"{day}, {months}, paid {paid:O}: {before} on the day of the payment");
+                for (var today = paid.AddDays(1); today < due; today = today.AddDays(1))
+                {
+                    var now = Float.For(bill, paid, null, today, household).MustStay;
+                    var atStart = household.StartOf(household.Of(today)) == today;
+                    Assert.True(now == before || (atStart && now > before && now - before <= 120m / months + 0.01m),
+                        $"{day}, {months}, paid {paid:O}: {before} to {now} on {today:O}");
+                    before = now;
+                }
+
+                Assert.True(before == 120m, $"{day}, {months}, paid {paid:O}: {before} the day before {due:O}");
+            }
+        }
+    }
+
     [Fact]
     public void On_the_expected_date_the_bill_is_not_yet_overdue()
     {
