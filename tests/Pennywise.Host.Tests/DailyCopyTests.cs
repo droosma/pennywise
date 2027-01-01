@@ -11,7 +11,7 @@ public sealed class DailyCopyTests : IDisposable
 {
     private const string Listed = "22222222-2222-2222-2222-222222222222";
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2027, 1, 4, 9, 0, 0, TimeSpan.Zero));
     private readonly Errors _errors = new();
     private readonly Copies _copies;

@@ -255,7 +255,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
     [Fact]
     public async Task The_command_takes_a_picture_of_every_page_at_both_widths_dark_and_light()
     {
-        var pictures = Directory.CreateTempSubdirectory("pennywise-look-");
+        var pictures = new DirectoryInfo(TemporaryFolders.Create("look"));
         try
         {
             var output = new StringWriter();
@@ -293,7 +293,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         empty.Settings["Auth:FakeLogin:Enabled"] = "true";
         empty.UseKestrel(0);
         empty.StartServer();
-        var pictures = Directory.CreateTempSubdirectory("pennywise-look-");
+        var pictures = new DirectoryInfo(TemporaryFolders.Create("look"));
         try
         {
             var output = new StringWriter();
@@ -321,7 +321,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         app.MapGet("/in", () => "signed in");
         app.MapGet("/", (CancellationToken gone) => Task.Delay(Timeout.Infinite, gone));
         await app.StartAsync();
-        var pictures = Directory.CreateTempSubdirectory("pennywise-look-");
+        var pictures = new DirectoryInfo(TemporaryFolders.Create("look"));
         try
         {
             var error = new StringWriter();

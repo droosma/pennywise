@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Pennywise.Data;
 using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
@@ -8,7 +9,7 @@ public sealed class BrowserStartTests
     [Fact]
     public async Task A_Chromium_that_ends_before_it_listens_gives_its_exit_code_and_output()
     {
-        var folder = Directory.CreateTempSubdirectory("pennywise-broken-");
+        var folder = new DirectoryInfo(TemporaryFolders.Create("broken"));
         try
         {
             var broken = Path.Combine(folder.FullName, "chromium");

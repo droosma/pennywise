@@ -1,3 +1,4 @@
+using Pennywise.Data;
 using Pennywise.Demo;
 
 return await Command.Run(args, Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"), Console.Out, Console.Error);
@@ -10,6 +11,7 @@ namespace Pennywise.Demo
             Use:
               fill <folder>                      fill an empty development folder with the demo household
               shoot <folder> <address> <out>     take a picture of every page of the app at <address>
+              tidy                               remove the temporary folders of runs that are over
             """;
 
         private static readonly int[] Widths = [1280, 390];
@@ -29,6 +31,9 @@ namespace Pennywise.Demo
                         await using (var own = browser is null ? await Browser.Start() : null)
                             return await Shoot(
                                 browser ?? own!, Pages.Of(folder), address.TrimEnd('/'), pictures, patience, output);
+                    case ["tidy"]:
+                        TemporaryFolders.RemoveLeftOversOnce();
+                        return 0;
                     default:
                         error.WriteLine(Usage);
                         return 2;

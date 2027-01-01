@@ -9,7 +9,7 @@ public sealed class TransactionStoreTests : IDisposable
     private const string Bills = "NL00TEST0123456789";
     private const string Savings = "1000001";
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Database _database;
     private readonly TransactionStore _store;
     private readonly long _bills;

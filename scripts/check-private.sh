@@ -14,7 +14,7 @@ case "${1:---staged}" in
   --all)    list() { git ls-files -z; }; show() { if [ -f "$1" ]; then cat "$1"; fi; } ;;
   *) echo "use --staged or --all" >&2; exit 2 ;;
 esac
-patterns=$(mktemp); trap 'rm -f "$patterns"' EXIT
+patterns=$(mktemp); trap 'rm -f "$patterns"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 if [ -f "$words" ]; then grep -v '^[[:space:]]*$' "$words" > "$patterns" || true
 elif [ -z "${CI:-}" ]; then echo "note: no word list at $words, names are not checked" >&2; fi
 fail=0

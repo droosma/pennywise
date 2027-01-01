@@ -7,7 +7,7 @@ public sealed class RuleStoreTests : IDisposable
 {
     private const string Sam = "aad:t:sam";
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Database _database;
 
     public RuleStoreTests()

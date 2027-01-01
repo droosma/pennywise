@@ -17,7 +17,7 @@ public sealed class ProposalWorkerTests : IDisposable
     private const string User = "aad:test:sam";
     private const string Bills = "NL00TEST0123456789";
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly RecordingTime _time = new();
     private readonly FakeModel _model = new();
     private readonly Recorder _log = new();

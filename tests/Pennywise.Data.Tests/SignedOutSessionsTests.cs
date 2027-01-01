@@ -4,7 +4,7 @@ public sealed class SignedOutSessionsTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2027, 1, 4, 9, 0, 0, TimeSpan.Zero);
 
-    private readonly string _folder = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _folder = TemporaryFolders.Create("test");
     private readonly Database _database;
 
     public SignedOutSessionsTests()

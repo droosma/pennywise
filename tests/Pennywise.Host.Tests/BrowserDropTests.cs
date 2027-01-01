@@ -20,7 +20,7 @@ public sealed class BrowserDropTests : IDisposable
         "Betaalwijze;Omschrijving;Machtigingsnummer;Incassant ID;Referentie";
 
     private readonly TemporaryHost _host = new();
-    private readonly string _files = Directory.CreateTempSubdirectory("pennywise-drop-").FullName;
+    private readonly string _files = TemporaryFolders.Create("drop");
     private string _address = "";
 
     private const long ServerLimit = 64 * 1024;

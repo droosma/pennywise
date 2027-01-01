@@ -5,7 +5,7 @@ namespace Pennywise.Data.Tests;
 
 public sealed class UsersTests : IDisposable
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Users _users;
 
     private readonly TransactionStore _accounts;

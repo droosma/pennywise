@@ -11,7 +11,7 @@ public sealed class SettlementStoreTests : IDisposable
     private const string Savings = "1000001";
     private const string Friend = "NL00TEST0000000002";
 
-    private readonly string _root = Directory.CreateTempSubdirectory("pennywise-test-").FullName;
+    private readonly string _root = TemporaryFolders.Create("test");
     private readonly Database _database;
     private readonly TransactionStore _transactions;
     private readonly SettlementStore _store;
