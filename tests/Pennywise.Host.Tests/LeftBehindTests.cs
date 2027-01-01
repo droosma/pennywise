@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Pennywise.Data;
+using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
 
@@ -60,7 +61,7 @@ public sealed class LeftBehindTests : IDisposable
         using var silent = new TcpListener(IPAddress.Loopback, 0);
         silent.Start();
         var data = Path.Combine(_temporary, "data");
-        Migrator.Run(new Database(data), development: true);
+        Household.Fill(data, new DateOnly(2027, 1, 10), "Development");
         var demo = Start(Path.GetDirectoryName(_temporary)!, "Pennywise.Demo.dll", "shoot", data,
             $"http://127.0.0.1:{((IPEndPoint)silent.LocalEndpoint).Port}", Path.Combine(_temporary, "look"));
         using var timeout = new CancellationTokenSource(Patience);
