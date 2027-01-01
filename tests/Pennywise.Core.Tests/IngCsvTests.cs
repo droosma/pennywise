@@ -103,6 +103,39 @@ public sealed class IngCsvTests
     public void A_description_with_a_colon_stays_whole(string said, string expected) =>
         Assert.Equal(expected, Only(said).Description);
 
+    [Theory]
+    [InlineData("Kenmerk: 12345 huur")]
+    [InlineData("Naam: Jansen")]
+    [InlineData("Term: 3")]
+    [InlineData("Transactie: 123")]
+    [InlineData("Valutadatum: 01-11-2026 huur")]
+    public void A_label_inside_the_description_does_not_cut_it(string inner)
+    {
+        var payment = Only($"Omschrijving: {inner} IBAN: {Shop} Kenmerk: 99 Valutadatum: 01-12-2026", counter: "");
+
+        Assert.Equal((inner, Shop), (payment.Description, payment.CounterAccount));
+    }
+
+    [Theory]
+    [InlineData("Description: Term: 3 Reference: 99 Value date: 01/12/2026", "Term: 3")]
+    [InlineData("Description: Reference: 12 rent Reference: 99 Mandate ID: M-001", "Reference: 12 rent")]
+    [InlineData("Description: Term: 3 Value date: 01/12/2026", "Term: 3")]
+    public void A_description_without_an_IBAN_ends_at_the_label_that_follows_it(string said, string expected) =>
+        Assert.Equal(expected, Only(said).Description);
+
+    [Theory]
+    [InlineData("NL00INGBTEST000000", true)]
+    [InlineData("NL00TEST0000000011", false)]
+    [InlineData("A00000000", false)]
+    public void A_payment_account_of_ING_is_read(string number, bool read) => Assert.Equal(read, IngCsv.Reads(number));
+
+    [Theory]
+    [InlineData("NL00INGBTEST000000", true)]
+    [InlineData("a00000000", false)]
+    [InlineData("1000001", true)]
+    public void A_savings_account_of_ING_has_no_file_to_read(string number, bool read) =>
+        Assert.Equal(read, BankFile.Reads(number));
+
     [Fact]
     public void A_direct_debit_carries_the_mandate_and_the_creditor()
     {
