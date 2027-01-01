@@ -279,7 +279,7 @@ else
 <p data-again>Choose the file again, then press Add and import.</p>
 }
 <div data-again="@(asked > 0 ? "true" : null)">
-<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab or ING, also of an ING credit card, at most 20 files of 10 MB each", true)' />
+<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab or ING, at most 20 files of 10 MB each", true)' />
 </div>
 <ul class="progress" role="status"></ul>
 @if (asked == 0)
