@@ -76,10 +76,11 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
         }
 
         Others = OtherChanges(lines);
-        if (_changes.Count == 0)
+        var budgetChanges = _changes.Where(change => change.Kind != ChangeKind.MonthStartSet).ToList();
+        if (budgetChanges.Count == 0)
             return;
 
-        var started = _changes.Min(DayOf);
+        var started = budgetChanges.Min(DayOf);
         Started = started;
         var addedThen = _changes
             .Where(change => change.Kind == ChangeKind.LineAdded && DayOf(change) == started)
@@ -175,7 +176,8 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
         if (_changes.Count == 0)
             return [];
 
-        var started = _changes.Min(DayOf);
+        var started = _changes.Where(change => change.Kind != ChangeKind.MonthStartSet).Select(DayOf)
+            .DefaultIfEmpty(DateOnly.MinValue).Min();
         var byId = lines.ToDictionary(line => line.Id);
         var shown = _changes.Where(change => change.Kind switch
         {
@@ -184,12 +186,14 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
                 : change.LineId == Line.Id,
             ChangeKind.IncomeAdded => Line is null && (Owner == BudgetView.Joint || change.New!.Owner == Owner)
                 && !(DayOf(change) == started && change.New!.From is null),
+            ChangeKind.MonthStartSet => Line is null,
             _ => false,
         }).OrderByDescending(change => change.Id).ToList();
 
         return BudgetForms.History(shown, users, time)
             .Zip(shown, (entry, change) => new OtherChange(entry.When, entry.Who,
-                change.LineId is { } id ? Named(byId[id]) : "Income", entry.What, entry.Note))
+                change.LineId is { } id ? Named(byId[id])
+                    : change.Kind == ChangeKind.MonthStartSet ? "Household" : "Income", entry.What, entry.Note))
             .ToList();
     }
 }

@@ -8,7 +8,7 @@ public static partial class DepositFind
 {
     public static IReadOnlyList<FoundDeposit> Among(IReadOnlyList<StoredTransaction> all, IEnumerable<long> open,
         IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> known, IReadOnlyList<string> persons,
-        IEnumerable<string> signIns, Func<DateOnly, IReadOnlyList<Share>> shares, Func<DateOnly, IReadOnlyList<OwnCosts>> ownCosts)
+        IEnumerable<string> signIns, Func<DateOnly, IReadOnlyList<Share>> shares, Func<DateOnly, IReadOnlyList<OwnCosts>> ownCosts, HouseholdMonths? months = null)
     {
         var wanted = open.ToHashSet();
         var ownNumbers = own.Where(account => !OfPerson(account))
@@ -25,15 +25,15 @@ public static partial class DepositFind
 
             var accounts = new[] { new PersonAccount(number, person) };
             var party = byParty[number].ToList();
-            if (DepositMatch.For(payment, party, own, accounts, shares, ownCosts) is not var (_, month))
+            if (DepositMatch.For(payment, party, own, accounts, shares, ownCosts, months) is not var (_, month))
                 continue;
 
             var sameMonth = party
-                .Where(other => DepositMatch.MonthOf(other.Transaction.Date, other.Transaction.Description) == month)
+                .Where(other => DepositMatch.MonthOf(other.Transaction.Date, other.Transaction.Description, months) == month)
                 .ToList();
-            var nearShare = DepositMatch.For(payment, sameMonth, own, accounts, shares, _ => []) is not null;
+            var nearShare = DepositMatch.For(payment, sameMonth, own, accounts, shares, _ => [], months) is not null;
             found.Add(new FoundDeposit(payment, person, month, nearShare,
-                !nearShare && DepositMatch.For(payment, sameMonth, own, accounts, shares, ownCosts) is not null));
+                !nearShare && DepositMatch.For(payment, sameMonth, own, accounts, shares, ownCosts, months) is not null));
         }
 
         return found;

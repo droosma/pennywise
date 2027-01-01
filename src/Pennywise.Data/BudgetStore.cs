@@ -10,13 +10,14 @@ namespace Pennywise.Data;
 public sealed record NewLine(string Owner, string Group, string Name, string? Part, LineKind Kind, AmountVersion Amount,
     bool ThroughJoint = false);
 
-public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded, LineCorrected, LineKept }
+public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, IncomeAdded, LineCorrected, LineKept, MonthStartSet }
 
 public sealed record NewName(long LineId, string Group, string Name);
 
 public sealed record ChangeValue(
     string? Owner = null, string? Group = null, string? Name = null, string? Part = null,
-    decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null, bool? ThroughJoint = null);
+    decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null, bool? ThroughJoint = null,
+    int? Day = null);
 
 public sealed record Change(long Id, DateTimeOffset At, string UserId, ChangeKind Kind, long? LineId,
     ChangeValue? Old, ChangeValue? New, string? Note, bool Undone = false, bool Calculated = false);
@@ -57,6 +58,40 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     {
         using var connection = database.Open();
         return ReadLines(connection, null);
+    }
+
+    public HouseholdMonths Calendar()
+    {
+        using var connection = database.Open();
+        return MonthStart(connection, null) is var (day, _) ? new HouseholdMonths(day) : HouseholdMonths.Calendar;
+    }
+
+    public long SetMonthStart(int day, string userId) => Write((connection, transaction) =>
+        RecordMonthStart(connection, transaction, day, userId));
+
+    public long UndoMonthStart(long change, string userId) => Write((connection, transaction) =>
+    {
+        if (MonthStart(connection, transaction) is not var (_, last) || last != change)
+            throw new ChangedMeanwhileException();
+
+        using var command = Command(connection, transaction, "SELECT old_value FROM budget_change WHERE id = $id", ("$id", change));
+        return RecordMonthStart(connection, transaction, Parse((string)command.ExecuteScalar()!).Day!.Value, userId);
+    });
+
+    private long RecordMonthStart(SqliteConnection connection, SqliteTransaction transaction, int day, string userId)
+    {
+        var old = MonthStart(connection, transaction)?.Day ?? HouseholdMonths.Calendar.Day;
+        return Record(connection, transaction, userId, ChangeKind.MonthStartSet, null,
+            new ChangeValue(Day: old), new ChangeValue(Day: new HouseholdMonths(day).Day));
+    }
+
+    private static (int Day, long Change)? MonthStart(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT new_value, id FROM budget_change WHERE kind = $kind ORDER BY id DESC LIMIT 1",
+            ("$kind", nameof(ChangeKind.MonthStartSet)));
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? (Parse(reader.GetString(0)).Day!.Value, reader.GetInt64(1)) : null;
     }
 
     public long LastLineAddedOrStopped()
@@ -687,7 +722,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             ? null
             : JsonSerializer.Serialize(new StoredValue(value.Owner, value.Group, value.Name, value.Part,
                 value.Amount is { } amount ? Cents(amount) : null, value.Rhythm?.Months, value.Rhythm?.Weeks, value.From,
-                value.Kind?.ToString(), value.ThroughJoint), Json);
+                value.Kind?.ToString(), value.ThroughJoint, value.Day), Json);
 
     private static ChangeValue Parse(string json)
     {
@@ -697,12 +732,13 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             stored.Months is { } months && stored.Weeks is { } weeks ? ToRhythm(months, weeks) : null,
             stored.From,
             stored.Kind is { } kind ? Enum.Parse<LineKind>(kind) : null,
-            stored.ThroughJoint);
+            stored.ThroughJoint,
+            stored.Day);
     }
 
     private sealed record StoredCalculation(IReadOnlyList<CalcRow> Rows, IReadOnlyDictionary<string, decimal> Shared);
 
     private sealed record StoredValue(
         string? Owner, string? Group, string? Name, string? Part, long? Cents, int? Months, int? Weeks, DateOnly? From, string? Kind,
-        bool? ThroughJoint);
+        bool? ThroughJoint, int? Day = null);
 }

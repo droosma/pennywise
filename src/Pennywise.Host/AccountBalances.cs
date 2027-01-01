@@ -3,7 +3,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host;
 
-public sealed class AccountBalances(TransactionStore transactions, BalanceStore balances)
+public sealed class AccountBalances(TransactionStore transactions, BalanceStore balances, BudgetStore budget)
 {
     public CountedBalance? On(Account account, IReadOnlyList<Payment> payments, DateOnly date) => BalanceCount.On(
         balances.All(account.Id),
@@ -19,7 +19,7 @@ public sealed class AccountBalances(TransactionStore transactions, BalanceStore 
             AccountHistory.Of(account, accounts, payments, files.GetValueOrDefault(account.Id) ?? []));
         var joint = accounts.Where(account => account.Kind == AccountKind.Joint).Select(State).ToList();
         return Moves.For(new MoveInput(joint, State(savings), balances.StaysSet(), lines, payments,
-            transactions.Linked(), balances.DueMonths()), today);
+            transactions.Linked(), balances.DueMonths(), budget.Calendar()), today);
     }
 
     public Overview Overview(int? year, DateOnly today) => Pennywise.Core.Overview.Of(

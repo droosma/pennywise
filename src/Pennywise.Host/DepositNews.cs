@@ -9,14 +9,14 @@ public sealed record DepositRow(string Name, decimal? Now, decimal Next)
 }
 
 public sealed record DepositNews(
-    DateOnly Month, DateOnly Before, IReadOnlyList<DepositRow> Rows, IReadOnlyList<DepositReason> Reasons,
+    DateOnly Month, DateOnly Before, DateOnly Starts, IReadOnlyList<DepositRow> Rows, IReadOnlyList<DepositReason> Reasons,
     decimal Together, int RoundedParts)
 {
     public bool Up => Rows.Any(row => row.Difference > 0);
 
     public bool Down => Rows.Any(row => row.Difference < 0);
 
-    public string Line => $"The deposit {(Up == Down ? "changes" : Up ? "goes up" : "goes down")} from 1 {Dutch.Month(Month.Month)}";
+    public string Line => $"The deposit {(Up == Down ? "changes" : Up ? "goes up" : "goes down")} from {Dutch.Day(Starts)}";
 
     public string Column => Up == Down ? "Difference" : Up ? "More" : "Less";
 
@@ -59,7 +59,7 @@ public sealed record DepositNews(
 
     public static DepositNews Of(DepositOutlook outlook)
     {
-        var (now, next) = outlook;
+        var (now, next) = (outlook.Now, outlook.Next);
         IReadOnlyList<DepositRow> rows = next.Shares.Count == 0
             ? [new DepositRow("Total", now.ToDeposit, next.ToDeposit)]
             : next.Shares.Select(share => share.Owner)
@@ -73,6 +73,6 @@ public sealed record DepositNews(
         var totals = 2;
         var parts = totals + now.Own.Concat(next.Own).Sum(costs => costs.Lines.Count)
             + next.Reasons.Sum(reason => reason.LineIds.Count);
-        return new DepositNews(next.Month, now.Month, rows, next.Reasons, next.ToDeposit - now.ToDeposit, parts);
+        return new DepositNews(next.Month, now.Month, outlook.NextStart, rows, next.Reasons, next.ToDeposit - now.ToDeposit, parts);
     }
 }

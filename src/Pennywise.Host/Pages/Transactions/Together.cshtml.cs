@@ -244,7 +244,7 @@ public sealed class TogetherModel(
                 return null;
 
             target = new RuleTarget.Deposit(person);
-            placement = new Placement.Deposit(person, DepositMatch.MonthOf(payment.Date, payment.Description));
+            placement = new Placement.Deposit(person, DepositMatch.MonthOf(payment.Date, payment.Description, budget.Calendar()));
             amounts = new AmountRange(
                 Math.Floor(payment.Amount * 90) / 100, Math.Ceiling(payment.Amount * 110) / 100);
             meaning = $"monthly deposit of {person}";

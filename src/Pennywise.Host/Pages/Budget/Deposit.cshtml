@@ -12,6 +12,7 @@
 }
 <div class="sheet">
 <p class="links"><a href="/budget">Back to the budget</a></p>
+<partial name="_Notice" model="Model.Notice" />
 @{
     var messages = new List<Shown>();
     if (!Model.Empty && Model.Unsaid.Count > 0)
@@ -44,6 +45,7 @@
 <partial name="_Messages" model="new Messages(messages)" />
 @if (Model.Empty)
 {
+<partial name="_MonthStart" model="Model.Months" />
 <section class="card">
 <h2>There is no budget yet</h2>
 <p>Without budget lines there is nothing to deposit.</p>
@@ -102,7 +104,7 @@ if (own.Any(costs => costs is not null))
 {
 <div class="r">
 <span class="name">Joint costs</span>
-<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Today)">@Dutch.Amount(now.Total)</a>
+<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Outlook.Date)">@Dutch.Amount(now.Total)</a>
 <a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(next.Month)">@Dutch.Amount(next.Total)</a>
 </div>
 <div class="r">
@@ -120,11 +122,12 @@ else
 {
 <div class="r sum">
 <span class="name">Total</span>
-<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Today)">@Dutch.Amount(now.Total)</a>
+<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Outlook.Date)">@Dutch.Amount(now.Total)</a>
 <a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(next.Month)">@Dutch.Amount(next.Total)</a>
 </div>
 }
 </div>
+<partial name="_MonthStart" model="Model.Months" />
 <section>
 <h2>Deposits of @Model.Year</h2>
 @if (Model.Years.Count > 1)

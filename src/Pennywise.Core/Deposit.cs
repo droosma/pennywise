@@ -49,11 +49,12 @@ public sealed record OwnCosts(string Owner, decimal PerMonth, IReadOnlyList<OwnC
 }
 
 public sealed record DepositBasis(DateOnly Date, IReadOnlyDictionary<long, ReserveState> Reserves,
-    IReadOnlyList<Payment> Payments);
+    IReadOnlyList<Payment> Payments, HouseholdMonths? Months = null);
 
 public static class Deposits
 {
-    public static DateOnly ReserveDate(DateOnly date) => FirstOf(date).AddDays(-1);
+    public static DateOnly ReserveDate(DateOnly month, HouseholdMonths? months = null) =>
+        (months ?? HouseholdMonths.Calendar).StartOf(month).AddDays(-1);
 
     public static IReadOnlyDictionary<long, decimal> Added(IReadOnlyList<BudgetLine> lines,
         IReadOnlyDictionary<long, ReserveState> reserves, DateOnly date) => lines
@@ -172,7 +173,8 @@ public static class Deposits
     private static decimal Left(decimal target, ReserveState state) => Math.Floor(target * 100) / 100 - Cents(state.Balance);
 
     private static bool Used(long lineId, DateOnly month, DepositBasis before) => before.Payments.Any(payment =>
-        payment.Transaction.Date > ReserveDate(before.Date) && payment.Transaction.Date <= ReserveDate(month)
+        payment.Transaction.Date > ReserveDate(before.Date, before.Months)
+        && payment.Transaction.Date <= ReserveDate(month, before.Months)
         && payment.Parts.Any(part => part.LineId == lineId && part.Amount < 0));
 
     private static IEnumerable<DepositReason> IncomeReasons(DateOnly month, IReadOnlyList<Income> incomes,

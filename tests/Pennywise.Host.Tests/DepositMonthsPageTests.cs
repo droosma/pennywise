@@ -393,7 +393,7 @@ public sealed class DepositMonthsPageTests : IDisposable
     [Fact]
     public void Late_deposits_of_two_months_are_named_per_month()
     {
-        DepositCell Cell(string person, int month) => new(person, new(2026, month, 1), 600, [], new(2026, 12, 31));
+        DepositCell Cell(string person, int month) => new(person, new(2026, month, 1), 600, [], new(2026, 12, 31), new(2026, month, 1));
 
         var message = PageMessages.Late([Cell("Kim", 12), Cell("Kim", 11), Cell("Robin", 12)]);
 

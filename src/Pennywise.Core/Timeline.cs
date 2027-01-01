@@ -107,15 +107,16 @@ public sealed record Timeline(IReadOnlyList<TimelineRow> Rows, IReadOnlyList<lon
         return new Timeline(rows, leftOut);
     }
 
-    public Timeline Latest(int months, long? holding = null)
+    public Timeline Latest(int months, long? holding = null, HouseholdMonths? household = null)
     {
-        var all = Rows.Select(row => Month(row.Date)).Distinct().ToList();
+        var calendar = household ?? HouseholdMonths.Calendar;
+        var all = Rows.Select(row => calendar.Of(row.Date)).Distinct().ToList();
         var shown = Math.Max(1, months);
         if (holding is { } id && Rows.FirstOrDefault(row => row.PaymentIds.Contains(id)) is { } held)
-            shown = Math.Max(shown, all.IndexOf(Month(held.Date)) + 1);
+            shown = Math.Max(shown, all.IndexOf(calendar.Of(held.Date)) + 1);
 
         var kept = all.Take(shown).ToHashSet();
-        return this with { Rows = Rows.Where(row => kept.Contains(Month(row.Date))).ToList() };
+        return this with { Rows = Rows.Where(row => kept.Contains(calendar.Of(row.Date))).ToList() };
     }
 
     public static decimal? Balance(IReadOnlyList<Balance> typed, AccountHistory history, DateOnly date)
@@ -126,8 +127,6 @@ public sealed record Timeline(IReadOnlyList<TimelineRow> Rows, IReadOnlyList<lon
 
         return BalanceCount.On(typed, history, date)?.Amount;
     }
-
-    private static DateOnly Month(DateOnly date) => new(date.Year, date.Month, 1);
 
     private static TimelineItem Stub(Move move, long shown, int lane, decimal amount, long other) =>
         new(shown, lane, move.Date, amount, other) { PaymentIds = move.Ids };

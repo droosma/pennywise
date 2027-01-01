@@ -67,6 +67,7 @@ public sealed class TimelineModel(
         (Open, Focus) = (open, rij);
 
         var today = BudgetForms.Today(time);
+        var household = Household;
         var stored = Transactions.Payments();
         var payments = Filter.LineId is null && Filter.LineIds is null ? stored : counted.Read();
         Empty = payments.Count == 0;
@@ -91,17 +92,17 @@ public sealed class TimelineModel(
                 row.Amount, Core.Timeline.OtherAccount(row.Payment, Accounts))).ToList(),
             Transactions.Linked());
         LeftOut = timeline.LeftOut.Count;
-        var shown = Filter.Kind == PaymentKind.ToDo ? timeline : timeline.Latest(Shown, open ?? rij);
+        var shown = Filter.Kind == PaymentKind.ToDo ? timeline : timeline.Latest(Shown, open ?? rij, household);
         if (Filter.Kind != PaymentKind.ToDo)
-            Shown = Math.Max(Shown, shown.Rows.Select(row => (row.Date.Year, row.Date.Month)).Distinct().Count());
+            Shown = Math.Max(Shown, shown.Rows.Select(row => household.Of(row.Date)).Distinct().Count());
         Earlier = timeline.Rows.SelectMany(row => row.PaymentIds).Count() - shown.Rows.SelectMany(row => row.PaymentIds).Count();
         Rows = new PaymentRows(Words, list, list.Rows, rules.All().ToDictionary(rule => rule.Id),
-            BudgetForms.Names(People), Here())
+            BudgetForms.Names(People), Here(), household)
         {
             WithTransfers = true,
         };
 
-        Drawn = Drawing.Draw(shown.Rows);
+        Drawn = Drawing.Draw(shown.Rows, household);
 
         var histories = Drawing.Lanes
             .Select(lane => (
@@ -110,7 +111,7 @@ public sealed class TimelineModel(
             .ToList();
         Months = Drawn.Select(row => row.NewMonth).OfType<DateOnly>().Distinct().ToDictionary(month => month, month =>
         {
-            var end = month.AddMonths(1).AddDays(-1);
+            var end = household.EndOf(month);
             var date = end > today ? today : end;
             return new MonthBar(month, histories
                 .Select(found => Core.Timeline.Balance(found.Typed, found.History, date))

@@ -30,7 +30,8 @@ public static class Forecasts
             return [];
         }
 
-        var first = new DateOnly(today.Year, today.Month, 1);
+        var household = pot.Months ?? HouseholdMonths.Calendar;
+        var first = household.Of(today);
         var paidIn = new decimal[Months];
         var bills = Enumerable.Range(0, Months).Select(_ => new List<ForecastBill>()).ToArray();
         var unscheduled = new List<ForecastBill>();
@@ -46,7 +47,7 @@ public static class Forecasts
                 continue;
             }
 
-            Schedule(lines.Single(line => line.Id == bill.LineId), bill, next, today, paidIn, bills);
+            Schedule(lines.Single(line => line.Id == bill.LineId), bill, next, today, household, paidIn, bills);
         }
 
         var states = deposit.Reserves.ToDictionary();
@@ -85,10 +86,10 @@ public static class Forecasts
         return forecast;
     }
 
-    private static void Schedule(BudgetLine line, FloatLine bill, DateOnly next, DateOnly today, decimal[] paidIn,
-        List<ForecastBill>[] bills)
+    private static void Schedule(BudgetLine line, FloatLine bill, DateOnly next, DateOnly today, HouseholdMonths household,
+        decimal[] paidIn, List<ForecastBill>[] bills)
     {
-        var first = new DateOnly(today.Year, today.Month, 1);
+        var first = household.Of(today);
         var late = bill.Basis == FloatBasis.Overdue;
         var due = late ? today : next;
         var amount = bill.Amount;
@@ -96,7 +97,7 @@ public static class Forecasts
 
         if (rhythm.Weeks > 0)
         {
-            var thisMonth = Float.DueThisMonth(line, due, amount, rhythm, today);
+            var thisMonth = Float.DueThisMonth(line, due, amount, rhythm, today, household);
             if (thisMonth > 0)
             {
                 bills[0].Add(new ForecastBill(line.Id, bill.Name, thisMonth));
@@ -123,7 +124,8 @@ public static class Forecasts
                 paidIn[index] += UpToCents(line.PerMonth(month));
             }
 
-            if (rhythm.Months <= 1 || due >= month.AddMonths(1))
+            var dueIn = bill.Basis == FloatBasis.DueMonth ? due : household.Of(due);
+            if (rhythm.Months <= 1 || dueIn > month)
             {
                 continue;
             }

@@ -2,11 +2,12 @@ namespace Pennywise.Core;
 
 public sealed record PaidDeposit(string Person, DateOnly Month, StoredTransaction Payment);
 
-public sealed record DepositCell(string Person, DateOnly Month, decimal Should, IReadOnlyList<PaidDeposit> Paid, DateOnly Today)
+public sealed record DepositCell(
+    string Person, DateOnly Month, decimal Should, IReadOnlyList<PaidDeposit> Paid, DateOnly Today, DateOnly Starts)
 {
     public decimal Came => Paid.Sum(deposit => deposit.Payment.Transaction.Amount);
 
-    public bool Due => Today > Month;
+    public bool Due => Today > Starts;
 
     public bool Late => Due && Should > 0 && Came == 0;
 
@@ -29,13 +30,14 @@ public static class DepositLedger
     public const decimal Named = 1m;
 
     public static IReadOnlyList<DepositCell> Year(int year, IReadOnlyList<PaidDeposit> paid,
-        Func<DateOnly, IReadOnlyList<Share>> shares, DateOnly today)
+        Func<DateOnly, IReadOnlyList<Share>> shares, DateOnly today, HouseholdMonths? months = null)
     {
+        var household = months ?? HouseholdMonths.Calendar;
         if (paid.Count == 0)
             return [];
 
         var first = Later(paid.Min(deposit => deposit.Month), new DateOnly(year, 1, 1));
-        var latest = Later(paid.Max(deposit => deposit.Month), FirstOf(today));
+        var latest = Later(paid.Max(deposit => deposit.Month), household.Of(today));
         var cells = new List<DepositCell>();
         for (var month = first; month.Year == year && month <= latest; month = month.AddMonths(1))
         {
@@ -45,7 +47,7 @@ public static class DepositLedger
                 .Order(StringComparer.Ordinal)
                 .Select(person => new DepositCell(person, month, should.GetValueOrDefault(person),
                     came.Where(deposit => deposit.Person == person)
-                        .OrderBy(deposit => deposit.Payment.Transaction.Date).ToList(), today))
+                        .OrderBy(deposit => deposit.Payment.Transaction.Date).ToList(), today, household.StartOf(month)))
                 .Where(cell => cell.Should > 0 || cell.Came > 0));
         }
 
@@ -60,15 +62,16 @@ public static class DepositLedger
         .ToList();
 
     public static IReadOnlyList<StandingOrder> StandingOrders(IReadOnlyList<PaidDeposit> paid,
-        Func<DateOnly, IReadOnlyList<Share>> shares, DateOnly today)
+        Func<DateOnly, IReadOnlyList<Share>> shares, DateOnly today, HouseholdMonths? months = null)
     {
-        var next = FirstOf(today).AddMonths(1);
+        var current = (months ?? HouseholdMonths.Calendar).Of(today);
+        var next = current.AddMonths(1);
         var orders = new List<StandingOrder>();
         foreach (var person in paid.GroupBy(deposit => deposit.Person).OrderBy(person => person.Key, StringComparer.Ordinal))
         {
             var last = person.Max(deposit => deposit.Month);
             var before = last.AddMonths(-1);
-            if (last >= FirstOf(today) && Came(last) < Of(last) - Named && Came(before) > 0
+            if (last >= current && Came(last) < Of(last) - Named && Came(before) > 0
                 && Math.Abs(Came(before) - Of(before)) <= Named)
                 last = before;
 
@@ -96,8 +99,6 @@ public static class DepositLedger
 
         return orders;
     }
-
-    private static DateOnly FirstOf(DateOnly date) => new(date.Year, date.Month, 1);
 
     private static DateOnly Later(DateOnly one, DateOnly other) => one > other ? one : other;
 }

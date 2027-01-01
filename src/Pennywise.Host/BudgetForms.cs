@@ -165,9 +165,12 @@ public static class BudgetForms
             ChangeKind.IncomeAdded =>
                 $"Income of {now.Owner}: {(old is null ? "nothing" : Dutch.Euro(old.Amount!.Value))} → {Dutch.Euro(now.Amount!.Value)} per month{Since(now)}",
             ChangeKind.LineCorrected => Correction(old!, now),
+            ChangeKind.MonthStartSet => $"The new month starts on {MonthStartDay(old!.Day!.Value)} → {MonthStartDay(now.Day!.Value)}",
             _ => change.Kind.ToString(),
         };
     }
+
+    public static string MonthStartDay(int day) => day == HouseholdMonths.LastDay ? "the last day" : $"day {day}";
 
     public static string Correction(ChangeValue old, ChangeValue now)
     {
