@@ -7,6 +7,7 @@ namespace Pennywise.Data;
 public static partial class TemporaryFolders
 {
     private const string Kind = "pennywise-run-";
+    private const string Chosen = "chosen-by-a-setting";
 
     private static readonly Lazy<string> Run = new(Open);
     private static int _swept;
@@ -16,22 +17,30 @@ public static partial class TemporaryFolders
     public static string Create(string name) =>
         DataFolder.Ensure(Path.Combine(Run.Value, $"{name}-{Path.GetRandomFileName()[..6]}"));
 
-    public static void RemoveLeftOversOnce(params string?[] keep)
+    public static void Keep(params string?[] settings)
     {
-        if (Interlocked.Exchange(ref _swept, 1) == 0)
-            RemoveLeftOvers(Path.GetTempPath(), keep);
+        var own = RunAbove(Run.IsValueCreated ? Run.Value : Path.GetTempPath());
+        foreach (var setting in settings)
+        {
+            if (!string.IsNullOrWhiteSpace(setting) && RunAbove(setting) is { } run && run != own)
+                File.WriteAllText(Path.Combine(DataFolder.Ensure(run), Chosen), "");
+        }
     }
 
-    public static void RemoveLeftOvers(string temporary, params string?[] keep)
+    public static void RemoveLeftOversOnce()
     {
-        var kept = keep.Where(folder => !string.IsNullOrWhiteSpace(folder)).Select(folder => Path.GetFullPath(folder!)).ToList();
-        foreach (var folder in Directory.GetDirectories(Path.GetFullPath(temporary), Kind + "*"))
+        if (Interlocked.Exchange(ref _swept, 1) == 0)
+            RemoveLeftOvers(Path.GetTempPath());
+    }
+
+    public static void RemoveLeftOvers(string temporary)
+    {
+        foreach (var folder in Directory.GetDirectories(DataFolder.Real(temporary), Kind + "*"))
         {
             if (Owner(folder) is { } process
                 && new DirectoryInfo(folder).LinkTarget is null
                 && !IsRunning(process)
-                && !kept.Any(chosen => IsWithin(chosen, folder))
-                && !IsInUse(folder))
+                && !MayBeInUse(folder))
                 Remove(folder);
         }
     }
@@ -40,7 +49,7 @@ public static partial class TemporaryFolders
     {
         try
         {
-            if (Directory.Exists(folder))
+            if (Directory.Exists(folder) && !IsChosen(folder))
                 Directory.Delete(folder, recursive: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -68,6 +77,20 @@ public static partial class TemporaryFolders
             : null;
     }
 
+    private static string? RunAbove(string folder)
+    {
+        for (var next = DataFolder.Real(folder); next is not null; next = Path.GetDirectoryName(next))
+        {
+            if (Owner(next) is not null)
+                return next;
+        }
+
+        return null;
+    }
+
+    private static bool IsChosen(string folder) =>
+        RunAbove(folder) is { } run && File.Exists(Path.Combine(run, Chosen));
+
     private static bool IsRunning(int process)
     {
         try
@@ -84,8 +107,8 @@ public static partial class TemporaryFolders
     private static bool IsWithin(string path, string folder) =>
         path == folder || path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-    private static bool IsInUse(string folder) =>
-        OperatingSystem.IsLinux() && Directory.GetDirectories("/proc")
+    private static bool MayBeInUse(string folder) =>
+        !OperatingSystem.IsLinux() || Directory.GetDirectories("/proc")
             .Where(process => int.TryParse(Path.GetFileName(process), out _))
             .Any(process => Holds(process, folder));
 

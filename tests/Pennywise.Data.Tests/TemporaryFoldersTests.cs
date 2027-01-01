@@ -24,7 +24,7 @@ public sealed class TemporaryFoldersTests : IDisposable
 
         TemporaryFolders.RemoveLeftOvers(_temporary);
 
-        Assert.False(Directory.Exists(left));
+        Assert.Equal(OperatingSystem.IsLinux(), !Directory.Exists(left));
     }
 
     [Fact]
@@ -59,17 +59,44 @@ public sealed class TemporaryFoldersTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("data")]
-    public void A_folder_that_a_setting_names_stays(string below)
+    public void A_folder_that_a_setting_named_stays_in_each_later_sweep(string below)
     {
         var chosen = Make(Name(Gone));
+        TemporaryFolders.Keep(Path.Combine(chosen, below), null, "");
 
-        TemporaryFolders.RemoveLeftOvers(_temporary, Path.Combine(chosen, below), null, "");
+        TemporaryFolders.RemoveLeftOvers(_temporary);
+        TemporaryFolders.Remove(chosen);
 
         Assert.True(Directory.Exists(chosen));
     }
 
     [Fact]
-    public void A_folder_in_which_a_process_has_a_file_open_stays()
+    public void A_folder_that_a_setting_named_through_a_link_stays()
+    {
+        var chosen = Make(Name(Gone));
+        var link = Path.Combine(_temporary, "link");
+        Directory.CreateSymbolicLink(link, chosen);
+        TemporaryFolders.Keep(link);
+
+        TemporaryFolders.RemoveLeftOvers(_temporary);
+
+        Assert.True(Directory.Exists(chosen));
+    }
+
+    [Fact]
+    public void A_setting_in_the_folder_of_the_own_run_does_not_keep_that_folder()
+    {
+        var run = Path.GetDirectoryName(_temporary)!;
+
+        TemporaryFolders.Keep(_temporary);
+
+        Assert.False(File.Exists(Path.Combine(run, "chosen-by-a-setting")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_folder_in_which_a_process_has_a_file_open_stays(bool temporaryIsALink)
     {
         if (!OperatingSystem.IsLinux())
             return;
@@ -77,7 +104,11 @@ public sealed class TemporaryFoldersTests : IDisposable
         var used = Make(Name(Gone));
         using var open = File.Create(Path.Combine(used, "pennywise.db"));
 
-        TemporaryFolders.RemoveLeftOvers(_temporary);
+        var temporary = _temporary;
+        if (temporaryIsALink)
+            temporary = Directory.CreateSymbolicLink(Path.Combine(Make("other"), "temporary"), _temporary).FullName;
+
+        TemporaryFolders.RemoveLeftOvers(temporary);
 
         Assert.True(File.Exists(open.Name));
     }

@@ -25,7 +25,7 @@ trap 'exit 143' TERM
 dotnet build tools/Pennywise.Demo -v quiet -nologo >"$work/build.log" || { cat "$work/build.log"; exit 1; }
 dotnet build src/Pennywise.Host -v quiet -nologo >"$work/build.log" || { cat "$work/build.log"; exit 1; }
 demo=$PWD/tools/Pennywise.Demo/bin/Debug/net10.0/Pennywise.Demo.dll
-dotnet "$demo" tidy
+TMPDIR=$base dotnet "$demo" tidy
 export TMPDIR=$work
 DOTNET_ENVIRONMENT=Development dotnet "$demo" fill "$work/data"
 

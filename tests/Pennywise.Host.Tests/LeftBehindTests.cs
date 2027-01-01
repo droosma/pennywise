@@ -47,9 +47,25 @@ public sealed class LeftBehindTests : IDisposable
 
         var next = await StartApp();
 
-        Assert.False(Directory.Exists(left));
+        Assert.Equal(OperatingSystem.IsLinux(), !Directory.Exists(left));
         await Stop(next);
-        Assert.Empty(Directory.GetDirectories(_temporary));
+        if (OperatingSystem.IsLinux())
+            Assert.Empty(Directory.GetDirectories(_temporary));
+    }
+
+    [Fact]
+    public async Task A_folder_that_the_user_chose_in_a_killed_run_stays_after_later_starts()
+    {
+        var killed = await StartApp();
+        var left = Assert.Single(Directory.GetDirectories(_temporary));
+        var chosen = Assert.Single(Directory.GetDirectories(left));
+        killed.Kill();
+        await killed.WaitForExitAsync();
+
+        await Stop(await StartApp(chosen));
+        await Stop(await StartApp());
+
+        Assert.True(File.Exists(Path.Combine(chosen, "pennywise.db")));
     }
 
     [Fact]
@@ -116,9 +132,9 @@ public sealed class LeftBehindTests : IDisposable
         }
     }
 
-    private async Task<Process> StartApp()
+    private async Task<Process> StartApp(string data = "")
     {
-        var app = Start(_temporary, "Pennywise.Host.dll", "--urls", "http://127.0.0.1:0");
+        var app = Start(_temporary, "Pennywise.Host.dll", "--urls", "http://127.0.0.1:0", $"--Data:Folder={data}");
         var output = new List<string>();
         using var timeout = new CancellationTokenSource(Patience);
         while (await app.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
@@ -153,7 +169,6 @@ public sealed class LeftBehindTests : IDisposable
             start.ArgumentList.Add(argument);
         start.Environment["TMPDIR"] = temporary;
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
-        start.Environment["Data__Folder"] = "";
         start.Environment["Excel__Folder"] = "";
         start.Environment["Testing__StopWhenInputCloses"] = "true";
 
