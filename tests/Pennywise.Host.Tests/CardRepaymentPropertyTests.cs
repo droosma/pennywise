@@ -30,7 +30,7 @@ public sealed class CardRepaymentPropertyTests
         for (var step = 0; step < Steps; step++)
         {
             var payments = world.Store.Payments();
-            switch (payments.Count == 0 ? 0 : random.Next(7))
+            switch (payments.Count == 0 ? 0 : random.Next(8))
             {
                 case 0:
                     var file = Enumerable.Range(0, random.Next(1, 4)).Select(_ => Row(random, rows.Count)).ToList();
@@ -65,6 +65,15 @@ public sealed class CardRepaymentPropertyTests
                     break;
                 case 5:
                     world.ChangePurpose(random);
+                    break;
+                case 6:
+                    var outgoing = payments.Where(payment => payment.Transaction.Amount < 0).ToList();
+                    if (outgoing.Count == 0)
+                        break;
+
+                    var divided = outgoing[random.Next(outgoing.Count)];
+                    world.Divide(divided);
+                    facts[divided.Transaction.Reference] = world.Said(new Placement.OnLines([]));
                     break;
                 default:
                     if (undoable.Count == 0)
@@ -113,6 +122,7 @@ public sealed class CardRepaymentPropertyTests
 
     private static void AssertHolds(World world, Dictionary<string, Said> facts, Random random)
     {
+        world.AssertNothingPlacedByWhatIsGone();
         var payments = world.Store.Payments();
         var pairs = CardRepayments.Pairs(payments, world.Store.Accounts(), world.Ruled);
         var paired = pairs.SelectMany(pair => new[] { pair.RepaymentId, pair.PaymentId }).ToList();
@@ -171,6 +181,8 @@ public sealed class CardRepaymentPropertyTests
     {
         private readonly TemporaryHost _host = new();
         private readonly long _line;
+        private readonly long _second;
+        private readonly HashSet<(string, long)> _leftByRemoval = [];
 
         public World()
         {
@@ -181,6 +193,8 @@ public sealed class CardRepaymentPropertyTests
             var card = Store.AddAccount(CardNumber, "Card", AccountKind.CreditCard, "joint");
             _line = _host.Services.GetRequiredService<BudgetStore>().AddLine(new NewLine(
                 "joint", "Household", "Costs", null, LineKind.Bill, new AmountVersion(100m, Rhythm.Monthly, null)), User);
+            _second = _host.Services.GetRequiredService<BudgetStore>().AddLine(new NewLine(
+                "joint", "Household", "Other costs", null, LineKind.Bill, new AmountVersion(50m, Rhythm.Monthly, null)), User);
             var rules = _host.Services.GetRequiredService<RuleStore>();
             rules.Add(new Rule(0, null, null, null, "Shop", false, new RuleTarget.Lines([_line])), User);
             rules.Add(new Rule(0, null, null, null, "Top up", false, new RuleTarget.Transfer(card)), User);
@@ -207,11 +221,41 @@ public sealed class CardRepaymentPropertyTests
             Importer.PlaceUnplaced();
         }
 
+        public void Divide(Payment payment) => Store.SayWhatIsInIt(payment.Id,
+            [new BillPart(_line, -payment.Transaction.Amount - 5m), new BillPart(_second, 5m)], null, User);
+
+        public void AssertNothingPlacedByWhatIsGone()
+        {
+            var rules = RuleStore.All().Select(rule => rule.Id).ToHashSet();
+            var purposes = Store.Purposes().ToDictionary(purpose => purpose.AccountId, purpose => purpose.LineIds);
+            foreach (var payment in Store.Payments())
+            {
+                foreach (var part in payment.Parts)
+                {
+                    if (part.RuleId is { } rule && !rules.Contains(rule))
+                        Assert.Contains((payment.Transaction.Reference, rule), _leftByRemoval);
+                    if (part.ByPurpose)
+                        Assert.Contains(part.LineId!.Value, purposes.GetValueOrDefault(payment.AccountId) ?? []);
+                }
+            }
+        }
+
         public void RemoveRule(Random random)
         {
             var rules = RuleStore.All();
             if (rules.Count > 0)
-                Store.RemoveRule(rules[random.Next(rules.Count)].Id, random.Next(2) == 0);
+            {
+                var removed = rules[random.Next(rules.Count)].Id;
+                var back = random.Next(2) == 0;
+                if (!back)
+                {
+                    _leftByRemoval.UnionWith(Store.Payments()
+                        .Where(payment => payment.Parts.Any(part => part.RuleId == removed))
+                        .Select(payment => (payment.Transaction.Reference, removed)));
+                }
+
+                Store.RemoveRule(removed, back);
+            }
 
             Importer.PlaceUnplaced();
         }

@@ -38,11 +38,19 @@ public sealed class AnswerUndo(TransactionStore store, RuleStore rules, SavedAns
                 : $"Undone: {undoneCount} payments are questions again.",
         };
         if (saved.Paired.Count > 0)
-            text.Add("What changed with it is placed as before.");
+            text.Add(Differs(saved.Paired)
+                ? "Some of what changed with it is placed differently now than before."
+                : "What changed with it is placed as before.");
         if (ruled)
             text.Add(saved.Rule!.Replaced.Count > 0 ? "The earlier rule is back." : "The rule of this answer is gone.");
 
         return (true, string.Join(' ', text));
+    }
+
+    private bool Differs(IReadOnlyList<ChangedParts> paired)
+    {
+        var now = store.Payments().ToDictionary(payment => payment.Id, payment => payment.Parts);
+        return paired.Any(one => !now[one.Id].SequenceEqual(one.Before));
     }
 
     private bool StillDeposits(PersonAccount learned) => store.Payments().Any(payment =>

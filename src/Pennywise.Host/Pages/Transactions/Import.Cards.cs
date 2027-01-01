@@ -113,6 +113,7 @@ public sealed partial class ImportModel
     private static CardForm Offer(string key, List<Upload> files, IReadOnlyList<Account> accounts)
     {
         var number = files.Select(upload => IngCardCsv.NumberInName(upload.FileName)).FirstOrDefault(found => found is not null);
+        var shown = number ?? key.Split(',')[0];
         var cards = accounts.Where(account => account.Kind == AccountKind.CreditCard).ToList();
         var same = cards.FirstOrDefault(account => account.Number == number);
         return new CardForm
@@ -123,6 +124,7 @@ public sealed partial class ImportModel
                 : key.Length == 0 && cards is [var only] ? $"{only.Id}"
                 : "",
             Number = same is null ? number : null,
+            Name = shown.Length == 0 ? "" : $"Card {OwnAccounts.LastFour(shown)}",
             Owner = AccountForm.Joint,
         };
     }
