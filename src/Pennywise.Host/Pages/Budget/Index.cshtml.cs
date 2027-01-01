@@ -520,7 +520,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         _together = store.ChangedTogether();
         var incomes = store.Incomes();
         Empty = _lines.Count == 0;
-        Owners = BudgetView.Owners(_lines, incomes);
+        Owners = BudgetView.Owners(_lines, incomes, _persons);
         Today = BudgetForms.Today(time);
         Date = Today;
 
@@ -541,7 +541,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
 
         _potSeen = balances.Revision;
-        View = BudgetView.Of(_lines, incomes, Owner, Date, Book.Added(_lines, Date));
+        View = BudgetView.Of(_lines, incomes, Owner, Date, Book.Added(_lines, Date), _persons);
         Holding = Book.Holding(_lines, Date);
         var calculated = new HashSet<long>(store.CalculatedLines(Date));
         calculated.UnionWith(store.CalculatedLines(DateOnly.MaxValue));

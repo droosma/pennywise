@@ -1170,3 +1170,6 @@ main.wrap:has(.tlsheet) { max-width: 80rem; }
 .meterrow small.under { display: block; color: var(--muted); font-size: .8125rem; }
 .meterrow .readings { padding: 8px 12px 16px; background: var(--band); } .readings table { border-collapse: collapse; } .readings td { padding: 2px 16px 2px 0; } .readings td button { white-space: nowrap; }
 @media (max-width: 44rem) { .mh { display: none; } .meterrow > summary { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; } .meterrow > summary > .n { grid-column: 2; grid-row: 2; } .meterrow > summary > span:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; } .meterrow .used { grid-column: 1; grid-row: 2; font-size: .875rem; } .readings td { padding-right: 8px; } }
+.who:not(:has(option.new:checked)) .newname { display: none; }
+form.who .error { flex: 1 0 100%; margin: 0 0 12px; font-weight: 600; color: var(--trouble); }
+.card .who select, .card .who input[type="text"] { max-width: 20rem; }

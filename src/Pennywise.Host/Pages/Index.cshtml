@@ -67,6 +67,11 @@
             waiting == 1 ? "Somebody is waiting for access" : $"{waiting} people are waiting for access",
             Link: new NoticeLink("See who", "/instellingen/toegang"), Tone: "ask", Button: true)));
     }
+    var withoutIncome = Users.Persons().Except(incomes.Select(income => income.Owner)).ToList();
+    if (withoutIncome.Count > 0)
+    {
+        messages.Add(Shown.Of(PageMessages.NoIncome(withoutIncome)));
+    }
     var news = outlook is { Differs: true } ? DepositNews.Of(outlook) : null;
     var merged = news is not null && PageMessages.Together(Model.Orders, news, Model.Paying);
     if (merged)

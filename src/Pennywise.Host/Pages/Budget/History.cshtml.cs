@@ -48,7 +48,7 @@ public sealed class HistoryModel(BudgetStore store, Users users, ReserveReader r
         var lines = store.Lines();
         var incomes = store.Incomes();
         Today = BudgetForms.Today(time);
-        Owners = BudgetView.Owners(lines, incomes);
+        Owners = BudgetView.Owners(lines, incomes, users.Persons());
         BiggestFirst = volgorde == Biggest;
 
         var unknownLine = false;

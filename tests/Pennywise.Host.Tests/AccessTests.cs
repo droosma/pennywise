@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
+using Pennywise.Host.Pages.Settings;
 
 namespace Pennywise.Host.Tests;
 
@@ -38,6 +39,7 @@ public sealed class AccessTests : IDisposable
         Assert.Single(Regex.Matches(waiting, "name=\"toevoegen\""));
         Assert.Contains("can then see everything, also the personal budgets.", question);
         Assert.Contains("May come in", question);
+        Assert.Contains(">Let in</button>", question);
         Assert.Null(Users.Find(StrangerId));
 
         var added = await Post(owner, "Toevoegen", StrangerId);
@@ -263,6 +265,116 @@ public sealed class AccessTests : IDisposable
         AddLine("Sam");
         Assert.DoesNotContain(Hint, await owner.GetStringAsync("/transacties/rekeningen"));
     }
+
+    [Fact]
+    public async Task A_new_person_gets_in_with_an_empty_budget_and_a_tab_and_the_amounts_stay_the_same()
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Sam");
+        AddLine(BudgetView.Joint);
+        Budget.AddIncome(new Income("Sam", 3000m, null), OwnerId);
+        var before = View();
+        var deposit = await Sheet(owner, "/budget/inleg");
+        Assert.Contains("<bdi>Sam</bdi>", deposit);
+        var start = await owner.GetStringAsync("/");
+        var stranger = await Refused("Robin Voorbeeld");
+
+        var added = await LetIn(owner, AccessModel.NewPerson, " Robin ");
+
+        Assert.Equal(Page, added.Headers.Location!.OriginalString);
+        Assert.Equal(new User(StrangerId, "Robin Voorbeeld", "Robin"), Users.Find(StrangerId));
+        Assert.Equal(HttpStatusCode.OK, (await stranger.GetAsync("/")).StatusCode);
+        Assert.DoesNotContain("Who are you?", await stranger.GetStringAsync("/"));
+        var budget = await owner.GetStringAsync("/budget?van=Robin");
+        Assert.Contains("<a href=\"/budget?van=Robin\" aria-current=\"page\">Robin</a>", budget);
+        Assert.Contains("This budget has nothing on this date.", budget);
+        Assert.Contains("No income yet", await owner.GetStringAsync("/budget"));
+        var after = await owner.GetStringAsync("/");
+        Assert.Single(Regex.Matches(after, "Robin has no income yet"));
+        Assert.Contains("href=\"/budget/inkomen?van=Robin\"", after);
+        Assert.DoesNotContain("has no income yet", start);
+        Assert.Equal(before, View());
+        Assert.Equal(deposit, await Sheet(owner, "/budget/inleg"));
+    }
+
+    [Theory]
+    [InlineData("sam", "There is already a person Sam. Choose that name in the list.")]
+    [InlineData("", "Type a name.")]
+    [InlineData("Joint", "Joint is the budget of both.")]
+    [InlineData("gezamenlijk", "Joint is the budget of both.")]
+    public async Task A_new_name_that_is_not_right_is_refused_in_the_row_and_nobody_gets_in(string name, string message)
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Sam");
+        await Refused();
+
+        var page = await Text(await LetIn(owner, AccessModel.NewPerson, name));
+
+        var row = Card(page);
+        Assert.Contains(message, row);
+        Assert.Contains($"value=\"{AccessModel.NewPerson}\" selected", row);
+        Assert.Contains(name.Length == 0 ? "name=\"newName\" autocomplete" : $"name=\"newName\" value=\"{name}\"", row);
+        Assert.Null(Users.Find(StrangerId));
+        Assert.Single(Requests.Waiting);
+        Assert.Equal(["Sam"], Users.Persons());
+    }
+
+    [Fact]
+    public async Task The_second_answer_to_the_same_request_gets_a_message_and_makes_no_person()
+    {
+        var owner = await SignedIn(Owner);
+        await Refused("Robin Voorbeeld");
+        await LetIn(owner, AccessModel.NewPerson, "Robin");
+
+        var second = await Text(await LetIn(owner, AccessModel.NewPerson, "Noor"));
+
+        Assert.Contains("Robin Voorbeeld is already let in. Nothing changed.", second);
+        Assert.Equal(["Robin"], Users.Persons());
+    }
+
+    [Fact]
+    public async Task A_person_of_the_budget_can_be_chosen_while_letting_somebody_in()
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Kim");
+        await Refused();
+
+        await LetIn(owner, "Kim", "");
+
+        Assert.Equal("Kim", Users.Find(StrangerId)!.Person);
+    }
+
+    [Fact]
+    public async Task A_new_person_can_be_made_for_somebody_who_may_come_in_already()
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Sam");
+
+        await TemporaryHost.Submit(owner, Page, $"{Page}?handler=Persoon",
+            ("id", OwnerId), ("person", AccessModel.NewPerson), ("newName", "Robin"));
+
+        Assert.Equal("Robin", Users.Find(OwnerId)!.Person);
+        Assert.Equal(["Robin", "Sam"], Users.Persons());
+    }
+
+    private static string Card(string page) =>
+        Regex.Match(page, "<section class=\"card\">.*?</section>", RegexOptions.Singleline).Value;
+
+    private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
+
+    private static async Task<string> Sheet(HttpClient browser, string address) =>
+        Regex.Match(await browser.GetStringAsync(address), "<div class=\"sheet\">.*</main>", RegexOptions.Singleline).Value;
+
+    private (decimal, string) View()
+    {
+        var view = BudgetView.Of(Budget.Lines(), Budget.Incomes(), BudgetView.Joint, new DateOnly(2027, 1, 1));
+        return (view.JointPerMonth, string.Join(";", view.Members.Where(member => member.Share is not null)
+            .Select(member => member.Share!.ToString())));
+    }
+
+    private static Task<HttpResponseMessage> LetIn(HttpClient browser, string person, string name) =>
+        TemporaryHost.Submit(browser, Page, $"{Page}?handler=Toevoegen",
+            ("id", StrangerId), ("person", person), ("newName", name));
 
     private void AddLine(string person) => _host.Services.GetRequiredService<BudgetStore>().AddLine(
         new NewLine(person, "Vrij", "Hobby", null, LineKind.Bill, new AmountVersion(10m, Rhythm.EveryMonths(1), null)),

@@ -437,7 +437,7 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
     {
         _lines = store.Lines();
         _incomes = store.Incomes();
-        _owners = BudgetView.Owners(_lines, _incomes);
+        _owners = BudgetView.Owners(_lines, _incomes, users.Persons());
     }
 
     private BudgetLine Line(long id) => _lines.Single(line => line.Id == id);

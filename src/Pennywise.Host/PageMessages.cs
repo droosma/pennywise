@@ -37,6 +37,16 @@ public static class PageMessages
         && news.Rows.Where(row => row.Difference != 0).All(row =>
             paying.Contains(row.Name) || orders.Any(order => order.Person == row.Name));
 
+    public static PageMessage NoIncome(IReadOnlyList<string> persons) => new(
+        persons.Count == 1 ? $"{persons[0]} has no income yet" : $"{persons.Count} persons have no income yet",
+        Rows: persons.Count == 1 ? null : new NoticeRows(
+            persons.Select(person => new NoticeRow(person, [])).ToList(),
+            BudgetForms.Count(persons.Count, "person")),
+        Link: new NoticeLink(
+            "Enter the income",
+            persons.Count == 1 ? $"/budget/inkomen?van={Uri.EscapeDataString(persons[0])}" : "/budget/inkomen"),
+        Tone: "ask");
+
     public static PageMessage SetAside(IReadOnlyList<string> reserves, string url) => new(
         reserves.Count == 1
             ? $"What is already set aside for {reserves[0]}?"

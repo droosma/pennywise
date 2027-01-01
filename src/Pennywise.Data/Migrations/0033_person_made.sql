@@ -1,0 +1,3 @@
+CREATE TABLE person(
+    name TEXT PRIMARY KEY NOT NULL
+);

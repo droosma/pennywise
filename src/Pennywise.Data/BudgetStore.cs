@@ -620,6 +620,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             .LastOrDefault();
         var id = Insert(connection, transaction, "INSERT INTO income(owner, cents, from_date) VALUES ($owner, $cents, $from)",
             ("$owner", income.Owner), ("$cents", Cents(income.Amount)), ("$from", Text(income.From)));
+        PersonRows.Make(connection, transaction, income.Owner);
         Record(connection, transaction, userId, ChangeKind.IncomeAdded, null,
             old is null ? null : Value(old), Value(income), note);
         return id;
