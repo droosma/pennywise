@@ -412,6 +412,42 @@ public sealed class AccessTests : IDisposable
         Assert.DoesNotContain("/budget/inkomen?van=", start);
     }
 
+    [Fact]
+    public async Task The_income_of_a_new_person_can_be_typed_from_the_start_page_message()
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Sam");
+        await Refused();
+        await LetIn(owner, AccessModel.NewPerson, "Robin");
+        const string Incomes = "/budget/inkomen?van=Robin";
+        Assert.Contains($"href=\"{Incomes}\"", await owner.GetStringAsync("/"));
+
+        var form = await owner.GetStringAsync(Incomes);
+        Assert.Contains("<option value=\"Robin\" selected=\"selected\">Robin</option>", form);
+        var saved = await TemporaryHost.Submit(owner, Incomes, "/budget/inkomen",
+            ("Seen", Regex.Match(form, "name=\"Seen\" value=\"(\\d+)\"").Groups[1].Value),
+            ("Owner", "Robin"), ("Amount", "2000"), ("From", "2027-02-01"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(new Income("Robin", 2000m, new DateOnly(2027, 2, 1)), Assert.Single(Budget.Incomes()));
+        Assert.DoesNotContain("has no income yet", await owner.GetStringAsync("/"));
+    }
+
+    [Theory]
+    [InlineData("/budget/geschiedenis", "href=\"/budget/geschiedenis?van=Robin\"")]
+    [InlineData("/budget/regel/1", "<option value=\"Robin\">Robin</option>")]
+    [InlineData("/budget/bijwerken?van=Robin", "href=\"/budget?van=Robin\"")]
+    public async Task A_new_person_without_lines_or_income_can_be_chosen_on_the_pages_of_the_budget(
+        string address, string shown)
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Sam");
+        await Refused();
+        await LetIn(owner, AccessModel.NewPerson, "Robin");
+
+        Assert.Contains(shown, await owner.GetStringAsync(address));
+    }
+
     private static string Card(string page) =>
         Regex.Match(page, "<section class=\"card\">.*?</section>", RegexOptions.Singleline).Value;
 

@@ -52,6 +52,15 @@ public sealed class UsersTests : IDisposable
     }
 
     [Fact]
+    public void Somebody_with_an_income_is_a_named_person_and_somebody_with_only_a_line_is_not()
+    {
+        AddLine("Sam");
+        _budget.AddIncome(new Income("Kim", 100m, null), "aad:t:a");
+
+        Assert.Equal(["Kim"], _users.NamedPersons());
+    }
+
+    [Fact]
     public void A_person_belongs_to_one_user_and_is_free_again_after_that_user_is_removed()
     {
         AddLine("Sam");
