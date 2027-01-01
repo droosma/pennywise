@@ -18,7 +18,7 @@
 <form class="who" method="post" action="/instellingen/toegang?handler=Toevoegen">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@asked.Id">
-<partial name="_Person" model='new PersonChoice(Model.Persons, "Who is this?", "Not said yet", null, Model.Refused?.Id == asked.Id ? Model.Refused : null)' />
+<partial name="_Person" model='new PersonChoice(Model.Persons, "Not said yet", null, Model.Refused?.Id == asked.Id ? Model.Refused : null)' />
 <div class="actions">
 <button>Let in</button>
 <a href="/instellingen/toegang">Cancel</a>
@@ -82,7 +82,7 @@ else
 <form class="person-of who" method="post" action="/instellingen/toegang?handler=Persoon">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@user.Id">
-<partial name="_Person" model='new PersonChoice(Model.Persons, "This is", "Choose who", user.Person, Model.Refused?.Id == user.Id ? Model.Refused : null)' />
+<partial name="_Person" model='new PersonChoice(Model.Persons, "Choose who", user.Person, Model.Refused?.Id == user.Id ? Model.Refused : null)' />
 <button class="plain">Save</button>
 </form>
 @if (user.Id != Model.Me)
