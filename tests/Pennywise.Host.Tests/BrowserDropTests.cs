@@ -132,6 +132,35 @@ public sealed class BrowserDropTests : IDisposable
         Assert.Empty(Store.Unplaced());
     }
 
+    [Fact]
+    public async Task A_second_import_on_the_result_page_shows_only_its_own_file()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")));
+        await chrome.WaitFor("document.querySelector('.files') !== null");
+        await chrome.Text("window.old = document.querySelector('.files')");
+
+        await chrome.Choose("input[type=file]", Write("b.csv", Csv("B1")));
+        await chrome.WaitFor("document.querySelector('.files') !== null && document.querySelector('.files') !== window.old");
+
+        Assert.Equal("1", await chrome.Text("String(document.querySelectorAll('.files p.file').length)"));
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task Not_my_account_beside_a_refused_file_says_that_nothing_is_saved()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Choose("input[type=file]", Write("notes.csv", "Name\nSample"), Write("new.csv", UnknownCsv("N1")));
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null");
+
+        await chrome.Text("document.querySelector('button[name=leave]').click()");
+        await chrome.WaitFor("document.querySelector('.newaccount') === null && document.querySelector('.files') !== null");
+
+        Assert.Equal("Nothing is saved", await chrome.Text("document.querySelector('.files h2').textContent"));
+        Assert.Empty(Store.Unplaced());
+    }
+
     [Theory]
     [InlineData("Promise.reject(new TypeError('offline'))")]
     [InlineData("Promise.resolve(new Response('', { status: 500 }))")]

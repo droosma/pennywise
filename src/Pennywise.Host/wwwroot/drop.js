@@ -101,8 +101,8 @@
   };
 
   const show = (page, sent) => {
-    const waits = form.dataset.waiting !== undefined;
-    const saved = waits ? [...document.querySelectorAll('.files li[data-saved]')] : [];
+    const waits = Boolean(form.dataset.waiting);
+    const saved = waits ? [...document.querySelectorAll('.files li[data-saved="true"]')] : [];
     const section = saved.length ? document.querySelector('.files') : null;
     document.title = page.title;
     document.body.replaceChildren(...page.body.childNodes);
