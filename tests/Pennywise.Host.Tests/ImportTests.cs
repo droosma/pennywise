@@ -431,6 +431,35 @@ public sealed partial class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_personal_account_is_suggested_for_the_person_of_the_user()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Bills, "Joint", AccountKind.Joint, "joint");
+        _host.Services.GetRequiredService<Users>().SetPerson($"aad:{FakeMicrosoft.Tenant}:{Listed}", "Sam");
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page,
+            Csv(Row("N1", "02-12-2026", "20,00").Replace(Bills + ";", Third + ";"))));
+
+        Assert.Contains("<option value=\"Sam\" selected=\"selected\">", page);
+    }
+
+    [Fact]
+    public async Task A_user_without_a_person_chooses_whose_personal_account_it_is()
+    {
+        var browser = await SignedIn();
+        var users = _host.Services.GetRequiredService<Users>();
+        users.Add("aad:test:robin", "Robin", DateTimeOffset.UnixEpoch);
+        users.SetPerson("aad:test:robin", "Robin");
+
+        var page = await Read(await TemporaryHost.Upload(browser, Page, Sample));
+        var whose = Regex.Match(page, "<select name=\"accounts\\[0\\]\\.Owner\".*?</select>", RegexOptions.Singleline).Value;
+
+        Assert.Contains("Choose whose account", whose);
+        Assert.Contains("value=\"Robin\"", whose);
+        Assert.DoesNotContain("selected", whose);
+    }
+
+    [Fact]
     public async Task A_name_that_exists_already_is_refused_and_keeps_what_was_filled_in()
     {
         var browser = await SignedIn();
@@ -455,7 +484,8 @@ public sealed partial class ImportTests : IDisposable
 
         var page = await Read(await TemporaryHost.Upload(browser, Page, null, [.. Account("Lasten", "Bills"), .. facts]));
 
-        Assert.Contains("Choose the file again. Nothing is added yet.", page);
+        Assert.Contains("Nothing is added yet.", page);
+        Assert.Single(Regex.Matches(page, "Choose the file again"));
         Assert.Contains("Knab · 1 December 2026 up to and including 20 December 2026 · 5 payments", page);
         Assert.Contains("value=\"Lasten\"", page);
         Assert.Contains("<option value=\"Bills\" selected=\"selected\">", page);
