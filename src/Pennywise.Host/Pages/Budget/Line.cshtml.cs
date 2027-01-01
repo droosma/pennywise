@@ -100,7 +100,8 @@ public sealed class LineModel(
         var list = PaymentList.Of(Book.Payments, new PaymentFilter(lineId), words.Naming, _lines);
         var shown = list.Rows.Where((row, index) => index < Newest || row.Payment.Id == _open).ToList();
         return new PaymentRows(
-            words, list, shown, rules.All().ToDictionary(rule => rule.Id), Names(users), $"/budget/regel/{lineId}")
+            words, list, shown, rules.All().ToDictionary(rule => rule.Id), Names(users), $"/budget/regel/{lineId}",
+            store.Calendar())
         {
             HiddenLine = lineId,
             Open = _open,

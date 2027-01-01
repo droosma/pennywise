@@ -101,6 +101,8 @@ public abstract class AnswerPageModel(
     DepositReader payers)
     : PageModel
 {
+    protected HouseholdMonths Household => budget.Calendar();
+
     public Card? Active { get; protected set; }
 
     public PlacementWords Words { get; private set; } = null!;

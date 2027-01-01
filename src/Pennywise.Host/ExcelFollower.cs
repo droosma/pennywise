@@ -34,7 +34,7 @@ public sealed class ExcelFollower : IHostedService, IDisposable
         TimeProvider time, ILogger<ExcelFollower> logger)
     {
         (_store, _users, _time, _logger) = (store, users, time, logger);
-        (_balances, _transactions, _reserves) = (balances, transactions, new ReserveReader(balances, new LinePayments(transactions, store, balances)));
+        (_balances, _transactions, _reserves) = (balances, transactions, new ReserveReader(balances, new LinePayments(transactions, store, balances), store));
         FilePath = Path.Combine(Path.GetFullPath(folder), FileName);
         _timer = time.CreateTimer(_ => Follow(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         store.Written += BudgetChanged;
@@ -170,8 +170,8 @@ public sealed class ExcelFollower : IHostedService, IDisposable
     private Dictionary<long, ReserveHolding> Holdings(IReadOnlyList<BudgetLine> lines, DateOnly today)
     {
         var book = _reserves.Read();
-        var forDeposit = book.ForDeposit(lines, today);
-        var first = new DateOnly(today.Year, today.Month, 1);
+        var first = book.Months.Of(today);
+        var forDeposit = book.ForDeposit(lines, first);
         var byId = lines.ToDictionary(line => line.Id);
         return book.On(lines, today).ToDictionary(held => held.Key, held => new ReserveHolding(
             Cents(held.Value.Balance),

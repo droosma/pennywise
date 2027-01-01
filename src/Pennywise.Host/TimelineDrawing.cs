@@ -79,7 +79,7 @@ public sealed class TimelineDrawing
 
     public int PhoneWidth => Lanes.Count * PhoneLane;
 
-    public IReadOnlyList<DrawnRow> Draw(IReadOnlyList<TimelineRow> rows)
+    public IReadOnlyList<DrawnRow> Draw(IReadOnlyList<TimelineRow> rows, HouseholdMonths months)
     {
         var drawn = new List<DrawnRow>();
         DateOnly? day = null;
@@ -87,7 +87,7 @@ public sealed class TimelineDrawing
         foreach (var row in rows)
         {
             var newDay = day != row.Date;
-            var first = new DateOnly(row.Date.Year, row.Date.Month, 1);
+            var first = months.Of(row.Date);
             var next = row switch
             {
                 MovesRow moves => Moves(moves, newDay),

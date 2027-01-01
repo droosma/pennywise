@@ -322,7 +322,7 @@ public sealed class QuestionsModel(
 
         var placements = question.Payments
             .Select(payment => (payment.Id, (Placement)new Placement.Deposit(person,
-                DepositMatch.MonthOf(payment.Transaction.Date, payment.Transaction.Description))))
+                DepositMatch.MonthOf(payment.Transaction.Date, payment.Transaction.Description, Household))))
             .ToList();
         var amounts = question.Payments.Select(payment => payment.Transaction.Amount).ToList();
         var rule = answer.Always && question.Conditions is { } conditions

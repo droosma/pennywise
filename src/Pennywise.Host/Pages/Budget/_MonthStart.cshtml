@@ -1,0 +1,14 @@
+@using Pennywise.Core
+@model HouseholdMonths
+<form class="monthstart" method="post" action="/budget/inleg">
+@Html.AntiForgeryToken()
+<label>The new month starts on day
+<select name="day">
+@for (var day = 1; day <= HouseholdMonths.HighestDay; day++)
+{
+<option value="@day" selected="@(day == Model.Day)">@day</option>
+}
+<option value="@HouseholdMonths.LastDay" selected="@(Model.Day == HouseholdMonths.LastDay)">last day</option>
+</select>, or on the last workday before it</label>
+<button class="plain">Save</button>
+</form>

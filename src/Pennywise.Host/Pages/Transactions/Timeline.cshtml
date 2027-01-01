@@ -122,7 +122,7 @@ if (once)
 {
     if (row.NewMonth is { } month)
     {
-<div class="tlmon"><h2 class="dt">@Dutch.MonthYear(month)</h2>@for (var index = 0; index < drawing.Lanes.Count; index++)
+<div class="tlmon"><h2 class="dt">@Dutch.Period(month, Model.Household)</h2>@for (var index = 0; index < drawing.Lanes.Count; index++)
 {
     var lane = drawing.Lanes[index];
     var balance = Model.Months[month].Balances[index];

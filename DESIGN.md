@@ -94,7 +94,18 @@ Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 1
 - At the start the user says how much is already set aside.
 - The start page names each reserve with its amount, under "reserved for emergencies". It is always visible, so nobody takes it for money that is left over.
 
-A new monthly deposit counts from the first day of the next month. The app says when it changes and why.
+A new monthly deposit counts from the day the next [month of the household](#the-month-of-the-household) starts (2027-01-01). The app says when it changes and why.
+
+### The month of the household
+
+**Decided by the owner (2027-01-01).** A household starts its month when the salaries come in and the deposits are made.
+
+- One setting, on the page of the deposit: `The new month starts on day 20, or on the last workday before it`. Day 1 to 28, or the last day. It is 1 to start with, and then nothing changes: the month is the calendar month.
+- From another day, a month that would start on a Saturday, a Sunday or a Dutch public holiday starts on the last workday before it. The holidays are calculated, not downloaded: New Year's Day, Easter Monday, King's Day, Ascension Day, Whit Monday and both Christmas days.
+- A month that starts on day 16 or later has the name of the next calendar month. It runs until the day before the next one starts. Each date is in exactly one month.
+- **It counts for** the month of a deposit, `not received yet`, the standing orders, `Can go to` and `May come back`, what the pot and the reserves set aside, `Coming up`, the check of 12 months, and the headings of the months on the list of transactions and the timeline. A heading says the period when it is not a calendar month.
+- **It does not count for** the date from which an amount or an income counts, the year of the accounts from 1 January, the history of the budget, scenarios and the month in which a yearly bill comes. These follow the calendar, as the bank does.
+- A change of the day changes no payment, rule or answer. It is in the list of changes and can be undone.
 
 ### Forecast
 
@@ -122,7 +133,7 @@ A new monthly deposit counts from the first day of the next month. The app says 
 
 - **Can go to the savings** = balance of the joint account − what always stays there (a setting at the account, € 250 to start with) − what it still pays until the next deposit. Not below zero, rounded down to whole tens. When there is too little, the page says how much is missing.
 - **What it still pays:** bills of every month or every few weeks that did not come yet, on the usual day of their earlier payments, and bills that do not come every month and are due before the next deposit, at the amount of the budget, which is what is left after money that comes back. A monthly bill that is usually paid in more than one payment, such as groceries, counts with what is left of its amount since the last deposit. A bill without a known payment counts once.
-- **The next deposit** is the usual day of the monthly deposits, else the first day of the month. When that usual day has come and the balance is from before it, without its deposit, the page asks for the balance.
+- **The next deposit** (2027-01-01) is the next day that a month of the household starts. A deposit that is in that month already is not expected again. While the month starts on day 1, it stays the usual day of the monthly deposits, else the first day of the month. When that usual day has come and the balance is from before it, without its deposit, the page asks for the balance.
 - **May come back** = bills that do not come every month, and used reserves, that the joint account paid in the last 60 days, without a transfer from the savings that belongs to them, less what came back on them. Never more than the savings hold, at a balance of the savings that is up to date by the same rule as that of the joint account.
 - **A transfer belongs to a bill** when the user said so (paid with saved money), when it is the move that the page showed at that moment, or else in the order of time: transfers from the savings cover the oldest bills first. The move that the page showed counts with the bills that it listed, what the savings held and what always stayed there. It is matched with the balances and payments of the transfer day and of each of the 7 days before it, also when the user said that the transfer paid a bill. What it took off for those bills stays on the joint account until the next deposit, so the page does not ask to move it again.
 - When both are above zero, only the difference is shown as one move, with both parts behind `Why`.
@@ -222,7 +233,7 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 - Money from a personal account of a person into the joint account is not marked as a transfer on the side of the joint account (built with ING, for the owner to check). The side of the personal account is the transfer, so it counts once.
 - The app knows how much it should be: the share of that person from the budget. Money from a person of the household to the joint account is a deposit when it is near that share, or when the same amount comes every month.
 - Another amount from the same person is something else, such as a repayment. So payments of one party with clearly different amounts are separate questions.
-- **The month.** A deposit usually comes at the end of the month before. From the 16th it counts for the next month, before that for the month itself. A name of a month in the description decides when it is there.
+- **The month** (2027-01-01). A deposit usually comes at the end of the month before. While the month starts on day 1, a deposit from the 16th counts for the next month, before that for the month itself. With another start day, a deposit at most 10 days before a month starts counts for that month. A name of a month in the description decides when it is there.
 - For each month the app shows what each person should deposit, what came in, and the difference. It says when a standing order has to change because the share changes.
 - **A personal cost in a joint bill.** One bill can hold a cost of one person, such as a personal insurance in the package of the household. The line stays in the budget of that person and is marked `Paid through the joint account`. Then three things follow: the joint payment is split over the joint lines and this one; that person deposits the share plus this amount; and the joint budget and the shares do not change. It may come in as one amount or as two.
 - Deposits are in no total of costs and in no comparison with the budget.

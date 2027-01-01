@@ -4,10 +4,10 @@
 @{
     var months = Model.Months;
 }
-@foreach (var month in Model.Shown.GroupBy(row => new DateOnly(row.Payment.Transaction.Date.Year, row.Payment.Transaction.Date.Month, 1)))
+@foreach (var month in Model.Shown.GroupBy(row => Model.Household.Of(row.Payment.Transaction.Date)))
 {
 <section class="txm">
-<h2>@Dutch.MonthYear(month.Key)<span class="n">@Dutch.Signed(months[month.Key].Out)</span><span class="n in">@Dutch.Signed(months[month.Key].In)</span></h2>
+<h2>@Dutch.Period(month.Key, Model.Household)<span class="n">@Dutch.Signed(months[month.Key].Out)</span><span class="n in">@Dutch.Signed(months[month.Key].In)</span></h2>
 @foreach (var row in month)
 {
     var payment = row.Payment.Transaction;

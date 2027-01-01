@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
@@ -228,6 +229,112 @@ public sealed class MovePageTests : IDisposable
 
         Assert.DoesNotContain("Can go to", page);
         Assert.DoesNotContain("May come back", page);
+    }
+
+    [Fact]
+    public async Task The_day_is_set_once_the_start_page_names_the_next_deposit_and_undo_takes_it_back()
+    {
+        var browser = await SignedIn();
+        Balance(1500);
+
+        var saved = await SetMonthStart(browser, "20");
+        var page = await Get(browser, saved);
+
+        Assert.Contains("The new month started on 18 December. The next one starts on 20 January.", page);
+        Assert.Contains("<option value=\"20\" selected", page);
+        Assert.Contains("Until the next deposit on 20 January 2027", await Get(browser, "/"));
+
+        var history = await Get(browser, "/budget/geschiedenis");
+        Assert.Contains("Household. The new month starts on day 1 → day 20", history);
+
+        var change = Regex.Match(page, "name=\"change\" value=\"(\\d+)\"").Groups[1].Value;
+        var undone = await TemporaryHost.Submit(browser, saved, "/budget/inleg?handler=Undo", ("change", change));
+        page = await Get(browser, undone.Headers.Location!.OriginalString);
+
+        Assert.Contains("The new month started on 1 December. The next one starts on 1 January.", page);
+        Assert.Contains("<option value=\"1\" selected", page);
+        Assert.Contains("Until the next deposit on 1 January 2027", await Get(browser, "/"));
+        Assert.Equal(2, _host.Services.GetRequiredService<BudgetStore>().Changes()
+            .Count(found => found.Kind == ChangeKind.MonthStartSet));
+    }
+
+    [Fact]
+    public async Task The_last_day_is_a_day_too_and_saving_it_again_changes_nothing()
+    {
+        var browser = await SignedIn();
+
+        var first = await Get(browser, await SetMonthStart(browser, "31"));
+        var again = await Get(browser, await SetMonthStart(browser, "31"));
+
+        Assert.Contains("The new month started on 31 December. The next one starts on 29 January.", first);
+        Assert.Contains("Saved. Nothing changed.", again);
+        Assert.Single(_host.Services.GetRequiredService<BudgetStore>().Changes(),
+            found => found.Kind == ChangeKind.MonthStartSet);
+    }
+
+    [Theory]
+    [InlineData("29")]
+    [InlineData("0")]
+    [InlineData("soon")]
+    public async Task A_day_that_is_not_in_the_list_is_refused(string day)
+    {
+        var browser = await SignedIn();
+
+        var page = await Get(browser, await SetMonthStart(browser, day));
+
+        Assert.Contains("Choose a day from 1 to 28, or the last day. Nothing is changed.", page);
+        Assert.True(_host.Services.GetRequiredService<BudgetStore>().Calendar().IsCalendar);
+    }
+
+    [Fact]
+    public async Task Undo_of_a_day_that_was_changed_again_is_refused()
+    {
+        var browser = await SignedIn();
+        var saved = await SetMonthStart(browser, "20");
+        var change = Regex.Match(await Get(browser, saved), "name=\"change\" value=\"(\\d+)\"").Groups[1].Value;
+        await SetMonthStart(browser, "25");
+
+        var undone = await TemporaryHost.Submit(browser, "/budget/inleg", "/budget/inleg?handler=Undo", ("change", change));
+
+        Assert.Contains("The day was changed again after this. Nothing is undone.",
+            await Get(browser, undone.Headers.Location!.OriginalString));
+        Assert.Equal(25, _host.Services.GetRequiredService<BudgetStore>().Calendar().Day);
+    }
+
+    [Fact]
+    public async Task A_day_sent_with_an_expired_page_saves_nothing_and_says_so()
+    {
+        var browser = await SignedIn();
+
+        var response = await browser.PostAsync("/budget/inleg", new FormUrlEncodedContent([KeyValuePair.Create("day", "20")]));
+
+        Assert.Contains("The page had expired, so nothing is saved. Try again.",
+            await Get(browser, response.Headers.Location!.OriginalString));
+        Assert.True(_host.Services.GetRequiredService<BudgetStore>().Calendar().IsCalendar);
+    }
+
+    [Fact]
+    public async Task The_headings_of_the_list_and_the_timeline_name_the_period_and_add_up_its_payments()
+    {
+        var browser = await SignedIn();
+        Pay(new(2026, 12, 17), -10, new Placement.OnLines([(_power, -10m)]));
+        Pay(new(2026, 12, 18), -20, new Placement.OnLines([(_power, -20m)]));
+        Pay(new(2026, 12, 30), -30, new Placement.OnLines([(_power, -30m)]));
+        await SetMonthStart(browser, "20");
+
+        var list = await Get(browser, "/transacties");
+        var timeline = await Get(browser, "/transacties/tijdlijn");
+
+        Assert.Contains("<h2>January 2027, from 18 December<span class=\"n\">− € 50<small>,00</small></span>", list);
+        Assert.Contains("<h2>December 2026, from 20 November<span class=\"n\">− € 10<small>,00</small></span>", list);
+        Assert.Contains("<h2 class=\"dt\">January 2027, from 18 December</h2>", timeline);
+        Assert.Contains("<h2 class=\"dt\">December 2026, from 20 November</h2>", timeline);
+    }
+
+    private static async Task<string> SetMonthStart(HttpClient browser, string day)
+    {
+        var response = await TemporaryHost.Submit(browser, "/budget/inleg", "/budget/inleg", ("day", day));
+        return response.Headers.Location!.OriginalString;
     }
 
     private void Balance(decimal amount) => Balances.Add(new Balance(_joint, Today, amount, User));

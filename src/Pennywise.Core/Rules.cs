@@ -36,7 +36,7 @@ public static partial class Rules
 
     public static (Placement Placement, long? RuleId)? Place(
         BankTransaction transaction, IReadOnlyList<Account> own, IReadOnlyList<Rule> rules, IReadOnlyList<BudgetLine> lines,
-        IReadOnlyList<BillParts>? bills = null)
+        IReadOnlyList<BillParts>? bills = null, HouseholdMonths? months = null)
     {
         if (Find(transaction, own, rules) is not var (target, ruleId))
         {
@@ -50,7 +50,7 @@ public static partial class Rules
             case RuleTarget.Outside outside:
                 return (new Placement.Outside(outside.Reason), ruleId);
             case RuleTarget.Deposit deposit:
-                return (new Placement.Deposit(deposit.Person, DepositMatch.MonthOf(transaction.Date, transaction.Description)), ruleId);
+                return (new Placement.Deposit(deposit.Person, DepositMatch.MonthOf(transaction.Date, transaction.Description, months)), ruleId);
             case RuleTarget.Bill bill:
                 return Bills.For(bill.PartyKey, transaction.Date, bills ?? []) is { } known
                     && Running(known.Parts.Select(part => part.LineId).ToList(), lines, transaction.Date) is not null

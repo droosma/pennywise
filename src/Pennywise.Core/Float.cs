@@ -6,8 +6,10 @@ public sealed record FloatLine(long LineId, string Name, decimal Amount, decimal
 
 public static class Float
 {
-    public static FloatLine For(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today)
+    public static FloatLine For(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today,
+        HouseholdMonths? household = null)
     {
+        var calendar = household ?? HouseholdMonths.Calendar;
         var nothing = new FloatLine(line.Id, line.Title, 0m, 0m, lastPaid, null, FloatBasis.NothingKnown);
         var current = line.On(today) ?? line.Versions.MinBy(version => version.From ?? DateOnly.MinValue);
         if (line.Kind != LineKind.Bill || today >= line.StoppedFrom || current is null)
@@ -37,9 +39,9 @@ public static class Float
         var since = basis == FloatBasis.DueMonth ? next!.Value.AddMonths(-months) : lastPaid;
         var mustStay = monthly ? 0m
             : months == 0 && next is { } coming
-                ? Math.Max(amount, DueThisMonth(line, basis == FloatBasis.Overdue ? today : coming, amount, rhythm, today))
+                ? Math.Max(amount, DueThisMonth(line, basis == FloatBasis.Overdue ? today : coming, amount, rhythm, today, calendar))
             : months == 0 || basis is FloatBasis.NothingKnown or FloatBasis.Overdue ? amount
-            : amount * Math.Min(StartedMonths(since!.Value, today), months) / months;
+            : amount * Math.Min(SetAsideMonths(since!.Value, byMonth, today, calendar), months) / months;
 
         return new FloatLine(line.Id, line.Title, amount, mustStay, lastPaid, next, basis);
     }
@@ -62,9 +64,10 @@ public static class Float
                 : null;
     }
 
-    internal static decimal DueThisMonth(BudgetLine line, DateOnly due, decimal amount, Rhythm rhythm, DateOnly today)
+    internal static decimal DueThisMonth(BudgetLine line, DateOnly due, decimal amount, Rhythm rhythm, DateOnly today,
+        HouseholdMonths months)
     {
-        var end = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        var end = months.NextStartAfter(today);
         var total = 0m;
         for (var day = due; day < end; day = rhythm.Next(day))
         {
@@ -133,6 +136,19 @@ public static class Float
 
     private static int MonthsFrom(DateOnly first, DateOnly last) =>
         (last.Year - first.Year) * 12 + last.Month - first.Month;
+
+    private static int SetAsideMonths(DateOnly since, bool sinceMonth, DateOnly today, HouseholdMonths months)
+    {
+        if (months.IsCalendar)
+        {
+            return StartedMonths(since, today);
+        }
+
+        var current = months.Of(today);
+        return Math.Max(0, sinceMonth
+            ? HouseholdMonths.Between(since, current) + 1
+            : HouseholdMonths.Between(months.Of(since), current));
+    }
 
     private static int StartedMonths(DateOnly lastPaid, DateOnly today)
     {

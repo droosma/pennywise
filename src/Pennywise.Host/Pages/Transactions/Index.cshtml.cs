@@ -14,6 +14,8 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
 
     protected TransactionStore Transactions => store;
 
+    public HouseholdMonths Household => budget.Calendar();
+
     protected Users People => users;
 
     protected IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
@@ -203,7 +205,7 @@ public sealed class IndexModel(
         Chips = ChipsFor(open.Count());
         Rows = new PaymentRows(
             Words, List, List.Rows.Skip((Number - 1) * PageSize).Take(PageSize).ToList(),
-            rules.All().ToDictionary(known => known.Id), BudgetForms.Names(People), ListUrl(Number))
+            rules.All().ToDictionary(known => known.Id), BudgetForms.Names(People), ListUrl(Number), Household)
         {
             WithTransfers = Filter.Kind == PaymentKind.OwnAccounts || Filter.AccountId is not null,
             HiddenLine = Filter.LineId,

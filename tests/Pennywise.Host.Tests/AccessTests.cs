@@ -503,7 +503,9 @@ public sealed class AccessTests : IDisposable
     private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
 
     private static async Task<string> Sheet(HttpClient browser, string address) =>
-        Regex.Match(await browser.GetStringAsync(address), "<div class=\"sheet\">.*</main>", RegexOptions.Singleline).Value;
+        Regex.Replace(
+            Regex.Match(await browser.GetStringAsync(address), "<div class=\"sheet\">.*</main>", RegexOptions.Singleline).Value,
+            "<input name=\"__RequestVerificationToken\"[^>]*>", "");
 
     private (decimal, string) View()
     {

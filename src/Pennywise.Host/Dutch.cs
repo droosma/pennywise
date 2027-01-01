@@ -125,6 +125,14 @@ public static partial class Dutch
 
     public static string Month(int month) => Months[month - 1];
 
+    public static string Period(DateOnly month, HouseholdMonths months)
+    {
+        var start = months.StartOf(month);
+        return start == month && months.EndOf(month) == month.AddMonths(1).AddDays(-1)
+            ? MonthYear(month)
+            : $"{MonthYear(month)}, from {Day(start)}";
+    }
+
     public static string MonthYear(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{Months[date.Month - 1]} {date.Year}");
 

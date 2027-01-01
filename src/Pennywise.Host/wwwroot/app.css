@@ -1184,3 +1184,5 @@ form.who .error { flex: 1 0 100%; margin: 0 0 12px; font-weight: 600; color: var
 .card .newaccount label:last-of-type select { width: 10rem; }
 @media (max-width: 30rem) { .newaccount .fields > * { flex: 1 0 100%; } .card .newaccount input[type="text"], .card .newaccount label select { width: 100%; } }
 #import > p:has(> button) { margin-bottom: .75em; }
+
+.monthstart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 32px; }

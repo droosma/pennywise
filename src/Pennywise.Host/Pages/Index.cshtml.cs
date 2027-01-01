@@ -85,12 +85,13 @@ public sealed class IndexModel(
             .SelectMany(person => person.Deposits)
             .Select(deposit => (deposit.Person, deposit.Month))
             .ToHashSet();
-        var month = new DateOnly(today.Year, today.Month, 1);
-        LateDeposits = DepositLedger.Year(today.Year, paid, should, today)
+        var household = Book.Months;
+        var month = household.Of(today);
+        LateDeposits = DepositLedger.Year(month.Year, paid, should, today, household)
             .Where(cell => cell.Month == month && cell.Late && known.Contains(cell.Person)
                 && !waiting.Contains((cell.Person, cell.Month)))
             .ToList();
-        Orders = DepositLedger.StandingOrders(proposed.Arrived(paid), should, today);
+        Orders = DepositLedger.StandingOrders(proposed.Arrived(paid), should, today, household);
     }
 
     private void Load()
@@ -102,7 +103,7 @@ public sealed class IndexModel(
             return;
 
         var input = new PotInput(account, counted.On(account, transactions.Payments(), BudgetForms.Today(time)), balances.Buffer, lines, Book.Payments,
-            balances.DueMonths(), Book.Starts, questions.Count(), proposals.Read().Count, questions.Ready());
+            balances.DueMonths(), Book.Starts, questions.Count(), proposals.Read().Count, questions.Ready(), Book.Months);
         AccountId = account.Id;
         var today = BudgetForms.Today(time);
         Pot = Pots.Contents(input, today);

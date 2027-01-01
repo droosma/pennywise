@@ -27,10 +27,11 @@ public sealed class Importer(
         var known = rules.All();
         var lines = budget.Lines();
         var bills = rules.Bills();
+        var months = budget.Calendar();
         var placed = new Dictionary<long, Placement>();
         foreach (var stored in transactions.Unplaced())
         {
-            if (Rules.Place(stored.Transaction, own, known, lines, bills) is not var (placement, ruleId))
+            if (Rules.Place(stored.Transaction, own, known, lines, bills, months) is not var (placement, ruleId))
                 continue;
 
             transactions.Place(stored.Id, placement, ruleId is { } id ? new PlacedBy.Rule(id) : new PlacedBy.OwnAccount());

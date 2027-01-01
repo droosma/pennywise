@@ -359,7 +359,7 @@ public sealed class DepositPageTests : IDisposable
             [new Share("Robin", 0.5m, 450), new Share("Sam", 0.5m, 450)], [], []);
         var next = new DepositMonth(new(2027, 1, 1), 900, [new Share("Robin", 1, 900)], [], []);
 
-        var news = DepositNews.Of(new DepositOutlook(now, next));
+        var news = DepositNews.Of(new DepositOutlook(now, next, now.Month, next.Month));
 
         Assert.Equal([("Robin", 450m), ("Sam", -450m)], news.Rows.Select(row => (row.Name, row.Difference!.Value)));
     }
@@ -370,7 +370,7 @@ public sealed class DepositPageTests : IDisposable
     public void A_line_that_stops_or_was_used_says_so(DepositChange change, string word)
     {
         var month = new DepositMonth(new(2027, 1, 1), 0, [], [], []);
-        var news = DepositNews.Of(new DepositOutlook(month, month));
+        var news = DepositNews.Of(new DepositOutlook(month, month, month.Month, month.Month));
 
         Assert.Equal(word, news.Word(new DepositReason([2], "Pest control", [], change, -10)));
     }

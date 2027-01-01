@@ -35,8 +35,8 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
 
     public IReadOnlyList<ListedPayment> Unplaced => Rows.Where(row => row.Parts.Count == 0).ToList();
 
-    public IReadOnlyList<MonthTotal> Months(bool withTransfers) => Rows
-        .GroupBy(row => new DateOnly(row.Payment.Transaction.Date.Year, row.Payment.Transaction.Date.Month, 1))
+    public IReadOnlyList<MonthTotal> Months(bool withTransfers, HouseholdMonths? months = null) => Rows
+        .GroupBy(row => (months ?? HouseholdMonths.Calendar).Of(row.Payment.Transaction.Date))
         .OrderByDescending(month => month.Key)
         .Select(month =>
         {

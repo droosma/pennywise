@@ -6,8 +6,10 @@ public static class Reserves
 {
     private const decimal DivisionError = 0.000001m;
 
-    public static ReserveState On(BudgetLine line, DateOnly start, decimal startBalance, IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date)
+    public static ReserveState On(BudgetLine line, DateOnly start, decimal startBalance, IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date,
+        HouseholdMonths? months = null)
     {
+        var household = months ?? HouseholdMonths.Calendar;
         if (line.Kind != LineKind.Reserve)
         {
             return new ReserveState(0m, 0m, 0m, null, 0m);
@@ -23,13 +25,19 @@ public static class Reserves
 
         do
         {
-            var started = day >= firstFrom;
-            target = line.PerYear(started ? day : firstFrom);
+            var month = household.Of(day);
+            var ahead = month > day ? month : day;
+            target = line.PerYear(day >= firstFrom ? day : firstFrom);
+            if (ahead > day && ahead >= firstFrom)
+            {
+                target = Math.Max(target, line.PerYear(ahead));
+            }
+
             balance = UpTo(target, balance);
 
-            if (started && day > start && day.Day == 1)
+            if (ahead >= firstFrom && day > start && day == household.StartOf(month))
             {
-                balance = UpTo(target, balance + target / 12);
+                balance = UpTo(target, balance + line.PerYear(month >= firstFrom ? month : day) / 12);
             }
 
             if (paidOn.TryGetValue(day, out var paid))
@@ -47,12 +55,13 @@ public static class Reserves
         }
         while (day <= date);
 
-        var perMonth = fullOn is null && date >= firstFrom ? target / 12 : 0m;
+        var counts = household.Of(date) is var named && (named > date ? named : date) >= firstFrom;
+        var perMonth = fullOn is null && counts ? target / 12 : 0m;
         return new ReserveState(balance, target, perMonth, fullOn, shortage);
     }
 
     public static ReserveStart StartOf(BudgetLine line, ReserveStart? known,
-        IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date)
+        IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date, HouseholdMonths? months = null)
     {
         if (known is not null)
         {
@@ -60,7 +69,14 @@ public static class Reserves
         }
 
         var start = spent.Select(payment => payment.Date).Append(date).Min();
-        var dayBefore = line.Versions.Min(version => version.From)?.AddDays(-1);
+        var household = months ?? HouseholdMonths.Calendar;
+        var from = line.Versions.Min(version => version.From);
+        if (from is { Day: 1 } first && household.StartOf(first) < first)
+        {
+            from = household.StartOf(first);
+        }
+
+        var dayBefore = from?.AddDays(-1);
         if (dayBefore < start)
         {
             start = dayBefore.Value;
@@ -71,7 +87,8 @@ public static class Reserves
     }
 
     public static IReadOnlyDictionary<long, ReserveState> States(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
-        ILookup<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date)
+        ILookup<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date,
+        HouseholdMonths? months = null)
     {
         var paid = payments.SpentPerLine(date);
         var states = new Dictionary<long, ReserveState>();
@@ -84,8 +101,8 @@ public static class Reserves
             }
 
             var spent = paid[line.Id].ToList();
-            var start = StartOf(line, known, spent, date);
-            states.Add(line.Id, On(line, start.Date, start.Amount, spent, date));
+            var start = StartOf(line, known, spent, date, months);
+            states.Add(line.Id, On(line, start.Date, start.Amount, spent, date, months));
         }
 
         return states;

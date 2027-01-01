@@ -6,7 +6,7 @@ public sealed record RowShown(string Class, string Note, string? Person, string 
 
 public sealed record PaymentRows(
     PlacementWords Words, PaymentList List, IReadOnlyList<ListedPayment> Shown, IReadOnlyDictionary<long, Rule> Rules,
-    IReadOnlyDictionary<string, string> Users, string Back)
+    IReadOnlyDictionary<string, string> Users, string Back, HouseholdMonths Household)
 {
     public bool WithTransfers { get; init; }
 
@@ -20,13 +20,14 @@ public sealed record PaymentRows(
 
     public Notice? Notice { get; init; }
 
-    public static PaymentRows ReadOnly(PlacementWords words, IEnumerable<BankTransaction> transactions)
+    public static PaymentRows ReadOnly(
+        PlacementWords words, IEnumerable<BankTransaction> transactions, HouseholdMonths household)
     {
         var list = PaymentList.Of(transactions.Select(row => new Payment(0, 0, row, [])), new PaymentFilter(), words.Naming);
-        return new PaymentRows(words, list, list.Rows, new Dictionary<long, Rule>(), new Dictionary<string, string>(), "");
+        return new PaymentRows(words, list, list.Rows, new Dictionary<long, Rule>(), new Dictionary<string, string>(), "", household);
     }
 
-    public IReadOnlyDictionary<DateOnly, MonthTotal> Months => List.Months(WithTransfers).ToDictionary(total => total.Month);
+    public IReadOnlyDictionary<DateOnly, MonthTotal> Months => List.Months(WithTransfers, Household).ToDictionary(total => total.Month);
 
     public RowShown Show(ListedPayment row, Readable read)
     {

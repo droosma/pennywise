@@ -7,7 +7,10 @@ public sealed record StaysSet(DateOnly Date, decimal Amount);
 public sealed record MoveInput(
     IReadOnlyList<AccountState> Joint, AccountState Savings, IReadOnlyList<StaysSet> Stays,
     IReadOnlyList<BudgetLine> Lines, IReadOnlyList<Payment> Payments, IReadOnlyList<Linked> Linked,
-    IReadOnlyDictionary<long, int> DueMonths);
+    IReadOnlyDictionary<long, int> DueMonths, HouseholdMonths? Months = null)
+{
+    public HouseholdMonths Household => Months ?? HouseholdMonths.Calendar;
+}
 
 public sealed record MoveBill(long LineId, string Name, DateOnly Date, decimal Amount);
 
@@ -76,12 +79,12 @@ public static class Moves
             }
         }
 
-        if (DepositAwaited(input.Payments, known, today))
+        if (DepositAwaited(input.Payments, known, today, input.Household))
         {
             return new Move.NeedsBalance(savings, oldest, known);
         }
 
-        var next = NextDeposit(input.Payments, today);
+        var next = NextDeposit(input.Payments, today, input.Household);
         var stays = input.Stays.LastOrDefault()?.Amount ?? DefaultStays;
         var toCome = ToCome(input, today, next);
         var (comeBack, kept) = ComeBack(input, today);
@@ -121,8 +124,13 @@ public static class Moves
         return (old ? null : counted.Amount, to);
     }
 
-    public static DateOnly NextDeposit(IReadOnlyList<Payment> payments, DateOnly today)
+    public static DateOnly NextDeposit(IReadOnlyList<Payment> payments, DateOnly today, HouseholdMonths? months = null)
     {
+        if (months is { IsCalendar: false })
+        {
+            return NextStart(payments, today, months);
+        }
+
         var deposits = Deposits(payments, today);
         var month = FirstOf(today);
         if (deposits.Count == 0)
@@ -145,6 +153,22 @@ public static class Moves
         return next;
     }
 
+    private static DateOnly NextStart(IReadOnlyList<Payment> payments, DateOnly today, HouseholdMonths months)
+    {
+        var came = payments
+            .Where(payment => payment.Transaction.Date <= today)
+            .SelectMany(payment => payment.Parts)
+            .Where(part => part.DepositPerson is not null)
+            .Max(part => part.DepositMonth);
+        var month = months.Of(today).AddMonths(1);
+        while (came >= month)
+        {
+            month = month.AddMonths(1);
+        }
+
+        return months.StartOf(month);
+    }
+
     private static List<DateOnly> Deposits(IReadOnlyList<Payment> payments, DateOnly today) => payments
         .Where(payment => payment.Transaction.Date <= today
             && payment.Transaction.Date > today.AddMonths(-MonthsLookedAt)
@@ -152,8 +176,8 @@ public static class Moves
         .Select(payment => payment.Transaction.Date)
         .ToList();
 
-    private static bool DepositAwaited(IReadOnlyList<Payment> payments, DateOnly known, DateOnly today) =>
-        Deposits(payments, known).Count > 0 && NextDeposit(payments, known) <= today;
+    private static bool DepositAwaited(IReadOnlyList<Payment> payments, DateOnly known, DateOnly today, HouseholdMonths months) =>
+        Deposits(payments, known).Count > 0 && NextDeposit(payments, known, months) <= today;
 
     private static DateOnly KnownTo(CountedBalance counted, AccountHistory history, DateOnly today)
     {
@@ -181,7 +205,7 @@ public static class Moves
             if (every.Months > 1)
             {
                 var bill = Float.For(line, dates.Count > 0 ? dates[^1] : null,
-                    input.DueMonths.TryGetValue(line.Id, out var month) ? month : null, today);
+                    input.DueMonths.TryGetValue(line.Id, out var month) ? month : null, today, input.Household);
                 if (bill.Next is { } due && due < next)
                 {
                     Add(line, due, bill.Amount);
@@ -208,7 +232,9 @@ public static class Moves
             }
             else if (InPieces(paid[line.Id].Where(part => part.Amount > 0).Select(part => part.Date), today))
             {
-                var since = next.AddMonths(-1);
+                var since = input.Household.IsCalendar
+                    ? next.AddMonths(-1)
+                    : input.Household.StartOf(input.Household.Of(next).AddMonths(-1));
                 var spent = paid[line.Id].Where(part => part.Date >= since).Sum(part => part.Amount);
                 var end = next.AddDays(-1);
                 Add(line, end, (line.On(end)?.Amount ?? 0m) - spent);
@@ -364,7 +390,7 @@ public static class Moves
             {
                 Payments = input.Payments.Where(payment => payment.Transaction.Date <= known).ToList(),
             };
-            if (bills.Count == 0 || DepositAwaited(then.Payments, known, date))
+            if (bills.Count == 0 || DepositAwaited(then.Payments, known, date, input.Household))
             {
                 continue;
             }
@@ -376,7 +402,7 @@ public static class Moves
             }
 
             var took = Math.Min(bills.Sum(item => item.Open), Math.Max(0m, savings + after));
-            var next = NextDeposit(then.Payments, date);
+            var next = NextDeposit(then.Payments, date, input.Household);
             var costs = ToCome(then, date, next).Sum(bill => bill.Amount);
             if (took > 0 && StaysOn(input.Stays, date)
                 .Any(stays => Math.Abs(Tens(joint - after - stays - costs - kept) - took + amount) < 10m))

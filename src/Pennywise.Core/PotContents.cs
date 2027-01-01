@@ -3,7 +3,7 @@ namespace Pennywise.Core;
 public sealed record PotInput(Account Account, CountedBalance? Balance, decimal Buffer, IReadOnlyList<BudgetLine> Lines,
     IReadOnlyList<Payment> Payments, IReadOnlyDictionary<long, int> DueMonths,
     IReadOnlyDictionary<long, ReserveStart> ReserveStarts, int OpenQuestions,
-    int Groups = 0, int Proposals = 0);
+    int Groups = 0, int Proposals = 0, HouseholdMonths? Months = null);
 
 public sealed record ReserveUse(DateOnly Date, decimal Amount);
 
@@ -35,7 +35,8 @@ public abstract record Doubt
 
 public sealed record PotContents(string Name, decimal? Balance, DateOnly? BalanceDate, decimal Bills, decimal ReservesHeld,
     decimal Buffer, decimal? NoPurpose, IReadOnlyList<FloatLine> BillLines, IReadOnlyList<ReserveLine> ReserveLines,
-    IReadOnlyList<Doubt> Doubts, DateOnly Today)
+    IReadOnlyList<Doubt> Doubts, DateOnly Today,
+    HouseholdMonths? Months = null)
 {
     internal const int FreshDays = 14;
 
@@ -45,12 +46,15 @@ public sealed record PotContents(string Name, decimal? Balance, DateOnly? Balanc
 
     public IReadOnlyList<FloatLine> ComingUp => BillLines
         .Where(bill => bill.Next is not null && bill.Basis != FloatBasis.Overdue)
-        .OrderBy(bill => bill.Next!.Value.Year)
-        .ThenBy(bill => bill.Next!.Value.Month)
+        .OrderBy(MonthOf)
         .ThenByDescending(bill => bill.Amount)
         .Take(ComingUpCount)
         .OrderBy(bill => bill.Next)
         .ToList();
+
+    public DateOnly MonthOf(FloatLine bill) => bill.Basis == FloatBasis.DueMonth
+        ? bill.Next!.Value
+        : (Months ?? HouseholdMonths.Calendar).Of(bill.Next!.Value);
 }
 
 public static class Pots
@@ -65,7 +69,7 @@ public static class Pots
         var bills = lines
             .Where(line => line.Kind == LineKind.Bill)
             .Select(line => Bill(line, paid[line.Id].Where(part => part.Amount > 0).Max(part => (DateOnly?)part.Date),
-                input.DueMonths.TryGetValue(line.Id, out var month) ? month : null, today))
+                input.DueMonths.TryGetValue(line.Id, out var month) ? month : null, today, input.Months))
             .OfType<FloatLine>()
             .OrderByDescending(bill => bill.Amount)
             .ThenBy(bill => bill.Name, StringComparer.Ordinal)
@@ -76,7 +80,7 @@ public static class Pots
         foreach (var line in lines.Where(line => line.Kind == LineKind.Reserve))
         {
             var known = input.ReserveStarts.GetValueOrDefault(line.Id);
-            var reserve = Reserve(line, known, paid[line.Id].ToList(), today);
+            var reserve = Reserve(line, known, paid[line.Id].ToList(), today, input.Months);
             reserves.Add(reserve);
             if (known is null)
             {
@@ -92,21 +96,21 @@ public static class Pots
         var held = reserves.Sum(reserve => reserve.Held);
         var balance = input.Balance?.Amount;
         return new PotContents(input.Account.Name, balance, input.Balance?.From.Date, billsTotal, held, input.Buffer,
-            balance - billsTotal - held - input.Buffer, bills, reserves, Doubts(input, bills, startUnknown, today), today);
+            balance - billsTotal - held - input.Buffer, bills, reserves, Doubts(input, bills, startUnknown, today), today, input.Months);
     }
 
-    private static FloatLine? Bill(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today)
+    private static FloatLine? Bill(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today, HouseholdMonths? months)
     {
-        var bill = Float.For(line, lastPaid, dueMonth, today);
+        var bill = Float.For(line, lastPaid, dueMonth, today, months);
         var monthly = (line.On(today) ?? line.Versions.MinBy(version => version.From ?? DateOnly.MinValue))?.Rhythm.Months == 1;
         return bill.MustStay == 0 && (monthly || bill.Amount == 0) ? null : bill with { MustStay = Cents(bill.MustStay) };
     }
 
     private static ReserveLine Reserve(BudgetLine line, ReserveStart? known,
-        IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly today)
+        IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly today, HouseholdMonths? months)
     {
-        var start = Reserves.StartOf(line, known, spent, today);
-        var state = Reserves.On(line, start.Date, start.Amount, spent, today);
+        var start = Reserves.StartOf(line, known, spent, today, months);
+        var state = Reserves.On(line, start.Date, start.Amount, spent, today, months);
         var use = spent
             .Where(payment => payment.Amount > 0 && payment.Date >= start.Date)
             .GroupBy(payment => payment.Date)

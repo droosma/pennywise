@@ -23,7 +23,7 @@ For a bill that does not come every month, Pennywise calculates:
 
     amount × months started since the last payment ÷ months between payments, at most the amount
 
-- A month that has started counts as a whole month. On the day of the payment, the result is 0.
+- A month that has started counts as a whole month. On the day of the payment, the result is 0. When [your month starts on another day than 1](budget.md#the-month-of-the-household), the months are the times your month started since the payment.
 - The last payment is the latest money that went out on this budget line.
 - You can [type the month](budget.md#the-month-of-a-bill) in the budget. A typed month goes before the month of the last payment. Pennywise then counts from one period before the first day of that month.
 - With a typed month, the last payment pays the month of the bill that is nearest to it. The bill is late when the next month has passed without a payment.
@@ -40,7 +40,7 @@ On the page `Own accounts`, open the account where the money for bills waits and
 
 A reserve is money for something that may not happen.
 
-- It gets 1/12 of its yearly amount on the first day of each month, until it holds the yearly amount. Then it is `full`.
+- It gets 1/12 of its yearly amount on the day each [month of the household](budget.md#the-month-of-the-household) starts, until it holds the yearly amount. Then it is `full`.
 - A payment on its line takes money out of it. Then it fills up again. When the payment is more than the reserve held, the page shows the difference.
 - Money that comes back on its line goes into it again, at most up to the yearly amount.
 - A higher yearly amount makes it fill up to the new amount. A lower one moves the rest to `No purpose yet`.
@@ -49,7 +49,7 @@ In the budget, select the line of the reserve and type what is already set aside
 
 ### A full reserve pauses
 
-A full reserve gets nothing, so it leaves the monthly deposit. After you use it, it comes back in the deposit until it is full again. The new deposit counts from the first day of the next month, and the start page says when it changes and why. See [Deposit](budget.md#deposit).
+A full reserve gets nothing, so it leaves the monthly deposit. After you use it, it comes back in the deposit until it is full again. The new deposit counts from the day the next month starts, and the start page says when it changes and why. See [Deposit](budget.md#deposit).
 
 ## Example
 

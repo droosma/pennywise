@@ -6,13 +6,12 @@ public sealed record PersonAccount(string Number, string Person);
 
 public static partial class DepositMatch
 {
-    private const int NextMonthFrom = 16;
     private const decimal NearShare = 0.10m;
     private const decimal AlikeByMonth = 0.10m;
 
     public static (string Person, DateOnly Month)? For(StoredTransaction payment, IReadOnlyList<StoredTransaction> sameParty,
         IReadOnlyList<Account> own, IReadOnlyList<PersonAccount> persons, Func<DateOnly, IReadOnlyList<Share>> shares,
-        Func<DateOnly, IReadOnlyList<OwnCosts>> ownCosts)
+        Func<DateOnly, IReadOnlyList<OwnCosts>> ownCosts, HouseholdMonths? months = null)
     {
         var row = payment.Transaction;
         var number = Account.Normalize(row.CounterAccount);
@@ -21,10 +20,10 @@ public static partial class DepositMatch
             return null;
         }
 
-        var month = MonthOf(row.Date, row.Description);
+        var month = MonthOf(row.Date, row.Description, months);
         var others = sameParty
             .Where(other => other.Id != payment.Id && other.Transaction.Amount > 0 && OnJoint(other.Transaction))
-            .Select(other => (other.Transaction.Amount, Month: MonthOf(other.Transaction.Date, other.Transaction.Description)))
+            .Select(other => (other.Transaction.Amount, Month: MonthOf(other.Transaction.Date, other.Transaction.Description, months)))
             .ToList();
         var share = shares(month).FirstOrDefault(share => share.Owner == from.Person)?.PerMonth ?? 0m;
         var together = row.Amount + others
@@ -65,9 +64,9 @@ public static partial class DepositMatch
         static bool Fits(decimal one, decimal most) => one <= most && most - one <= most * AlikeByMonth;
     }
 
-    public static DateOnly MonthOf(DateOnly date, string description)
+    public static DateOnly MonthOf(DateOnly date, string description, HouseholdMonths? months = null)
     {
-        var usual = new DateOnly(date.Year, date.Month, 1).AddMonths(date.Day >= NextMonthFrom ? 1 : 0);
+        var usual = (months ?? HouseholdMonths.Calendar).OfDeposit(date);
         if (MonthName().Match(description) is not { Success: true } named)
         {
             return usual;
