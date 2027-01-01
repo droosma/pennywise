@@ -20,6 +20,9 @@ public static class AccountShops
             .ThenBy(shop => shop.Latest.Id)
             .ToList();
 
+    public static IReadOnlyList<Payment> Same(Payment one, IReadOnlyList<Payment> open) =>
+        open.Where(payment => Key(payment) == Key(one)).ToList();
+
     public static Rule? RuleFor(Shop shop, RuleTarget target)
     {
         var rule = Rules.Suggest(shop.Latest.Transaction, target) with { MoneyIn = null };

@@ -20,7 +20,8 @@ internal static class Spending
 }
 
 public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, DateOnly? From = null, DateOnly? Until = null, string? Search = null, long? AccountId = null,
-    PaymentKind? Kind = null, string? Owner = null, IReadOnlyList<long>? LineIds = null);
+    PaymentKind? Kind = null, string? Owner = null, IReadOnlyList<long>? LineIds = null,
+    long? ShopOf = null, IReadOnlyList<long>? Ids = null);
 
 public enum PaymentKind { ToDo, OwnAccounts, NotInTheBudget }
 
@@ -56,6 +57,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
             .Where(payment => filter.AccountId is not { } account || payment.AccountId == account)
             .Where(payment => filter.RuleId is not { } rule || payment.Parts.Any(part => part.RuleId == rule))
             .Where(payment => filter.Kind is not { } kind || Is(payment, kind))
+            .Where(payment => filter.Ids is not { } ids || ids.Contains(payment.Id))
             .Select(payment => Listed(payment, filter, known))
             .OfType<ListedPayment>()
             .OrderByDescending(row => row.Payment.Transaction.Date)

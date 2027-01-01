@@ -55,6 +55,10 @@ else
 {
 <input type="hidden" name="rekening" value="@account">
 }
+@if (filter.ShopOf is { } shopOf)
+{
+<input type="hidden" name="winkel" value="@shopOf">
+}
 @if (Model.Toon is { } toon)
 {
 <input type="hidden" name="toon" value="@toon">

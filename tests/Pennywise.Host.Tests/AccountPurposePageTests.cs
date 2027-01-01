@@ -674,6 +674,78 @@ public sealed partial class AccountPurposePageTests : IDisposable
         Assert.Equal(ShopsAnswer.All, Store.Purposes().Single().Shops);
     }
 
+    [Fact]
+    public async Task Two_lines_with_the_same_title_are_named_with_their_group_and_a_unique_title_without_one()
+    {
+        var browser = await Start();
+        var food = Line("Food");
+        var garden = Budget.AddLine(new NewLine("joint", "Garden", "Food", null, LineKind.Bill,
+            new AmountVersion(20m, Rhythm.Monthly, null)), User);
+        var pet = Line("Pet food");
+        TransferTwelveMonths(500m);
+
+        var two = await Answer(browser, ("lines", $"{food}"), ("lines", $"{garden}"), ("confirmed", "true"));
+        var three = await Answer(browser, ("lines", $"{food}"), ("lines", $"{garden}"), ("lines", $"{pet}"), ("confirmed", "true"));
+
+        Assert.Contains("Saved: Food account is for Food (Household) and Food (Garden).", two);
+        Assert.Contains("<span class=\"name\"><bdi>Food (Garden)</bdi></span>", three);
+        Assert.Contains("<span class=\"name\"><bdi>Pet food</bdi></span>", three);
+        Assert.DoesNotContain("Pet food (", three);
+    }
+
+    [Fact]
+    public async Task Open_of_a_shop_shows_its_open_payments_also_those_with_another_title()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        const string counter = "NL00TEST0900000002";
+        Import(
+            Row(Food, 1, 2, -10m, counter, "Made Up Grocer"),
+            Row(Food, 2, 2, -11m, counter, "Made Up Grocer North"),
+            Row(Food, 3, 2, -12m, counter, "Made Up Grocer South"),
+            Row(Food, 4, 2, -13m, "", "Made Up Bakery"));
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var answered = Store.Unplaced().Single(row => row.Transaction.CounterName == "Made Up Grocer North").Id;
+        Store.Place(answered, new Placement.Outside("made up"), new PlacedBy.Person(User));
+
+        var looked = await Read(browser, $"{Page}?look={_food}");
+        var link = Regex.Matches(looked, "<a class=\"open1\" href=\"([^\"]+)\" aria-label=\"Open the payments of Made Up Grocer[^\"]*\"")
+            .Single().Groups[1].Value;
+        var opened = await Read(browser, link);
+
+        Assert.Contains("You only see the open payments of one shop.", opened);
+        Assert.Contains("2 payments", opened);
+        Assert.Contains("Made Up Grocer South", opened);
+        Assert.DoesNotContain("Made Up Grocer North", opened);
+        Assert.DoesNotContain("Made Up Bakery", opened);
+        Assert.Contains("name=\"winkel\"", opened);
+
+        foreach (var payment in Store.Unplaced().Where(row => row.Transaction.CounterAccount == counter).ToList())
+            Store.Place(payment.Id, new Placement.Outside("made up"), new PlacedBy.Person(User));
+
+        Assert.Contains("The payments of this shop are all answered.", await Read(browser, link));
+        Assert.Contains("This shop does not exist.", await Read(browser, "/transacties?winkel=999999"));
+    }
+
+    [Fact]
+    public async Task The_message_counts_the_shops_that_got_a_rule_when_not_all_of_them_did()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        var household = Line("Household goods");
+        ImportShops(2, 1);
+        Import(new BankTransaction(Food, $"R{++_references}", new DateOnly(2026, 3, 3), -9m, "", "", "Overboeking", "", null, null));
+        await Answer(browser, ("lines", $"{line}"), ("confirmed", "true"));
+        var shops = Store.Unplaced().GroupBy(row => row.Transaction.CounterName).Select(shop => shop.First().Id).ToList();
+
+        var saved = await Shop(browser, shops[0], $"line:{household}", ("payment", $"{shops[1]}"));
+        Import(Row(Food, 12, 28, -10m, "", "Made Up Shop aa"));
+        var rules = await Read(browser, "/transacties/regels");
+
+        Assert.Contains("A rule does the same for later payments of 1 of these 2 shops.", saved);
+        Assert.Matches("<span class=\"n\">[0-9]+ payments?</span></summary>", rules);
+    }
+
     private void MoveBack(long line)
     {
         Import(
