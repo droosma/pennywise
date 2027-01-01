@@ -320,9 +320,10 @@ public sealed class QuestionsModel(
             return null;
         }
 
+        var household = Household;
         var placements = question.Payments
             .Select(payment => (payment.Id, (Placement)new Placement.Deposit(person,
-                DepositMatch.MonthOf(payment.Transaction.Date, payment.Transaction.Description, Household))))
+                DepositMatch.MonthOf(payment.Transaction.Date, payment.Transaction.Description, household))))
             .ToList();
         var amounts = question.Payments.Select(payment => payment.Transaction.Amount).ToList();
         var rule = answer.Always && question.Conditions is { } conditions

@@ -331,6 +331,31 @@ public sealed class MovePageTests : IDisposable
         Assert.Contains("<h2 class=\"dt\">December 2026, from 20 November</h2>", timeline);
     }
 
+    [Fact]
+    public async Task With_a_day_before_16_the_deposit_page_passes_the_month_to_the_budget()
+    {
+        var browser = await SignedIn();
+        await SetMonthStart(browser, "15");
+
+        var deposit = await Get(browser, "/budget/inleg");
+        var budget = await Get(browser, "/budget?van=joint&datum=2027-01-01&maand=2027-01-01");
+
+        Assert.Contains("href=\"/budget?van=joint&datum=2026-12-31\"", deposit);
+        Assert.Contains("href=\"/budget?van=joint&datum=2027-01-01&maand=2027-01-01\"", deposit);
+        Assert.Contains("datum=2027-01-01&maand=2027-01-01", budget);
+    }
+
+    [Fact]
+    public async Task A_month_that_is_not_a_month_is_named_and_the_budget_still_shows()
+    {
+        var browser = await SignedIn();
+
+        var budget = await Get(browser, "/budget?maand=soon");
+
+        Assert.Contains("That month is not right: “soon”. You see the month of the date.", WebUtility.HtmlDecode(budget));
+        Assert.Contains("Power", budget);
+    }
+
     private static async Task<string> SetMonthStart(HttpClient browser, string day)
     {
         var response = await TemporaryHost.Submit(browser, "/budget/inleg", "/budget/inleg", ("day", day));

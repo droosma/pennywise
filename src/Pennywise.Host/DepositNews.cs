@@ -12,6 +12,8 @@ public sealed record DepositNews(
     DateOnly Month, DateOnly Before, DateOnly Starts, IReadOnlyList<DepositRow> Rows, IReadOnlyList<DepositReason> Reasons,
     decimal Together, int RoundedParts)
 {
+    public HouseholdMonths Household { get; init; } = HouseholdMonths.Calendar;
+
     public bool Up => Rows.Any(row => row.Difference > 0);
 
     public bool Down => Rows.Any(row => row.Difference < 0);
@@ -38,7 +40,7 @@ public sealed record DepositNews(
     {
         var address = LineModel.BudgetAddress(budget.Owner, reason.Parts!.Group, $"regel-{budget.LineId}");
         return reason.Change == DepositChange.New
-            ? address.Replace("#", $"&datum={BudgetForms.Input(Month)}#")
+            ? address.Replace("#", $"&{BudgetForms.On(Month, Month, Household)}#")
             : address;
     }
 
@@ -73,6 +75,9 @@ public sealed record DepositNews(
         var totals = 2;
         var parts = totals + now.Own.Concat(next.Own).Sum(costs => costs.Lines.Count)
             + next.Reasons.Sum(reason => reason.LineIds.Count);
-        return new DepositNews(next.Month, now.Month, outlook.NextStart, rows, next.Reasons, next.ToDeposit - now.ToDeposit, parts);
+        return new DepositNews(next.Month, now.Month, outlook.NextStart, rows, next.Reasons, next.ToDeposit - now.ToDeposit, parts)
+        {
+            Household = outlook.Months ?? HouseholdMonths.Calendar,
+        };
     }
 }

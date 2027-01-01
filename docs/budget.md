@@ -121,7 +121,15 @@ The last choice goes before this table. Lines that changed together are ticked, 
 
 ## Deposit
 
-`Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too.
+`Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too. The same change in two parts of a line, or for two persons, is one reason with the sum. A reason for the parts of one budget names the parts, or their number from three, and its name opens that budget at the line. A reason for two or more persons names the persons and not the parts. The name of each person opens the line of that person.
+
+For a person with a line that is [paid through the joint account](#paid-through-the-joint-account), the page shows the `Share` and `Your own costs in joint bills` with the lines. When deposits of a month are placed and the amount of such a line is missing, the page names the line.
+
+Under `Deposits of <year>`, the page shows for each month and person what it should be, what came in and the difference. Select an amount that came in to see its payments. A difference of less than € 1 is not named. When nothing came in after the day the month starts, the page says `not received yet`. When a deposit waits for your answer on `Do these belong together?`, the page says `waiting for your answer`. The months start with the first month for which a deposit is placed.
+
+When the share of next month differs by more than € 1 from what a person deposited last, the page says from which month the standing order must change. The sentence goes away when the new amount comes in, also when the deposit still waits for your answer. While only a part of this month or next month is in, and the month before was right, Pennywise looks at the month before. When the share of a person drops to 0, the sentence says to stop the standing order. It goes away when a deposit of another person comes in for a later month than the one in which yours must stop. The start page shows this sentence, and a deposit of this month that is late.
+
+A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. When the yearly amount changed after the first day of the month and the reserve does not hold the new amount, the page shows `does not count this month`. What a reserve needs is decided on the last day before the month starts. So a reserve that fills, or that you use, changes the deposit from the day the next month starts. An amount that you type at `Set aside now` in the row of the reserve counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
 
 ### The month of the household
 
@@ -135,15 +143,7 @@ With another day than 1:
 - `not received yet`, the standing orders, `Can go to`, `May come back`, what is set aside for bills and reserves, `Coming up`, the next 12 months and the headings on `Transactions` and the timeline follow these months.
 - The date from which an amount or an income counts, `Accounts` with its 1 January, the history, scenarios and the month of a yearly bill follow the calendar.
 
-A change of the day changes no payment, rule or answer. A deposit that is already placed keeps its month. The change is in the list of changes on `What changed in the budget`. The same change in two parts of a line, or for two persons, is one reason with the sum. A reason for the parts of one budget names the parts, or their number from three, and its name opens that budget at the line. A reason for two or more persons names the persons and not the parts. The name of each person opens the line of that person.
-
-For a person with a line that is [paid through the joint account](#paid-through-the-joint-account), the page shows the `Share` and `Your own costs in joint bills` with the lines. When deposits of a month are placed and the amount of such a line is missing, the page names the line.
-
-Under `Deposits of <year>`, the page shows for each month and person what it should be, what came in and the difference. Select an amount that came in to see its payments. A difference of less than € 1 is not named. When nothing came in after the day the month starts, the page says `not received yet`. When a deposit waits for your answer on `Do these belong together?`, the page says `waiting for your answer`. The months start with the first month for which a deposit is placed.
-
-When the share of next month differs by more than € 1 from what a person deposited last, the page says from which month the standing order must change. The sentence goes away when the new amount comes in, also when the deposit still waits for your answer. While only a part of this month or next month is in, and the month before was right, Pennywise looks at the month before. When the share of a person drops to 0, the sentence says to stop the standing order. It goes away when a deposit of another person comes in for a later month than the one in which yours must stop. The start page shows this sentence, and a deposit of this month that is late.
-
-A [reserve](pot.md) counts for what is added to it in the month: 1/12 of its yearly amount, or less when that is enough to fill it. A full reserve does not count. The budget page shows it as `full, does not count`, with 0 per month and per year. When the yearly amount changed after the first day of the month and the reserve does not hold the new amount, the page shows `does not count this month`. What a reserve needs is decided on the last day before the month starts. So a reserve that fills, or that you use, changes the deposit from the day the next month starts. An amount that you type at `Set aside now` in the row of the reserve counts the same way. Until then, the deposit uses the amount that you typed before, or none. Pennywise keeps the earlier amounts.
+A change of the day changes no payment, rule or answer. A deposit that is already placed keeps its month. The change is in the list of changes on `What changed in the budget`.
 
 ## The month of a bill
 

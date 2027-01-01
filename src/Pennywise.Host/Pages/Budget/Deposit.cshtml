@@ -104,8 +104,8 @@ if (own.Any(costs => costs is not null))
 {
 <div class="r">
 <span class="name">Joint costs</span>
-<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Outlook.Date)">@Dutch.Amount(now.Total)</a>
-<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(next.Month)">@Dutch.Amount(next.Total)</a>
+<a class="n" href="/budget?van=joint&amp;@BudgetForms.On(Model.Outlook.Date, now.Month, Model.Months)">@Dutch.Amount(now.Total)</a>
+<a class="n" href="/budget?van=joint&amp;@BudgetForms.On(next.Month, next.Month, Model.Months)">@Dutch.Amount(next.Total)</a>
 </div>
 <div class="r">
 <span class="name">Own costs in joint bills</span>
@@ -122,8 +122,8 @@ else
 {
 <div class="r sum">
 <span class="name">Total</span>
-<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(Model.Outlook.Date)">@Dutch.Amount(now.Total)</a>
-<a class="n" href="/budget?van=joint&amp;datum=@BudgetForms.Input(next.Month)">@Dutch.Amount(next.Total)</a>
+<a class="n" href="/budget?van=joint&amp;@BudgetForms.On(Model.Outlook.Date, now.Month, Model.Months)">@Dutch.Amount(now.Total)</a>
+<a class="n" href="/budget?van=joint&amp;@BudgetForms.On(next.Month, next.Month, Model.Months)">@Dutch.Amount(next.Total)</a>
 </div>
 }
 </div>
@@ -147,7 +147,7 @@ else
 <div class="r cap"><span class="name">Person</span><span class="n">Should be</span><span class="n">Came in</span><span class="n">Difference</span></div>
 @foreach (var month in Model.Cells.GroupBy(cell => cell.Month))
 {
-<h3><a href="/budget?van=joint&amp;datum=@BudgetForms.Input(month.Key)">@Dutch.MonthYear(month.Key)</a></h3>
+<h3><a href="/budget?van=joint&amp;@BudgetForms.On(month.Key, month.Key, Model.Months)">@Dutch.MonthYear(month.Key)</a></h3>
 @foreach (var cell in month)
 {
 @if (cell.Paid.Count > 0)

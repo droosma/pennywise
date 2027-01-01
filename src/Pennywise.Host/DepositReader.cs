@@ -53,7 +53,6 @@ public sealed class DepositReader(
         var lines = budget.Lines();
         var incomes = budget.Incomes();
         var book = reserves.Read();
-        var household = book.Months;
         var known = new Dictionary<DateOnly, DepositMonth>();
         return month =>
         {
