@@ -178,7 +178,7 @@ public static partial class IngCsv
             ? amount
             : null;
 
-    private static string WithoutPlace(string name)
+    internal static string WithoutPlace(string name)
     {
         var apart = Columns().Split(name);
         if (apart.Length > 1)

@@ -74,7 +74,7 @@ var note = string.Join(", ", BalanceWords.Row(year, before, overview.End));
 {<small class="said">@note</small>}@if (year.HasYear)
 {<span class="n was">@Dutch.Balance(year.Start!.Amount)</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span>}
 else
-{<span class="was">payments not known</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="diff">@if (BankFile.Reads(account.Number) || year.Coverage.Stated is not null)
+{<span class="was">payments not known</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="diff">@if (BankFile.Reads(account.Number) || account.Kind == AccountKind.CreditCard || year.Coverage.Stated is not null)
 {<a href="/transacties/inlezen">Import</a>}</span>}</summary>
 <div class="txmore">
 <p>@BalanceWords.Counted(now)</p>

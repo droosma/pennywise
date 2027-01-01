@@ -47,7 +47,8 @@ public sealed class OpenQuestions(
     {
         var quiet = WithoutModel();
         return proposed.Askable(Core.Questions.Group(Payments()))
-            .Where(question => !question.Payments.Any(payment => quiet.Contains(payment.AccountId)))
+            .Where(question => !question.Payments.Any(payment => quiet.Contains(payment.AccountId))
+                && !IngCardCsv.IsRepayment(question.Latest.Transaction))
             .ToList();
     }
 

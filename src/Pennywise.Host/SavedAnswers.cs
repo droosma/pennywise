@@ -14,6 +14,8 @@ public sealed record SavedAnswer(
 
     public string? Earlier { get; init; }
 
+    public IReadOnlyList<ChangedParts> Paired { get; init; } = [];
+
     public Payment Latest => AsSaved.Single(payment => payment.Id == Answered[0]);
 }
 

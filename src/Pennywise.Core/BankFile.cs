@@ -7,6 +7,8 @@ public sealed record BankStatement(IReadOnlyList<BankTransaction> Transactions, 
     public IReadOnlyList<StatementBalance> Balances { get; init; } = [];
 
     public string Bank { get; init; } = "Knab";
+
+    public IReadOnlyList<string>? CardNumbers { get; init; }
 }
 
 public static class BankFile
@@ -17,6 +19,8 @@ public static class BankFile
     public static BankStatement Read(TextReader reader)
     {
         var text = reader.ReadToEnd().TrimStart('\uFEFF');
+        if (IngCardCsv.Looks(First(text, ';')) || IngCardCsv.Looks(First(text, ',')))
+            return IngCardCsv.Read(new StringReader(text));
         if (IngCsv.Looks(First(text, ';')) || IngCsv.Looks(First(text, ',')))
             return IngCsv.Read(new StringReader(text)) with { Bank = "ING" };
 

@@ -17,6 +17,10 @@
     var deposits = deposit?.Fits.Take(AnswerPageModel.MostFits).ToList() ?? [];
     var chooser = splitting ? null : host.Chooser(card);
     var multi = chooser is { Multi: true };
+    var repayment = !splitting && IngCardCsv.IsRepayment(latest);
+    var paidFrom = repayment
+        ? host.Others(question).Where(account => account.Kind != AccountKind.CreditCard).ToList()
+        : [];
     var best = fits.Count > 0 || deposits.Count > 0;
     const string ThroughJointHeading = "Personal, paid through joint";
 }
@@ -83,17 +87,34 @@ else
 <input type="hidden" class="current" name="Current" value="@lineId">
 }
 }
-@if (latest.Amount > 0 && choices.Any(choice => choice.LineIds.Any(host.IsCost)))
+@if (!repayment && latest.Amount > 0 && choices.Any(choice => choice.LineIds.Any(host.IsCost)))
 {
 <h2>Which cost does this pay back?</h2>
 }
+@if (repayment)
+{
+<h2>Is this a repayment of the card?</h2>
+@if (paidFrom.Count == 0)
+{
+<p>Import the statement of the account that paid it. Pennywise then sees the repayment by itself.</p>
+}
+else
+{
+<div class="best">
+@foreach (var account in paidFrom)
+{
+<button class="pick1 fit" name="Pick" value="@(Answer.RepaidFrom + account.Id)" data-name="Repayment from @account.Name"><span>Yes, from <bdi>@account.Name</bdi></span></button>
+}
+</div>
+}
+}
 <div class="fitshead">
-<h2>@(best ? "Fits best" : "Choose a budget line")</h2>
+<h2>@(repayment ? "No, it is something else" : best ? "Fits best" : "Choose a budget line")</h2>
 @if (question.Conditions is not null)
 {
 <label class="next"><input type="checkbox" name="Always" value="true" checked="@answer.Always"> Do this by itself next time</label>
 }
-else
+else if (!repayment)
 {
 <p class="muted">@host.NoRule</p>
 }

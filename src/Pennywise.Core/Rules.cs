@@ -84,10 +84,9 @@ public static partial class Rules
         }
 
         var self = own.FirstOrDefault(account => Same(AccountNumber(account.Number), paidFrom));
-        var best = rules
-            .Where(rule => Fits(rule, transaction) && Possible(rule.Target, self, transaction))
-            .GroupBy(Fields)
-            .MaxBy(group => group.Key);
+        var best = Best(transaction);
+        if (best is null && IngCardCsv.Kind(transaction) == CardRow.Refund)
+            best = Best(transaction with { Amount = -transaction.Amount });
         if (best is null)
         {
             return null;
@@ -95,6 +94,11 @@ public static partial class Rules
 
         var targets = best.Select(rule => rule.Target).Distinct().ToList();
         return targets.Count == 1 ? (targets[0], best.Min(rule => rule.Id)) : null;
+
+        IGrouping<int, Rule>? Best(BankTransaction asked) => rules
+            .Where(rule => Fits(rule, asked) && Possible(rule.Target, self, asked))
+            .GroupBy(Fields)
+            .MaxBy(group => group.Key);
     }
 
     private static bool MayBeDeposit(BankTransaction transaction, Account? self, Account other) =>

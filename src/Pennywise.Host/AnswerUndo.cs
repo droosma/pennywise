@@ -25,7 +25,7 @@ public sealed class AnswerUndo(TransactionStore store, RuleStore rules, SavedAns
     public (bool Done, string Text) Undo(string key, SavedAnswer saved)
     {
         var ruled = saved.Rule is { } made && rules.All().Any(rule => rule.Id == made.Id);
-        if (store.Undo(saved.AsSaved, saved.Rule) is not { } undoneCount)
+        if (store.Undo(saved.AsSaved, saved.Rule, saved.Paired) is not { } undoneCount)
             return (false, "Not undone: somebody changed a payment of this answer after it. Nothing is changed.");
 
         answers.Remove(key);
@@ -37,6 +37,8 @@ public sealed class AnswerUndo(TransactionStore store, RuleStore rules, SavedAns
                 ? "Undone: 1 payment is a question again."
                 : $"Undone: {undoneCount} payments are questions again.",
         };
+        if (saved.Paired.Count > 0)
+            text.Add("What changed with it is placed as before.");
         if (ruled)
             text.Add(saved.Rule!.Replaced.Count > 0 ? "The earlier rule is back." : "The rule of this answer is gone.");
 

@@ -27,6 +27,7 @@ public sealed class AccountPurposesTests
         Assert.Empty(AccountPurposes.ToAsk(payments, [Joint, Food], [], Food.Id));
         Assert.False(AccountPurposes.CanHaveOne(Bills, null));
         Assert.False(AccountPurposes.CanHaveOne(Joint, null));
+        Assert.False(AccountPurposes.CanHaveOne(Food with { Kind = AccountKind.CreditCard }, null));
     }
 
     [Fact]

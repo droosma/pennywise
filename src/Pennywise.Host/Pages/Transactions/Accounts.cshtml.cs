@@ -128,7 +128,8 @@ public sealed partial class AccountsModel(
 
     public IActionResult OnPostBills(long? bills, bool confirmed)
     {
-        if (store.Accounts().FirstOrDefault(account => account.Id == bills) is not { } account)
+        if (store.Accounts().FirstOrDefault(account => account.Id == bills && account.Kind != AccountKind.CreditCard)
+            is not { } account)
             return Refuse("Choose an account from the list. Nothing is saved.", null);
 
         var before = AccountForm.Bills(store, balances);

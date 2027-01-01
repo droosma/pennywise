@@ -9,7 +9,7 @@ public static class AccountPurposes
     private const int MonthsToAsk = 3;
 
     public static bool CanHaveOne(Account account, long? billsAccount) =>
-        account.Kind is not (AccountKind.Joint or AccountKind.Bills) && account.Id != billsAccount;
+        account.Kind is not (AccountKind.Joint or AccountKind.Bills or AccountKind.CreditCard) && account.Id != billsAccount;
 
     public static IReadOnlyList<AccountPurpose> Active(
         IReadOnlyList<AccountPurpose> purposes, IReadOnlyList<Account> accounts, long? billsAccount) =>

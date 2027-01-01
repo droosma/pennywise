@@ -1,12 +1,12 @@
 # Import and rules
 
-This page is about the files of Knab and ING, what happens to each payment in it, what to do after an import, rules, splits and corrections.
+This page is about the files of Knab, ING and an ING credit card, what happens to each payment in it, what to do after an import, rules, splits and corrections.
 
 You find these pages through the menu items `Transactions` (`/transacties`) and `Questions` (`/transacties/vragen`). The number after `Questions` is the number of open questions. A payment that is in [What belongs together](#deposits) or in the proposals of a model is not a question, so it is not in this number. `Overview` names these places too.
 
 ## Banks
 
-Pennywise reads the CSV export of a Knab payment account and of an ING payment account. It does not connect to a bank. You download the file and give it to Pennywise. It recognises the bank by the first line of the file, not by the name of the file. You can drop files of Knab and of ING together.
+Pennywise reads the CSV export of a Knab payment account, of an ING payment account and of an ING credit card. It does not connect to a bank. You download the file and give it to Pennywise. It recognises the bank by the first line of the file, not by the name of the file. You can drop files of Knab and of ING together.
 
 ## Get the file at Knab
 
@@ -23,6 +23,22 @@ In Mijn ING, open the payment account, select the period, and download the payme
 - **Balance.** The resulting balance of the newest day becomes a balance of the account, shown as `from the statement`, so you do not type it. A file that you download during a day holds only a part of that day. A later file with the whole day and the column `Resulting balance` saves the new balance of that day. A file without that column adds the other payments, but the earlier balance of that day stays. Remove that balance and type the correct one. Pennywise checks that each row follows from the row before it. When one does not, it names the line and saves nothing of the file. Download the file without a search or a filter.
 - **Savings at ING.** A move to or from a savings account has its number only in the text, such as `To Oranje spaarrekening A00000000`. That number is the other account, so you can mark the savings account as your own.
 - **Card payments.** The title is the name of the shop, without the place. When the file does not show where the place starts, a part of a long place name can stay.
+
+## Get the file of an ING credit card
+
+Download the payments of the card as CSV at ING. The first line of the file is `Date;Name / Description;Transaction type;Debit/credit;Amount (EUR);Notifications;Card number`, or the same names in Dutch. Pennywise does not read cards of other banks.
+
+- **Notation.** The date is `2026-12-30` and the amount has a point before the cents: `1,234.56`. This differs from the export of an ING account. When one amount has another notation, Pennywise names the row and saves nothing of the file.
+- **Which card.** The file has no account number and no balance. The first time, Pennywise asks `Which card is this?`: a new account of the kind `Credit card`, or one that you have. It keeps the masked card number, such as `1234 **** **** 5678`, and does not ask again. A file with two cards of one account is one account. A file with only repayments has no card number, so Pennywise asks each time.
+- **Number of the card account.** When the name of the file holds a number of twelve digits, Pennywise offers it as the number of the account. Check it. Without a number, the account gets the card number with `X` for the hidden digits.
+- **Purchases** are questions like all other payments. The lines of the person of the card come first. A purchase in another currency has the amount in euro, and the original is in `What the bank says`.
+- **Refunds.** A credit with a card number is money that a shop gives back. A rule of the shop puts it on the line of the shop. Without a rule it is a question, with that line first.
+- **Repayments** never count on a budget line. A credit on the card without a card number, and the same amount that leaves an own account at most 4 days before or after it, are one transfer between own accounts. This works in either order of the two files. A direct debit of another company is not taken for it (`Incasso ING creditcard` is not of another company), and a payment without the number of the card that a rule fits stays with that rule. Pennywise then asks about the repayment.
+- **The account side.** A payment of an own account that has the number of the card account as the other account or in its text, or `Incasso ING creditcard` when you have one card, is a transfer by itself, also before you import the file of the card. When a rule put such a payment on a budget line before, the import of the card makes it a transfer and says so. When an answer put it there, the same happens as soon as the file of the card has the repayment. Before that, the import of the card warns that the purchases may count twice, and links to the payment. When you put it on a budget line again after the repayment, it stays there.
+- **A repayment without a partner** is a question: `Is this a repayment of the card?`. Select the account that paid it, or give another answer. The same amount that left that account at most 4 days before or after then becomes a transfer too, also when a rule or an answer put it on a budget line. The page says so. `Undo` of the answer places that payment as before.
+- **One partner.** A repayment has one payment of an own account with it. A payment that names the card goes before one that does not, also when it comes in a later file. When the repayment gets another partner or another answer, the earlier payment is released, unless it names the card: a rule places it again, or it is a question. The page says so, and `Undo` of the answer makes it a transfer again.
+- **Balance.** Type the balance of the card at the account. What you owe is below zero.
+- **The same payment.** Pennywise knows a row by its date, amount, text, card number and kind, and by its place among equal rows of that day. Two files that overlap store each payment once.
 
 ## Import files
 
@@ -46,7 +62,8 @@ Pennywise stores all of a file or nothing of it. It stores nothing of a file whe
 
 - the file is larger than 10 MB;
 - a column of the export is missing;
-- the file is not an export of Knab or of ING;
+- the file is not an export of Knab, of ING or of an ING credit card;
+- an amount in the file of a card has another notation than `1,234.56`;
 - a resulting balance in a file of ING does not follow from the row before it;
 - a row cannot be read, for example because of a wrong date or amount, or a currency other than EUR. The page names each such row;
 - the file has no payments.
@@ -63,6 +80,7 @@ When a file is of an account that Pennywise does not know, it stores nothing of 
 | `Savings for bills` | The money for bills that do not come every month waits here. The joint account pays them |
 | `Savings account` | Savings |
 | `Personal account` | The account of one person |
+| `Credit card` | A credit card. It can belong to a person |
 
 ## After an import
 

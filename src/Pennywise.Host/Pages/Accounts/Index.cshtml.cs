@@ -98,6 +98,8 @@ public sealed class IndexModel(
 
     private static string Role(Account account, long? bills, AccountPurpose? purpose, IReadOnlyList<BudgetLine> lines) =>
         account.Kind == AccountKind.Joint ? "pays the bills"
+        : account.Kind == AccountKind.CreditCard
+            ? account.Owner == AccountForm.Joint ? "credit card" : $"credit card of {account.Owner}"
         : account.Id == bills ? "the money for yearly bills waits here"
         : purpose is { LineIds.Count: > 0 } ? $"for {AccountWords.Lines(purpose.LineIds, lines)}"
         : account.Kind == AccountKind.Personal ? account.Owner

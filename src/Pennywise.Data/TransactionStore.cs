@@ -100,9 +100,31 @@ public sealed partial class TransactionStore(Database database)
         Execute(connection, transaction, "DELETE FROM timeline_hidden WHERE account_id = $id", ("$id", id));
         Execute(connection, transaction,
             "UPDATE pot_setting SET bills_account_id = NULL WHERE bills_account_id = $id", ("$id", id));
+        Execute(connection, transaction, "DELETE FROM card_number WHERE account_id = $id", ("$id", id));
         Execute(connection, transaction, "DELETE FROM account WHERE id = $id", ("$id", id));
         NotOwn(connection, transaction, account.Number, userId);
         return true;
+    });
+
+    public IReadOnlyDictionary<string, long> CardNumbers()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT number, account_id FROM card_number");
+        using var reader = command.ExecuteReader();
+        var numbers = new Dictionary<string, long>();
+        while (reader.Read())
+            numbers.Add(reader.GetString(0), reader.GetInt64(1));
+
+        return numbers;
+    }
+
+    public void KeepCardNumbers(long accountId, IReadOnlyList<string> numbers) => Write((connection, transaction) =>
+    {
+        foreach (var number in numbers)
+            Execute(connection, transaction, "INSERT OR IGNORE INTO card_number(number, account_id) VALUES ($number, $id)",
+                ("$number", number), ("$id", accountId));
+
+        return accountId;
     });
 
     public IReadOnlyList<PersonAccount> PersonAccounts()
@@ -258,6 +280,12 @@ public sealed partial class TransactionStore(Database database)
     public void Place(long transactionId, Placement placement, PlacedBy by) => Write((connection, transaction) =>
     {
         Place(connection, transaction, transactionId, placement, by);
+        return transactionId;
+    });
+
+    public void Release(long transactionId) => Write((connection, transaction) =>
+    {
+        Unplace(connection, transaction, transactionId);
         return transactionId;
     });
 
@@ -421,13 +449,16 @@ public sealed partial class TransactionStore(Database database)
         return command.ExecuteScalar() as string;
     }
 
-    public int? Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule) =>
-        UndoAll(asSaved, rule is null ? [] : [rule]);
+    public int? Undo(IReadOnlyList<Payment> asSaved, MadeRule? rule, IReadOnlyList<ChangedParts>? paired = null) =>
+        UndoAll(asSaved, rule is null ? [] : [rule], paired);
 
-    public int? UndoAll(IReadOnlyList<Payment> asSaved, IReadOnlyList<MadeRule> rules) => Write<int?>((connection, transaction) =>
+    public int? UndoAll(IReadOnlyList<Payment> asSaved, IReadOnlyList<MadeRule> rules,
+        IReadOnlyList<ChangedParts>? paired = null) => Write<int?>((connection, transaction) =>
     {
-        if (!Unchanged(connection, transaction, asSaved))
+        if (!Unchanged(connection, transaction, asSaved) || !Unchanged(connection, transaction, paired ?? []))
             return null;
+
+        Restore(connection, transaction, paired ?? []);
 
         foreach (var payment in asSaved)
         {
@@ -438,6 +469,21 @@ public sealed partial class TransactionStore(Database database)
 
         return asSaved.Count + rules.Reverse().Sum(rule => TakeBack(connection, transaction, rule));
     });
+
+    private static bool Unchanged(SqliteConnection connection, SqliteTransaction transaction,
+        IReadOnlyList<ChangedParts> changed) =>
+        changed.All(one => Parts(connection, transaction, one.Id)[one.Id].SequenceEqual(one.After));
+
+    private static void Restore(SqliteConnection connection, SqliteTransaction transaction,
+        IReadOnlyList<ChangedParts> changed)
+    {
+        foreach (var one in changed)
+        {
+            Unplace(connection, transaction, one.Id);
+            foreach (var part in one.Before)
+                Keep(connection, transaction, one.Id, part);
+        }
+    }
 
     public bool PlaceAgain(IReadOnlyList<Payment> asSaved,
         IReadOnlyList<(long TransactionId, Placement Placement)> answers, string userId) => Write((connection, transaction) =>
@@ -719,9 +765,10 @@ public sealed partial class TransactionStore(Database database)
             return new Correction(rule is null ? null : Replace(connection, transaction, rule, userId), reversible, placedBy);
         });
 
-    public PutBackResult PutBack(Payment asSaved, Payment before, Correction correction) => Write((connection, transaction) =>
+    public PutBackResult PutBack(Payment asSaved, Payment before, Correction correction,
+        IReadOnlyList<ChangedParts> paired) => Write((connection, transaction) =>
     {
-        if (!Unchanged(connection, transaction, [asSaved]))
+        if (!Unchanged(connection, transaction, [asSaved]) || !Unchanged(connection, transaction, paired))
             return PutBackResult.Changed;
 
         transaction.Save("undo");
@@ -748,6 +795,7 @@ public sealed partial class TransactionStore(Database database)
                 ("$person", part.DepositPerson), ("$month", part.DepositMonth is { } month ? Text(month) : null),
                 ("$open", part.Unknown ? "unknown" : null));
 
+        Restore(connection, transaction, paired);
         return PutBackResult.Done;
     });
 

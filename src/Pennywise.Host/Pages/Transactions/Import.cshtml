@@ -76,7 +76,7 @@ else
 }
 </ul>
 </section>
-    if (Model.Unknown.Count == 0 && Model.Saved)
+    if (Model.Unknown.Count + Model.UnknownCards.Count == 0 && Model.Saved)
     {
 <partial name="_NextSteps" model="Model.Next" />
     }
@@ -103,6 +103,36 @@ else
                 $"{gap.Account.Name} has no payment between {Dutch.Date(gap.Without.First)} and {Dutch.Date(gap.Without.Last)}.",
                 "Download that period at your bank and import it too.",
             ],
+            Tone: "trouble")));
+    }
+    if (Model.Repaid > 0)
+    {
+        messages.Add(Shown.Of(new PageMessage(Model.Repaid == 1
+            ? "1 payment of before is now a repayment of the card. It is a transfer, on no budget line."
+            : $"{Model.Repaid} payments of before are now repayments of the card. They are transfers, on no budget line.",
+            Status: true)));
+    }
+    if (Model.Released > 0)
+    {
+        messages.Add(Shown.Of(new PageMessage(Model.Released == 1
+            ? "1 payment of before is no longer a repayment of the card. Another payment fits better."
+            : $"{Model.Released} payments of before are no longer repayments of the card. Other payments fit better.",
+            Status: true)));
+    }
+    if (Model.CountedTwice.Count > 0)
+    {
+        messages.Add(Shown.Of(new PageMessage("What was bought with the card may count twice",
+            [
+                Model.CountedTwice.Count == 1
+                    ? "1 payment that names the card is still on a budget line."
+                    : $"{Model.CountedTwice.Count} payments that name the card are still on a budget line.",
+                "For a repayment, open it and choose Not in the budget, Between our own accounts and the card.",
+            ],
+            new NoticeRows(Model.CountedTwice
+                .Select(payment => new NoticeRow(
+                    $"{Dutch.Date(payment.Transaction.Date)}, {Dutch.Euro(payment.Transaction.Amount)}", [],
+                    Url: $"/transacties/anders/{payment.Id}"))
+                .ToList()),
             Tone: "trouble")));
     }
     var others = 1 + (Model.Message is null ? 0 : 1);
@@ -187,10 +217,13 @@ else
         }
     }
 }
+@{
+    var asked = Model.Unknown.Count + Model.UnknownCards.Count;
+}
 <section class="card">
-<h2>@(Model.Unknown.Count switch { 0 => "Choose files of Knab or ING", 1 => "Is this your account?", _ => "Are these your accounts?" })</h2>
+<h2>@(asked switch { 0 => "Choose files of Knab or ING", 1 => "Is this your account?", _ => "Are these your accounts?" })</h2>
 <form id="import" method="post" enctype="multipart/form-data" data-waiting="@(Model.Held.Count > 0 ? string.Join(',', Model.Held) : null)">
-@if (Model.Unknown.Count > 0)
+@if (asked > 0)
 {
     foreach (var number in Model.Left)
     {
@@ -202,6 +235,7 @@ else
     }
 <button hidden></button>
 }
+<partial name="_CardQuestion" model="Model" />
 @for (var index = 0; index < Model.Unknown.Count; index++)
 {
     var account = Model.Unknown[index];
@@ -240,15 +274,15 @@ else
 {
 <p>A personal account needs that person in the budget first. Add an <a href="/budget/inkomen">income</a> for that person.</p>
 }
-@if (Model.Unknown.Count > 0)
+@if (asked > 0)
 {
 <p data-again>Choose the file again, then press Add and import.</p>
 }
-<div data-again="@(Model.Unknown.Count > 0 ? "true" : null)">
-<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab or ING, at most 20 files of 10 MB each", true)' />
+<div data-again="@(asked > 0 ? "true" : null)">
+<partial name="_FileDrop" model='new FileDrop("file", ".csv,text/csv", "CSV from Knab or ING, also of an ING credit card, at most 20 files of 10 MB each", true)' />
 </div>
 <ul class="progress" role="status"></ul>
-@if (Model.Unknown.Count == 0)
+@if (asked == 0)
 {
 <p data-auto><button class="@(Model.Files.Count > 0 ? "plain" : null)">Import</button></p>
 }
