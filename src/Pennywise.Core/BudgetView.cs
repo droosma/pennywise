@@ -20,9 +20,11 @@ public sealed record BudgetView(BudgetRow All, decimal JointPerMonth, IReadOnlyL
 {
     public const string Joint = "joint";
 
-    public static IReadOnlyList<string> Owners(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Income> incomes) =>
+    public static IReadOnlyList<string> Owners(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Income> incomes,
+        IReadOnlyList<string>? persons = null) =>
         lines.Select(line => line.Owner)
             .Concat(incomes.Select(income => income.Owner))
+            .Concat(persons ?? [])
             .Where(owner => owner != Joint)
             .Distinct()
             .Order(StringComparer.Ordinal)
@@ -39,7 +41,7 @@ public sealed record BudgetView(BudgetRow All, decimal JointPerMonth, IReadOnlyL
             : line.PerYear(date);
 
     public static BudgetView Of(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Income> incomes, string owner, DateOnly date,
-        IReadOnlyDictionary<long, decimal>? added = null)
+        IReadOnlyDictionary<long, decimal>? added = null, IReadOnlyList<string>? persons = null)
     {
         var active = lines.Where(line => line.On(date) is not null).ToList();
         var groups = active
@@ -51,7 +53,7 @@ public sealed record BudgetView(BudgetRow All, decimal JointPerMonth, IReadOnlyL
 
         var current = Shares.Current(incomes, date).ToDictionary(income => income.Owner);
         var shares = Shares.Divide(jointPerMonth, incomes, date).ToDictionary(share => share.Owner);
-        var members = Owners(lines, incomes)
+        var members = Owners(lines, incomes, persons)
             .Where(person => person != Joint || current.ContainsKey(person))
             .Select(person => new Member(person, current.GetValueOrDefault(person), shares.GetValueOrDefault(person)))
             .ToList();

@@ -673,7 +673,7 @@ public sealed class LineModel(
     {
         var changes = store.Changes();
         var lines = store.Lines();
-        Owners = BudgetView.Owners(lines, store.Incomes());
+        Owners = BudgetView.Owners(lines, store.Incomes(), users.Persons());
         _lines = lines;
         Persons = Owners.Concat(users.Persons()).Where(person => person != BudgetView.Joint)
             .Distinct().Order(StringComparer.Ordinal).ToList();

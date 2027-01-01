@@ -1,0 +1,23 @@
+@using Pennywise.Host.Pages.Settings
+@model PersonChoice
+@{
+    var refused = Model.Refused;
+    var chosen = refused is null ? Model.Chosen : refused.Person;
+}
+<label>@Model.Label
+<select name="person" autofocus="@(refused is not null)" aria-invalid="@(refused is not null ? "true" : null)">
+<option value="">@Model.Empty</option>
+@foreach (var person in Model.Persons)
+{
+<option value="@person" selected="@(person == chosen)">@person</option>
+}
+<option class="new" value="@AccessModel.NewPerson" selected="@(chosen == AccessModel.NewPerson)">New person…</option>
+</select>
+</label>
+<label class="newname">Name of the new person
+<input type="text" name="newName" value="@refused?.NewName" autocomplete="off">
+</label>
+@if (refused is not null)
+{
+<p class="error" role="alert">@refused.Error</p>
+}

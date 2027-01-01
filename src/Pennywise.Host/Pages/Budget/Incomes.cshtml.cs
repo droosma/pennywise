@@ -105,7 +105,7 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
     private long Load()
     {
         var changes = store.Changes().Where(change => change.Kind == ChangeKind.IncomeAdded).ToList();
-        Owners = BudgetView.Owners(store.Lines(), store.Incomes()).Where(owner => owner != BudgetView.Joint).ToList();
+        Owners = BudgetView.Owners(store.Lines(), store.Incomes(), users.Persons()).Where(owner => owner != BudgetView.Joint).ToList();
         History = BudgetForms.History(changes, users, time);
         Current = Shares.Current(store.Incomes(), CurrentOn);
         return changes.Select(change => change.Id).DefaultIfEmpty().Max();

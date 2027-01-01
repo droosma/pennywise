@@ -4,11 +4,17 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages.Settings;
 
+public sealed record RefusedChoice(string Id, string? Person, string? NewName, string Error);
+
+public sealed record PersonChoice(IReadOnlyList<string> Persons, string Label, string Empty, string? Chosen, RefusedChoice? Refused);
+
 [ExpiredForm]
 public sealed class AccessModel(Users users, AccessRequests requests, TimeProvider time) : PageModel
 {
     private const string NotWaiting =
         "This account is not waiting for access. Ask the person to sign out and sign in again.";
+
+    public const string NewPerson = "*new";
 
     public IReadOnlyList<User> Listed { get; private set; } = [];
     public IReadOnlyList<AccessRequest> Waiting { get; private set; } = [];
@@ -16,6 +22,7 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     public AccessRequest? Asked { get; private set; }
     public User? Removing { get; private set; }
     public string? Message { get; private set; }
+    public RefusedChoice? Refused { get; private set; }
     public string Me => CurrentUser.From(User)!.Id;
 
     public void OnGet(string? toevoegen, string? verwijderen, string? fout)
@@ -33,12 +40,35 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
             Message = NotWaiting;
     }
 
-    public IActionResult OnPostToevoegen(string? id)
+    public IActionResult OnPostToevoegen(string? id, string? person, string? newName)
     {
+        if (users.Find(id ?? "") is { } listed)
+            return AlreadyIn(listed);
         if (requests.Waiting.SingleOrDefault(request => request.Id == id) is not { } request)
             return Show(NotWaiting);
 
-        users.Add(request.Id, request.Name, time.GetUtcNow());
+        var isNew = person == NewPerson;
+        var chosen = isNew ? Typed(newName) : BudgetForms.Clean(person);
+        if (!isNew && chosen is not null && !users.Persons().Contains(chosen))
+            return Refuse(request.Id, person, newName, "Choose a person from the list.");
+
+        try
+        {
+            users.LetIn(request.Id, request.Name, time.GetUtcNow(), chosen, isNew);
+        }
+        catch (AlreadyLetInException already)
+        {
+            return AlreadyIn(already.User);
+        }
+        catch (PersonTakenException taken)
+        {
+            return Refuse(request.Id, person, newName, Taken(taken, chosen!));
+        }
+        catch (PersonRefusedException refused)
+        {
+            return Refuse(request.Id, person, newName, refused.Message);
+        }
+
         requests.Forget(request.Id);
         return RedirectToPage();
     }
@@ -58,22 +88,26 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
         return RedirectToPage();
     }
 
-    public IActionResult OnPostPersoon(string? id, string? person, string? van)
+    public IActionResult OnPostPersoon(string? id, string? person, string? newName, string? van)
     {
         if (users.Find(id ?? "") is not { } user)
             return Show("This account is not on the list any more. Nothing changed.");
-        if (person is null || !users.Persons().Contains(person))
+        var isNew = person == NewPerson;
+        var chosen = isNew ? Typed(newName) : person;
+        if (chosen is null || (!isNew && !users.Persons().Contains(chosen)))
             return Show("Choose a person from the budget. Nothing changed.");
 
         try
         {
-            users.SetPerson(user.Id, person);
+            users.SetPerson(user.Id, chosen, isNew);
         }
         catch (PersonTakenException taken)
         {
-            return Show(
-                $"{Name(taken.Holder.Name)} already chose {person}, and a person belongs to one account. " +
-                "Nothing changed.");
+            return Refuse(user.Id, person, newName, Taken(taken, chosen));
+        }
+        catch (PersonRefusedException refused)
+        {
+            return Refuse(user.Id, person, newName, refused.Message);
         }
 
         return van == "start" ? Redirect("/") : RedirectToPage();
@@ -86,6 +120,22 @@ public sealed class AccessModel(Users users, AccessRequests requests, TimeProvid
     }
 
     public static string Name(string name) => name.Length == 0 ? "No name" : AccessRequests.Short(name);
+
+    private static string Typed(string? newName) => BudgetForms.Owner(null, newName, []);
+
+    private static string Taken(PersonTakenException taken, string person) =>
+        $"{Name(taken.Holder.Name)} already chose {person}, and a person belongs to one account. Nothing changed.";
+
+    private PageResult AlreadyIn(User user) =>
+        Show($"{Name(user.Name)} is already let in. Nothing changed.");
+
+    private PageResult Refuse(string id, string? person, string? newName, string error)
+    {
+        Load();
+        Asked = Waiting.SingleOrDefault(request => request.Id == id);
+        Refused = new RefusedChoice(id, person, newName, error);
+        return Page();
+    }
 
     private PageResult Show(string message)
     {
