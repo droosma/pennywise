@@ -119,6 +119,13 @@ else
             : $"{Model.Released} payments of before are no longer repayments of the card. Other payments fit better.",
             Status: true)));
     }
+    if (Model.AskedAgain > 0)
+    {
+        messages.Add(Shown.Of(new PageMessage(Model.AskedAgain == 1
+            ? "Pennywise asks again which account paid 1 repayment of the card. Its payment fits another repayment better."
+            : $"Pennywise asks again which account paid {Model.AskedAgain} repayments of the card. Their payments fit other repayments better.",
+            Status: true)));
+    }
     if (Model.CountedTwice.Count > 0)
     {
         messages.Add(Shown.Of(new PageMessage("What was bought with the card may count twice",

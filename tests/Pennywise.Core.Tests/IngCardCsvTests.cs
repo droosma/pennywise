@@ -26,6 +26,7 @@ public sealed class IngCardCsvTests
             Row("2026-12-01", "Voorbeeld Sport", "64.95", said: "USD 70.00"));
 
         Assert.Empty(read.Errors);
+        Assert.Equal("ING", read.Bank);
         Assert.Equal(["1234********5678"], read.CardNumbers!);
         Assert.Equal([-64.95m, 10m, 64.95m], read.Transactions.Select(row => row.Amount));
         Assert.Equal([CardRow.Purchase, CardRow.Refund, CardRow.Repayment], read.Transactions.Select(row => IngCardCsv.Kind(row)!.Value));
@@ -61,6 +62,7 @@ public sealed class IngCardCsvTests
         var read = Read(English, Row("2026-12-02", "Voorbeeld", "12.50"), Row("2026-12-01", "Voorbeeld", typed));
 
         Assert.Empty(read.Transactions);
+        Assert.Equal("ING", read.Bank);
         Assert.Equal(3, Assert.Single(read.Errors).Row);
     }
 

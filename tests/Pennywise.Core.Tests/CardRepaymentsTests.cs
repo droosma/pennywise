@@ -71,9 +71,9 @@ public sealed class CardRepaymentsTests
         var payment = OnJoint(2, -30m);
         var answer = Transfer(1) with { UserId = "sam" };
 
-        Assert.Empty(CardRepayments.Find([OnCard(1, 30m), payment], [Joint, Card], _ => true));
+        Assert.Empty(CardRepayments.Find([OnCard(1, 30m), payment], [Joint, Card], _ => new Placement.Outside("Shop")));
         Assert.Equal([new CardTransfer(2, Card.Id)],
-            CardRepayments.Find([OnCard(1, 30m, parts: answer), payment], [Joint, Card], _ => true));
+            CardRepayments.Find([OnCard(1, 30m, parts: answer), payment], [Joint, Card], _ => new Placement.Outside("Shop")));
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class CardRepaymentsTests
     {
         var corrected = new PlacedPart(-30m, 7, null, null, "sam", null);
 
-        Assert.Empty(Find(OnCard(1, 30m, parts: Transfer(1)),
+        Assert.Equal([new CardTransfer(1, null)], Find(OnCard(1, 30m, parts: Transfer(1)),
             OnJoint(2, -30m, name: "Incasso ING creditcard", parts: corrected)));
     }
 

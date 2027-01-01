@@ -30,13 +30,14 @@ public sealed record ReplacedRule(Rule Rule, string UserId, string CreatedAt);
 
 public sealed record MadeRule(long Id, IReadOnlyList<ReplacedRule> Replaced);
 
-public sealed record Answered(MadeRule? Rule);
+public sealed record Answered(MadeRule? Rule, IReadOnlyList<ChangedParts> Paired);
 
 public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IReadOnlyList<PlacedPart> After);
 
 public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed, MadeRule? Rule);
 
-public sealed record Correction(MadeRule? Rule, bool Reversible, IReadOnlyList<long> PlacedBy);
+public sealed record Correction(
+    MadeRule? Rule, bool Reversible, IReadOnlyList<long> PlacedBy, IReadOnlyList<ChangedParts> Paired);
 
 public enum PutBackResult { Done, Changed, RuleRemoved }
 
@@ -283,11 +284,56 @@ public sealed partial class TransactionStore(Database database)
         return transactionId;
     });
 
-    public void Release(long transactionId) => Write((connection, transaction) =>
+    public IReadOnlyList<ChangedParts> PairCardRepayments() =>
+        Write((connection, transaction) => Pair(connection, transaction, null));
+
+    private static List<ChangedParts> Pair(
+        SqliteConnection connection, SqliteTransaction transaction, IReadOnlySet<long>? confirmed)
     {
-        Unplace(connection, transaction, transactionId);
-        return transactionId;
-    });
+        var own = ReadAccounts(connection, transaction);
+        if (own.All(account => account.Kind != AccountKind.CreditCard))
+            return [];
+
+        var rules = RuleStore.All(connection, transaction);
+        var bills = RuleStore.Bills(connection, transaction);
+        var lines = BudgetStore.ReadLines(connection, transaction);
+        var before = new Dictionary<long, IReadOnlyList<PlacedPart>>();
+        if (confirmed is not null)
+            Apply(confirmed);
+        Apply(null);
+
+        return before
+            .Select(one => new ChangedParts(one.Key, one.Value, Parts(connection, transaction, one.Key)[one.Key].ToList()))
+            .Where(one => !one.Before.SequenceEqual(one.After))
+            .ToList();
+
+        void Apply(IReadOnlySet<long>? answeredNow)
+        {
+            var parts = Parts(connection, transaction, null);
+            var payments = Transactions(connection, transaction, "")
+                .Select(stored => new Payment(stored.Id, stored.AccountId, stored.Transaction, parts[stored.Id].ToList()))
+                .ToList();
+            var byId = payments.ToDictionary(payment => payment.Id);
+            foreach (var (id, account) in CardRepayments.Find(payments, own,
+                row => Rules.Place(row, own, rules, lines, bills)?.Placement, answeredNow))
+            {
+                before.TryAdd(id, byId[id].Parts);
+                if (account is { } other)
+                {
+                    Place(connection, transaction, id, new Placement.Transfer(other), new PlacedBy.OwnAccount());
+                    continue;
+                }
+
+                Unplace(connection, transaction, id);
+                var row = byId[id].Transaction;
+                if (!IngCardCsv.IsRepayment(row) && Rules.Place(row, own, rules, lines, bills) is var (placement, ruleId))
+                {
+                    Place(connection, transaction, id, placement,
+                        ruleId is { } rule ? new PlacedBy.Rule(rule) : new PlacedBy.OwnAccount());
+                }
+            }
+        }
+    }
 
     public Answered? Answer(IReadOnlyList<(long TransactionId, Placement Placement)> answers, Rule? rule, string userId) =>
         Answer([(answers, rule)], userId)?[0];
@@ -304,16 +350,18 @@ public sealed partial class TransactionStore(Database database)
                     return null;
             }
 
-            var answered = new List<Answered>();
+            var made = new List<MadeRule?>();
             foreach (var (answers, rule) in groups)
             {
                 foreach (var (transactionId, placement) in answers)
                     Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
 
-                answered.Add(new Answered(rule is null ? null : Replace(connection, transaction, rule, userId)));
+                made.Add(rule is null ? null : Replace(connection, transaction, rule, userId));
             }
 
-            return answered;
+            var ids = groups.SelectMany(group => group.Answers).Select(answer => answer.TransactionId).ToHashSet();
+            var paired = Pair(connection, transaction, ids).Where(one => !ids.Contains(one.Id)).ToList();
+            return made.Select(rule => new Answered(rule, paired)).ToList();
         });
 
     public IReadOnlyList<Linked> Linked()
@@ -467,7 +515,9 @@ public sealed partial class TransactionStore(Database database)
             Execute(connection, transaction, "DELETE FROM paid_with WHERE transaction_id = $id", ("$id", payment.Id));
         }
 
-        return asSaved.Count + rules.Reverse().Sum(rule => TakeBack(connection, transaction, rule));
+        var others = rules.Reverse().Sum(rule => TakeBack(connection, transaction, rule));
+        Pair(connection, transaction, null);
+        return asSaved.Count + others;
     });
 
     private static bool Unchanged(SqliteConnection connection, SqliteTransaction transaction,
@@ -494,6 +544,7 @@ public sealed partial class TransactionStore(Database database)
         foreach (var (transactionId, placement) in answers)
             Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
 
+        Pair(connection, transaction, null);
         return true;
     });
 
@@ -762,12 +813,17 @@ public sealed partial class TransactionStore(Database database)
 
             var placedBy = RulesOf(connection, transaction, seen);
             Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
-            return new Correction(rule is null ? null : Replace(connection, transaction, rule, userId), reversible, placedBy);
+            var made = rule is null ? null : Replace(connection, transaction, rule, userId);
+            var paired = Pair(connection, transaction, new HashSet<long> { seen.Id })
+                .Where(one => one.Id != seen.Id)
+                .ToList();
+            return new Correction(made, reversible, placedBy, paired);
         });
 
-    public PutBackResult PutBack(Payment asSaved, Payment before, Correction correction,
-        IReadOnlyList<ChangedParts> paired) => Write((connection, transaction) =>
+    public PutBackResult PutBack(Payment asSaved, Payment before, Correction correction) =>
+        Write((connection, transaction) =>
     {
+        var paired = correction.Paired;
         if (!Unchanged(connection, transaction, [asSaved]) || !Unchanged(connection, transaction, paired))
             return PutBackResult.Changed;
 
@@ -796,6 +852,7 @@ public sealed partial class TransactionStore(Database database)
                 ("$open", part.Unknown ? "unknown" : null));
 
         Restore(connection, transaction, paired);
+        Pair(connection, transaction, null);
         return PutBackResult.Done;
     });
 
@@ -813,6 +870,7 @@ public sealed partial class TransactionStore(Database database)
 
         if (backToQuestions)
             UnplaceRule(connection, transaction, ruleId);
+        Pair(connection, transaction, null);
 
         return true;
     });

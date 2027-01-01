@@ -20,7 +20,7 @@ public static class BankFile
     {
         var text = reader.ReadToEnd().TrimStart('\uFEFF');
         if (IngCardCsv.Looks(First(text, ';')) || IngCardCsv.Looks(First(text, ',')))
-            return IngCardCsv.Read(new StringReader(text));
+            return IngCardCsv.Read(new StringReader(text)) with { Bank = "ING" };
         if (IngCsv.Looks(First(text, ';')) || IngCsv.Looks(First(text, ',')))
             return IngCsv.Read(new StringReader(text)) with { Bank = "ING" };
 
