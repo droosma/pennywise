@@ -313,10 +313,43 @@ public sealed class AccessTests : IDisposable
         var row = Card(page);
         Assert.Contains(message, row);
         Assert.Contains($"value=\"{AccessModel.NewPerson}\" selected", row);
-        Assert.Contains(name.Length == 0 ? "name=\"newName\" autocomplete" : $"name=\"newName\" value=\"{name}\"", row);
+        AssertNameIsWrong(row, name);
         Assert.Null(Users.Find(StrangerId));
         Assert.Single(Requests.Waiting);
         Assert.Equal(["Sam"], Users.Persons());
+    }
+
+    [Theory]
+    [InlineData("sam", "There is already a person Sam. Choose that name in the list.")]
+    [InlineData("", "Type a name.")]
+    public async Task A_new_name_that_is_not_right_is_refused_in_the_row_of_an_account_that_may_come_in(
+        string name, string message)
+    {
+        var owner = await SignedIn(Owner);
+        AddLine("Sam");
+
+        var page = await Text(await TemporaryHost.Submit(owner, Page, $"{Page}?handler=Persoon",
+            ("id", OwnerId), ("person", AccessModel.NewPerson), ("newName", name)));
+
+        var row = ListedRow(page, OwnerId);
+        Assert.Contains(message, row);
+        Assert.Contains($"value=\"{AccessModel.NewPerson}\" selected", row);
+        AssertNameIsWrong(row, name);
+        Assert.Null(Users.Find(OwnerId)!.Person);
+        Assert.Equal(["Sam"], Users.Persons());
+    }
+
+    [Fact]
+    public async Task A_choice_is_required_for_an_account_that_may_come_in_and_not_for_a_request()
+    {
+        var owner = await SignedIn(Owner);
+        await Refused();
+
+        var list = await owner.GetStringAsync(Page);
+        var question = await owner.GetStringAsync($"{Page}?toevoegen={StrangerId}");
+
+        Assert.Contains("<select name=\"person\" required", ListedRow(list, OwnerId));
+        Assert.DoesNotContain("required", Card(question));
     }
 
     [Fact]
@@ -381,6 +414,8 @@ public sealed class AccessTests : IDisposable
 
         var row = Card(page);
         Assert.Contains("Robin Voorbeeld already chose Sam, and a person belongs to one account.", row);
+        Assert.Matches("<select[^>]*aria-invalid=\"true\"", row);
+        Assert.DoesNotMatch("<input type=\"text\"[^>]*aria-invalid", row);
         Assert.Null(Users.Find(StrangerId));
         Assert.Single(Requests.Waiting);
     }
@@ -450,6 +485,20 @@ public sealed class AccessTests : IDisposable
 
     private static string Card(string page) =>
         Regex.Match(page, "<section class=\"card\">.*?</section>", RegexOptions.Singleline).Value;
+
+    private static string ListedRow(string page, string id) =>
+        Regex.Matches(page, "<form class=\"person-of who\".*?</form>", RegexOptions.Singleline)
+            .Select(form => form.Value).Single(form => form.Contains($"value=\"{id}\""));
+
+    private static void AssertNameIsWrong(string row, string name)
+    {
+        var field = Regex.Match(row, "<input type=\"text\" name=\"newName\"[^>]*>").Value;
+        Assert.Contains("aria-invalid=\"true\"", field);
+        Assert.Contains("autofocus", field);
+        Assert.Contains(name.Length == 0 ? "autocomplete=\"off\"" : $"value=\"{name}\"", field);
+        Assert.Equal(name.Length > 0, field.Contains("value="));
+        Assert.DoesNotMatch("<select[^>]*(aria-invalid|autofocus)", row);
+    }
 
     private BudgetStore Budget => _host.Services.GetRequiredService<BudgetStore>();
 

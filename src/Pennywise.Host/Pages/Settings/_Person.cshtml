@@ -3,9 +3,11 @@
 @{
     var refused = Model.Refused;
     var chosen = refused is null ? Model.Chosen : refused.Person;
+    var wrongName = refused?.Person == AccessModel.NewPerson;
+    var wrongChoice = refused is not null && !wrongName;
 }
 <label>Who is this?
-<select name="person" autofocus="@(refused is not null)" aria-invalid="@(refused is not null ? "true" : null)">
+<select name="person" required="@Model.Required" autofocus="@wrongChoice" aria-invalid="@(wrongChoice ? "true" : null)">
 <option value="">@Model.Empty</option>
 @foreach (var person in Model.Persons)
 {
@@ -15,7 +17,7 @@
 </select>
 </label>
 <label class="newname">Name of the new person
-<input type="text" name="newName" value="@refused?.NewName" autocomplete="off">
+<input type="text" name="newName" value="@refused?.NewName" autocomplete="off" autofocus="@wrongName" aria-invalid="@(wrongName ? "true" : null)">
 </label>
 @if (refused is not null)
 {

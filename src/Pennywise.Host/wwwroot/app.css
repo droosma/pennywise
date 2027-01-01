@@ -1147,6 +1147,7 @@ main.wrap:has(.tlsheet) { max-width: 80rem; }
 .quiet.block { display: block; margin-top: 8px; } .quiet.block > summary { display: list-item; min-height: 44px; padding-top: 10px; } .quiet.block > :not(summary) { margin-bottom: 20px; }
 .person-of { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; } .person-of label { display: flex; align-items: center; gap: 8px; margin: 0; }
 .fr .f form { margin: 0; } .fr code { overflow-wrap: anywhere; }
+@media (min-width: 44.01rem) { .rows > .fr:has(.person-of) { grid-template-columns: minmax(16rem, 1fr) auto; } }
 /* the rules: one row for each */
 .rules { border-top: 2px solid var(--rule-strong); }
 .tx.rule > summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 7rem; } .tx.rule > summary .n { text-align: right; color: var(--muted); }

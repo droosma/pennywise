@@ -6,7 +6,7 @@ namespace Pennywise.Host.Pages.Settings;
 
 public sealed record RefusedChoice(string Id, string? Person, string? NewName, string Error);
 
-public sealed record PersonChoice(IReadOnlyList<string> Persons, string Empty, string? Chosen, RefusedChoice? Refused);
+public sealed record PersonChoice(IReadOnlyList<string> Persons, string Empty, string? Chosen, RefusedChoice? Refused, bool Required = false);
 
 [ExpiredForm]
 public sealed class AccessModel(Users users, AccessRequests requests, TimeProvider time) : PageModel
