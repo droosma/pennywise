@@ -221,7 +221,7 @@ else
     var asked = Model.Unknown.Count + Model.UnknownCards.Count;
 }
 <section class="card">
-<h2>@(asked switch { 0 => "Choose files of Knab or ING", 1 => "Is this your account?", _ => "Are these your accounts?" })</h2>
+<h2>@(Model.Unknown.Count switch { 0 when asked > 0 => "Add your card", 0 => "Choose files of Knab or ING", 1 when asked == 1 => "Is this your account?", _ => "Are these your accounts?" })</h2>
 <form id="import" method="post" enctype="multipart/form-data" data-waiting="@(Model.Held.Count > 0 ? string.Join(',', Model.Held) : null)">
 @if (asked > 0)
 {
