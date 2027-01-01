@@ -65,7 +65,7 @@ public sealed record HouseholdMonths
 
     public static int Between(DateOnly first, DateOnly last) => (last.Year - first.Year) * 12 + last.Month - first.Month;
 
-    public static bool IsWorkday(DateOnly date) =>
+    private static bool IsWorkday(DateOnly date) =>
         date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && !IsHoliday(date);
 
     private static bool IsHoliday(DateOnly date)
