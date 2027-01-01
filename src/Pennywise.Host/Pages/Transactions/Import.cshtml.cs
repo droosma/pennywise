@@ -18,9 +18,12 @@ public sealed record ImportedFile(
 
     public int Rows { get; init; }
 
+    public bool LeftOut { get; init; }
+
     public bool MayBeCutOff { get; init; }
 
-    public string Status => Counts is null ? "Not saved"
+    public string Status => LeftOut ? "Left out"
+        : Counts is null ? "Not saved"
         : Counts.New > 0 ? "Done"
         : Counts.Changed.Count > 0 ? "Not saved"
         : "Nothing new";
@@ -39,7 +42,10 @@ public sealed class ImportModel(
     private const int BodyLimit = FileCount * FileLimit + 1024 * 1024;
     private const string TooLarge = "This file is larger than 10 MB, so nothing is saved. Download a shorter period at your bank.";
 
-    private sealed record Upload(string FileName, List<BankTransaction> Rows, BankStatement? Read, string? Problem);
+    private sealed record Upload(string FileName, List<BankTransaction> Rows, BankStatement? Read, string? Problem)
+    {
+        public int? Chosen { get; init; }
+    }
 
     private IReadOnlyDictionary<long, Payment> _stored = new Dictionary<long, Payment>();
 
@@ -50,6 +56,10 @@ public sealed class ImportModel(
     public string? Message { get; private set; }
 
     public IReadOnlyList<AccountForm> Unknown { get; private set; } = [];
+
+    public IReadOnlyList<string> Left { get; private set; } = [];
+
+    public IReadOnlyList<int> Held { get; private set; } = [];
 
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
 
@@ -79,11 +89,20 @@ public sealed class ImportModel(
             Message = "The page had expired, or the files are too large. Nothing is saved, so try again.";
     }
 
-    public void OnPost(List<IFormFile> file, List<AccountForm> accounts, List<string> notCsv, List<string> tooLarge)
+    public void OnPost(
+        List<IFormFile> file, List<AccountForm> accounts, List<string> left, string? leave,
+        List<string> notCsv, List<string> tooLarge)
     {
+        Left = left.Append(leave ?? "").Select(Account.Normalize).Where(number => number.Length > 0).Distinct().ToList();
+        foreach (var form in accounts)
+            form.Number = Account.Normalize(form.Number ?? "");
+
         if (file.Count + notCsv.Count + tooLarge.Count == 0)
         {
-            Message = "Choose a file first.";
+            Ask(accounts.Where(form => !Left.Contains(form.Number)).ToList());
+            Message = accounts.Count == 0 ? "Choose a file first."
+                : leave is null ? "Choose the file again. Nothing is added yet."
+                : null;
             return;
         }
 
@@ -93,16 +112,19 @@ public sealed class ImportModel(
             return;
         }
 
-        var uploads = file.Select(Read)
+        var uploads = file.Select((chosen, index) => Read(chosen) with { Chosen = index })
             .Concat(notCsv.Select(name => Refused(name, "This is not a CSV file. Nothing is saved.")))
             .Concat(tooLarge.Select(name => Refused(name, TooLarge)))
             .OrderBy(upload => upload.Rows.Count == 0 ? DateOnly.MaxValue : upload.Rows.Min(row => row.Date))
             .ToList();
 
-        AddAccounts(uploads.SelectMany(upload => upload.Rows).Select(row => row.Account).Distinct().ToList(), accounts);
-        var unknown = Unknown.Select(form => form.Number).ToHashSet();
-        var saved = uploads.Where(upload => upload.Rows.Count > 0 && !upload.Rows.Any(row => unknown.Contains(row.Account)))
-            .ToList();
+        var leftOut = uploads.Where(upload => upload.Rows.Any(row => Left.Contains(row.Account))).ToHashSet();
+        var wanted = uploads.Except(leftOut).ToList();
+        var unknown = AddAccounts(
+            wanted.SelectMany(upload => upload.Rows).Select(row => row.Account).Distinct().ToList(),
+            accounts, adding: leave is null);
+        var waiting = wanted.Where(upload => upload.Rows.Any(row => unknown.Contains(row.Account))).ToList();
+        var saved = wanted.Except(waiting).Where(upload => upload.Rows.Count > 0).ToList();
 
         Gaps = importer.Gaps([.. saved.Select(upload => upload.Rows)]);
         var userId = CurrentUser.From(User)!.Id;
@@ -112,10 +134,15 @@ public sealed class ImportModel(
         Placed = imported.Values.SelectMany(result => result.Placed).ToDictionary();
         Waiting = open.Held().SelectMany(held => held.Payments).Select(payment => payment.Id).ToHashSet();
 
+        Ask(unknown.Select(number => Describe(number, waiting, accounts)).ToList());
+        Held = waiting.Select(upload => upload.Chosen!.Value).Order().ToList();
+
         var known = store.Accounts().ToDictionary(account => account.Number, account => account.Name);
-        Files = uploads.Select(upload =>
+        Files = uploads.Except(waiting).Select(upload =>
         {
+            var skipped = leftOut.Contains(upload);
             var numbers = upload.Rows.Select(row => row.Account).Distinct()
+                .Where(_ => !skipped)
                 .Select(number => (known.GetValueOrDefault(number, "Account"), number[Math.Max(0, number.Length - 4)..]))
                 .ToList();
             var period = upload.Rows.Count == 0
@@ -125,13 +152,12 @@ public sealed class ImportModel(
 
             return new ImportedFile(upload.FileName, numbers, period)
             {
-                Problem = upload.Problem ?? (result is null
-                    ? "Pennywise does not know this account yet. Fill in the details below and choose this file again."
-                    : null),
+                Problem = upload.Problem,
                 Errors = upload.Read?.Errors ?? [],
                 Counts = result?.Counts,
                 Rows = upload.Rows.Count,
                 MayBeCutOff = result is not null && upload.Read!.MayBeCutOff,
+                LeftOut = skipped,
             };
         }).ToList();
 
@@ -146,6 +172,41 @@ public sealed class ImportModel(
         _stored = store.Payments().ToDictionary(payment => payment.Id);
         _rules = rules.All().ToDictionary(rule => rule.Id);
         _users = BudgetForms.Names(users);
+    }
+
+    private void Ask(IReadOnlyList<AccountForm> forms)
+    {
+        Unknown = forms;
+        if (forms.Count > 0)
+            Owners = AccountForm.Owners(users);
+    }
+
+    private AccountForm Describe(string number, List<Upload> waiting, List<AccountForm> filled)
+    {
+        var uploads = waiting.Where(upload => upload.Rows.Any(row => row.Account == number)).ToList();
+        var rows = uploads.SelectMany(upload => upload.Rows).Where(row => row.Account == number).ToList();
+        var form = filled.FirstOrDefault(form => form.Number == number) ?? Suggest(number, uploads[0].Read!.Bank);
+        form.Bank = uploads[0].Read!.Bank;
+        form.First = rows.Min(row => row.Date);
+        form.Last = rows.Max(row => row.Date);
+        form.Payments = rows.Select(row => row.Reference).Distinct().Count();
+        return form;
+    }
+
+    private AccountForm Suggest(string number, string bank)
+    {
+        var kind = NewAccount.Kind(
+            number, [.. store.Payments().Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))],
+            store.Accounts());
+        var persons = users.Persons();
+        var person = users.Find(CurrentUser.From(User)!.Id)?.Person;
+        return new AccountForm
+        {
+            Number = number,
+            Name = NewAccount.Name(bank, number),
+            Kind = kind?.ToString() ?? "",
+            Owner = kind != AccountKind.Personal || persons.Count == 0 ? AccountForm.Joint : person ?? "",
+        };
     }
 
     private static Upload Refused(string fileName, string problem) => new(Path.GetFileName(fileName), [], null, problem);
@@ -169,35 +230,33 @@ public sealed class ImportModel(
             : new Upload(Path.GetFileName(file.FileName), rows, read, null);
     }
 
-    private void AddAccounts(List<string> numbers, List<AccountForm> filled)
+    private List<string> AddAccounts(List<string> numbers, List<AccountForm> filled, bool adding)
     {
         var known = store.Accounts().Select(account => account.Number).ToHashSet();
         var unknown = numbers.Where(number => !known.Contains(number)).ToList();
-        if (unknown.Count == 0)
-            return;
+        var forms = unknown.Select(number => filled.FirstOrDefault(form => form.Number == number)).OfType<AccountForm>().ToList();
+        if (!adding || unknown.Count == 0 || forms.Count < unknown.Count)
+            return unknown;
 
-        var forms = unknown
-            .Select(number => filled.FirstOrDefault(form => Account.Normalize(form.Number ?? "") == number)
-                ?? new AccountForm { Number = number, Owner = AccountForm.Joint })
-            .ToList();
-        var asked = forms.All(form => filled.Contains(form));
-        var problem = asked ? forms.Select(form => form.Problem(users)).FirstOrDefault(found => found is not null) : null;
-        if (asked && forms.Count(form => form.Kind == nameof(AccountKind.Bills)) > 1)
-            problem ??= "Only one account can have the kind Savings for bills. Nothing is saved yet.";
-
-        if (!asked || problem is not null)
-        {
-            Message = problem;
-            foreach (var (form, number) in forms.Zip(unknown))
-                form.Number = number;
-            Unknown = forms;
-            Owners = AccountForm.Owners(users);
-            return;
-        }
+        Message = forms.Select(form => form.Problem(users)).FirstOrDefault(found => found is not null)
+            ?? (forms.Count(form => form.Kind == nameof(AccountKind.Bills)) > 1
+                ? "Only one account can have the kind Savings for bills."
+                : null)
+            ?? Taken(forms);
+        if (Message is not null)
+            return unknown;
 
         var before = AccountForm.Bills(store, balances);
         foreach (var form in forms)
             form.AddTo(store);
         BillsChange = AccountForm.BillsChange(before, AccountForm.Bills(store, balances));
+        return [];
+    }
+
+    private string? Taken(List<AccountForm> forms)
+    {
+        var names = store.Accounts().Select(account => account.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var taken = forms.FirstOrDefault(form => !names.Add(form.Name.Trim()));
+        return taken is null ? null : $"There is already an account with the name {taken.Name.Trim()}. Give another name.";
     }
 }

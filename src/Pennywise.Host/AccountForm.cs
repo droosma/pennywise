@@ -15,6 +15,14 @@ public sealed class AccountForm
 
     public string Owner { get; set; } = "";
 
+    public string Bank { get; set; } = "";
+
+    public DateOnly First { get; set; }
+
+    public DateOnly Last { get; set; }
+
+    public int Payments { get; set; }
+
     public static IReadOnlyList<(string Value, string Label)> Kinds { get; } =
     [
         (nameof(AccountKind.Joint), "Joint account"),

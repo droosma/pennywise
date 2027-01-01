@@ -79,24 +79,62 @@ public sealed class BrowserDropTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_account_and_its_payments_are_in_with_one_choice_of_the_file()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")), Write("new.csv", UnknownCsv("N1")));
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null");
+
+        Assert.Equal("true", await Hidden(chrome));
+        Assert.Single(Store.Unplaced());
+
+        await chrome.Text("document.querySelector('input[name=\"accounts[0].Name\"]').value = 'Sparen'");
+        await chrome.Text("document.querySelector('select[name=\"accounts[0].Kind\"]').value = 'Pot'");
+        await chrome.Text("document.querySelector('select[name=\"accounts[0].Owner\"]').value = 'joint'");
+        await chrome.Text("document.querySelector('#import button:not([hidden], .plain)').click()");
+        await chrome.WaitFor("document.querySelector('.newaccount') === null && document.querySelector('.files') !== null");
+
+        Assert.Equal("Household …6789|Sparen …0006", await chrome.Text(
+            "[...document.querySelectorAll('.files p.file strong')].map(name => name.textContent.trim()).join('|')"));
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Fact]
+    public async Task Not_my_account_in_the_browser_leaves_the_file_out_and_keeps_the_other_result()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        await chrome.Choose("input[type=file]", Write("a.csv", Csv("A1")), Write("new.csv", UnknownCsv("N1")));
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null");
+
+        await chrome.Text("document.querySelector('button[name=leave]').click()");
+        await chrome.WaitFor("document.querySelector('.newaccount') === null && document.querySelector('.files') !== null");
+
+        Assert.Equal("Done|Left out", await chrome.Text(
+            "[...document.querySelectorAll('.files p.file > span')].map(status => status.textContent).join('|')"));
+        Assert.Single(Store.Unplaced());
+        Assert.Single(Store.Accounts());
+    }
+
+    [Fact]
     public async Task A_drop_before_the_new_account_is_filled_in_waits_and_still_names_the_left_out_file()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");
         var file = Write("new.csv", UnknownCsv("N1"));
         await chrome.Drop(5, 300, file);
-        await chrome.WaitFor("document.querySelector('fieldset') !== null && document.readyState === 'complete'");
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null && document.readyState === 'complete'");
 
         await chrome.Drop(5, 300, file, Write("photo.jpg", "not a statement"));
         await chrome.WaitFor("document.querySelector('.progress').textContent.includes('Fill in')");
         var progress = await Progress(chrome);
 
-        Assert.Equal("photo.jpg: not a CSV file, left out|1 file chosen. Fill in the account and press Import.", progress);
+        Assert.Equal("photo.jpg: not a CSV file, left out|1 file chosen. Fill in the account and press Add and import.", progress);
         Assert.Empty(Store.Unplaced());
 
         await chrome.Text("document.querySelector('input[name=\"accounts[0].Name\"]').value = 'Sparen'");
         await chrome.Text("document.querySelector('select[name=\"accounts[0].Kind\"]').value = 'Pot'");
         await chrome.Text("addEventListener('submit', () => sessionStorage.shown = [...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|'))");
-        await chrome.Text("document.querySelector('button[form=import]').click()");
+        await chrome.Text("document.querySelector('#import button:not([hidden], .plain)').click()");
         await chrome.WaitFor("document.querySelector('.files') !== null");
 
         Assert.Equal("photo.jpg: not a CSV file, left out|new.csv: importing…", await chrome.Text("sessionStorage.shown"));
@@ -108,20 +146,21 @@ public sealed class BrowserDropTests : IDisposable
     public async Task A_double_press_on_Import_stores_the_files_once_and_names_each_file_once()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");
-        await chrome.Drop(5, 300, Write("new.csv", UnknownCsv("N1")));
-        await chrome.WaitFor("document.querySelector('fieldset') !== null && document.readyState === 'complete'");
-        await chrome.Drop(5, 300, Write("new.csv", UnknownCsv("N1")), Write("b.csv", Csv("B1")));
+        var file = Write("new.csv", UnknownCsv("N1"));
+        await chrome.Drop(5, 300, file);
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null && document.readyState === 'complete'");
+        await chrome.Drop(5, 300, file, Write("b.csv", Csv("B1")));
         await chrome.WaitFor("document.querySelector('.progress').textContent.includes('2 files')");
 
         await chrome.Text("document.querySelector('input[name=\"accounts[0].Name\"]').value = 'Sparen'");
         await chrome.Text("document.querySelector('select[name=\"accounts[0].Kind\"]').value = 'Pot'");
+        await chrome.Text("window.sent = 0, window.real = fetch, window.fetch = (...request) => (window.sent++, window.real(...request))");
         await chrome.Text(
-            "addEventListener('submit', e => { sessionStorage.sent = Number(sessionStorage.sent ?? 0) + (e.defaultPrevented ? 0 : 1); " +
-            "sessionStorage.shown = [...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|') })");
-        await chrome.Text("(button => { button.click(); button.click() })(document.querySelector('button[form=import]'))");
+            "addEventListener('submit', () => { sessionStorage.shown = [...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|') })");
+        await chrome.Text("(button => { button.click(); button.click() })(document.querySelector('#import button:not([hidden], .plain)'))");
         await chrome.WaitFor("document.querySelector('.files') !== null");
 
-        Assert.Equal("1", await chrome.Text("sessionStorage.sent"));
+        Assert.Equal("1", await chrome.Text("String(window.sent)"));
         Assert.Equal("new.csv: importing…|b.csv: importing…", await chrome.Text("sessionStorage.shown"));
         Assert.Equal(2, Store.Unplaced().Count);
     }
@@ -152,13 +191,13 @@ public sealed class BrowserDropTests : IDisposable
     {
         await using var chrome = await SignedIn("/transacties/inlezen");
         await chrome.Drop(5, 300, Write("new.csv", UnknownCsv("N1")));
-        await chrome.WaitFor("document.querySelector('fieldset') !== null && document.readyState === 'complete'");
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null && document.readyState === 'complete'");
 
         await chrome.Drop(5, 300, Write("a.csv", Csv("A1")));
         await chrome.Drop(5, 300, Write("b.csv", Csv("B1")));
-        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('2 files')");
+        await chrome.WaitFor("document.querySelector('.progress').textContent.includes('3 files')");
 
-        Assert.Equal("a.csv,b.csv", await chrome.Text("[...document.querySelector('input[type=file]').files].map(f => f.name)"));
+        Assert.Equal("new.csv,a.csv,b.csv", await chrome.Text("[...document.querySelector('input[type=file]').files].map(f => f.name)"));
     }
 
     [Fact]
@@ -288,6 +327,9 @@ public sealed class BrowserDropTests : IDisposable
 
         return chrome;
     }
+
+    private static Task<string> Hidden(Tab chrome) =>
+        chrome.Text("String(!document.querySelector('.drop').checkVisibility())");
 
     private static Task<string> Progress(Tab chrome) =>
         chrome.Text("[...document.querySelectorAll('.progress li')].map(li => li.textContent).join('|')");
