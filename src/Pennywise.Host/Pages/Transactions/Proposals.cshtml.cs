@@ -174,7 +174,7 @@ public sealed class ProposalsModel(
                     var (done, text) = undo.Undo(other.Id, saved);
                     if (!done)
                     {
-                        found.Refused = (given.Key, text);
+                        found.Refused = (given.Key, string.Join(' ', text));
                         return Back(visit!, given);
                     }
 

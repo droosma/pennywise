@@ -14,6 +14,8 @@ public sealed class IngCardImportTests : IDisposable
     private const string CardNumber = "000000000000";
     private const string Personal = "NL00TEST0000000022";
     private const string Masked = "1234 **** **** 5678";
+    private const string Pot = "NL00TEST0000000033";
+    private const string OwnAccounts = "/transacties/rekeningen";
     private const string User = "aad:test:sam";
 
     private const string CardHeader =
@@ -662,6 +664,171 @@ public sealed class IngCardImportTests : IDisposable
 
         Assert.Empty(guesses.Read().Candidates());
         Assert.Empty(guesses.Read().Guesses);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Undo_after_the_account_of_the_earlier_transfer_is_removed_makes_a_question(bool numberTakenAgain)
+    {
+        var browser = await SignedIn();
+        var card = Store.AddAccount(CardNumber, "Card", AccountKind.CreditCard, "joint");
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", Pot)), "account.csv");
+        var paid = Assert.Single(Store.Payments()).Id;
+        var (saved, page) = await Change(browser, paid, ("Other", Pages.Transactions.Answer.Transfer), ("Account", $"{card}"));
+        await Remove(browser, pot);
+        if (numberTakenAgain)
+            Assert.Equal(pot, Store.AddAccount(Personal, "Personal", AccountKind.Personal, "joint"));
+
+        var said = await Undo(browser, saved, page);
+
+        Assert.Contains("<p>Undone, but the payment is not placed as before, because what placed it is gone.</p>", said);
+        Assert.Contains("<p>1 payment is a question again.</p>", said);
+        Assert.Equal(paid, Assert.Single(Store.Unplaced()).Id);
+    }
+
+    [Fact]
+    public async Task Undo_of_a_pair_after_the_account_is_removed_names_what_each_payment_is_now()
+    {
+        var browser = await SignedIn();
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "")), "account.csv");
+        var paid = Assert.Single(Store.Payments());
+        Store.Place(paid.Id, new Placement.Transfer(pot), new PlacedBy.Person(User));
+        await Upload(browser, CardFile(Repaid("2026-12-20", "50.00")), fields: NewCard(key: ""));
+        var repayment = Assert.Single(Store.Unplaced()).Id;
+        var answered = await TemporaryHost.Submit(browser, Questions, Questions,
+            ("ids", $"{repayment}"), ("Pick", $"repaid:{paid.AccountId}"));
+        var saved = answered.Headers.Location!.ToString();
+        var key = Found(await browser.GetStringAsync(saved), "name=\"key\" value=\"([^\"]+)\"");
+        await Remove(browser, pot);
+
+        var undone = await TemporaryHost.Submit(browser, saved, $"{Questions}?handler=Undo", ("key", key));
+
+        Assert.Equal(HttpStatusCode.Redirect, undone.StatusCode);
+        var said = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("Undone: 1 repayment of the card is a transfer to Joint.", said);
+        Assert.Contains("Some of what changed with it is placed differently now than before.", said);
+        Assert.Contains("1 payment is a transfer to the card.", said);
+        AssertTransfersBothSides(1);
+    }
+
+    [Fact]
+    public async Task Undo_does_not_bring_back_a_rule_to_a_removed_account()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "NL00TEST0000000044")), "account.csv");
+        var paid = Assert.Single(Store.Payments()).Id;
+        await Change(browser, paid, ("Other", Pages.Transactions.Answer.Transfer), ("Account", $"{pot}"), ("Always", "true"));
+        var (saved, page) = await Change(browser, paid, ("Pick", $"{line}"), ("Always", "true"));
+        await Remove(browser, pot);
+
+        var said = await Undo(browser, saved, page);
+
+        Assert.Contains("1 payment is a question again.", said);
+        Assert.Equal(paid, Assert.Single(Store.Unplaced()).Id);
+        Assert.Empty(_host.Services.GetRequiredService<RuleStore>().All());
+    }
+
+    [Fact]
+    public async Task Undo_of_the_answer_for_a_removed_account_changes_nothing()
+    {
+        var browser = await SignedIn();
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        Store.SetPurpose(pot, new AccountPurpose(pot, []), User);
+        var answered = await TemporaryHost.Submit(browser, OwnAccounts, $"{OwnAccounts}?handler=Purpose",
+            ("id", $"{pot}"), ("remove", "true"));
+        var saved = answered.Headers.Location!.ToString();
+        var key = Found(await browser.GetStringAsync(saved), "name=\"key\" value=\"([^\"]+)\"");
+        await Remove(browser, pot);
+
+        var undone = await TemporaryHost.Submit(browser, OwnAccounts, $"{OwnAccounts}?handler=Undo", ("key", key));
+
+        Assert.Equal(HttpStatusCode.Redirect, undone.StatusCode);
+        var said = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("Not undone: Pot is removed. Nothing is changed.", said);
+        Assert.Empty(Store.Purposes());
+    }
+
+    [Fact]
+    public async Task Removing_an_account_says_that_its_transfer_is_now_one_to_the_card()
+    {
+        var browser = await SignedIn();
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", Pot)), "account.csv");
+        await Upload(browser, CardFile(Repaid("2026-12-20", "50.00")), fields: NewCard(key: ""));
+
+        var said = await Remove(browser, pot);
+
+        Assert.Contains("Removed: Pot. 1 payment is a transfer to the card.", said);
+        Assert.Contains("1 repayment of the card is a transfer to Joint.", said);
+        Assert.DoesNotContain("is a question again", said);
+        AssertTransfersBothSides(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Another_account_for_the_bills_pairs_again_and_says_what_changed(bool byChange)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var personal = Store.AddAccount(Personal, "Personal", AccountKind.Personal, "joint");
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        Store.SetPurpose(personal, new AccountPurpose(personal, [line], ShopsAnswer.All), User);
+        Store.ChooseBillsAccount(personal);
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "").Replace(Joint, Personal)), "personal.csv");
+        await Upload(browser, CardFile(Repaid("2026-12-20", "50.00")), fields: NewCard(key: ""));
+        Assert.Empty(Store.Unplaced());
+
+        var answered = byChange
+            ? await TemporaryHost.Submit(browser, OwnAccounts, $"{OwnAccounts}?handler=Change",
+                ("id", $"{pot}"), ("Name", "Pot"), ("Kind", nameof(AccountKind.Bills)), ("Owner", "joint"))
+            : await TemporaryHost.Submit(browser, OwnAccounts, $"{OwnAccounts}?handler=Bills", ("bills", $"{pot}"));
+
+        var said = WebUtility.HtmlDecode(await browser.GetStringAsync(answered.Headers.Location!.ToString()));
+        Assert.Contains("1 repayment of the card is a question again.", said);
+        Assert.Contains("1 payment is on Household costs.", said);
+        Assert.Equal(line, Assert.Single(Store.Payments().Single(payment => payment.AccountId == personal).Parts).LineId);
+        Assert.Equal(Card(), Assert.Single(Store.Unplaced()).AccountId);
+    }
+
+    [Fact]
+    public async Task A_repayment_in_a_settlement_and_its_undo_count_each_amount_once()
+    {
+        var browser = await SignedIn();
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "")), "account.csv");
+        var paid = Assert.Single(Store.Payments());
+        var settlements = _host.Services.GetRequiredService<SettlementStore>();
+        var group = Assert.Single(settlements.Settle(
+            [new Together(new StoredTransaction(paid.Id, paid.AccountId, paid.Transaction), [], PaidWith.PaidBack, null, 0)],
+            User));
+
+        await Upload(browser, CardFile(Repaid("2026-12-20", "50.00")), fields: NewCard(key: ""));
+
+        Assert.Equal(paid.Id, Assert.Single(Store.Payments(), payment => payment.Parts is [{ SettlementId: not null }]).Id);
+        Assert.Equal(Card(), Assert.Single(Store.Unplaced()).AccountId);
+
+        settlements.Undo(group);
+
+        AssertTransfersBothSides(1);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    private async Task<string> Remove(HttpClient browser, long account)
+    {
+        var removed = await TemporaryHost.Submit(browser, OwnAccounts, $"{OwnAccounts}?handler=Remove", ("id", $"{account}"));
+        return WebUtility.HtmlDecode(await browser.GetStringAsync(removed.Headers.Location!.ToString()));
+    }
+
+    private static async Task<string> Undo(HttpClient browser, string saved, string page)
+    {
+        var undone = await TemporaryHost.Submit(browser, saved, Found(page, "action=\"([^\"]*handler=Undo[^\"]*)\""));
+        Assert.True(undone.StatusCode == HttpStatusCode.Redirect, $"{undone.StatusCode}");
+        return WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
     }
 
     private void AssertRepaidBy(long repayment, long partner, long other)

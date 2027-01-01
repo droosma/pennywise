@@ -132,8 +132,8 @@ public sealed class QuestionListModel(
     {
         var text = batches.Find(key) is { } saved
             ? undo.Undo(key!, saved).Text
-            : "This answer can no longer be undone here. Nothing is changed.";
-        return Redirect(Link(zoek, rekening, notices.Add(new Notice([text]))));
+            : ["This answer can no longer be undone here. Nothing is changed."];
+        return Redirect(Link(zoek, rekening, notices.Add(new Notice(text))));
     }
 
     public string Link(string? search, long? account, string? message = null)

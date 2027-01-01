@@ -97,6 +97,9 @@ public sealed partial class AccountsModel
 
         return SavedWithUndo(said, () =>
         {
+            if (!store.Accounts().Any(known => known.Id == id && known.Number == account.Number))
+                return $"Not undone: {account.Name} is removed. Nothing is changed.";
+
             var now = store.Purposes().FirstOrDefault(purpose => purpose.AccountId == id);
             var same = after is null ? now is null : now is not null && now.LineIds.SequenceEqual(after.LineIds);
             if (!same)

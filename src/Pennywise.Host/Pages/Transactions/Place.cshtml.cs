@@ -16,6 +16,8 @@ public sealed class PlaceModel(
 
     private readonly RuleStore _rules = rules;
 
+    private readonly BudgetStore _budget = budget;
+
     private Payment _payment = null!;
 
     private bool _ownAccount;
@@ -110,35 +112,49 @@ public sealed class PlaceModel(
         if (!Load(id, terug))
             return Missing();
 
-        var text = "This answer can no longer be undone here. Nothing is changed.";
+        IReadOnlyList<string> text = ["This answer can no longer be undone here. Nothing is changed."];
         if (placed.Find(key) is { } saved)
         {
             text = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction) switch
             {
                 PutBackResult.Done => PutBackText(saved),
                 PutBackResult.RuleRemoved =>
-                    "Not undone: the rule that placed this payment before is removed. Nothing is changed.",
-                _ => "Not undone: somebody changed this payment after it. Nothing is changed.",
+                    ["Not undone: the rule that placed this payment before is removed. Nothing is changed."],
+                _ => ["Not undone: somebody changed this payment after it. Nothing is changed."],
             };
             placed.Remove(key!);
         }
 
-        var undone = notices.Add(new Notice([text]));
+        var undone = notices.Add(new Notice(text));
         return Redirect(PaymentReturn.IsTimeline(Back)
             ? PaymentReturn.To(Back, undone, id)
             : $"{Back}{(Back.Contains('?') ? '&' : '?')}melding={undone}");
     }
 
-    private string PutBackText(PlacedAnswer saved)
+    private List<string> PutBackText(PlacedAnswer saved)
     {
-        var now = Store.Payments().ToDictionary(payment => payment.Id, payment => payment.Parts);
-        if (!now[saved.Before.Id].SequenceEqual(saved.Before.Parts))
-            return "Undone, but the payment is not placed as before, because what placed it is gone.";
+        var now = Store.Payments().ToDictionary(payment => payment.Id);
+        var differing = saved.Correction.Paired.Where(one => !now[one.Id].Parts.SequenceEqual(one.Before))
+            .Select(one => now[one.Id]).ToList();
+        var back = now[saved.Before.Id].Parts.SequenceEqual(saved.Before.Parts);
+        List<string> text = back
+            ? ["Undone: the payment is placed as before."]
+            : ["Undone, but the payment is not placed as before, because what placed it is gone.",
+                .. Said([now[saved.Before.Id]])];
+        if (differing.Count == 0)
+            return text;
 
-        return saved.Correction.Paired.All(one => now[one.Id].SequenceEqual(one.Before))
-            ? "Undone: the payment is placed as before."
-            : "Undone: the payment is placed as before. Some of what changed with it is placed differently now.";
+        const string Differently = "Some of what changed with it is placed differently now.";
+        if (back)
+            text[0] = $"{text[0]} {Differently}";
+        else
+            text.Add(Differently);
+        text.AddRange(Said(differing));
+        return text;
     }
+
+    private IEnumerable<string> Said(IReadOnlyList<Payment> payments) =>
+        PlacedNow.Say(payments, Store.Accounts(), _budget.Lines()).Select(said => $"{said}.");
 
     protected override IReadOnlyList<(long LineId, decimal Amount)> Suggested(
         BankTransaction latest, IReadOnlyList<BudgetLine> chosen)

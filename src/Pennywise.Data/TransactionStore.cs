@@ -26,7 +26,10 @@ public abstract record PlacedBy
     public sealed record OwnAccount : PlacedBy;
 }
 
-public sealed record ReplacedRule(Rule Rule, string UserId, string CreatedAt);
+public sealed record ReplacedRule(Rule Rule, string UserId, string CreatedAt)
+{
+    public string? AccountNumber { get; init; }
+}
 
 public sealed record MadeRule(long Id, IReadOnlyList<ReplacedRule> Replaced);
 
@@ -35,12 +38,17 @@ public sealed record Answered(MadeRule? Rule, IReadOnlyList<ChangedParts> Paired
 public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IReadOnlyList<PlacedPart> After)
 {
     public IReadOnlyList<long> Rules { get; init; } = [];
+
+    public IReadOnlyDictionary<long, string> Accounts { get; init; } = new Dictionary<long, string>();
 }
 
 public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed, MadeRule? Rule);
 
 public sealed record Correction(
-    MadeRule? Rule, bool Reversible, IReadOnlyList<long> PlacedBy, IReadOnlyList<ChangedParts> Paired);
+    MadeRule? Rule, bool Reversible, IReadOnlyList<long> PlacedBy, IReadOnlyList<ChangedParts> Paired)
+{
+    public IReadOnlyDictionary<long, string> Accounts { get; init; } = new Dictionary<long, string>();
+}
 
 public enum PutBackResult { Done, Changed, RuleRemoved }
 
@@ -65,7 +73,7 @@ public sealed partial class TransactionStore(Database database)
         return Add(connection, transaction, number, name, kind, owner);
     });
 
-    public void ChangeAccount(long id, string name, AccountKind kind, string owner) => WriteBesideParts((connection, transaction) =>
+    public void ChangeAccount(long id, string name, AccountKind kind, string owner) => Write((connection, transaction) =>
     {
         var old = ReadAccounts(connection, transaction).Single(account => account.Id == id);
         Execute(connection, transaction, "UPDATE account SET name = $name, kind = $kind, owner = $owner WHERE id = $id",
@@ -79,7 +87,7 @@ public sealed partial class TransactionStore(Database database)
         return id;
     });
 
-    public void ChooseBillsAccount(long id) => WriteBesideParts((connection, transaction) =>
+    public void ChooseBillsAccount(long id) => Write((connection, transaction) =>
     {
         MakeBillsAccount(connection, transaction, id);
         return id;
@@ -315,6 +323,7 @@ public sealed partial class TransactionStore(Database database)
             .Select(one => new ChangedParts(one.Key, one.Value, Parts(connection, transaction, one.Key)[one.Key].ToList())
             {
                 Rules = one.Value.Select(part => part.RuleId).OfType<long>().Where(rules.Contains).ToList(),
+                Accounts = Numbers(own),
             })
             .Where(one => !one.Before.SequenceEqual(one.After))
             .ToList();
@@ -538,11 +547,11 @@ public sealed partial class TransactionStore(Database database)
         IReadOnlyList<ChangedParts> changed)
     {
         foreach (var one in changed)
-            Restore(connection, transaction, one.Id, one.Before, one.Rules);
+            Restore(connection, transaction, one.Id, one.Before, one.Rules, one.Accounts);
     }
 
     private static void Restore(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
-        IReadOnlyList<PlacedPart> before, IReadOnlyList<long> ruled)
+        IReadOnlyList<PlacedPart> before, IReadOnlyList<long> ruled, IReadOnlyDictionary<long, string> numbers)
     {
         Unplace(connection, transaction, transactionId);
         var rules = RuleIds(connection, transaction);
@@ -551,13 +560,21 @@ public sealed partial class TransactionStore(Database database)
             .Where(purpose => purpose.AccountId == account && purpose.Shops == ShopsAnswer.All)
             .SelectMany(purpose => purpose.LineIds)
             .ToHashSet();
-        if (before.Any(part => (part.RuleId is { } rule && ruled.Contains(rule) && !rules.Contains(rule))
+        var accounts = Numbers(ReadAccounts(connection, transaction));
+        if (before.Any(part => (part.OtherAccountId is { } other && !Same(accounts, other, numbers.GetValueOrDefault(other)))
+            || (part.RuleId is { } rule && ruled.Contains(rule) && !rules.Contains(rule))
             || (part.ByPurpose && !lines.Contains(part.LineId!.Value))))
             return;
 
         foreach (var part in before)
             Keep(connection, transaction, transactionId, part);
     }
+
+    private static Dictionary<long, string> Numbers(IReadOnlyList<Account> accounts) =>
+        accounts.ToDictionary(account => account.Id, account => account.Number);
+
+    private static bool Same(IReadOnlyDictionary<long, string> accounts, long id, string? number) =>
+        accounts.TryGetValue(id, out var now) && now == number;
 
     public bool PlaceAgain(IReadOnlyList<Payment> asSaved,
         IReadOnlyList<(long TransactionId, Placement Placement)> answers, string userId) => Write((connection, transaction) =>
@@ -680,7 +697,9 @@ public sealed partial class TransactionStore(Database database)
         UnplaceRule(connection, transaction, made.Id);
 
         var current = RuleStore.All(connection, transaction);
-        foreach (var old in made.Replaced.Where(old => !current.Any(rule => Rules.SameConditions(rule, old.Rule))))
+        var accounts = Numbers(ReadAccounts(connection, transaction));
+        foreach (var old in made.Replaced.Where(old => !current.Any(rule => Rules.SameConditions(rule, old.Rule))
+            && (old.Rule.Target is not RuleTarget.Transfer to || Same(accounts, to.AccountId, old.AccountNumber))))
             RuleStore.Restore(connection, transaction, old);
 
         return others;
@@ -840,9 +859,10 @@ public sealed partial class TransactionStore(Database database)
             var reversible = (long)settled.ExecuteScalar()! == 0 && seen.Parts.All(part => part.SettlementId is null);
 
             var placedBy = RulesOf(connection, transaction, seen);
+            var accounts = Numbers(ReadAccounts(connection, transaction));
             Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
             var made = rule is null ? null : Replace(connection, transaction, rule, userId);
-            return new Correction(made, reversible, placedBy, []);
+            return new Correction(made, reversible, placedBy, []) { Accounts = accounts };
         }, result => result is null ? null : new HashSet<long> { seen.Id });
 
         return correction is null ? null : correction with { Paired = paired.Where(one => one.Id != seen.Id).ToList() };
@@ -865,7 +885,7 @@ public sealed partial class TransactionStore(Database database)
             return PutBackResult.RuleRemoved;
         }
 
-        Restore(connection, transaction, before.Id, before.Parts, correction.PlacedBy);
+        Restore(connection, transaction, before.Id, before.Parts, correction.PlacedBy, correction.Accounts);
         Restore(connection, transaction, paired);
         return PutBackResult.Done;
     });
@@ -943,9 +963,13 @@ public sealed partial class TransactionStore(Database database)
     private static MadeRule Replace(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId)
     {
         var replaced = new List<ReplacedRule>();
+        var accounts = Numbers(ReadAccounts(connection, transaction));
         foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.SameConditions(old, rule)))
         {
-            replaced.Add(RuleStore.Keep(connection, transaction, old));
+            replaced.Add(RuleStore.Keep(connection, transaction, old) with
+            {
+                AccountNumber = old.Target is RuleTarget.Transfer to ? accounts[to.AccountId] : null,
+            });
             using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", old.Id));
             delete.ExecuteNonQuery();
         }
