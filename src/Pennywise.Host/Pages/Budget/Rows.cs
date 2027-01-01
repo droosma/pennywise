@@ -37,5 +37,7 @@ public sealed record Row(long Id, RowForm Form, IReadOnlyList<Offer> Offers, IRe
 
     public int Parts { get; init; } = 1;
 
+    public TakenLine? Taken { get; init; }
+
     public decimal Now(Offer offer) => (offer.Line.On(Shown) ?? offer.Now).Amount;
 }

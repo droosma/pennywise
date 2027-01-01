@@ -160,7 +160,16 @@ else
 
     void Error(string field)
     {
-        if (Model.Errors.TryGetValue(field, out var message))
+        if (!Model.Errors.TryGetValue(field, out var message))
+        {
+            return;
+        }
+
+        if (Model.Taken is { } taken && taken.Field == field)
+        {
+<span class="error"><a href="@taken.Address">@taken.Said</a>@message[taken.Said.Length..]</span>
+        }
+        else
         {
 <span class="error">@message</span>
         }

@@ -236,6 +236,7 @@ select, input { min-height: 44px; max-width: 100%; padding: 0 12px; border: 1px 
 textarea { max-width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; font: inherit; color: var(--ink); background: var(--ground); }
 [aria-invalid="true"] { border: 2px solid var(--trouble); }
 .error { margin: 0; color: var(--trouble); font-weight: 600; }
+.error a { color: inherit; }
 .hint { font-size: .875rem; }
 
 /* Access */

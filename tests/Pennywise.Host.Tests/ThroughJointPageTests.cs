@@ -58,7 +58,7 @@ public sealed class ThroughJointPageTests : IDisposable
         var again = await TemporaryHost.Submit(browser, "/budget/regel", "/budget/regel", [.. typed, ("ThroughJoint", "true")]);
         var page = WebUtility.HtmlDecode(await again.Content.ReadAsStringAsync());
 
-        Assert.Contains("Glasses is already in Insurance.", page);
+        Assert.Contains("Glasses is already in Insurance.", TemporaryHost.WithoutLinks(page));
         Assert.False(Assert.Single(Budget.Lines(), line => line.Name == "Glasses").ThroughJoint);
     }
 

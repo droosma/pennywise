@@ -41,6 +41,8 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
         return browser;
     }
 
+    public static string WithoutLinks(string html) => Regex.Replace(html, "</?a\\b[^>]*>", "");
+
     public static async Task<HttpResponseMessage> Submit(
         HttpClient browser, string page, string action, params (string Name, string Value)[] fields)
     {

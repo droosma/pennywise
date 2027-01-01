@@ -22,6 +22,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private BillMonths? _months;
     private long _potSeen;
     private string? _focus;
+    private TakenLine? _taken;
     private bool _without;
 
     private ReserveBook Book => _book ??= reserves.Read();
@@ -226,25 +227,30 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         else if (name != line.Name)
             Length(name, "Name", NameLength, errors);
 
-        var whole = LineNames.Whole(_lines, line);
-        var others = _lines.Where(other => whole.All(part => part.Id != other.Id)).ToList();
         var group = line.Group;
         if (form.Group == RowForm.AddGroup)
         {
             if (Clean(form.NewGroup) is { } added)
             {
                 Length(added, "NewGroup", NameLength, errors);
-                group = LineNames.SpelledGroup(others, line.Owner, added);
+                group = added;
             }
             else
                 errors["NewGroup"] = "Enter a name for the group.";
         }
         else if (Clean(form.Group) is not null && form.Group != line.Group)
-            group = LineNames.SpelledGroup(others, line.Owner, Clean(form.Group)!);
+            group = Clean(form.Group)!;
 
-        if ((group, name) != (line.Group, line.Name) && !errors.ContainsKey("Name") && !errors.ContainsKey("NewGroup")
-            && LineNames.Holds(others, line.Owner, group, name, Today))
-            errors["Name"] = $"{name} is already in {group}. Choose another name or group.";
+        if ((group, name) == (line.Group, line.Name) || errors.ContainsKey("Name") || errors.ContainsKey("NewGroup"))
+            return (group, name);
+
+        var whole = LineNames.Whole(_lines, line);
+        var others = _lines.Where(other => whole.All(part => part.Id != other.Id)).ToList();
+        var place = LineNames.Place(others,
+            whole.Select(part => part with { Group = group, Name = name }).ToList(), Today, wholeName: true);
+        (group, name) = (group == line.Group ? group : place.Group, name == line.Name ? name : place.Name);
+        if ((group, name) != (line.Group, line.Name) && place.Taken is { } taken)
+            _taken = Refuse(errors, "Name", taken, taken.Name, "Choose another name or group.");
 
         return (group, name);
     }
@@ -326,8 +332,9 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         var others = _lines.Where(other => renames.All(entry => entry.LineId != other.Id)).ToList();
         foreach (var entry in renames)
         {
-            var (owner, back) = (_lines.Single(other => other.Id == entry.LineId).Owner, entry.Old!);
-            if (LineNames.Holds(others, owner, back.Group!, back.Name!, Today))
+            var back = entry.Old!;
+            var earlier = _lines.Single(other => other.Id == entry.LineId) with { Group = back.Group!, Name = back.Name! };
+            if (LineNames.Place(others, [earlier], Today, wholeName: true, since: Today).Taken is not null)
             {
                 Notice = Host.Notice.Refused([$"Another line called {back.Name} is in {back.Group} now. Nothing is undone."]);
                 return Page();
@@ -440,6 +447,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         new(line.Id, form, offers, errors, messages, open, Date, Calculated.Contains(line.Id), Months.Of(line),
             PotFields.TakesSetAside(line, Today) ? Book.SetAsideOf(line, Today) : null, open ? _focus : null)
         {
+            Taken = _taken,
             Groups = LineNames.Groups(_lines, line.Owner, Date < Today ? Date : Today) is var groups && groups.Contains(line.Group)
                 ? groups
                 : [.. groups, line.Group],

@@ -35,6 +35,8 @@ public sealed class LineTakenException(BudgetLine line) : Exception("Another bud
 
 public sealed class BudgetStore(Database database, TimeProvider time)
 {
+    private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
@@ -284,11 +286,13 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                     throw new ChangedMeanwhileException(saved.Key);
             }
 
+            var renamed = undone.Where(change => change.Kind == ChangeKind.LineRenamed).Select(change => change.LineId!.Value).ToHashSet();
+            var others = ReadLines(connection, transaction).Where(other => !renamed.Contains(other.Id)).ToList();
             foreach (var change in undone)
             {
                 var (id, line, old, now) = (change.Id, change.LineId!.Value, change.Old!, change.New!);
                 changes.Add(change.Kind == ChangeKind.LineRenamed
-                    ? Rename(connection, transaction, line, old.Group!, old.Name!, old.Part, userId, null)
+                    ? RenameBack(connection, transaction, others, line, old, userId)
                     : AddedVersion(connection, transaction, id) is { } version
                         ? Withdraw(connection, transaction, id, version, line, now, old with { From = now.From }, userId)
                         : Restore(connection, transaction, id, line,
@@ -298,6 +302,14 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             return changes.Count;
         });
         return changes;
+    }
+
+    private long RenameBack(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<BudgetLine> others,
+        long lineId, ChangeValue old, string userId)
+    {
+        var back = Line(connection, transaction, lineId) with { Group = old.Group!, Name = old.Name!, Part = old.Part };
+        var place = LineNames.Place(others, [back], Today);
+        return Rename(connection, transaction, lineId, place.Group, place.Name, old.Part, userId, null);
     }
 
     private long Restore(SqliteConnection connection, SqliteTransaction transaction, long undoId, long lineId,
@@ -371,7 +383,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         return change;
     }
 
-    public void CorrectLine(long lineId, string owner, LineKind kind, string userId, string? note, long seen) =>
+    public void CorrectLine(long lineId, string owner, LineKind kind, string userId, string? note, long seen,
+        LinePlace? place = null) =>
         Write((connection, transaction) =>
         {
             CheckSeen(connection, transaction, lineId, seen);
@@ -381,6 +394,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             if (!newOwner && !newKind)
                 return lineId;
 
+            if (place is not null && (place.Group, place.Name) != (line.Group, line.Name))
+                Rename(connection, transaction, lineId, place.Group, place.Name, line.Part, userId, null);
             var unmarked = line.ThroughJoint && owner == BudgetView.Joint;
             Insert(connection, transaction,
                 "UPDATE budget_line SET owner = $owner, kind = $kind, through_joint = $through WHERE id = $id",
@@ -414,9 +429,12 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         if (line.StoppedFrom is not { } stop)
             throw new ArgumentException($"Budget line {lineId} is not stopped.", nameof(lineId));
         var others = ReadLines(connection, transaction).Where(other => other.Id != lineId).ToList();
-        if (LineNames.Taken(others, line.Owner, line.Group, line.Name, line.Part, today) is { } taken)
+        var place = LineNames.Place(others, [line with { StoppedFrom = null }], today, since: today);
+        if (place.Taken is { } taken)
             throw new LineTakenException(taken);
 
+        if ((place.Group, place.Name) != (line.Group, line.Name))
+            Rename(connection, transaction, lineId, place.Group, place.Name, line.Part, userId, null);
         Insert(connection, transaction, "UPDATE budget_line SET stopped_from = NULL WHERE id = $id", ("$id", lineId));
         return Record(connection, transaction, userId, ChangeKind.LineKept, lineId, new ChangeValue(From: stop),
             new ChangeValue());

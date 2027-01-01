@@ -180,7 +180,7 @@ public sealed partial class RowEditTests
 
     [Theory]
     [InlineData("Name", "Cinema", "Cinema is already in Car. Choose another name or group.")]
-    [InlineData("Group", "Going out", "Theatre is already in Going out. Choose another name or group.")]
+    [InlineData("Group", "Going out", "theatre is already in Going out. Choose another name or group.")]
     [InlineData("Name", "", "Enter a name.")]
     [InlineData("Group", ":new", "Enter a name for the group.")]
     public async Task A_name_or_group_that_cannot_be_is_refused_in_the_row(string field, string value, string message)
@@ -194,7 +194,7 @@ public sealed partial class RowEditTests
         var row = Block(await Html(await Save(browser, id, (field, value))), id);
 
         Assert.Contains("open=\"open\"", row);
-        Assert.Contains($"<span class=\"error\">{message}</span>", row);
+        Assert.Contains($"<span class=\"error\">{message}</span>", TemporaryHost.WithoutLinks(row));
         Assert.Equal(changes, Store.Changes().Count);
     }
 
@@ -207,7 +207,7 @@ public sealed partial class RowEditTests
 
         var row = Block(await Html(await Save(browser, kim, ("Name", "Care"))), kim);
 
-        Assert.Contains("Care is already in People.", row);
+        Assert.Contains("Care is already in People.", TemporaryHost.WithoutLinks(row));
         Assert.Contains($"name=\"Offered\" value=\"{sam}\"", row);
         Assert.Contains($"name=\"Also\" value=\"{sam}\" checked=\"checked\"> Same for Sam", row);
     }

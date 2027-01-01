@@ -51,6 +51,7 @@ public sealed class LineModel(
     public LineForm Form { get; private set; } = new();
     public Dictionary<string, string> Errors { get; } = [];
     public object? Notice { get; private set; }
+    public TakenLine? Taken { get; private set; }
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public IReadOnlyList<string> Groups { get; private set; } = [];
     public IReadOnlyList<HistoryEntry> History { get; private set; } = [];
@@ -138,6 +139,10 @@ public sealed class LineModel(
                 Errors["StopFrom"] = $"The line starts on {Dutch.Date(line.Start.Value)}. Choose that date or a later one.";
             else if (from == line.StoppedFrom)
                 Errors["StopFrom"] = "The line already stops on that date.";
+            else if (from > line.StoppedFrom
+                && LineNames.Place(Others(line), [line with { StoppedFrom = from }], Today(time), since: line.StoppedFrom).Taken
+                    is { } taken)
+                Taken = Refuse(Errors, "StopFrom", taken, BudgetForms.Named(taken), "Choose an earlier date.");
         }
 
         if (Errors.Count > 0)
@@ -234,6 +239,14 @@ public sealed class LineModel(
         var kind = ReadKind(form.Kind);
         var owner = ReadOwner(form);
         Length(form.CorrectNote, "CorrectNote", NoteLength, Errors);
+        LinePlace? place = null;
+        if (owner != line.Owner && !Errors.ContainsKey("Owner"))
+        {
+            place = LineNames.Place(Others(line), [line with { Owner = owner }], Today(time));
+            if (place.Taken is { } taken)
+                Taken = Refuse(Errors, "Owner", taken, BudgetForms.Named(taken), "Choose another owner.");
+        }
+
         if (Errors.Count > 0)
             return Page();
 
@@ -258,7 +271,7 @@ public sealed class LineModel(
 
         try
         {
-            store.CorrectLine(line.Id, owner, kind, UserId, Clean(form.CorrectNote), form.Seen);
+            store.CorrectLine(line.Id, owner, kind, UserId, Clean(form.CorrectNote), form.Seen, place);
         }
         catch (ChangedMeanwhileException)
         {
@@ -330,12 +343,14 @@ public sealed class LineModel(
 
         if (!Errors.ContainsKey("Group") && !Errors.ContainsKey("Name"))
         {
-            (group, name) = LineNames.Spelled(_lines, owner, group, name);
-            if (version.From is { } from && LineNames.Taken(_lines, owner, group, name, part, from) is { } taken
+            var place = LineNames.Place(
+                _lines, [new BudgetLine(0, owner, group, name, part, kind, [version], null)], Today(time));
+            (group, name) = (place.Group, place.Name);
+            if (version.From is not null && place.Taken is { } taken
                 && !SentBefore(taken, new NewLine(owner, group, name, part, kind, version, Form.ThroughJoint)))
-                Errors["Part"] = taken.Part is null
-                    ? $"{taken.Name} is already in {taken.Group}. Fill in for whom, or which part, this one is."
-                    : $"{taken.Name}, {taken.Part} is already in {taken.Group}. Fill in somebody or something else.";
+                Taken = Refuse(Errors, "Part", taken, BudgetForms.Named(taken), taken.Part is null
+                    ? "Fill in for whom, or which part, this one is."
+                    : "Fill in somebody or something else.");
         }
 
         var month = PotFields.Month(Form.Month, Errors);
@@ -383,6 +398,9 @@ public sealed class LineModel(
         if (newAmount && !Errors.ContainsKey("From") && from >= line.StoppedFrom)
             Errors["From"] = $"The line stops on {Dutch.Date(line.StoppedFrom.Value)}. A new amount must start earlier.";
 
+        if (Errors.Count == 0)
+            (group, name) = Placed(line, group, name, part, newAmount ? version : null);
+
         if (Errors.Count > 0)
             return Page();
 
@@ -412,6 +430,32 @@ public sealed class LineModel(
 
         return renamed ? Renamed(line, group, name, part, marked ? Mark(through) : "") : Marked(line, through);
     }
+
+    private (string Group, string Name) Placed(
+        BudgetLine line, string group, string name, string? part, AmountVersion? amount)
+    {
+        var asked = line with
+        {
+            Group = group, Name = name, Part = part,
+            Versions = amount is null ? line.Versions : [.. line.Versions, amount],
+        };
+        var place = LineNames.Place(Others(line), [asked], Today(time));
+        (group, name) = (group == line.Group ? group : place.Group, name == line.Name ? name : place.Name);
+
+        if ((group, name, part) != (line.Group, line.Name, line.Part))
+        {
+            if (place.Taken is { } taken)
+                Taken = Refuse(Errors, (group, name) == (line.Group, line.Name) ? "Part" : "Name", taken, BudgetForms.Named(taken),
+                    "Choose another name, group or part.");
+        }
+        else if (asked.Start < line.Start
+            && LineNames.Place(Others(line), [asked with { StoppedFrom = line.Start }], Today(time)).Taken is { } earlier)
+            Taken = Refuse(Errors, "From", earlier, BudgetForms.Named(earlier), "Choose a later date.");
+
+        return (group, name);
+    }
+
+    private List<BudgetLine> Others(BudgetLine line) => _lines.Where(other => other.Id != line.Id).ToList();
 
     private RedirectResult Added(long id, AmountVersion version, string missed)
     {
