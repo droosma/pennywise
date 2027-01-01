@@ -112,22 +112,34 @@ public sealed class IngCardImportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    public async Task The_order_of_the_two_files_gives_the_same_result(bool accountFirst, bool ruled)
+    [InlineData(true, "nothing", false)]
+    [InlineData(false, "nothing", false)]
+    [InlineData(true, "rule", false)]
+    [InlineData(false, "rule", false)]
+    [InlineData(true, "purpose", false)]
+    [InlineData(false, "purpose", false)]
+    [InlineData(true, "purpose", true)]
+    [InlineData(false, "purpose", true)]
+    public async Task The_order_of_the_two_files_gives_the_same_result(bool accountFirst, string placedBy, bool named)
     {
         var browser = await SignedIn();
         var line = AddLine("Household costs");
-        if (ruled)
+        var from = Store.Accounts().Single(one => one.Kind == AccountKind.Joint).Id;
+        var number = Joint;
+        if (placedBy == "rule")
         {
             _host.Services.GetRequiredService<RuleStore>().Add(
                 new Rule(0, null, null, null, "Move", false, new RuleTarget.Lines([line])), User);
         }
+        else if (placedBy == "purpose")
+        {
+            number = "NL00TEST0000000022";
+            from = Store.AddAccount(number, "Personal", AccountKind.Personal, "joint");
+            Store.SetPurpose(from, new AccountPurpose(from, [line], ShopsAnswer.All), User);
+        }
 
         var card = CardFile(Repaid("2026-12-02", "64.95"), Bought("2026-12-01", "Voorbeeld Sport", "64.95"));
-        var account = AccountFile(Paid("20261203", "64,95", "Move", ""));
+        var account = AccountFile(Paid("20261203", "64,95", "Move", named ? CardNumber : "")).Replace(Joint, number);
         if (accountFirst)
         {
             await Upload(browser, account, "account.csv");
@@ -139,16 +151,43 @@ public sealed class IngCardImportTests : IDisposable
             await Upload(browser, account, "account.csv");
         }
 
-        if (ruled)
+        if (placedBy != "nothing" && !named)
         {
             var repayment = Assert.Single(Store.Unplaced(), row => IngCardCsv.IsRepayment(row.Transaction));
             Assert.Equal(line, Assert.Single(Store.Payments().SelectMany(payment => payment.Parts)).LineId);
-            var joint = Store.Accounts().Single(one => one.Kind == AccountKind.Joint).Id;
-            await TemporaryHost.Submit(browser, Questions, Questions, ("ids", $"{repayment.Id}"), ("Pick", $"repaid:{joint}"));
+            await TemporaryHost.Submit(browser, Questions, Questions, ("ids", $"{repayment.Id}"), ("Pick", $"repaid:{from}"));
         }
 
-        AssertTransfersBothSides(1);
-        Assert.Single(Store.Unplaced());
+        var payments = Store.Payments().Where(payment => payment.Parts is [{ OtherAccountId: not null }]).ToList();
+        Assert.Equal(new[] { from, Card() }.Order(), payments.Select(payment => payment.Parts[0].OtherAccountId!.Value).Order());
+        Assert.Equal("Voorbeeld Sport", Assert.Single(Store.Unplaced()).Transaction.CounterName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Removing_the_rule_of_the_account_side_pairs_it_only_when_it_goes_back_to_the_questions(bool back)
+    {
+        const string rulesPage = "/transacties/regels";
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var rule = _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, null, null, null, "Move", false, new RuleTarget.Lines([line])), User);
+        await Upload(browser, CardFile(Repaid("2026-12-02", "64.95")), fields: NewCard(key: ""));
+        await Upload(browser, AccountFile(Paid("20261203", "64,95", "Move", "")), "account.csv");
+        var repayment = Assert.Single(Store.Unplaced()).Id;
+
+        var removed = await TemporaryHost.Submit(browser, rulesPage, rulesPage, ("id", $"{rule}"), ("back", $"{back}"));
+
+        Assert.Equal(HttpStatusCode.Redirect, removed.StatusCode);
+        if (back)
+        {
+            AssertTransfersBothSides(1);
+            return;
+        }
+
+        Assert.Equal(repayment, Assert.Single(Store.Unplaced()).Id);
+        Assert.Equal(line, Assert.Single(Store.Payments().SelectMany(payment => payment.Parts)).LineId);
     }
 
     [Fact]

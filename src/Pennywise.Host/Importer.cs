@@ -15,8 +15,7 @@ public sealed record CardChange(long Id, IReadOnlyList<PlacedPart> Before, IRead
 public sealed record Imported(
     ImportCounts Counts, IReadOnlyDictionary<long, Placement> Placed, IReadOnlyList<CardChange> Cards);
 
-public sealed class Importer(
-    TransactionStore transactions, RuleStore rules, BudgetStore budget, BalanceStore balances)
+public sealed class Importer(TransactionStore transactions)
 {
     public event Action? FileImported;
 
@@ -32,11 +31,6 @@ public sealed class Importer(
 
     public IReadOnlyDictionary<long, Placement> PlaceUnplaced(List<CardChange>? cards = null)
     {
-        var own = transactions.Accounts();
-        var known = rules.All();
-        var lines = budget.Lines();
-        var bills = rules.Bills();
-        var months = budget.Calendar();
         var placed = new Dictionary<long, Placement>();
         foreach (var (id, before, after) in transactions.PairCardRepayments())
         {
@@ -45,19 +39,7 @@ public sealed class Importer(
                 placed.Add(id, placement);
         }
 
-        foreach (var stored in transactions.Unplaced())
-        {
-            if (IngCardCsv.IsRepayment(stored.Transaction))
-                continue;
-
-            if (Rules.Place(stored.Transaction, own, known, lines, bills, months) is not var (placement, ruleId))
-                continue;
-
-            transactions.Place(stored.Id, placement, ruleId is { } id ? new PlacedBy.Rule(id) : new PlacedBy.OwnAccount());
-            placed[stored.Id] = placement;
-        }
-
-        foreach (var (id, placement) in transactions.PlaceForAccounts(lines, balances.BillsAccount))
+        foreach (var (id, placement) in transactions.PlaceWithoutAnswer())
             placed[id] = placement;
 
         return placed;
@@ -66,7 +48,7 @@ public sealed class Importer(
     private static Placement? Automatic(IReadOnlyList<PlacedPart> parts) => parts switch
     {
         [] => null,
-        _ when parts.Any(part => part.UserId is not null) => null,
+        _ when parts.Any(part => part.Answered) => null,
         [{ OtherAccountId: { } other }] => new Placement.Transfer(other),
         [{ Reason: { } reason }] => new Placement.Outside(reason),
         [{ DepositPerson: { } person, DepositMonth: { } month }] => new Placement.Deposit(person, month),

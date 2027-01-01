@@ -63,8 +63,11 @@ public sealed class BudgetStore(Database database, TimeProvider time)
     public HouseholdMonths Calendar()
     {
         using var connection = database.Open();
-        return MonthStart(connection, null) is var (day, _) ? new HouseholdMonths(day) : HouseholdMonths.Calendar;
+        return ReadCalendar(connection, null);
     }
+
+    internal static HouseholdMonths ReadCalendar(SqliteConnection connection, SqliteTransaction? transaction) =>
+        MonthStart(connection, transaction) is var (day, _) ? new HouseholdMonths(day) : HouseholdMonths.Calendar;
 
     public long SetMonthStart(int day, string userId) => Write((connection, transaction) =>
         RecordMonthStart(connection, transaction, day, userId));

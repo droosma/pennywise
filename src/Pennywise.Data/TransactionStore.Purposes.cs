@@ -51,40 +51,49 @@ public sealed partial class TransactionStore
         PurposeChanged?.Invoke();
     }
 
-    public IReadOnlyDictionary<long, Placement> PlaceForAccounts(IReadOnlyList<BudgetLine> lines, long? billsAccount)
-    {
-        if (Purposes().All(purpose => purpose.Shops != ShopsAnswer.All))
-            return new Dictionary<long, Placement>();
-
-        return Write<IReadOnlyDictionary<long, Placement>>((connection, transaction) =>
+    public IReadOnlyDictionary<long, Placement> PlaceWithoutAnswer() =>
+        Write<IReadOnlyDictionary<long, Placement>>((connection, transaction) =>
         {
+            var own = ReadWithoutAnswer(connection, transaction);
             var placed = new Dictionary<long, Placement>();
-            var rules = RuleStore.All(connection, transaction);
-            var own = ReadAccounts(connection, transaction);
-            foreach (var purpose in AccountPurposes.Active(ReadPurposes(connection, transaction), own, billsAccount))
+            foreach (var stored in Transactions(connection, transaction,
+                "WHERE NOT EXISTS (SELECT 1 FROM allocation WHERE transaction_id = t.id) "))
             {
-                if (purpose is not { Shops: ShopsAnswer.All, LineIds: [var line] })
+                if (own.Place(stored.Transaction) is not { } found)
                     continue;
 
-                using var user = Command(connection, transaction,
-                    "SELECT user_id FROM account_purpose WHERE account_id = $id", ("$id", purpose.AccountId));
-                var userId = (string)user.ExecuteScalar()!;
-                var open = Transactions(connection, transaction,
-                    "WHERE NOT EXISTS (SELECT 1 FROM allocation WHERE transaction_id = t.id) ");
-                foreach (var stored in open.Where(stored => stored.AccountId == purpose.AccountId
-                    && Rules.Match(stored.Transaction, own, rules) is null
-                    && Rules.Running([line], lines, stored.Transaction.Date) is not null))
-                {
-                    var placement = new Placement.OnLines([(line, stored.Transaction.Amount)]);
-                    Place(connection, transaction, stored.Id, placement, new PlacedBy.Person(userId));
-                    Insert(connection, transaction, "INSERT INTO account_placed(transaction_id) VALUES ($id)", ("$id", stored.Id));
-                    placed.Add(stored.Id, placement);
-                }
+                PlaceByItself(connection, transaction, stored.Id, stored.AccountId, found);
+                placed.Add(stored.Id, found.Placement);
             }
 
             return placed;
         });
+
+    private static WithoutAnswer ReadWithoutAnswer(SqliteConnection connection, SqliteTransaction transaction) =>
+        new(ReadAccounts(connection, transaction), RuleStore.All(connection, transaction),
+            BudgetStore.ReadLines(connection, transaction), RuleStore.Bills(connection, transaction),
+            BudgetStore.ReadCalendar(connection, transaction), ReadPurposes(connection, transaction),
+            BalanceStore.ReadBillsAccount(connection, transaction));
+
+    private static void PlaceByItself(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
+        long accountId, OwnPlace found)
+    {
+        if (!found.ByPurpose)
+        {
+            Place(connection, transaction, transactionId, found.Placement,
+                found.RuleId is { } rule ? new PlacedBy.Rule(rule) : new PlacedBy.OwnAccount());
+            return;
+        }
+
+        using var user = Command(connection, transaction,
+            "SELECT user_id FROM account_purpose WHERE account_id = $id", ("$id", accountId));
+        Place(connection, transaction, transactionId, found.Placement, new PlacedBy.Person((string)user.ExecuteScalar()!));
+        MarkPlacedByPurpose(connection, transaction, transactionId);
     }
+
+    private static void MarkPlacedByPurpose(SqliteConnection connection, SqliteTransaction transaction, long transactionId) =>
+        Execute(connection, transaction, "INSERT OR IGNORE INTO account_placed(transaction_id) VALUES ($id)",
+            ("$id", transactionId));
 
     private static void SetShops(SqliteConnection connection, SqliteTransaction transaction, long accountId,
         ShopsAnswer shops, string userId)

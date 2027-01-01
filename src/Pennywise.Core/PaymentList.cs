@@ -1,7 +1,10 @@
 namespace Pennywise.Core;
 
 public sealed record PlacedPart(decimal Amount, long? LineId, long? OtherAccountId, string? Reason, string? UserId, long? RuleId,
-    long? SettlementId = null, string? DepositPerson = null, DateOnly? DepositMonth = null, bool Unknown = false);
+    long? SettlementId = null, string? DepositPerson = null, DateOnly? DepositMonth = null, bool Unknown = false, bool ByPurpose = false)
+{
+    public bool Answered => UserId is not null && !ByPurpose;
+}
 
 public sealed record Payment(long Id, long AccountId, BankTransaction Transaction, IReadOnlyList<PlacedPart> Parts)
 {
