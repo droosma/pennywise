@@ -101,6 +101,25 @@ public sealed class BrowserDropTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_card_and_its_payments_are_in_with_one_choice_of_the_file()
+    {
+        await using var chrome = await SignedIn("/transacties/inlezen");
+        const string card =
+            "\"Date\";\"Name / Description\";\"Transaction type\";\"Debit/credit\";\"Amount (EUR)\";\"Notifications\";\"Card number\"\n" +
+            "\"2026-12-01\";\"Voorbeeld Sport\";\"Payment\";\"Debit\";\"64.95\";\"\";\"1234 **** **** 5678\"";
+
+        await chrome.Choose("input[type=file]", Write("card.csv", card));
+        await chrome.WaitFor("document.querySelector('.newaccount') !== null");
+        Assert.Equal("true", await Hidden(chrome));
+        Assert.Empty(Store.Unplaced());
+        await chrome.Text("document.querySelector('input[name=\"cards[0].Name\"]').value = 'Card'");
+        await chrome.Text("document.querySelector('#import button:not([hidden], .plain)').click()");
+        await chrome.WaitFor("document.querySelector('.newaccount') === null && document.querySelector('.files') !== null");
+
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Fact]
     public async Task Not_my_account_in_the_browser_leaves_the_file_out_and_keeps_the_other_result()
     {
         await using var chrome = await SignedIn("/transacties/inlezen");
