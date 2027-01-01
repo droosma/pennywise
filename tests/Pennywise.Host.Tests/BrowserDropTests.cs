@@ -21,7 +21,7 @@ public sealed class BrowserDropTests : IDisposable
 
     private readonly TemporaryHost _host = new();
     private readonly string _files = Directory.CreateTempSubdirectory("pennywise-drop-").FullName;
-    private readonly string _address;
+    private string _address = "";
 
     private const long ServerLimit = 64 * 1024;
 
@@ -30,17 +30,20 @@ public sealed class BrowserDropTests : IDisposable
     public BrowserDropTests(SharedBrowser browser)
     {
         shared = browser;
-        _host.Settings["Auth:FakeLogin:Enabled"] = "true";
-        _host.Settings["Auth:AllowedUsers:0"] = FakeUser;
-        _host.UseKestrel(options =>
+        _host.StopWhenStartFails(() =>
         {
-            options.Limits.MaxRequestBodySize = ServerLimit;
-            options.Listen(IPAddress.Loopback, 0);
+            _host.Settings["Auth:FakeLogin:Enabled"] = "true";
+            _host.Settings["Auth:AllowedUsers:0"] = FakeUser;
+            _host.UseKestrel(options =>
+            {
+                options.Limits.MaxRequestBodySize = ServerLimit;
+                options.Listen(IPAddress.Loopback, 0);
+            });
+            _host.StartServer();
+            var address = _host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+            _address = $"http://localhost:{new Uri(address).Port}";
+            Store.AddAccount(Bills, "Household", AccountKind.Bills, "joint");
         });
-        _host.StartServer();
-        var address = _host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        _address = $"http://localhost:{new Uri(address).Port}";
-        Store.AddAccount(Bills, "Household", AccountKind.Bills, "joint");
     }
 
     public void Dispose()

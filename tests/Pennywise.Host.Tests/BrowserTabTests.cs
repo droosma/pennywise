@@ -10,10 +10,13 @@ public sealed class BrowserTabTests(SharedBrowser shared) : IAsyncLifetime
 
     public Task InitializeAsync()
     {
-        _host.Settings["Auth:FakeLogin:Enabled"] = "true";
-        _host.UseKestrel(0);
-        _host.StartServer();
-        _address = _host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        _host.StopWhenStartFails(() =>
+        {
+            _host.Settings["Auth:FakeLogin:Enabled"] = "true";
+            _host.UseKestrel(0);
+            _host.StartServer();
+            _address = _host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
+        });
         return Task.CompletedTask;
     }
 

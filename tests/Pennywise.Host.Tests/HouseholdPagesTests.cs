@@ -23,7 +23,7 @@ public sealed class MeasuredHousehold(SharedBrowser shared) : IAsyncLifetime
 
     public Dictionary<(string Page, int Width), Measured> Pages { get; } = [];
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => Host.StopWhenStartFails(async () =>
     {
         Household.Fill(Host.Folder, Today, "Development");
         Host.Time = new FakeTimeProvider(new DateTimeOffset(Today, new TimeOnly(12, 0), TimeSpan.Zero));
@@ -45,7 +45,7 @@ public sealed class MeasuredHousehold(SharedBrowser shared) : IAsyncLifetime
                 Pages.Add((page, width), await browser.Read(width));
             }
         }
-    }
+    });
 
     public Task DisposeAsync()
     {

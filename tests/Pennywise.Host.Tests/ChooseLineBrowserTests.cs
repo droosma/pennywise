@@ -23,7 +23,7 @@ public sealed class ChooseLineBrowserTests(SharedBrowser shared) : IAsyncLifetim
 
     private TransactionStore Store => _host.Services.GetRequiredService<TransactionStore>();
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => _host.StopWhenStartFails(async () =>
     {
         _host.Settings["Auth:FakeLogin:Enabled"] = "true";
         _host.UseKestrel(0);
@@ -45,11 +45,13 @@ public sealed class ChooseLineBrowserTests(SharedBrowser shared) : IAsyncLifetim
 
         _browser = await shared.Browser.NewTab();
         await _browser.SignIn(_address);
-    }
+    });
 
     public async Task DisposeAsync()
     {
-        await _browser.DisposeAsync();
+        if (_browser is not null)
+            await _browser.DisposeAsync();
+
         _host.Dispose();
     }
 

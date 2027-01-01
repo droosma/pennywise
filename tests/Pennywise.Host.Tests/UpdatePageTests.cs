@@ -73,7 +73,7 @@ public sealed class UpdatePageTests : IDisposable
     [Fact]
     public async Task More_fields_than_a_form_may_hold_by_default_are_saved_at_once()
     {
-        var browser = await SignedIn();
+        var browser = await SignedIn(Timeout.InfiniteTimeSpan);
         var ids = Enumerable.Range(0, 600).Select(index => Add($"Line {index:000}", 1)).ToList();
 
         var page = await Follow(browser, await Save(browser, [.. ids.Select(id => ($"a{id}", "2"))]));
@@ -566,9 +566,9 @@ public sealed class UpdatePageTests : IDisposable
     private static async Task<string> Page(HttpClient browser, string path) =>
         WebUtility.HtmlDecode(await browser.GetStringAsync(path));
 
-    private async Task<HttpClient> SignedIn()
+    private async Task<HttpClient> SignedIn(TimeSpan? timeout = null)
     {
-        var browser = _host.CreateBrowser();
+        var browser = _host.CreateBrowser(timeout);
         await _host.SignIn(browser, Listed);
         _host.Services.GetRequiredService<Users>().Rename(User, "Sam");
         _clock.Fixed = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);

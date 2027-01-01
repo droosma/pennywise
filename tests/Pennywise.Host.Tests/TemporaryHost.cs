@@ -33,15 +33,41 @@ public sealed partial class TemporaryHost : WebApplicationFactory<Program>
 
     public ConcurrentQueue<(LogLevel Level, string Message)> Log { get; } = new();
 
-    public HttpClient CreateBrowser()
+    public HttpClient CreateBrowser(TimeSpan? timeout = null)
     {
         var browser = CreateDefaultClient(
             new Uri("https://localhost"), new ShortMessagesHandler(), new CookieContainerHandler());
-        browser.Timeout = TimeSpan.FromMinutes(5);
+        browser.Timeout = timeout ?? TimeSpan.FromMinutes(5);
         return browser;
     }
 
     public static string WithoutLinks(string html) => Regex.Replace(html, "</?a\\b[^>]*>", "");
+
+    public void StopWhenStartFails(Action start)
+    {
+        try
+        {
+            start();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    public async Task StopWhenStartFails(Func<Task> start)
+    {
+        try
+        {
+            await start();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
 
     public static async Task<HttpResponseMessage> Submit(
         HttpClient browser, string page, string action, params (string Name, string Value)[] fields)
