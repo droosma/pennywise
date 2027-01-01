@@ -10,17 +10,22 @@ public sealed class AnswerUndo(
     {
         var current = rules.All().Select(rule => rule.Id).ToHashSet();
         var ruled = saved.Rules.Any(made => current.Contains(made.Id));
+        var before = store.Payments();
         if (store.UndoAll(saved.AsSaved, saved.Rules) is not { } undone)
             return (false, ["Not undone: somebody changed a payment of this answer after it. Nothing is changed."]);
 
         batches.Remove(key);
-        var text = undone == 1 ? "Undone: 1 payment is a question again." : $"Undone: {undone} payments are questions again.";
+        var now = store.Payments();
+        var affected = PlacedNow.Changed(before, now).Concat(saved.AsSaved.Select(payment => payment.Id)
+            .Join(now, id => id, payment => payment.Id, (_, payment) => payment))
+            .DistinctBy(payment => payment.Id).ToList();
+        var text = Now(affected, undone);
         if (ruled)
-            text += saved.Rules.Any(EarlierIsBack)
+            text[^1] += saved.Rules.Any(EarlierIsBack)
                 ? " The earlier rules are back."
                 : " The rules of this answer are gone.";
 
-        return (true, [text]);
+        return (true, text);
     }
 
     public (bool Done, IReadOnlyList<string> Text) Undo(string key, SavedAnswer saved)
@@ -34,11 +39,7 @@ public sealed class AnswerUndo(
             store.ForgetPersonAccount(learned.Number, learned.Person, saved.Earlier);
         var now = store.Payments().ToDictionary(payment => payment.Id);
         var own = saved.AsSaved.Select(payment => now[payment.Id]).ToList();
-        List<string> text = own.Any(payment => payment.Parts.Count > 0)
-            ? Said(own, "Undone: ")
-            : [undoneCount == 1
-                ? "Undone: 1 payment is a question again."
-                : $"Undone: {undoneCount} payments are questions again."];
+        var text = Now(own, undoneCount);
         if (saved.Paired.Count > 0)
         {
             var differing = saved.Paired.Where(one => !now[one.Id].Parts.SequenceEqual(one.Before))
@@ -60,6 +61,13 @@ public sealed class AnswerUndo(
 
         return (true, text);
     }
+
+    private List<string> Now(IReadOnlyList<Payment> payments, int undone) =>
+        payments.Any(payment => payment.Parts.Count > 0)
+            ? Said(payments, "Undone: ")
+            : [undone == 1
+                ? "Undone: 1 payment is a question again."
+                : $"Undone: {undone} payments are questions again."];
 
     private List<string> Said(IReadOnlyList<Payment> payments, string start = "") =>
         PlacedNow.Say(payments, store.Accounts(), budget.Lines())

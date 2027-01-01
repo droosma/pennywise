@@ -818,6 +818,74 @@ public sealed class IngCardImportTests : IDisposable
         Assert.Empty(Store.Unplaced());
     }
 
+    [Fact]
+    public async Task Removing_an_account_names_the_line_of_a_payment_that_a_rule_placed()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", Pot)), "account.csv");
+        _host.Services.GetRequiredService<RuleStore>().Add(new Rule(0, Pot, null, null, "Move", null, new RuleTarget.Lines([line])), User);
+
+        var said = await Remove(browser, pot);
+
+        Assert.Contains("Removed: Pot. 1 payment is on Household costs, placed by your rules.", said);
+    }
+
+    [Fact]
+    public async Task Undo_of_a_batch_says_that_a_payment_is_now_a_transfer_to_the_card()
+    {
+        const string List = "/transacties/vragen/lijst";
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "")), "account.csv");
+        var shown = WebUtility.HtmlDecode(await browser.GetStringAsync(List));
+        var answered = await TemporaryHost.Submit(browser, List, List,
+            ("Chosen", Found(shown, "name=\"Chosen\" value=\"([^\"]+)\"")), ("line", $"{line}"));
+        var saved = answered.Headers.Location!.ToString();
+        var key = Found(await browser.GetStringAsync(saved), "name=\"key\" value=\"([^\"]+)\"");
+        await Upload(browser, CardFile(Repaid("2026-12-20", "50.00")), fields: NewCard(key: ""));
+
+        var undone = await TemporaryHost.Submit(browser, List, $"{List}?handler=Undo", ("key", key));
+
+        var said = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("Undone: 1 payment is a transfer to the card.", said);
+        Assert.Contains("1 repayment of the card is a transfer to Joint.", said);
+        Assert.DoesNotContain("is a question again", said);
+        AssertTransfersBothSides(1);
+    }
+
+    [Fact]
+    public async Task Undo_of_a_question_says_that_the_rule_is_gone_when_the_earlier_one_was_to_a_removed_account()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "NL00TEST0000000044")), "account.csv");
+        var paid = Assert.Single(Store.Unplaced()).Id;
+        _host.Services.GetRequiredService<RuleStore>().Add(new Rule(0, "NL00TEST0000000044", null, null, null, false, new RuleTarget.Transfer(pot)), User);
+        var answered = await TemporaryHost.Submit(browser, Questions, Questions,
+            ("ids", $"{paid}"), ("Lines", $"{line}"), ("Always", "true"));
+        var saved = answered.Headers.Location!.ToString();
+        var key = Found(await browser.GetStringAsync(saved), "name=\"key\" value=\"([^\"]+)\"");
+        await Remove(browser, pot);
+
+        var undone = await TemporaryHost.Submit(browser, saved, $"{Questions}?handler=Undo", ("key", key));
+
+        var said = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("Undone: 1 payment is a question again. The rule of this answer is gone.", said);
+        Assert.Empty(_host.Services.GetRequiredService<RuleStore>().All());
+    }
+
+    [Fact]
+    public void A_payment_that_arrives_during_a_change_does_not_count_as_changed()
+    {
+        var late = new Payment(1, 1, new BankTransaction(
+            Joint, "T1", new DateOnly(2026, 12, 21), -50m, "", "Move", "GT", "", null, null), []);
+
+        Assert.Empty(PlacedNow.Changed([], [late]));
+    }
+
     private async Task<string> Remove(HttpClient browser, long account)
     {
         var removed = await TemporaryHost.Submit(browser, OwnAccounts, $"{OwnAccounts}?handler=Remove", ("id", $"{account}"));
