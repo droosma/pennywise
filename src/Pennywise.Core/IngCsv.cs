@@ -31,6 +31,8 @@ public static partial class IngCsv
         return number.Length == 18 && number[4..8] == "INGB";
     }
 
+    internal static bool IsSavingsNumber(string accountNumber) => SavingsNumber().IsMatch(Account.Normalize(accountNumber));
+
     internal static bool Looks(IReadOnlyList<string> header) =>
         new[] { English, Dutch }.Any(names => Has(header, names[1]) || Has(header, names[5]));
 
@@ -218,6 +220,13 @@ public static partial class IngCsv
                 .Select(match => (Match: match, Kind: match.Groups.Keys.Skip(1).First(key => match.Groups[key].Success)))
                 .Where(found => Fits(found.Kind, text[(found.Match.Index + found.Match.Length)..]))
                 .ToList();
+            var description = labels.FindIndex(found => found.Kind == "Description");
+            if (description >= 0)
+            {
+                var after = description + 1;
+                labels.RemoveRange(after, EndOfDescription(labels.Select(found => found.Kind).ToList(), after) - after);
+            }
+
             var values = new Dictionary<string, string>();
             for (var i = 0; i < labels.Count; i++)
             {
@@ -230,6 +239,21 @@ public static partial class IngCsv
 
             var free = labels.Count == 0 ? text : text[..labels[0].Match.Index];
             return new Said((values.GetValueOrDefault("Description") ?? free).Trim(), values);
+        }
+
+        private static int EndOfDescription(List<string> kinds, int from)
+        {
+            foreach (var kind in new[] { "IBAN", "Reference" })
+            {
+                if (kinds.LastIndexOf(kind) is var found && found >= from)
+                    return found;
+            }
+
+            return new[] { "Mandate", "Creditor", "Time", "ValueDate" }
+                .Select(kind => kinds.LastIndexOf(kind))
+                .Where(found => found >= from)
+                .DefaultIfEmpty(kinds.Count)
+                .Min();
         }
 
         private static bool Fits(string label, string next) => label switch
@@ -263,6 +287,9 @@ public static partial class IngCsv
     [GeneratedRegex(@"\b(?:To|From|Naar|Van)\s+(?<account>(?:\p{L}+\s+){0,2}\p{L}*(?:spaarrekening|renterekening|savings account))\s+(?<number>[A-Z][0-9]{8})\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Savings();
+
+    [GeneratedRegex(@"^[A-Z][0-9]{8}\z")]
+    private static partial Regex SavingsNumber();
 
     [GeneratedRegex(@"^-?([0-9]{1,3}(\.[0-9]{3})+|[0-9]+)(,[0-9]{1,2})?\z")]
     private static partial Regex DutchAmount();

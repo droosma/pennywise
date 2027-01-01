@@ -9,7 +9,8 @@ public sealed record BankStatement(IReadOnlyList<BankTransaction> Transactions, 
 
 public static class BankFile
 {
-    public static bool Reads(string accountNumber) => KnabCsv.Reads(accountNumber) || IngCsv.Reads(accountNumber);
+    public static bool Reads(string accountNumber) =>
+        IngCsv.Reads(accountNumber) || (KnabCsv.Reads(accountNumber) && !IngCsv.IsSavingsNumber(accountNumber));
 
     public static BankStatement Read(TextReader reader)
     {

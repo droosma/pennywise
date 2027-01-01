@@ -62,6 +62,49 @@ public sealed class IngImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_equal_payments_of_a_file_without_a_balance_are_both_stored()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Own, "Own", AccountKind.Personal, "joint");
+        var row = $"\"20260630\";\"Bakker\";\"{Own}\";\"NL00TEST0000000012\";\"GT\";\"Debit\";\"4,50\";\"Online Banking\";\"\"";
+        var file = File(row, row).Replace(";\"Resulting balance\";\"Tag\"", "");
+
+        await Upload(browser, file);
+        var again = await Upload(browser, file);
+
+        Assert.Contains("Nothing new", again);
+        Assert.Equal(2, Store.Payments().Count);
+    }
+
+    [Fact]
+    public async Task Two_equal_payments_that_end_on_the_same_balance_are_both_stored()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Own, "Own", AccountKind.Personal, "joint");
+        var file = File(
+            Row("20260630", "4,50", "91,00"), Row("20260630", "4,50", "95,50", "Credit"), Row("20260630", "4,50", "91,00"));
+
+        await Upload(browser, file);
+        var again = await Upload(browser, file);
+
+        Assert.Contains("Nothing new", again);
+        Assert.Equal(3, Store.Payments().Count);
+    }
+
+    [Fact]
+    public async Task The_made_up_key_of_a_payment_is_not_shown()
+    {
+        var browser = await SignedIn();
+        Store.AddAccount(Own, "Own", AccountKind.Personal, "joint");
+
+        await Upload(browser, June);
+        var page = await browser.GetStringAsync("/transacties/vragen");
+
+        Assert.Contains("NL00TEST0000000012", page);
+        Assert.DoesNotContain("ING:", page);
+    }
+
+    [Fact]
     public async Task A_later_file_corrects_the_balance_of_a_day_that_was_downloaded_in_part()
     {
         var browser = await SignedIn();
