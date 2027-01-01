@@ -8,8 +8,9 @@ var builder = WebApplication.CreateBuilder(args);
 var development = builder.Environment.IsDevelopment();
 var folderSetting = builder.Configuration["Data:Folder"];
 var excelFolder = builder.Configuration["Excel:Folder"];
+TemporaryFolders.Keep(folderSetting, excelFolder);
 if (development)
-    TemporaryFolders.RemoveLeftOversOnce(folderSetting, excelFolder);
+    TemporaryFolders.RemoveLeftOversOnce();
 var temporaryFolder = development && string.IsNullOrWhiteSpace(folderSetting);
 var folder = DataFolder.Resolve(folderSetting, development);
 var database = new Database(folder);

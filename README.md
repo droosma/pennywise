@@ -93,7 +93,7 @@ On Linux and macOS, Pennywise closes the data folder to other users of the machi
 A start in the Development environment never opens your real data:
 
 - Without `Data__Folder`, each start makes a new temporary folder, `pennywise-dev-<random>`. The log names it. Pennywise removes it when it stops.
-- The temporary folders of a run are below `pennywise-run-<user>-<process>-<random>` in the temporary folder of the system. A later start removes the folders of runs that ended without doing that. It never removes a folder from a setting.
+- The temporary folders of a run are below `pennywise-run-<user>-<process>-<random>` in the temporary folder of the system. A later start removes the folders of runs that ended without doing that. When you set `Data__Folder` or `Excel__Folder` to a place in the folder of an earlier run, Pennywise puts the file `chosen-by-a-setting` in that folder and never removes it. Delete it yourself. On macOS and Windows, Pennywise cannot see if a process still uses a folder, so a later start removes nothing there.
 - With `Data__Folder` set to the default folder above, Pennywise does not start.
 - The database keeps which kind of build made it. In Development, Pennywise does not start on a database of a release build, or of a version that did not keep this yet. A release build that uses a development database makes it a release database.
 
