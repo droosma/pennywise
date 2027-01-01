@@ -2,7 +2,10 @@
 @model OrderNews
 <section class="news orders">
 <h3>@Model.Message.Title</h3>
-<partial name="/Pages/Shared/_Rows.cshtml" model="Model.Message.Rows" />
+@if (Model.Message.Rows is { } rows)
+{
+<partial name="/Pages/Shared/_Rows.cshtml" model="rows" />
+}
 <div class="foot">
 @if (Model.Why.Reasons.Count > 0)
 {

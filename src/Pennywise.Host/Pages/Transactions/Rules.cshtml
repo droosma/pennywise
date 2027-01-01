@@ -17,7 +17,7 @@
 @foreach (var used in Model.Rules)
 {
 <details class="tx rule" id="regel-@used.Rule.Id" open="@(Model.Removing == used.Rule.Id)">
-<summary><span class="nm">@used.Who</span><span class="to">@if (used.Goes.Person is { } person) {<b class="person">@person</b>}<span>@used.Goes.Label</span><small>@used.Goes.Small</small></span><span class="n">@used.Used</span></summary>
+<summary><span class="nm">@used.Who</span><span class="to">@if (used.Goes.Person is { } person) {<b class="person">@person</b>}<span>@used.Goes.Label</span><small>@used.Goes.Small</small></span><span class="n">@AnswerPageModel.Count(used.Used)</span></summary>
 <div class="txmore">
 <p>@used.Sentence</p>
 @if (used.Used == 0)

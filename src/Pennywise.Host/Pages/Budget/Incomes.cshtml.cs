@@ -25,6 +25,7 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public IReadOnlyList<HistoryEntry> History { get; private set; } = [];
     public IReadOnlyList<Income> Current { get; private set; } = [];
+    public DateOnly CurrentOn => FirstOfNextMonth(time);
 
     public void OnGet(string? melding, string? fout, string? bedrag, string? vanaf, string? van)
     {
@@ -106,7 +107,7 @@ public sealed class IncomesModel(BudgetStore store, Users users, SavedNotices no
         var changes = store.Changes().Where(change => change.Kind == ChangeKind.IncomeAdded).ToList();
         Owners = BudgetView.Owners(store.Lines(), store.Incomes()).Where(owner => owner != BudgetView.Joint).ToList();
         History = BudgetForms.History(changes, users, time);
-        Current = Shares.Current(store.Incomes(), FirstOfNextMonth(time));
+        Current = Shares.Current(store.Incomes(), CurrentOn);
         return changes.Select(change => change.Id).DefaultIfEmpty().Max();
     }
 }

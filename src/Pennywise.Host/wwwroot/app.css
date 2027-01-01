@@ -1148,7 +1148,7 @@ main.wrap:has(.tlsheet) { max-width: 80rem; }
 .fr .f form { margin: 0; } .fr code { overflow-wrap: anywhere; }
 /* the rules: one row for each */
 .rules { border-top: 2px solid var(--rule-strong); }
-.tx.rule > summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3rem; } .tx.rule > summary .n { text-align: right; color: var(--muted); }
+.tx.rule > summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 7rem; } .tx.rule > summary .n { text-align: right; color: var(--muted); }
 .tx.rule .txmore { padding-left: 12px; } .tx.rule .txmore .tools { margin-top: 8px; }
 @media (max-width: 44rem) { .tx.rule > summary { grid-template-columns: minmax(0, 1fr) auto; } .tx.rule .to { grid-column: 1; grid-row: 2; } .tx.rule .n { grid-column: 2; grid-row: 1; } }
 

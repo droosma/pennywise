@@ -199,8 +199,12 @@ public sealed partial class AccountsModel
             ? $"on {AccountWords.Lines([placed], lines)}"
             : "not in the budget";
         List<string> said = [$"Saved: {OwnAccountsModel.Count(count, "payment")} of {title} {(count == 1 ? "is" : "are")} {where}."];
-        if (answers.Any(answer => answer.Rule is not null))
-            said.Add($"A rule does the same for later payments of {(shops.Count == 1 ? title : "each of these shops")}.");
+        var ruled = answers.Count(answer => answer.Rule is not null);
+        if (ruled > 0)
+        {
+            var whose = shops.Count == 1 ? title : ruled == shops.Count ? "each of these shops" : $"{ruled} of these {shops.Count} shops";
+            said.Add($"A rule does the same for later payments of {whose}.");
+        }
 
         return SavedWithUndo(said, () =>
         {

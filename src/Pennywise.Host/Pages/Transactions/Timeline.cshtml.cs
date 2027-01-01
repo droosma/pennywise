@@ -58,9 +58,10 @@ public sealed class TimelineModel(
         .Count(text => text.Ask is not null) > MostQuestionsInWords;
 
     public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening, string? toon,
-        string? wie, int? maanden, long? open, string? melding, long? rij, string? fout)
+        string? wie, int? maanden, long? open, string? melding, long? rij, string? fout,
+        string? winkel)
     {
-        ReadFilter(regel, door, van, tot, zoek, rekening, toon, wie);
+        ReadFilter(regel, door, van, tot, zoek, rekening, toon, wie, winkel);
         Notice = fout == "verlopen" ? Host.Notice.Expired : notices.Find(melding);
         Shown = Math.Clamp(maanden ?? FirstMonths, FirstMonths, 1200);
         (Open, Focus) = (open, rij);

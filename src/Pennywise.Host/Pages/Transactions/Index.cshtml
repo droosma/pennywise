@@ -59,6 +59,10 @@ else
 {
 <input type="hidden" name="rekening" value="@account">
 }
+@if (filter.ShopOf is { } shopOf)
+{
+<input type="hidden" name="winkel" value="@shopOf">
+}
 @if (Model.Toon is { } toon)
 {
 <input type="hidden" name="toon" value="@toon">
@@ -75,6 +79,10 @@ else
 @if (Model.AccountName is { } accountName)
 {
 <p class="notice">You only see payments of the account <bdi>@accountName</bdi>.</p>
+}
+@if (filter.ShopOf is not null)
+{
+<p class="notice">You only see the open payments of one shop.</p>
 }
 @if (filter != new PaymentFilter())
 {

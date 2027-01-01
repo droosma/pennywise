@@ -570,6 +570,41 @@ public sealed class DepositMonthsPageTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task One_standing_order_and_the_news_of_the_same_person_are_one_message()
+    {
+        var browser = await SignedIn();
+        var glasses = Budget.AddLine(new NewLine("Kim", "Insurance", "Glasses", null, LineKind.Bill,
+            new AmountVersion(30, Rhythm.Monthly, null), true), User);
+        Import(Year("Kim Voorbeeld", Kim, 630));
+        await TogetherForms.YesToAll(browser);
+        Budget.ChangeAmount(glasses, new AmountVersion(40, Rhythm.Monthly, new(2027, 1, 1)), null, User);
+
+        var start = await Get(browser, "/");
+
+        var merged = Between(start, "<section class=\"news orders\">", "</section>");
+        Assert.Contains("<h3>Change the standing order of Kim from January</h3>", merged);
+        Assert.Contains("<bdi>Kim</bdi></span><span class=\"n\">€ 630,00</span><span class=\"n\">€ 640,00</span>", merged);
+        Assert.Contains("<summary>Why: 1 change</summary>", merged);
+        Assert.DoesNotContain("The deposit goes up", start);
+    }
+
+    [Fact]
+    public async Task The_deposit_news_stays_apart_for_a_person_without_a_standing_order_or_a_known_deposit()
+    {
+        var browser = await SignedIn();
+        Import(Year("Kim Voorbeeld", Kim, 600));
+        await TogetherForms.YesToAll(browser);
+        Budget.ChangeAmount(Budget.Lines().Single().Id, new AmountVersion(1100, Rhythm.Monthly, new(2027, 1, 1)), null, User);
+
+        var start = await Get(browser, "/");
+
+        Assert.DoesNotContain("<section class=\"news orders\">", start);
+        Assert.Contains("<h3>Change the standing order of Kim from January</h3>", start);
+        Assert.Contains("The deposit goes up from 1 January</a>", start);
+        Assert.Contains("<bdi>Robin</bdi></span><span class=\"n was\">€ 400<small>,00</small></span>", start);
+    }
+
     private IEnumerable<BankTransaction> Year(string holder, string number, decimal amount) =>
         Enumerable.Range(1, 12).Select(month => Row(new DateOnly(2026, month, 1).AddDays(-4), amount, holder, number));
 

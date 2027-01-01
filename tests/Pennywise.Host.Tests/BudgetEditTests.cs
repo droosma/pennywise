@@ -32,6 +32,24 @@ public sealed class BudgetEditTests : IDisposable
     }
 
     [Fact]
+    public async Task The_income_page_has_one_row_for_each_person_with_the_amount_on_the_first_of_the_next_month()
+    {
+        var browser = await SignedIn();
+        var next = BudgetForms.FirstOfNextMonth(TimeProvider.System);
+        Store.AddIncome(new Income("Kim", 2000, null), User);
+        Store.AddIncome(new Income("Kim", 2500, next.AddDays(-1)), User);
+        Store.AddIncome(new Income("Kim", 3000, next.AddDays(1)), User);
+        Store.AddIncome(new Income("Robin", 1000, null), User);
+
+        var page = await Page(browser, "/budget/inkomen");
+
+        Assert.Contains($"<h2>Income per month on {Dutch.Date(next)}</h2>", page);
+        var rows = Regex.Matches(page, "<div class=\"fr\"><span class=\"nm\"><bdi>([^<]*)</bdi></span><span class=\"f\"><span class=\"n\">([^\n]*)</span></span></div>")
+            .Select(row => (row.Groups[1].Value, Regex.Replace(row.Groups[2].Value, "<[^>]*>", "")));
+        Assert.Equal([("Kim", "€ 2.500,00"), ("Robin", "€ 1.000,00")], rows);
+    }
+
+    [Fact]
     public async Task A_new_line_is_saved_and_the_message_shows_the_new_total()
     {
         var browser = await SignedIn();
