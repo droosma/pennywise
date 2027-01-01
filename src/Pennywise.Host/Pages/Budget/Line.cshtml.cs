@@ -675,8 +675,7 @@ public sealed class LineModel(
         var lines = store.Lines();
         Owners = BudgetView.Owners(lines, store.Incomes(), users.Persons());
         _lines = lines;
-        Persons = Owners.Concat(users.Persons()).Where(person => person != BudgetView.Joint)
-            .Distinct().Order(StringComparer.Ordinal).ToList();
+        Persons = Owners.Where(person => person != BudgetView.Joint).ToList();
         Groups = lines.Select(line => line.Group).Distinct().Order(StringComparer.CurrentCulture).ToList();
         Line = lines.SingleOrDefault(line => line.Id == id);
         History = BudgetForms.History(changes.Where(change => id is not null && change.LineId == id), users, time);
