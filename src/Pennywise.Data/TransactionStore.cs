@@ -32,7 +32,10 @@ public sealed record MadeRule(long Id, IReadOnlyList<ReplacedRule> Replaced);
 
 public sealed record Answered(MadeRule? Rule, IReadOnlyList<ChangedParts> Paired);
 
-public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IReadOnlyList<PlacedPart> After);
+public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IReadOnlyList<PlacedPart> After)
+{
+    public IReadOnlyList<long> Rules { get; init; } = [];
+}
 
 public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed, MadeRule? Rule);
 
@@ -54,7 +57,7 @@ public sealed partial class TransactionStore(Database database)
         return ReadAccounts(connection, null);
     }
 
-    public long AddAccount(string number, string name, AccountKind kind, string owner) => Write((connection, transaction) =>
+    public long AddAccount(string number, string name, AccountKind kind, string owner) => WriteBesideParts((connection, transaction) =>
     {
         if (ReadAccounts(connection, transaction).Any(account => account.Number == number))
             throw new InvalidOperationException($"Account {number} is already known.");
@@ -62,7 +65,7 @@ public sealed partial class TransactionStore(Database database)
         return Add(connection, transaction, number, name, kind, owner);
     });
 
-    public void ChangeAccount(long id, string name, AccountKind kind, string owner) => Write((connection, transaction) =>
+    public void ChangeAccount(long id, string name, AccountKind kind, string owner) => WriteBesideParts((connection, transaction) =>
     {
         var old = ReadAccounts(connection, transaction).Single(account => account.Id == id);
         Execute(connection, transaction, "UPDATE account SET name = $name, kind = $kind, owner = $owner WHERE id = $id",
@@ -76,7 +79,7 @@ public sealed partial class TransactionStore(Database database)
         return id;
     });
 
-    public void ChooseBillsAccount(long id) => Write((connection, transaction) =>
+    public void ChooseBillsAccount(long id) => WriteBesideParts((connection, transaction) =>
     {
         MakeBillsAccount(connection, transaction, id);
         return id;
@@ -119,7 +122,7 @@ public sealed partial class TransactionStore(Database database)
         return numbers;
     }
 
-    public void KeepCardNumbers(long accountId, IReadOnlyList<string> numbers) => Write((connection, transaction) =>
+    public void KeepCardNumbers(long accountId, IReadOnlyList<string> numbers) => WriteBesideParts((connection, transaction) =>
     {
         foreach (var number in numbers)
             Execute(connection, transaction, "INSERT OR IGNORE INTO card_number(number, account_id) VALUES ($number, $id)",
@@ -140,7 +143,7 @@ public sealed partial class TransactionStore(Database database)
         return accounts;
     }
 
-    public void KeepPersonAccount(string number, string person, string userId) => Write((connection, transaction) =>
+    public void KeepPersonAccount(string number, string person, string userId) => WriteBesideParts((connection, transaction) =>
     {
         var normalized = Account.Normalize(number);
         if (normalized.Length == 0)
@@ -158,7 +161,7 @@ public sealed partial class TransactionStore(Database database)
         return true;
     });
 
-    public void ForgetPersonAccount(string number, string person, string? earlier) => Write((connection, transaction) =>
+    public void ForgetPersonAccount(string number, string person, string? earlier) => WriteBesideParts((connection, transaction) =>
     {
         Execute(connection, transaction,
             earlier is null
@@ -192,7 +195,7 @@ public sealed partial class TransactionStore(Database database)
         return names;
     }
 
-    public void NameParty(string key, string name) => Write((connection, transaction) =>
+    public void NameParty(string key, string name) => WriteBesideParts((connection, transaction) =>
     {
         using var command = Command(connection, transaction,
             name.Length == 0
@@ -205,7 +208,7 @@ public sealed partial class TransactionStore(Database database)
 
     public IReadOnlyList<long> ConfirmOwnAccounts(
         IReadOnlyList<(string Number, string Name, AccountKind Kind, string Owner)> own, IReadOnlyList<string> notOwn,
-        string userId) => Write((connection, transaction) =>
+        string userId) => WriteBesideParts((connection, transaction) =>
     {
         var known = ReadAccounts(connection, transaction).Select(account => account.Number).ToHashSet();
         var added = own
@@ -220,7 +223,7 @@ public sealed partial class TransactionStore(Database database)
 
     public ImportCounts Import(IReadOnlyList<BankTransaction> transactions, string fileName, string userId,
         IReadOnlyList<StatementBalance>? balances = null) =>
-        Write((connection, transaction) =>
+        WriteBesideParts((connection, transaction) =>
         {
             var accounts = ReadAccounts(connection, transaction).ToDictionary(account => account.Number, account => account.Id);
             var unknown = transactions.Select(row => row.Account).Where(number => !accounts.ContainsKey(number)).Distinct().ToList();
@@ -284,11 +287,19 @@ public sealed partial class TransactionStore(Database database)
         return transactionId;
     });
 
-    public IReadOnlyList<ChangedParts> PairCardRepayments() =>
-        Write((connection, transaction) => Pair(connection, transaction, null));
+    public IReadOnlyList<ChangedParts> PairCardRepayments() => WriteAndPair((_, _) => true).Paired;
 
-    private static List<ChangedParts> Pair(
-        SqliteConnection connection, SqliteTransaction transaction, IReadOnlySet<long>? confirmed)
+    internal static void PairAndCommit(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        Pair(connection, transaction, null, RuleIds(connection, transaction));
+        transaction.Commit();
+    }
+
+    private static HashSet<long> RuleIds(SqliteConnection connection, SqliteTransaction transaction) =>
+        RuleStore.All(connection, transaction).Select(rule => rule.Id).ToHashSet();
+
+    private static List<ChangedParts> Pair(SqliteConnection connection, SqliteTransaction transaction,
+        IReadOnlySet<long>? confirmed, IReadOnlySet<long> rules)
     {
         var own = ReadAccounts(connection, transaction);
         if (own.All(account => account.Kind != AccountKind.CreditCard))
@@ -301,7 +312,10 @@ public sealed partial class TransactionStore(Database database)
         Apply(null);
 
         return before
-            .Select(one => new ChangedParts(one.Key, one.Value, Parts(connection, transaction, one.Key)[one.Key].ToList()))
+            .Select(one => new ChangedParts(one.Key, one.Value, Parts(connection, transaction, one.Key)[one.Key].ToList())
+            {
+                Rules = one.Value.Select(part => part.RuleId).OfType<long>().Where(rules.Contains).ToList(),
+            })
             .Where(one => !one.Before.SequenceEqual(one.After))
             .ToList();
 
@@ -333,8 +347,10 @@ public sealed partial class TransactionStore(Database database)
         Answer([(answers, rule)], userId)?[0];
 
     public IReadOnlyList<Answered>? Answer(
-        IReadOnlyList<(IReadOnlyList<(long TransactionId, Placement Placement)> Answers, Rule? Rule)> groups, string userId) =>
-        Write<IReadOnlyList<Answered>?>((connection, transaction) =>
+        IReadOnlyList<(IReadOnlyList<(long TransactionId, Placement Placement)> Answers, Rule? Rule)> groups, string userId)
+    {
+        var ids = groups.SelectMany(group => group.Answers).Select(answer => answer.TransactionId).ToHashSet();
+        var (made, paired) = WriteAndPair<List<MadeRule?>?>((connection, transaction) =>
         {
             foreach (var (transactionId, _) in groups.SelectMany(group => group.Answers))
             {
@@ -353,10 +369,12 @@ public sealed partial class TransactionStore(Database database)
                 made.Add(rule is null ? null : Replace(connection, transaction, rule, userId));
             }
 
-            var ids = groups.SelectMany(group => group.Answers).Select(answer => answer.TransactionId).ToHashSet();
-            var paired = Pair(connection, transaction, ids).Where(one => !ids.Contains(one.Id)).ToList();
-            return made.Select(rule => new Answered(rule, paired)).ToList();
-        });
+            return made;
+        }, result => result is null ? null : ids);
+
+        var others = paired.Where(one => !ids.Contains(one.Id)).ToList();
+        return made?.Select(rule => new Answered(rule, others)).ToList();
+    }
 
     public IReadOnlyList<Linked> Linked()
     {
@@ -500,8 +518,6 @@ public sealed partial class TransactionStore(Database database)
         if (!Unchanged(connection, transaction, asSaved) || !Unchanged(connection, transaction, paired ?? []))
             return null;
 
-        Restore(connection, transaction, paired ?? []);
-
         foreach (var payment in asSaved)
         {
             SettlementStore.TakeApartAll(connection, transaction, "$id", ("$id", payment.Id));
@@ -510,7 +526,7 @@ public sealed partial class TransactionStore(Database database)
         }
 
         var others = rules.Reverse().Sum(rule => TakeBack(connection, transaction, rule));
-        Pair(connection, transaction, null);
+        Restore(connection, transaction, paired ?? []);
         return asSaved.Count + others;
     });
 
@@ -522,11 +538,25 @@ public sealed partial class TransactionStore(Database database)
         IReadOnlyList<ChangedParts> changed)
     {
         foreach (var one in changed)
-        {
-            Unplace(connection, transaction, one.Id);
-            foreach (var part in one.Before)
-                Keep(connection, transaction, one.Id, part);
-        }
+            Restore(connection, transaction, one.Id, one.Before, one.Rules);
+    }
+
+    private static void Restore(SqliteConnection connection, SqliteTransaction transaction, long transactionId,
+        IReadOnlyList<PlacedPart> before, IReadOnlyList<long> ruled)
+    {
+        Unplace(connection, transaction, transactionId);
+        var rules = RuleIds(connection, transaction);
+        var account = Payment(connection, transaction, transactionId).AccountId;
+        var lines = ReadPurposes(connection, transaction)
+            .Where(purpose => purpose.AccountId == account && purpose.Shops == ShopsAnswer.All)
+            .SelectMany(purpose => purpose.LineIds)
+            .ToHashSet();
+        if (before.Any(part => (part.RuleId is { } rule && ruled.Contains(rule) && !rules.Contains(rule))
+            || (part.ByPurpose && !lines.Contains(part.LineId!.Value))))
+            return;
+
+        foreach (var part in before)
+            Keep(connection, transaction, transactionId, part);
     }
 
     public bool PlaceAgain(IReadOnlyList<Payment> asSaved,
@@ -538,7 +568,6 @@ public sealed partial class TransactionStore(Database database)
         foreach (var (transactionId, placement) in answers)
             Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
 
-        Pair(connection, transaction, null);
         return true;
     });
 
@@ -799,8 +828,9 @@ public sealed partial class TransactionStore(Database database)
     public bool Correct(Payment seen, Placement placement, Rule? rule, string userId) =>
         CorrectAndKeep(seen, placement, rule, userId) is not null;
 
-    public Correction? CorrectAndKeep(Payment seen, Placement placement, Rule? rule, string userId) =>
-        Write<Correction?>((connection, transaction) =>
+    public Correction? CorrectAndKeep(Payment seen, Placement placement, Rule? rule, string userId)
+    {
+        var (correction, paired) = WriteAndPair<Correction?>((connection, transaction) =>
         {
             if (!Parts(connection, transaction, seen.Id)[seen.Id].SequenceEqual(seen.Parts))
                 return null;
@@ -812,11 +842,11 @@ public sealed partial class TransactionStore(Database database)
             var placedBy = RulesOf(connection, transaction, seen);
             Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
             var made = rule is null ? null : Replace(connection, transaction, rule, userId);
-            var paired = Pair(connection, transaction, new HashSet<long> { seen.Id })
-                .Where(one => one.Id != seen.Id)
-                .ToList();
-            return new Correction(made, reversible, placedBy, paired);
-        });
+            return new Correction(made, reversible, placedBy, []);
+        }, result => result is null ? null : new HashSet<long> { seen.Id });
+
+        return correction is null ? null : correction with { Paired = paired.Where(one => one.Id != seen.Id).ToList() };
+    }
 
     public PutBackResult PutBack(Payment asSaved, Payment before, Correction correction) =>
         Write((connection, transaction) =>
@@ -835,12 +865,8 @@ public sealed partial class TransactionStore(Database database)
             return PutBackResult.RuleRemoved;
         }
 
-        Unplace(connection, transaction, before.Id);
-        foreach (var part in before.Parts)
-            Keep(connection, transaction, before.Id, part);
-
+        Restore(connection, transaction, before.Id, before.Parts, correction.PlacedBy);
         Restore(connection, transaction, paired);
-        Pair(connection, transaction, null);
         return PutBackResult.Done;
     });
 
@@ -858,7 +884,6 @@ public sealed partial class TransactionStore(Database database)
 
         if (backToQuestions)
             UnplaceRule(connection, transaction, ruleId);
-        Pair(connection, transaction, null);
 
         return true;
     });
@@ -973,7 +998,19 @@ public sealed partial class TransactionStore(Database database)
         command.ExecuteNonQuery();
     }
 
-    private T Write<T>(Func<SqliteConnection, SqliteTransaction, T> write)
+    private T Write<T>(Func<SqliteConnection, SqliteTransaction, T> write) => WriteAndPair(write).Result;
+
+    private (T Result, IReadOnlyList<ChangedParts> Paired) WriteAndPair<T>(
+        Func<SqliteConnection, SqliteTransaction, T> write, Func<T, IReadOnlySet<long>?>? confirmed = null) =>
+        WriteBesideParts((connection, transaction) =>
+        {
+            var rules = RuleIds(connection, transaction);
+            var result = write(connection, transaction);
+            IReadOnlyList<ChangedParts> paired = Pair(connection, transaction, confirmed?.Invoke(result), rules);
+            return (result, paired);
+        });
+
+    private T WriteBesideParts<T>(Func<SqliteConnection, SqliteTransaction, T> write)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();

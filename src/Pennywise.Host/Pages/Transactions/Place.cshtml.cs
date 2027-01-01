@@ -115,7 +115,7 @@ public sealed class PlaceModel(
         {
             text = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction) switch
             {
-                PutBackResult.Done => "Undone: the payment is placed as before.",
+                PutBackResult.Done => PutBackText(saved),
                 PutBackResult.RuleRemoved =>
                     "Not undone: the rule that placed this payment before is removed. Nothing is changed.",
                 _ => "Not undone: somebody changed this payment after it. Nothing is changed.",
@@ -127,6 +127,17 @@ public sealed class PlaceModel(
         return Redirect(PaymentReturn.IsTimeline(Back)
             ? PaymentReturn.To(Back, undone, id)
             : $"{Back}{(Back.Contains('?') ? '&' : '?')}melding={undone}");
+    }
+
+    private string PutBackText(PlacedAnswer saved)
+    {
+        var now = Store.Payments().ToDictionary(payment => payment.Id, payment => payment.Parts);
+        if (!now[saved.Before.Id].SequenceEqual(saved.Before.Parts))
+            return "Undone, but the payment is not placed as before, because what placed it is gone.";
+
+        return saved.Correction.Paired.All(one => now[one.Id].SequenceEqual(one.Before))
+            ? "Undone: the payment is placed as before."
+            : "Undone: the payment is placed as before. Some of what changed with it is placed differently now.";
     }
 
     protected override IReadOnlyList<(long LineId, decimal Amount)> Suggested(

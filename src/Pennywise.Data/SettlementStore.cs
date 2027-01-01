@@ -38,7 +38,7 @@ public sealed class SettlementStore(Database database)
                 made.Add(settlement);
         }
 
-        transaction.Commit();
+        TransactionStore.PairAndCommit(connection, transaction);
         return made;
     }
 
@@ -47,7 +47,7 @@ public sealed class SettlementStore(Database database)
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         TakeApart(connection, transaction, groupId);
-        transaction.Commit();
+        TransactionStore.PairAndCommit(connection, transaction);
         Released?.Invoke();
     }
 
@@ -73,7 +73,7 @@ public sealed class SettlementStore(Database database)
                 new PlacedBy.Person(userId));
         }
 
-        transaction.Commit();
+        TransactionStore.PairAndCommit(connection, transaction);
     }
 
     public IReadOnlySet<long> Members()

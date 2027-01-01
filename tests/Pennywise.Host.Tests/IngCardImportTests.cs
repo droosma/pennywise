@@ -821,4 +821,88 @@ public sealed class IngCardImportTests : IDisposable
 
         Assert.Equal(2, Store.Payments().Count(payment => payment.AccountId == Card()));
     }
+
+    [Fact]
+    public async Task Dividing_the_payment_of_a_pair_over_two_lines_makes_the_repayment_a_question_again()
+    {
+        var browser = await SignedIn();
+        var food = AddLine("Food");
+        var care = AddLine("Care");
+        await Upload(browser, CardFile(Repaid("2026-12-02", "50.00")), fields: NewCard(key: ""));
+        await Upload(browser, AccountFile(Paid("20261203", "50,00", "Move", "")), "account.csv");
+        AssertTransfersBothSides(1);
+        var paid = Assert.Single(Store.Payments(), payment => payment.AccountId != Card());
+        var url = $"/transacties/rekening/{paid.Id}";
+        var seen = Found(await browser.GetStringAsync($"/transacties/anders/{paid.Id}"), "name=\"seen\" value=\"([^\"]*)\"");
+
+        var saved = await TemporaryHost.Submit(browser, url, url,
+            ("seen", seen), ("Lines", $"{food}"), ("Lines", $"{care}"),
+            ($"Amounts[{food}]", "30,00"), ($"Amounts[{care}]", "20,00"), ("do", "save"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal([food, care], Store.Payments().Single(payment => payment.Id == paid.Id).Parts.Select(part => part.LineId!.Value));
+        var repayment = Assert.Single(Store.Unplaced());
+        Assert.Equal(Card(), repayment.AccountId);
+        Assert.Contains("Is this a repayment of the card?",
+            WebUtility.HtmlDecode(await browser.GetStringAsync($"{Questions}?vraag={repayment.Id}")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Undo_does_not_put_back_a_payment_on_a_rule_that_is_removed_since(bool back)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var rules = _host.Services.GetRequiredService<RuleStore>();
+        var rule = rules.Add(new Rule(0, null, null, null, "Move", false, new RuleTarget.Lines([line])), User);
+        await Upload(browser, CardFile(Repaid("2026-12-02", "64.95")), fields: NewCard(key: ""));
+        await Upload(browser, AccountFile(Paid("20261203", "64,95", "Move", "")), "account.csv");
+        var paid = Assert.Single(Store.Payments(), payment => payment.AccountId != Card());
+        var repayment = Assert.Single(Store.Payments(), payment => payment.AccountId == Card());
+        Assert.Equal(line, Assert.Single(paid.Parts).LineId);
+        Store.Place(repayment.Id, new Placement.Outside("cadeau"), new PlacedBy.Person(User));
+        var (_, page) = await Change(browser, repayment.Id, ("Pick", $"repaid:{paid.AccountId}"));
+        AssertTransfersBothSides(1);
+        var undo = Found(page, "action=\"(/transacties/anders/[0-9]+\\?handler=Undo[^\"]*)\"");
+        Store.RemoveRule(rule, back);
+
+        var undone = await TemporaryHost.Submit(browser, "/transacties", undo);
+
+        var shown = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("the payment is placed as before. Some of what changed with it is placed differently now.", shown);
+        Assert.Empty(Store.Payments().Single(payment => payment.Id == paid.Id).Parts);
+    }
+
+    [Fact]
+    public async Task Undo_does_not_put_back_a_payment_on_a_purpose_that_is_cleared_since()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var from = Store.AddAccount(Personal, "Personal", AccountKind.Personal, "joint");
+        Store.SetPurpose(from, new AccountPurpose(from, [line], ShopsAnswer.All), User);
+        await Upload(browser, AccountFile(Paid("20261203", "64,95", "Move", "")).Replace(Joint, Personal), "account.csv");
+        var paid = Assert.Single(Store.Payments());
+        var (_, page) = await Change(browser, paid.Id, ("Other", "else"), ("Reason", "cadeau"));
+        var undo = Found(page, "action=\"(/transacties/anders/[0-9]+\\?handler=Undo[^\"]*)\"");
+        Store.SetPurpose(from, null, User);
+
+        var undone = await TemporaryHost.Submit(browser, "/transacties", undo);
+
+        var shown = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("the payment is not placed as before, because what placed it is gone", shown);
+        Assert.Equal(paid.Id, Assert.Single(Store.Unplaced()).Id);
+    }
+
+    [Theory]
+    [InlineData($"card {CardNumber}.csv", "Card 0000")]
+    [InlineData("card.csv", "Card 5678")]
+    public async Task The_name_of_a_new_card_has_a_suggestion(string file, string name)
+    {
+        var browser = await SignedIn();
+
+        var asked = await Upload(browser, CardFile(Bought("2026-12-01", "Voorbeeld", "5.00")), file);
+
+        Assert.Contains($"name=\"cards[0].Name\" value=\"{name}\"", asked);
+    }
 }
