@@ -409,12 +409,15 @@ public sealed class BudgetStore(Database database, TimeProvider time)
             return lineId;
         });
 
-    public void StopLine(long lineId, DateOnly from, string userId, string? note = null, long? seen = null) =>
+    public void StopLine(long lineId, DateOnly from, string userId, string? note = null, long? seen = null,
+        LinePlace? place = null) =>
         Write((connection, transaction) =>
         {
             if (seen is { } expected)
                 CheckSeen(connection, transaction, lineId, expected);
             var line = Line(connection, transaction, lineId);
+            if (place is not null && (place.Group, place.Name) != (line.Group, line.Name))
+                Rename(connection, transaction, lineId, place.Group, place.Name, line.Part, userId, null);
             Insert(connection, transaction, "UPDATE budget_line SET stopped_from = $from WHERE id = $id",
                 ("$from", Text(from)), ("$id", lineId));
             Record(connection, transaction, userId, ChangeKind.LineStopped, lineId,
@@ -429,7 +432,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         if (line.StoppedFrom is not { } stop)
             throw new ArgumentException($"Budget line {lineId} is not stopped.", nameof(lineId));
         var others = ReadLines(connection, transaction).Where(other => other.Id != lineId).ToList();
-        var place = LineNames.Place(others, [line with { StoppedFrom = null }], today, since: today);
+        var place = LineNames.Place(others, [line with { StoppedFrom = null }], today, since: today, stored: line);
         if (place.Taken is { } taken)
             throw new LineTakenException(taken);
 
