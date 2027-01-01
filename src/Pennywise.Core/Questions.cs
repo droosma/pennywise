@@ -95,7 +95,7 @@ public static class Questions
     private static (string Counter, string Creditor, string Mandate, string Text, bool MoneyIn, long Alone) Alike(OpenPayment payment)
     {
         var rule = Rules.Suggest(payment.Transaction, new RuleTarget.Outside(""));
-        var alone = Rules.Identifies(rule) ? 0 : payment.Id;
+        var alone = Rules.Identifies(rule) && !IngCardCsv.IsRepayment(payment.Transaction) ? 0 : payment.Id;
         return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains),
             rule.MoneyIn == true, alone);
     }

@@ -214,6 +214,12 @@ ING's CSV export (December 2026):
 - A move to or from a savings account has no other account number: it is in the text.
 - Mandate, creditor ID and description are labels in one field, `Notifications`.
 
+**Decided (issue #247).** The credit card of ING is an account like the others, of the kind `Credit card`. Cards of other banks are not read.
+
+- What was bought counts, a repayment never does. A credit on the card without a card number and the same amount out of an own account within four days are one transfer, in whatever order the files come. A credit with a card number is a refund of a shop.
+- The file has no account number, no balance and no reference. The app asks once which card it is and keeps the masked card number. The key of a row is its date, amount, text, card number, kind and its place among equal rows of the day.
+- Chosen while building, for the owner to check: only the notation `1,234.56` is read. A payment that does not name the card pairs by itself only while it is not placed, no rule fits it and it is no direct debit of another company. A payment that names the card pairs even when a rule or an answer placed it before the repayment was known; a later answer stays. Without a repayment on the card side, a named payment that a rule placed is a transfer too, and for one that a person placed the import of the card warns. When a person says which account paid a repayment, the payment of that amount on that account becomes a transfer.
+
 Transactions get a budget line in this order:
 
 1. **Transfers** between own accounts are recognised and never count as spending.

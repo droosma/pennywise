@@ -254,7 +254,7 @@ else
 <label>Account
 <select name="bills" required>
 <option value="">Choose an account</option>
-@foreach (var known in Model.Accounts)
+@foreach (var known in Model.Accounts.Where(known => known.Account.Kind != AccountKind.CreditCard))
 {
     <option value="@known.Account.Id" selected="@known.IsBills">@known.Account.Name (@OwnAccounts.LastFour(known.Account.Number))</option>
 }

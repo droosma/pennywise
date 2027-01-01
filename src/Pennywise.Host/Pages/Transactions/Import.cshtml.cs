@@ -32,7 +32,7 @@ public sealed record ImportedFile(
 [ExpiredForm]
 [RequestSizeLimit(BodyLimit)]
 [RequestFormLimits(MultipartBodyLengthLimit = BodyLimit, MemoryBufferThreshold = BodyLimit)]
-public sealed class ImportModel(
+public sealed partial class ImportModel(
     TransactionStore store, BalanceStore balances, BudgetStore budget, Users users, Importer importer,
     OwnAccountGuesses guesses, OpenQuestions open, OpenProposals proposed, TogetherProposals together,
     BankNames names, RuleStore rules) : PageModel
@@ -65,6 +65,12 @@ public sealed class ImportModel(
 
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];
 
+    public int Repaid { get; private set; }
+
+    public int Released { get; private set; }
+
+    public IReadOnlyList<Payment> CountedTwice { get; private set; } = [];
+
     public IReadOnlyList<ImportedFile> Files { get; private set; } = [];
 
     public IReadOnlyDictionary<long, Placement> Placed { get; private set; } = new Dictionary<long, Placement>();
@@ -94,7 +100,7 @@ public sealed class ImportModel(
     }
 
     public void OnPost(
-        List<IFormFile> file, List<AccountForm> accounts, List<string> left, string? leave,
+        List<IFormFile> file, List<AccountForm> accounts, List<CardForm> cards, List<string> left, string? leave,
         List<string> notCsv, List<string> tooLarge, bool saved)
     {
         Saved = saved;
@@ -105,7 +111,8 @@ public sealed class ImportModel(
         if (file.Count + notCsv.Count + tooLarge.Count == 0)
         {
             Ask(accounts.Where(form => !Left.Contains(form.Number)).ToList());
-            Message = accounts.Count == 0 ? "Choose a file first."
+            AskCards(cards, store.Accounts());
+            Message = accounts.Count + cards.Count == 0 ? "Choose a file first."
                 : leave is null ? "Nothing is added yet."
                 : null;
             return;
@@ -124,11 +131,15 @@ public sealed class ImportModel(
             .ToList();
 
         var leftOut = uploads.Where(upload => upload.Rows.Any(row => Left.Contains(row.Account))).ToHashSet();
-        var wanted = uploads.Except(leftOut).ToList();
+        var wanted = FindCards(uploads.Except(leftOut).ToList(), cards, adding: leave is null);
+        uploads = [.. wanted, .. leftOut];
         var unknown = AddAccounts(
-            wanted.SelectMany(upload => upload.Rows).Select(row => row.Account).Distinct().ToList(),
+            wanted.SelectMany(upload => upload.Rows).Select(row => row.Account)
+                .Where(number => number.Length > 0).Distinct().ToList(),
             accounts, adding: leave is null);
-        var waiting = wanted.Where(upload => upload.Rows.Any(row => unknown.Contains(row.Account))).ToList();
+        var waiting = wanted
+            .Where(upload => upload.Rows.Any(row => row.Account.Length == 0 || unknown.Contains(row.Account)))
+            .ToList();
         var readable = wanted.Except(waiting).Where(upload => upload.Rows.Count > 0).ToList();
 
         Gaps = importer.Gaps([.. readable.Select(upload => upload.Rows)]);
@@ -136,7 +147,13 @@ public sealed class ImportModel(
         var imported = readable.ToDictionary(
             upload => upload,
             upload => importer.Import(upload.Rows, upload.FileName, userId, upload.Read!.Balances));
-        Placed = imported.Values.SelectMany(result => result.Placed).ToDictionary();
+        Placed = imported.Values.SelectMany(result => result.Placed)
+            .GroupBy(placed => placed.Key, placed => placed.Value)
+            .ToDictionary(placed => placed.Key, placed => placed.Last());
+        var added = imported.Values.SelectMany(result => result.Counts.Added).Select(row => row.Id).ToHashSet();
+        var changed = imported.Values.SelectMany(result => result.Cards).Where(card => !added.Contains(card.Id)).ToList();
+        Repaid = changed.Where(card => card.NewTransfer).Select(card => card.Id).Distinct().Count();
+        Released = changed.Where(card => card.Released).Select(card => card.Id).Distinct().Count();
         Waiting = open.Held().SelectMany(held => held.Payments).Select(payment => payment.Id).ToHashSet();
 
         Ask(unknown.Select(number => Describe(number, waiting, accounts)).ToList());
@@ -176,6 +193,8 @@ public sealed class ImportModel(
             open.Questions().Count);
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
         _stored = store.Payments().ToDictionary(payment => payment.Id);
+        if (readable.Any(upload => upload.Read!.CardNumbers is not null))
+            CountedTwice = CardRepayments.StillOnLines([.. _stored.Values], store.Accounts());
         _rules = rules.All().ToDictionary(rule => rule.Id);
         _users = BudgetForms.Names(users);
     }

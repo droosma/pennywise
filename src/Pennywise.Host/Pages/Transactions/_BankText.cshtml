@@ -7,7 +7,7 @@
 @foreach (var (label, value) in new[]
 {
     ("Name", Model.CounterName), ("Account", Model.CounterAccount), ("Mandate", Model.Mandate),
-    ("Creditor ID", Model.CreditorId), ("Reference", Pennywise.Core.IngKey.Of(Model.Reference) is null ? Model.Reference : null),
+    ("Creditor ID", Model.CreditorId), ("Reference", Pennywise.Core.IngKey.Of(Model.Reference) is null && Pennywise.Core.IngCardCsv.Kind(Model) is null ? Model.Reference : null),
 })
 {
     if (!string.IsNullOrEmpty(value))

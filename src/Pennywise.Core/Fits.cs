@@ -111,7 +111,8 @@ public static class Fits
         var asked = question.ForModel(naming);
         var choices = Choices(lines, latest.Date);
         var found = new List<Fit>();
-        var person = own?.FirstOrDefault(account => account.Id == question.Latest.AccountId && DepositFind.OfPerson(account))?.Owner;
+        var person = own?.FirstOrDefault(account => account.Id == question.Latest.AccountId
+            && (DepositFind.OfPerson(account) || account.Kind == AccountKind.CreditCard && account.Owner != BudgetView.Joint))?.Owner;
         var theirs = lines.Where(line => line.Owner == person).Select(line => line.Id).ToHashSet();
 
         if (earlier.FirstOrDefault(example => SameParty(latest, asked.Holder, example)) is { Kind: ProposalKind.Lines } last)
@@ -198,7 +199,7 @@ public static class Fits
             return string.Equals(payment.CreditorId, group.CreditorId, StringComparison.OrdinalIgnoreCase);
 
         return payment.CounterName.Length > 0
-            && group.MoneyIn == payment.Amount > 0
+            && group.MoneyIn == (payment.Amount > 0 && IngCardCsv.Kind(payment) != CardRow.Refund)
             && (string.Equals(holder, group.Holder, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(payment.CounterName, example.BankName, StringComparison.OrdinalIgnoreCase));
     }

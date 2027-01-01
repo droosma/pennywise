@@ -113,7 +113,7 @@ public sealed class PlaceModel(
         var text = "This answer can no longer be undone here. Nothing is changed.";
         if (placed.Find(key) is { } saved)
         {
-            text = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction) switch
+            text = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction, saved.Paired) switch
             {
                 PutBackResult.Done => "Undone: the payment is placed as before.",
                 PutBackResult.RuleRemoved =>
@@ -157,6 +157,9 @@ public sealed class PlaceModel(
         };
 
         var then = new List<string>();
+        var paired = PairRepayment(Question, [id]);
+        if (paired.Said is not null)
+            then.Add(paired.Said);
         if (rule is not null)
         {
             var (others, contradicted) = PlaceOthers(Question, target);
@@ -186,7 +189,7 @@ public sealed class PlaceModel(
 
         var change = $"/transacties/anders/{id}?split=true&terug={Uri.EscapeDataString(Back)}";
         var undo = correction.Reversible
-            ? $"/transacties/anders/{id}?handler=Undo&key={placed.Add(new PlacedAnswer(_payment, asSaved, correction))}&terug={Uri.EscapeDataString(Back)}"
+            ? $"/transacties/anders/{id}?handler=Undo&key={placed.Add(new PlacedAnswer(_payment, asSaved, correction, paired.Changed))}&terug={Uri.EscapeDataString(Back)}"
             : null;
         var key = notices.Add(new Notice(text, link)
         {

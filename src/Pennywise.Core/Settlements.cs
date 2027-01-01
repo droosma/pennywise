@@ -172,7 +172,10 @@ public static partial class Settlements
         IReadOnlyList<Account> own, long? billsAccount, IReadOnlySet<string> declined,
         IReadOnlyList<Linked>? linked = null)
     {
-        var unplaced = payments.Where(payment => payment.Parts.Count == 0).Select(Stored).ToList();
+        var unplaced = payments
+            .Where(payment => payment.Parts.Count == 0 && !CardRepayments.Concerns(payment, own))
+            .Select(Stored)
+            .ToList();
         var waiting = unplaced.Select(payment => payment.Id).ToHashSet();
         var byId = payments.ToDictionary(payment => payment.Id);
         var links = (linked ?? []).GroupBy(link => link.TransferId).ToList();
@@ -186,7 +189,8 @@ public static partial class Settlements
         var recognised = payments
             .Where(payment => payment.Parts.Count > 0 && (again.Contains(payment.Id)
                 || (payment.Parts is [{ OtherAccountId: not null, UserId: null, RuleId: null, SettlementId: null }]
-                    && !settled.Contains(payment.Id) && !used.Contains(payment.Id))))
+                    && !settled.Contains(payment.Id) && !used.Contains(payment.Id)
+                    && !CardRepayments.Concerns(payment, own))))
             .Select(Stored);
         var repaid = Repayments(advances, payments.Select(Stored).ToList(), unplaced, own, declined);
         var back = repaid.SelectMany(together => together.Others).Select(other => other.Id).ToHashSet();

@@ -1,0 +1,49 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@model Pennywise.Host.Pages.Transactions.ImportModel
+@for (var index = 0; index < Model.UnknownCards.Count; index++)
+{
+    var card = Model.UnknownCards[index];
+    var none = Model.CardAccounts.Count == 0;
+<div class="newaccount" role="group" aria-labelledby="card-@index">
+<p id="card-@index"><strong>Which card is this?</strong>@if (card.CardNumbers.Count > 0)
+{
+<span class="muted"> Card @string.Join(" and ", card.CardNumbers.Select(IngCardCsv.Shown))</span>
+}</p>
+<input type="hidden" name="cards[@index].Key" value="@card.Key">
+<div class="fields">
+@if (none)
+{
+<input type="hidden" name="cards[@index].Account" value="@CardForm.New">
+}
+else
+{
+<label>Account
+<select name="cards[@index].Account" required>
+<option value="">Choose a card</option>
+@foreach (var account in Model.CardAccounts)
+{
+    <option value="@account.Id" selected="@($"{account.Id}" == card.Account)">@account.Name (@OwnAccounts.LastFour(account.Number))</option>
+}
+<option value="@CardForm.New" selected="@(card.Account == CardForm.New)">A new card</option>
+</select>
+</label>
+<p class="hint">Fill in the rest only for a new card.</p>
+}
+<label>Name <input type="text" name="cards[@index].Name" value="@card.Name" required="@none"></label>
+<label>Whose
+<select name="cards[@index].Owner">
+@foreach (var (value, label) in Model.Owners)
+{
+    <option value="@value" selected="@(value == card.Owner)">@label</option>
+}
+</select>
+</label>
+<label>Number of the card account, when you know it <input type="text" inputmode="numeric" name="cards[@index].Number" value="@card.Number"></label>
+@if (!string.IsNullOrEmpty(card.Number))
+{
+<p class="hint">Check this number. With it, Pennywise sees the repayments on your other accounts.</p>
+}
+</div>
+</div>
+}

@@ -7,6 +7,7 @@ public sealed record OwnAccountState(
     IReadOnlyList<Payment> Payments, IReadOnlyList<Account> Known, IReadOnlyList<OwnAccountGuess> Guesses)
 {
     public IReadOnlyList<StoredTransaction> Stored => Payments
+        .Where(payment => !CardRepayments.Concerns(payment, Known))
         .Select(payment => new StoredTransaction(payment.Id, payment.AccountId, payment.Transaction))
         .ToList();
 

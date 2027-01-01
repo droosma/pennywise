@@ -67,7 +67,8 @@ public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null
 
 public sealed record PostedUndo(string Url, IReadOnlyDictionary<string, string>? Fields = null);
 
-public sealed record PlacedAnswer(Payment Before, Payment AsSaved, Correction Correction);
+public sealed record PlacedAnswer(
+    Payment Before, Payment AsSaved, Correction Correction, IReadOnlyList<ChangedParts> Paired);
 
 public sealed record SplitShown(IReadOnlyList<(string Line, decimal Amount)> Parts, string ChangeUrl);
 

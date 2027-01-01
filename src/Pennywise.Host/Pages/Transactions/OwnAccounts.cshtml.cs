@@ -33,6 +33,7 @@ public sealed class OwnAccountsModel(
         (AccountKind.Bills, "Savings for bills"),
         (AccountKind.Joint, "Joint account"),
         (AccountKind.Personal, "Personal account"),
+        (AccountKind.CreditCard, "Credit card"),
     ];
 
     public IReadOnlyList<(string Value, string Label)> Owners { get; private set; } = [];

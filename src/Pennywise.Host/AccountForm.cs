@@ -29,6 +29,7 @@ public sealed class AccountForm
         (nameof(AccountKind.Bills), "Savings for bills"),
         (nameof(AccountKind.Pot), "Savings account"),
         (nameof(AccountKind.Personal), "Personal account"),
+        (nameof(AccountKind.CreditCard), "Credit card"),
     ];
 
     public static IReadOnlyList<(string Value, string Label)> Owners(Users users) =>

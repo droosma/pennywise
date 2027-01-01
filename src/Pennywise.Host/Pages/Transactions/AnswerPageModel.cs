@@ -11,6 +11,7 @@ public sealed class Answer
     public const string PaidFor = "for";
     public const string PaidBack = "Paid back to us";
     public const string Deposit = "deposit:";
+    public const string RepaidFrom = "repaid:";
 
     public static readonly IReadOnlyList<string> Reasons = ["Holiday or day out", "One-time purchase", PaidBack];
 
@@ -51,7 +52,9 @@ public sealed class Answer
 
         (Whole, Parts, Account, Reason, Person, PersonName, Back) = ([], [], null, null, null, null, null);
         const string reason = "other:";
-        if (Pick.StartsWith(reason, StringComparison.Ordinal))
+        if (Pick.StartsWith(RepaidFrom, StringComparison.Ordinal) && long.TryParse(Pick[RepaidFrom.Length..], out var from))
+            (Lines, Other, Account) = ([], [Transfer], from);
+        else if (Pick.StartsWith(reason, StringComparison.Ordinal))
             (Lines, Other) = ([], [Pick[reason.Length..]]);
         else
             (Lines, Other) = (LineChooserField.Ids(Pick), []);
@@ -179,6 +182,9 @@ public abstract class AnswerPageModel(
 
     public IReadOnlyList<Fit> FitsFor(Question question)
     {
+        if (IngCardCsv.IsRepayment(question.Latest.Transaction))
+            return [];
+
         var asked = question.Payments.Select(payment => payment.Id).ToHashSet();
         var earlier = Core.Questions.Examples(store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList(), Words.Naming);
         return Fits.For(question, Words.Lines, earlier, Thought(question), Words.Naming, store.Accounts());
@@ -283,6 +289,35 @@ public abstract class AnswerPageModel(
             done.Add("Note: another rule says something else. Pennywise asks this again next time.");
 
         return done;
+    }
+
+    protected (string? Said, IReadOnlyList<ChangedParts> Changed) PairRepayment(
+        Question question, IEnumerable<long> answered)
+    {
+        if (!IngCardCsv.IsRepayment(question.Latest.Transaction))
+            return (null, []);
+
+        var cards = new List<CardChange>();
+        importer.PlaceUnplaced(cards, answered.ToHashSet());
+        if (cards.Count == 0)
+            return (null, []);
+
+        var after = store.Payments().ToDictionary(payment => payment.Id, payment => payment.Parts);
+        var changed = cards.Select(card => new ChangedParts(card.Id, card.Before, after[card.Id])).ToList();
+        var transfers = cards.Count(card => !card.Released);
+        var also = $"Also a transfer now, on no budget line: {Count(transfers)} of that account";
+        var released = cards.Where(card => card.Released).Select(card => after[card.Id]).ToList();
+        if (released.Count == 0)
+            return ($"{also}.", changed);
+
+        var one = released.Count == 1;
+        var open = released.Count(parts => parts.Count == 0);
+        var now = open == released.Count ? one ? "is a question again" : "are questions again"
+            : open == 0 ? one ? "is placed by a rule again" : "are placed by rules again"
+            : "are asked or placed again";
+        return (transfers == 0
+            ? $"No longer a repayment of the card: {Count(released.Count)} {now}."
+            : $"{also}; {released.Count} other{(one ? "" : "s")} {now}.", changed);
     }
 
     protected (int Placed, bool Contradicted) PlaceOthers(Question question, RuleTarget target)

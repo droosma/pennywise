@@ -120,6 +120,8 @@ public sealed class FitsTests
     [Theory]
     [InlineData(AccountKind.Personal, "Sam", "Phone of Sam,Phone")]
     [InlineData(AccountKind.Joint, "joint", "Phone,Phone of Sam")]
+    [InlineData(AccountKind.CreditCard, "Sam", "Phone of Sam,Phone")]
+    [InlineData(AccountKind.CreditCard, "joint", "Phone,Phone of Sam")]
     public void The_lines_of_the_person_who_owns_the_account_come_first(AccountKind kind, string owner, string expected)
     {
         List<BudgetLine> lines = [Line(1, "Phone", 20m), Line(2, "Phone of Sam", 20m) with { Owner = "Sam" }];
