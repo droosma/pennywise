@@ -733,8 +733,54 @@ public sealed class IngCardImportTests : IDisposable
         Assert.Empty(_host.Services.GetRequiredService<RuleStore>().All());
     }
 
+    [Theory]
+    [InlineData("50,00")]
+    [InlineData("30,00")]
+    public async Task Undo_of_an_answer_with_a_rule_names_every_payment_that_changes(string repaid)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "NL00TEST0000000044")), "account.csv");
+        var paid = Assert.Single(Store.Unplaced()).Id;
+        await Upload(browser, AccountFile(Paid("20261220", "30,00", "Move", "NL00TEST0000000044")), "other.csv");
+        var answered = await TemporaryHost.Submit(browser, Questions, Questions,
+            ("ids", $"{paid}"), ("Lines", $"{line}"), ("Always", "true"));
+        var saved = answered.Headers.Location!.ToString();
+        var key = Found(await browser.GetStringAsync(saved), "name=\"key\" value=\"([^\"]+)\"");
+        Assert.Empty(Store.Unplaced());
+        await Upload(browser, CardFile(Repaid("2026-12-20", repaid.Replace(',', '.'))), fields: NewCard(key: ""));
+
+        var undone = await TemporaryHost.Submit(browser, saved, $"{Questions}?handler=Undo", ("key", key));
+
+        var said = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("1 payment is a question again.", said);
+        Assert.Contains("1 payment is a transfer to the card.", said);
+        Assert.Contains("1 repayment of the card is a transfer to Joint.", said);
+        AssertTransfersBothSides(1);
+    }
+
     [Fact]
-    public async Task Undo_of_the_answer_for_a_removed_account_changes_nothing()
+    public async Task Undo_of_a_change_with_a_rule_names_the_other_payment_that_the_rule_placed()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "NL00TEST0000000044")), "account.csv");
+        var paid = Assert.Single(Store.Payments()).Id;
+        var (saved, page) = await Change(browser, paid, ("Pick", $"{line}"), ("Always", "true"));
+        await Upload(browser, AccountFile(Paid("20261222", "30,00", "Move", "NL00TEST0000000044")), "other.csv");
+        Assert.Empty(Store.Unplaced());
+
+        var said = await Undo(browser, saved, page);
+
+        Assert.Contains("Undone: the payment is placed as before. Some of what changed with it is placed differently now.", said);
+        Assert.Contains("1 payment is a question again.", said);
+        Assert.Equal(2, Store.Unplaced().Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Undo_of_the_answer_for_a_removed_account_changes_nothing(bool numberTakenAgain)
     {
         var browser = await SignedIn();
         var pot = Store.AddAccount(Pot, "Pot", AccountKind.Pot, "joint");
@@ -744,6 +790,8 @@ public sealed class IngCardImportTests : IDisposable
         var saved = answered.Headers.Location!.ToString();
         var key = Found(await browser.GetStringAsync(saved), "name=\"key\" value=\"([^\"]+)\"");
         await Remove(browser, pot);
+        if (numberTakenAgain)
+            Assert.Equal(pot, Store.AddAccount(Personal, "Personal", AccountKind.Personal, "joint"));
 
         var undone = await TemporaryHost.Submit(browser, OwnAccounts, $"{OwnAccounts}?handler=Undo", ("key", key));
 
