@@ -18,6 +18,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     private IReadOnlyDictionary<(long, long), bool> _together = new Dictionary<(long, long), bool>();
     private Row? _opened;
     private string? _date;
+    private DateOnly? _month;
     private ReserveBook? _book;
     private BillMonths? _months;
     private long _potSeen;
@@ -32,6 +33,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     public bool Empty { get; private set; }
     public DateOnly Today { get; private set; }
     public DateOnly Date { get; private set; }
+    public string MonthQuery => _month is { } month ? $"&maand={BudgetForms.Input(month)}" : "";
     public string Owner { get; private set; } = BudgetView.Joint;
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public BudgetView View { get; private set; } = null!;
@@ -431,14 +433,14 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     public string NameOf(long id) => BudgetForms.Named(_lines.Single(line => line.Id == id));
 
     public string WithoutLink => Filtered
-        ? Address(Owner, _date)
-        : Address(Owner, _date, ("without", WithoutMonth));
+        ? Address(Owner, _date) + MonthQuery
+        : Address(Owner, _date, ("without", WithoutMonth)) + MonthQuery;
 
     public static string RowLink(BudgetLine line, bool setAside) => setAside
         ? Address(line.Owner, null, ("regel", $"{line.Id}"), ("field", "setaside")) + $"#regel-{line.Id}"
         : Address(line.Owner, null, ("open", line.Group)) + $"#regel-{line.Id}";
 
-    private string Kept(string address) => _without ? $"{address}&without={WithoutMonth}" : address;
+    private string Kept(string address) => (_without ? $"{address}&without={WithoutMonth}" : address) + MonthQuery;
 
     private BudgetLine Line(long id) => _lines.Single(line => line.Id == id);
 
@@ -532,6 +534,17 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
                 Warnings.Add($"That date is not right: “{datum}”. You see the budget of today.");
         }
 
+        var asked = Request.Query["maand"].ToString();
+        _month = null;
+        if (asked.Length > 0)
+        {
+            if (DateOnly.TryParseExact(asked, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var month)
+                && month is { Day: 1, Year: >= 2000 and <= 2999 })
+                _month = month;
+            else
+                Warnings.Add($"That month is not right: “{asked}”. You see the month of the date.");
+        }
+
         if (!string.IsNullOrEmpty(van))
         {
             if (Owners.Contains(van))
@@ -541,8 +554,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
 
         _potSeen = balances.Revision;
-        View = BudgetView.Of(_lines, incomes, Owner, Date, Book.Added(_lines, Date), _persons);
-        Holding = Book.Holding(_lines, Date);
+        View = BudgetView.Of(_lines, incomes, Owner, Date, Book.Added(_lines, Date, _month), _persons);
+        Holding = Book.Holding(_lines, Date, _month);
         var calculated = new HashSet<long>(store.CalculatedLines(Date));
         calculated.UnionWith(store.CalculatedLines(DateOnly.MaxValue));
         Calculated = calculated;

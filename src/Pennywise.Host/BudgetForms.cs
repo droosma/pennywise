@@ -78,6 +78,11 @@ public static class BudgetForms
 
     public static string Input(DateOnly date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);
 
+    public static string On(DateOnly date, DateOnly month, HouseholdMonths? months) =>
+        (months ?? HouseholdMonths.Calendar).Of(date) == month
+            ? $"datum={Input(date)}"
+            : $"datum={Input(date)}&maand={Input(month)}";
+
     public static string Input(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
 
     public static string Count(int count, string word) => count == 1 ? $"1 {word}" : $"{count} {word}s";

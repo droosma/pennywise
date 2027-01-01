@@ -7,7 +7,7 @@
     ViewData["Title"] = "Budget";
     ViewData["OwnHead"] = true;
     var date = BudgetForms.Input(Model.Date);
-    var then = Model.Date == Model.Today ? "" : $"&datum={date}";
+    var then = (Model.Date == Model.Today ? "" : $"&datum={date}") + Model.MonthQuery;
 }
 <div class="sheet">
 @await Html.PartialAsync("_Notice", Model.Notice)
@@ -93,7 +93,7 @@ ViewData["Rows"] = Model;
 {
 <section>
 <h2>Income and share</h2>
-<p>Each share of the monthly <a href="/budget?van=joint&amp;datum=@date">joint costs</a> of @Dutch.Euro(Model.View.JointPerMonth) follows the income.</p>
+<p>Each share of the monthly <a href="/budget?van=joint&amp;datum=@date@(Model.MonthQuery)">joint costs</a> of @Dutch.Euro(Model.View.JointPerMonth) follows the income.</p>
 @await Html.PartialAsync("_Incomes", Model.View.Members)
 </section>
 }

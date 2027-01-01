@@ -3,7 +3,8 @@ using Pennywise.Data;
 
 namespace Pennywise.Host;
 
-public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next, DateOnly Date, DateOnly NextStart)
+public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next, DateOnly Date, DateOnly NextStart,
+    HouseholdMonths? Months = null)
 {
     public bool Differs => Now.Total != Next.Total
         || !Now.Shares.Select(share => (share.Owner, share.PerMonth))
@@ -51,25 +52,28 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
     public IReadOnlyDictionary<long, ReserveState> ForDeposit(IReadOnlyList<BudgetLine> lines, DateOnly month) =>
         On(lines, Deposits.ReserveDate(month, months));
 
-    public IReadOnlyDictionary<long, decimal> Added(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
-        Deposits.Added(lines, ForDeposit(lines, months.Of(date)), date);
+    public IReadOnlyDictionary<long, decimal> Added(IReadOnlyList<BudgetLine> lines, DateOnly date, DateOnly? month = null) =>
+        Deposits.Added(lines, ForDeposit(lines, month ?? months.Of(date)), date);
 
     public IReadOnlyDictionary<long, decimal> AddedFor(IReadOnlyList<BudgetLine> lines, DateOnly month) =>
         Deposits.Added(lines, ForDeposit(lines, month), month);
 
-    public IReadOnlySet<long> Holding(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
-        Deposits.Holding(lines, ForDeposit(lines, months.Of(date)), date);
+    public IReadOnlySet<long> Holding(IReadOnlyList<BudgetLine> lines, DateOnly date, DateOnly? month = null) =>
+        Deposits.Holding(lines, ForDeposit(lines, month ?? months.Of(date)), date);
 
     public DepositOutlook Outlook(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Income> incomes, DateOnly today)
     {
         var current = months.Of(today);
-        var date = current == new DateOnly(today.Year, today.Month, 1) ? today : current;
+        var calendarMonth = new DateOnly(today.Year, today.Month, 1);
+        var date = current == calendarMonth ? today
+            : current < calendarMonth ? current.AddMonths(1).AddDays(-1)
+            : current;
         var nextMonth = current.AddMonths(1);
         var reserves = ForDeposit(lines, current);
         return new DepositOutlook(
             Deposits.For(date, lines, reserves, incomes),
             Deposits.For(nextMonth, lines, ForDeposit(lines, nextMonth), incomes,
                 new DepositBasis(date, reserves, payments, months)),
-            date, months.StartOf(nextMonth));
+            date, months.StartOf(nextMonth), months);
     }
 }

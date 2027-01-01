@@ -242,6 +242,63 @@ public class HouseholdMonthsTests
         Assert.True(January(new(2026, 12, 19)).Late);
     }
 
+    [Fact]
+    public void The_forecast_counts_in_the_months_of_the_household()
+    {
+        var today = new DateOnly(2026, 12, 21);
+        var input = new PotInput(Savings, CountedBalance.Typed(new Balance(Savings.Id, today, 5000, "user")), 0,
+            [
+                Yearly(1, "Insurance", 600), Yearly(2, "Road tax", 500),
+                new BudgetLine(3, "joint", "Home", "Water", null, LineKind.Bill,
+                    [new AmountVersion(100, Rhythm.EveryMonths(3), null)], null),
+                new BudgetLine(4, "joint", "Home", "Cleaning", null, LineKind.Bill,
+                    [new AmountVersion(40, Rhythm.EveryWeeks(4), null)], null),
+            ],
+            [Paid(new(2025, 12, 24), 1, 600), Paid(new(2026, 11, 25), 3, 100), Paid(new(2026, 12, 7), 4, 40)],
+            new Dictionary<long, int> { [2] = 4 }, new Dictionary<long, ReserveStart>(), 0, Months: Twentieth);
+
+        var forecast = Forecasts.Next12(Pots.Contents(input, today), input.Lines,
+            new DepositInput(new Dictionary<long, ReserveState>()), today);
+
+        IEnumerable<DateOnly> MonthsOf(string name) =>
+            forecast.Where(month => month.Bills.Any(bill => bill.Name == name)).Select(month => month.Month);
+
+        Assert.Equal(new DateOnly(2027, 1, 1), forecast[0].Month);
+        Assert.Equal([("Insurance", 600m), ("Cleaning", 40m)], forecast[0].Bills.Select(bill => (bill.Name, bill.Amount)));
+        Assert.Equal([new DateOnly(2027, 1, 1)], MonthsOf("Insurance"));
+        Assert.Equal([new DateOnly(2027, 4, 1)], MonthsOf("Road tax"));
+        Assert.Equal([new DateOnly(2027, 3, 1), new(2027, 6, 1), new(2027, 9, 1), new(2027, 12, 1)], MonthsOf("Water"));
+        Assert.Equal(43.49m, forecast[1].Bills.Single(bill => bill.Name == "Cleaning").Amount);
+    }
+
+    [Fact]
+    public void Coming_up_takes_the_largest_bills_of_the_first_household_month()
+    {
+        var today = new DateOnly(2026, 12, 21);
+        var input = new PotInput(Savings, null, 0,
+            [Yearly(1, "Small", 10), Yearly(2, "Insurance", 500), Yearly(3, "Road tax", 400), Yearly(4, "Local tax", 300)],
+            [
+                Paid(new(2025, 12, 28), 1, 10), Paid(new(2026, 1, 5), 2, 500), Paid(new(2026, 1, 10), 3, 400),
+                Paid(new(2026, 1, 15), 4, 300),
+            ],
+            new Dictionary<long, int>(), new Dictionary<long, ReserveStart>(), 0, Months: Twentieth);
+
+        Assert.Equal(["Insurance", "Road tax", "Local tax"],
+            Pots.Contents(input, today).ComingUp.Select(bill => bill.Name));
+    }
+
+    [Fact]
+    public void The_standing_order_changes_from_the_household_month_after_the_current_one()
+    {
+        PaidDeposit Came(int year, int month) => new("Kim", new(year, month, 1),
+            new StoredTransaction(month, Joint.Id, Row(new(year, month, 1), 800)));
+
+        var orders = DepositLedger.StandingOrders([Came(2026, 12), Came(2027, 1)],
+            month => [new Share("Kim", 1, month >= new DateOnly(2027, 2, 1) ? 900 : 800)], new(2026, 12, 21), Twentieth);
+
+        Assert.Equal(new StandingOrder("Kim", new(2027, 2, 1), 900, 800), Assert.Single(orders));
+    }
+
     private static BudgetLine Yearly(long id, string name, decimal amount) =>
         new(id, "joint", "Home", name, null, LineKind.Bill, [new AmountVersion(amount, Rhythm.Yearly, null)], null);
 
