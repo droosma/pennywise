@@ -18,7 +18,7 @@ public sealed class BudgetDragBrowserTests(SharedBrowser shared) : IAsyncLifetim
     private string _address = "";
     private long _theatre;
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => _host.StopWhenStartFails(async () =>
     {
         _host.Settings["Auth:FakeLogin:Enabled"] = "true";
         _host.Settings["Auth:AllowedUsers:0"] = User;
@@ -34,11 +34,13 @@ public sealed class BudgetDragBrowserTests(SharedBrowser shared) : IAsyncLifetim
 
         _chrome = await shared.Browser.NewTab();
         await Open(1280, "/budget?open=Car");
-    }
+    });
 
     public async Task DisposeAsync()
     {
-        await _chrome.DisposeAsync();
+        if (_chrome is not null)
+            await _chrome.DisposeAsync();
+
         _host.Dispose();
     }
 

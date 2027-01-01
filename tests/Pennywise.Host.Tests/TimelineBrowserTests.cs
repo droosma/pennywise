@@ -41,13 +41,29 @@ public sealed class TimelineBrowserTests(SharedBrowser shared) : IAsyncLifetime
         })()
         """;
 
+    private const string CountAnswers = """
+        (() => {
+          const ask = window.fetch;
+          window.answered = 0;
+          window.fetch = async (...sent) => {
+            const answer = await ask(...sent), read = answer.text.bind(answer);
+            answer.text = async () => {
+              const text = await read();
+              setTimeout(() => window.answered++);
+              return text;
+            };
+            return answer;
+          };
+        })()
+        """;
+
     private readonly TemporaryHost _host = new();
 
     private Tab _tab = null!;
 
     private string _address = "";
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => _host.StopWhenStartFails(async () =>
     {
         var today = new DateOnly(2026, 12, 15);
         Household.Fill(_host.Folder, today, "Development");
@@ -58,11 +74,13 @@ public sealed class TimelineBrowserTests(SharedBrowser shared) : IAsyncLifetime
         _address = _host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
         _tab = await shared.Browser.NewTab();
         await _tab.SignIn(_address);
-    }
+    });
 
     public async Task DisposeAsync()
     {
-        await _tab.DisposeAsync();
+        if (_tab is not null)
+            await _tab.DisposeAsync();
+
         _host.Dispose();
     }
 
@@ -102,8 +120,7 @@ public sealed class TimelineBrowserTests(SharedBrowser shared) : IAsyncLifetime
         await _tab.Evaluate("document.querySelector('.ans input[name=Always]').checked = false");
         await _tab.Evaluate("document.querySelector('.ans .more-lines').click()");
         await _tab.Navigate("document.querySelector('.ans .panel.on button.pick1[name=Pick]').click()");
-
-        await Task.Delay(300);
+        await TwoFrames();
         Assert.Equal(open - 1, await Count("document.querySelectorAll('a.ask').length"));
         Assert.Equal(before, await Count("Math.round(scrollY)"));
         Assert.Equal(1, await Count("document.querySelectorAll('.tlsaved button.undo').length"));
@@ -133,8 +150,9 @@ public sealed class TimelineBrowserTests(SharedBrowser shared) : IAsyncLifetime
         await _tab.Look(1280, dark: false);
         await _tab.Open(_address + Page);
 
+        await _tab.Evaluate(CountAnswers);
         await _tab.Evaluate("(() => { const a = document.querySelectorAll('a.ask'); a[0].click(); a[1].click(); a[1].click(); })()");
-        await Task.Delay(1500);
+        await _tab.WaitFor("window.answered === 3");
 
         Assert.Equal(1, await Count("document.querySelectorAll('.ans').length"));
         Assert.Equal(1, await Count("[...document.querySelectorAll('a.ask')].findIndex(a => a.getAttribute('aria-expanded') === 'true')"));
@@ -181,6 +199,12 @@ public sealed class TimelineBrowserTests(SharedBrowser shared) : IAsyncLifetime
     {
         await _tab.Evaluate($"(() => {{ const a = document.querySelectorAll('a.ask')[{index}]; a.focus(); a.click(); }})()");
         await _tab.WaitFor("document.querySelector('.ans .chooser') !== null");
+    }
+
+    private async Task TwoFrames()
+    {
+        await _tab.Evaluate("requestAnimationFrame(() => requestAnimationFrame(() => window.drawn = true))");
+        await _tab.WaitFor("window.drawn === true");
     }
 
     private async Task<int> Count(string expression) => (await _tab.Evaluate(expression)).GetValue<int>();
