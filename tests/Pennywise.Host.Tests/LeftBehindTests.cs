@@ -63,12 +63,10 @@ public sealed class LeftBehindTests : IDisposable
         Migrator.Run(new Database(data), development: true);
         var demo = Start(Path.GetDirectoryName(_temporary)!, "Pennywise.Demo.dll", "shoot", data,
             $"http://127.0.0.1:{((IPEndPoint)silent.LocalEndpoint).Port}", Path.Combine(_temporary, "look"));
-        var browser = new List<int>();
-        await Until(() =>
-        {
-            browser = Descendants(demo.Id);
-            return browser.Any(process => CommandLine(process).Contains("--type=renderer"));
-        }, "the browser did not start");
+        using var timeout = new CancellationTokenSource(Patience);
+        using var asked = await silent.AcceptTcpClientAsync(timeout.Token);
+        var browser = Descendants(demo.Id);
+        Assert.Contains(browser, process => CommandLine(process).Contains("--user-data-dir="));
 
         demo.Kill();
 
