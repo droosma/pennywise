@@ -246,7 +246,7 @@ public sealed class AccountsPageTests : IDisposable
         var saved = await Send(browser, "Remove", ("id", $"{savings}"));
 
         Assert.Contains("<p>Removed: Sparen. 3 payments are questions again.</p>", saved);
-        Assert.Contains("<p>2 payments placed by your rules.</p>", saved);
+        Assert.Contains("<p>2 payments are on Water, placed by your rules.</p>", saved);
         Assert.Equal(["T2", "T4", "T5"], Store.Unplaced().Select(row => row.Transaction.Reference).Order());
         Assert.Equal(
             ["T1", "T3"],
