@@ -236,7 +236,7 @@ public sealed class QuestionsModel(
             return ToNotice(Notice.Refused(["This answer can no longer be undone here. Nothing is changed."]));
 
         var (done, text) = undo.Undo(key!, saved);
-        return done ? ToNotice(new Notice([text]), saved.Question) : ToNotice(Notice.Refused([text]));
+        return done ? ToNotice(new Notice(text), saved.Question) : ToNotice(Notice.Refused([.. text]));
     }
 
     private const string ChangedMeanwhile =

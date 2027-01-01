@@ -102,25 +102,28 @@ public sealed partial class AccountsModel(
         }
 
         var before = AccountForm.Bills(store, balances);
+        var placed = store.Payments();
         store.ChangeAccount(id, form.Name.Trim(), Enum.Parse<AccountKind>(form.Kind), form.Owner);
-        return Saved(before, [$"Saved: {form.Name.Trim()}."]);
+        return Saved(before, [$"Saved: {form.Name.Trim()}.", .. ChangedSince(placed)]);
     }
 
     public IActionResult OnPostRemove(long id)
     {
         var account = store.Accounts().FirstOrDefault(account => account.Id == id);
-        var transfers = TransfersTo(store.Payments(), id).Select(payment => payment.Id).ToHashSet();
+        var earlier = store.Payments();
+        var transfers = TransfersTo(earlier, id).Select(payment => payment.Id).ToHashSet();
         var before = AccountForm.Bills(store, balances);
         var removedRules = RulesTo(rules.All(), id);
         if (account is null || !store.RemoveAccount(id, CurrentUser.From(User)!.Id))
             return Refuse("This account cannot be removed. Nothing is saved.", null);
 
-        var placed = importer.PlaceUnplaced().Keys.Count(transfers.Contains);
-        var questions = OwnAccountsModel.Count(transfers.Count - placed, "payment");
-        List<string> text =
-            [$"Removed: {account.Name}. {questions} {(transfers.Count - placed == 1 ? "is a question" : "are questions")} again."];
-        if (placed > 0)
-            text.Add($"{OwnAccountsModel.Count(placed, "payment")} placed by your rules.");
+        importer.PlaceUnplaced();
+        var now = store.Payments();
+        var affected = PlacedNow.Changed(earlier, now).Select(payment => payment.Id).Concat(transfers).ToHashSet();
+        var said = PlacedNow.Say(now.Where(payment => affected.Contains(payment.Id)), store.Accounts(), budget.Lines());
+        if (said.Count == 0)
+            said.Add("0 payments are questions again");
+        List<string> text = [$"Removed: {account.Name}. {said[0]}.", .. said.Skip(1).Select(one => $"{one}.")];
         if (removedRules > 0)
             text.Add($"{OwnAccountsModel.Count(removedRules, "rule")} to it removed too.");
         return Saved(before, text);
@@ -140,8 +143,10 @@ public sealed partial class AccountsModel(
             return Page();
         }
 
+        var placed = store.Payments();
         store.ChooseBillsAccount(account.Id);
-        return Saved(before, [$"Saved: the money for bills waits on {account.Name}."], tellChange: false);
+        return Saved(before, [$"Saved: the money for bills waits on {account.Name}.", .. ChangedSince(placed)],
+            tellChange: false);
     }
 
     private PageResult Refuse(string message, string? form)
@@ -159,6 +164,10 @@ public sealed partial class AccountsModel(
             lines.Add(change);
         return RedirectToPage(new { melding = notices.Add(new Notice(lines)) });
     }
+
+    private IEnumerable<string> ChangedSince(IReadOnlyList<Payment> before) =>
+        PlacedNow.Say(PlacedNow.Changed(before, store.Payments()), store.Accounts(), budget.Lines())
+            .Select(said => $"{said}.");
 
     private static List<Payment> TransfersTo(IReadOnlyList<Payment> payments, long id) =>
         payments.Where(payment => payment.Parts.Any(part => part.OtherAccountId == id))
