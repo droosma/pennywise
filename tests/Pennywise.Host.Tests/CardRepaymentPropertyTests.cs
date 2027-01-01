@@ -10,24 +10,15 @@ public sealed class CardRepaymentPropertyTests
     private const string Joint = "NL00TEST0000000011";
     private const string Personal = "NL00TEST0000000022";
     private const string CardNumber = "000000000000";
-    private const int Steps = 40;
+    private const int Steps = 60;
 
     private static readonly string[] Names = ["Move", "Shop", "Top up", "Incasso ING creditcard"];
     private static readonly decimal[] Amounts = [20m, 50m];
 
+    public static TheoryData<int> Seeds => new(Enumerable.Range(1, 40));
+
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    [InlineData(7)]
-    [InlineData(8)]
-    [InlineData(9)]
-    [InlineData(10)]
-    [InlineData(11)]
-    [InlineData(12)]
+    [MemberData(nameof(Seeds))]
     public void After_each_step_no_amount_counts_twice_and_no_answer_has_changed(int seed)
     {
         var random = new Random(seed);
@@ -39,7 +30,7 @@ public sealed class CardRepaymentPropertyTests
         for (var step = 0; step < Steps; step++)
         {
             var payments = world.Store.Payments();
-            switch (payments.Count == 0 ? 0 : random.Next(4))
+            switch (payments.Count == 0 ? 0 : random.Next(7))
             {
                 case 0:
                     var file = Enumerable.Range(0, random.Next(1, 4)).Select(_ => Row(random, rows.Count)).ToList();
@@ -65,6 +56,15 @@ public sealed class CardRepaymentPropertyTests
                     var now = world.Store.Payments().Single(payment => payment.Id == seen.Id);
                     undoable.Add((() => world.Store.PutBack(now, seen, correction) == PutBackResult.Done,
                         Remember(facts, payments, seen, correction.Paired, world.Said(placement))));
+                    break;
+                case 3:
+                    world.MakeRule(random);
+                    break;
+                case 4:
+                    world.RemoveRule(random);
+                    break;
+                case 5:
+                    world.ChangePurpose(random);
                     break;
                 default:
                     if (undoable.Count == 0)
@@ -95,9 +95,15 @@ public sealed class CardRepaymentPropertyTests
         }
 
         using var other = new World();
+        other.TakeOver(world);
         foreach (var row in rows.OrderBy(_ => random.Next()))
             other.Importer.Import([row], "other.csv", User);
         var stored = other.Store.Payments().ToDictionary(payment => payment.Transaction.Reference);
+        foreach (var left in world.LeftBehind())
+        {
+            var same = stored[left.Transaction.Reference];
+            other.Store.Place(same.Id, other.As(Said.Of(left.Parts[0]), same), new PlacedBy.Rule(0));
+        }
         foreach (var (reference, said) in facts.OrderBy(_ => random.Next()))
             other.Store.Place(stored[reference].Id, other.As(said, stored[reference]), new PlacedBy.Person(User));
         other.Store.PairCardRepayments();
@@ -121,7 +127,7 @@ public sealed class CardRepaymentPropertyTests
             payment => Assert.Contains(payment.Id, paired));
 
         var said = payments
-            .Where(payment => payment.Parts.Any(part => part.UserId is not null))
+            .Where(payment => payment.Parts.Any(part => part.Answered))
             .ToDictionary(payment => payment.Transaction.Reference, payment => Said.Of(payment.Parts[0]));
         Assert.Equal(facts.OrderBy(fact => fact.Key), said.OrderBy(fact => fact.Key));
 
@@ -132,7 +138,7 @@ public sealed class CardRepaymentPropertyTests
         Payment answered, IReadOnlyList<ChangedParts> paired, Said said)
     {
         var before = new Dictionary<string, Said?>();
-        foreach (var one in paired.Where(one => one.Before.Any(part => part.UserId is not null)))
+        foreach (var one in paired.Where(one => one.Before.Any(part => part.Answered)))
         {
             var reference = payments.Single(payment => payment.Id == one.Id).Transaction.Reference;
             before[reference] = facts.GetValueOrDefault(reference);
@@ -186,9 +192,53 @@ public sealed class CardRepaymentPropertyTests
 
         public void Dispose() => _host.Dispose();
 
-        public Placement? Ruled(BankTransaction row) => Rules.Place(row, Store.Accounts(),
-            _host.Services.GetRequiredService<RuleStore>().All(),
-            _host.Services.GetRequiredService<BudgetStore>().Lines())?.Placement;
+        private RuleStore RuleStore => _host.Services.GetRequiredService<RuleStore>();
+
+        public Placement? Ruled(BankTransaction row) => new WithoutAnswer(Store.Accounts(), RuleStore.All(),
+            _host.Services.GetRequiredService<BudgetStore>().Lines(), [], HouseholdMonths.Calendar, Store.Purposes(), null)
+            .Place(row)?.Placement;
+
+        public void MakeRule(Random random)
+        {
+            var name = Names[random.Next(Names.Length)];
+            if (RuleStore.All().All(rule => rule.TextContains != name))
+                RuleStore.Add(new Rule(0, null, null, null, name, false, new RuleTarget.Lines([_line])), User);
+
+            Importer.PlaceUnplaced();
+        }
+
+        public void RemoveRule(Random random)
+        {
+            var rules = RuleStore.All();
+            if (rules.Count > 0)
+                Store.RemoveRule(rules[random.Next(rules.Count)].Id, random.Next(2) == 0);
+
+            Importer.PlaceUnplaced();
+        }
+
+        public void ChangePurpose(Random random)
+        {
+            var account = Store.Accounts().Single(one => one.Number == Personal).Id;
+            Store.SetPurpose(account,
+                random.Next(3) == 0 ? null : new AccountPurpose(account, [_line], ShopsAnswer.All), User);
+            Importer.PlaceUnplaced();
+        }
+
+        public void TakeOver(World world)
+        {
+            foreach (var rule in RuleStore.All())
+                Store.RemoveRule(rule.Id, false);
+            foreach (var rule in world.RuleStore.All())
+                RuleStore.Add(rule, User);
+            foreach (var purpose in world.Store.Purposes())
+                Store.SetPurpose(purpose.AccountId, purpose, User);
+        }
+
+        public IReadOnlyList<Payment> LeftBehind() => Store.Payments()
+            .Where(payment => payment.Parts is [{ Answered: false } part]
+                && (part.RuleId is not null || part.ByPurpose)
+                && (Ruled(payment.Transaction) is not { } now || Said(now) != CardRepaymentPropertyTests.Said.Of(part)))
+            .ToList();
 
         public Placement Choice(Random random, Payment payment)
         {

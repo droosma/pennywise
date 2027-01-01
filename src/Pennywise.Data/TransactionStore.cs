@@ -294,9 +294,7 @@ public sealed partial class TransactionStore(Database database)
         if (own.All(account => account.Kind != AccountKind.CreditCard))
             return [];
 
-        var rules = RuleStore.All(connection, transaction);
-        var bills = RuleStore.Bills(connection, transaction);
-        var lines = BudgetStore.ReadLines(connection, transaction);
+        var unanswered = ReadWithoutAnswer(connection, transaction);
         var before = new Dictionary<long, IReadOnlyList<PlacedPart>>();
         if (confirmed is not null)
             Apply(confirmed);
@@ -315,7 +313,7 @@ public sealed partial class TransactionStore(Database database)
                 .ToList();
             var byId = payments.ToDictionary(payment => payment.Id);
             foreach (var (id, account) in CardRepayments.Find(payments, own,
-                row => Rules.Place(row, own, rules, lines, bills)?.Placement, answeredNow))
+                row => unanswered.Place(row)?.Placement, answeredNow))
             {
                 before.TryAdd(id, byId[id].Parts);
                 if (account is { } other)
@@ -325,12 +323,8 @@ public sealed partial class TransactionStore(Database database)
                 }
 
                 Unplace(connection, transaction, id);
-                var row = byId[id].Transaction;
-                if (!IngCardCsv.IsRepayment(row) && Rules.Place(row, own, rules, lines, bills) is var (placement, ruleId))
-                {
-                    Place(connection, transaction, id, placement,
-                        ruleId is { } rule ? new PlacedBy.Rule(rule) : new PlacedBy.OwnAccount());
-                }
+                if (unanswered.Place(byId[id].Transaction) is { } found)
+                    PlaceByItself(connection, transaction, id, byId[id].AccountId, found);
             }
         }
     }
@@ -725,7 +719,8 @@ public sealed partial class TransactionStore(Database database)
         Execute(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id", ("$id", transactionId));
     }
 
-    private static void Keep(SqliteConnection connection, SqliteTransaction transaction, long transactionId, PlacedPart part) =>
+    private static void Keep(SqliteConnection connection, SqliteTransaction transaction, long transactionId, PlacedPart part)
+    {
         Insert(connection, transaction,
             "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
             "placed_by_rule, settlement_id, deposit_person, deposit_month, open_reason) " +
@@ -734,6 +729,9 @@ public sealed partial class TransactionStore(Database database)
             ("$other", part.OtherAccountId), ("$reason", part.Reason), ("$user", part.UserId), ("$rule", part.RuleId),
             ("$settlement", part.SettlementId), ("$person", part.DepositPerson),
             ("$month", part.DepositMonth is { } month ? Text(month) : null), ("$open", part.Unknown ? "unknown" : null));
+        if (part.ByPurpose)
+            MarkPlacedByPurpose(connection, transaction, transactionId);
+    }
 
     public Period? Stored(long accountId)
     {
@@ -837,19 +835,9 @@ public sealed partial class TransactionStore(Database database)
             return PutBackResult.RuleRemoved;
         }
 
-        using var delete = Command(connection, transaction, "DELETE FROM allocation WHERE transaction_id = $id",
-            ("$id", before.Id));
-        delete.ExecuteNonQuery();
-
+        Unplace(connection, transaction, before.Id);
         foreach (var part in before.Parts)
-            Insert(connection, transaction,
-                "INSERT INTO allocation(transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, " +
-                "placed_by_rule, deposit_person, deposit_month, open_reason) " +
-                "VALUES ($id, $cents, $line, $other, $reason, $user, $rule, $person, $month, $open)",
-                ("$id", before.Id), ("$cents", Cents(part.Amount)), ("$line", part.LineId),
-                ("$other", part.OtherAccountId), ("$reason", part.Reason), ("$user", part.UserId), ("$rule", part.RuleId),
-                ("$person", part.DepositPerson), ("$month", part.DepositMonth is { } month ? Text(month) : null),
-                ("$open", part.Unknown ? "unknown" : null));
+            Keep(connection, transaction, before.Id, part);
 
         Restore(connection, transaction, paired);
         Pair(connection, transaction, null);
@@ -905,7 +893,8 @@ public sealed partial class TransactionStore(Database database)
     {
         using var command = Command(connection, transaction,
             "SELECT transaction_id, cents, line_id, other_account_id, outside_reason, placed_by_user, placed_by_rule, " +
-            "settlement_id, deposit_person, deposit_month, open_reason FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
+            "settlement_id, deposit_person, deposit_month, open_reason, " +
+            "EXISTS (SELECT 1 FROM account_placed p WHERE p.transaction_id = allocation.transaction_id) FROM allocation WHERE $id IS NULL OR transaction_id = $id ORDER BY transaction_id, id", ("$id", transactionId));
         using var reader = command.ExecuteReader();
         var parts = new List<(long Transaction, PlacedPart Part)>();
         while (reader.Read())
@@ -919,7 +908,8 @@ public sealed partial class TransactionStore(Database database)
                 reader.IsDBNull(7) ? null : reader.GetInt64(7),
                 reader.IsDBNull(8) ? null : reader.GetString(8),
                 Date(reader, 9),
-                !reader.IsDBNull(10))));
+                !reader.IsDBNull(10),
+                reader.GetInt64(11) != 0)));
         }
 
         return parts.ToLookup(part => part.Transaction, part => part.Part);

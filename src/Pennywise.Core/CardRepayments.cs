@@ -66,7 +66,7 @@ public static partial class CardRepayments
             if (payment.Parts.Any(part => part.SettlementId is not null))
                 return null;
 
-            var person = payment.Parts.Any(part => part.UserId is not null);
+            var person = payment.Parts.Any(part => part.Answered);
             if (person && confirmed?.Contains(repayment.Id) != true)
                 return null;
 
@@ -118,7 +118,7 @@ public static partial class CardRepayments
         var alone = Paid(payments, cards).Where(payment => !taken.Contains(payment.Id)).ToList();
         found.AddRange(alone
             .Where(payment => Mentioned(payment.Transaction, cards) is { } card && !To(payment, card)
-                && payment.Parts.All(part => part.UserId is null && part.SettlementId is null))
+                && payment.Parts.All(part => !part.Answered && part.SettlementId is null))
             .Select(payment => new CardTransfer(payment.Id, Mentioned(payment.Transaction, cards))));
         found.AddRange(alone
             .Where(payment => Mentioned(payment.Transaction, cards) is null && Automatic(payment)
@@ -154,7 +154,7 @@ public static partial class CardRepayments
             .ToList();
         return payments
             .Where(payment => !cardIds.Contains(payment.AccountId) && payment.Transaction.Amount < 0
-                && payment.Parts.Any(part => part.LineId is not null && part.UserId is not null)
+                && payment.Parts.Any(part => part.LineId is not null && part.Answered)
                 && Mentioned(payment.Transaction, cards) is { } card
                 && !repaid.Any(repayment => repayment.AccountId == card
                     && repayment.Transaction.Amount == -payment.Transaction.Amount

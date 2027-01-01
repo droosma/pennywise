@@ -105,10 +105,23 @@ public sealed class BalanceStore(Database database)
 
     public long Revision => Scalar("SELECT revision FROM pot_setting") as long? ?? 0;
 
-    public long? BillsAccount =>
-        Scalar("SELECT bills_account_id FROM pot_setting") as long?
-        ?? Scalar("SELECT CASE WHEN count(*) = 1 THEN min(id) END FROM account WHERE kind = $kind",
-            ("$kind", nameof(AccountKind.Bills))) as long?;
+    public long? BillsAccount
+    {
+        get
+        {
+            using var connection = database.Open();
+            return ReadBillsAccount(connection, null);
+        }
+    }
+
+    internal static long? ReadBillsAccount(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        using var chosen = Command(connection, transaction, "SELECT bills_account_id FROM pot_setting");
+        using var only = Command(connection, transaction,
+            "SELECT CASE WHEN count(*) = 1 THEN min(id) END FROM account WHERE kind = $kind",
+            ("$kind", nameof(AccountKind.Bills)));
+        return chosen.ExecuteScalar() as long? ?? only.ExecuteScalar() as long?;
+    }
 
     public IReadOnlyDictionary<long, ReserveStart> ReserveStarts() =>
         ReserveHistory().ToDictionary(line => line.Key, line => line.Last());

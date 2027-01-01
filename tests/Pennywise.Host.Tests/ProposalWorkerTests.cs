@@ -36,7 +36,7 @@ public sealed class ProposalWorkerTests : IDisposable
         _transactions = new TransactionStore(database);
         _budget = new BudgetStore(database, _time);
         _proposals = new ProposalStore(database);
-        _importer = new Importer(_transactions, new RuleStore(database), _budget, new BalanceStore(database));
+        _importer = new Importer(_transactions);
         _transactions.AddAccount(Bills, "Bills", AccountKind.Bills, "joint");
         _line = AddLine("Water");
     }
