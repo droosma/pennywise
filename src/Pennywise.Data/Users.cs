@@ -20,6 +20,9 @@ public sealed class PersonRefusedException(string reason) : Exception(reason);
 
 public sealed class Users(Database database)
 {
+    private const string NamedPersonsQuery =
+        "SELECT person FROM app_user WHERE person IS NOT NULL UNION SELECT name AS person FROM person";
+
     private const string PersonsQuery =
         "SELECT owner AS person FROM budget_line WHERE owner <> 'joint' " +
         "UNION SELECT owner FROM income WHERE owner <> 'joint' " +
@@ -39,6 +42,12 @@ public sealed class Users(Database database)
     {
         using var connection = database.Open();
         return Persons(connection, null);
+    }
+
+    public IReadOnlyList<string> NamedPersons()
+    {
+        using var connection = database.Open();
+        return Names(connection, null, NamedPersonsQuery);
     }
 
     public void SetPerson(string id, string person, bool isNew = false)
@@ -85,9 +94,12 @@ public sealed class Users(Database database)
             PersonRows.Make(connection, transaction, person);
     }
 
-    private static List<string> Persons(SqliteConnection connection, SqliteTransaction? transaction)
+    private static List<string> Persons(SqliteConnection connection, SqliteTransaction? transaction) =>
+        Names(connection, transaction, PersonsQuery);
+
+    private static List<string> Names(SqliteConnection connection, SqliteTransaction? transaction, string query)
     {
-        using var command = Sql.Command(connection, transaction, $"{PersonsQuery} ORDER BY person");
+        using var command = Sql.Command(connection, transaction, $"{query} ORDER BY person");
         using var reader = command.ExecuteReader();
         var persons = new List<string>();
         while (reader.Read())
