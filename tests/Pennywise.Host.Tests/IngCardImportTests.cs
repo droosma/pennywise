@@ -232,9 +232,9 @@ public sealed class IngCardImportTests : IDisposable
     {
         var browser = await SignedIn();
         var line = AddLine("Card bill");
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, null, null, null, "Incasso", false, new RuleTarget.Lines([line])), User);
         await Upload(browser, AccountFile(Paid("20261221", "60,00", "Incasso ING creditcard", "")), "account.csv");
-        var paid = Assert.Single(Store.Payments());
-        Store.Place(paid.Id, new Placement.OnLines([(line, paid.Transaction.Amount)]), new PlacedBy.Person(User));
 
         var page = await Upload(browser, CardFile(Repaid("2026-12-20", "60.00")), fields: NewCard(key: ""));
 
@@ -353,7 +353,8 @@ public sealed class IngCardImportTests : IDisposable
         }
         else
         {
-            Assert.Equal(repayment, Assert.Single(Store.Unplaced()).Id);
+            Assert.Contains("Also a transfer now, on no budget line: 1 repayment of the card.", page);
+            AssertTransfersBothSides(1);
         }
 
         var undone = await TemporaryHost.Submit(browser, saved, Found(page, "action=\"([^\"]*handler=Undo[^\"]*)\""));
@@ -493,6 +494,135 @@ public sealed class IngCardImportTests : IDisposable
         Assert.Contains("Which card is this?", asked);
         Assert.Contains($"value=\"{card}\" selected", asked);
         Assert.Empty(Store.Payments());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Undo_after_the_paired_payment_was_changed_again_changes_nothing(bool ownPage)
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        var other = AddLine("Other costs");
+        await Upload(browser, AccountFile(Paid("20261221", "60,00", "Move", "")), "account.csv");
+        var paid = Assert.Single(Store.Payments());
+        Store.Place(paid.Id, new Placement.OnLines([(line, paid.Transaction.Amount)]), new PlacedBy.Person(User));
+        await Upload(browser, CardFile(Repaid("2026-12-20", "60.00")), fields: NewCard(key: ""));
+        var repayment = Assert.Single(Store.Unplaced()).Id;
+        var url = ownPage ? $"/transacties/anders/{repayment}" : Questions;
+        (string, string)[] answer = ownPage
+            ? [("Pick", $"repaid:{paid.AccountId}"), ("seen", Found(await browser.GetStringAsync(url), "name=\"seen\" value=\"([^\"]*)\""))]
+            : [("ids", $"{repayment}"), ("Pick", $"repaid:{paid.AccountId}")];
+        if (ownPage)
+        {
+            Store.Place(repayment, new Placement.Outside("One-time purchase"), new PlacedBy.Person(User));
+            answer[1] = ("seen", Found(await browser.GetStringAsync(url), "name=\"seen\" value=\"([^\"]*)\""));
+        }
+
+        var answered = await TemporaryHost.Submit(browser, url, url, answer);
+        var saved = answered.Headers.Location!.ToString();
+        var page = WebUtility.HtmlDecode(await browser.GetStringAsync(saved));
+        AssertTransfersBothSides(1);
+        await Change(browser, paid.Id, ("Pick", $"{other}"));
+        var before = Store.Payments().ToDictionary(payment => payment.Id, payment => payment.Parts);
+
+        var undone = ownPage
+            ? await TemporaryHost.Submit(browser, saved, Found(page, "action=\"([^\"]*handler=Undo[^\"]*)\""))
+            : await TemporaryHost.Submit(browser, saved, $"{Questions}?handler=Undo",
+                ("key", Found(page, "name=\"key\" value=\"([^\"]+)\"")));
+
+        var said = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
+        Assert.Contains("Nothing is changed.", said);
+        Assert.Contains("somebody changed", said);
+        var after = Store.Payments().ToDictionary(payment => payment.Id, payment => payment.Parts);
+        Assert.All(before, payment => Assert.Equal(payment.Value, after[payment.Key]));
+        Assert.Equal(other, Assert.Single(after[paid.Id]).LineId);
+    }
+
+    [Fact]
+    public async Task Two_repayments_with_the_same_text_are_two_questions_and_one_answer_leaves_the_other_open()
+    {
+        var browser = await SignedIn();
+        await Upload(browser, CardFile(Repaid("2026-12-20", "60.00"), Repaid("2026-12-21", "60.00")),
+            fields: NewCard(key: ""));
+        var joint = Store.Accounts().Single(account => account.Kind == AccountKind.Joint).Id;
+        var first = Store.Unplaced()[0].Id;
+        Assert.Contains("2 questions left", await browser.GetStringAsync(Questions));
+
+        await TemporaryHost.Submit(browser, Questions, Questions, ("ids", $"{first}"), ("Pick", $"repaid:{joint}"));
+
+        Assert.NotEqual(first, Assert.Single(Store.Unplaced()).Id);
+        Assert.Contains("1 question left", await browser.GetStringAsync(Questions));
+    }
+
+    [Fact]
+    public async Task A_paired_payment_that_goes_to_a_line_makes_its_repayment_a_question_and_undo_pairs_again()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Household costs");
+        _host.Services.GetRequiredService<RuleStore>().Add(
+            new Rule(0, null, null, null, "Shop", false, new RuleTarget.Lines([line])), User);
+        await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", ""), Paid("20261221", "50,00", "Shop", "")),
+            "account.csv");
+        await Upload(browser, CardFile(Repaid("2026-12-20", "50.00")), fields: NewCard(key: ""));
+        var paired = Assert.Single(Store.Payments(), payment => payment.Transaction.CounterName == "Move").Id;
+        AssertTransfersBothSides(1);
+
+        var (saved, page) = await Change(browser, paired, ("Pick", $"{line}"));
+
+        Assert.Contains("Pennywise asks again which account paid 1 repayment of the card.", page);
+        Assert.Equal(Card(), Assert.Single(Store.Unplaced()).AccountId);
+        await TemporaryHost.Submit(browser, saved, Found(page, "action=\"([^\"]*handler=Undo[^\"]*)\""));
+        AssertTransfersBothSides(1);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task A_closer_repayment_of_a_later_file_takes_the_payment_and_the_earlier_one_is_asked()
+    {
+        var browser = await SignedIn();
+        await Upload(browser, AccountFile(Paid("20261204", "50,00", "Move", "")), "account.csv");
+        await Upload(browser, CardFile(Repaid("2026-12-01", "50.00")), fields: NewCard(key: ""));
+        var earlier = Assert.Single(Store.Payments(), payment => payment.AccountId == Card()).Id;
+
+        var page = await Upload(browser, CardFile(Repaid("2026-12-04", "50.00")), "later.csv",
+            ("cards[0].Key", ""), ("cards[0].Account", $"{Card()}"));
+
+        Assert.Contains("Pennywise asks again which account paid 1 repayment of the card.", page);
+        Assert.Equal(earlier, Assert.Single(Store.Unplaced()).Id);
+        AssertTransfersBothSides(1);
+    }
+
+    [Fact]
+    public async Task A_named_payment_that_a_person_placed_keeps_its_line_until_the_repayment_is_answered()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Card bill");
+        await Upload(browser, AccountFile(Paid("20261221", "60,00", "Incasso ING creditcard", "")), "account.csv");
+        var paid = Assert.Single(Store.Payments());
+        Store.Place(paid.Id, new Placement.OnLines([(line, paid.Transaction.Amount)]), new PlacedBy.Person(User));
+
+        await Upload(browser, CardFile(Repaid("2026-12-20", "60.00")), fields: NewCard(key: ""));
+        var repayment = Assert.Single(Store.Unplaced()).Id;
+        Assert.Equal(line, Assert.Single(Store.Payments().Single(payment => payment.Id == paid.Id).Parts).LineId);
+        await TemporaryHost.Submit(browser, Questions, Questions, ("ids", $"{repayment}"), ("Pick", $"repaid:{paid.AccountId}"));
+
+        AssertTransfersBothSides(1);
+    }
+
+    [Fact]
+    public async Task A_card_repayment_and_a_payment_that_names_the_card_give_no_guess_for_an_own_account()
+    {
+        var browser = await SignedIn();
+        const string unknown = "99999999999";
+        await Upload(browser, AccountFile(Paid("20261221", "60,00", "Incasso ING creditcard", unknown)), "account.csv");
+        var guesses = _host.Services.GetRequiredService<OwnAccountGuesses>();
+        Assert.Contains(unknown, guesses.Read().Candidates());
+
+        await Upload(browser, CardFile(Repaid("2026-12-20", "60.00")), fields: NewCard(key: ""));
+
+        Assert.Empty(guesses.Read().Candidates());
+        Assert.Empty(guesses.Read().Guesses);
     }
 
     private void AssertRepaidBy(long repayment, long partner, long other)

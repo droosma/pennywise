@@ -291,34 +291,49 @@ public abstract class AnswerPageModel(
         return done;
     }
 
-    protected (string? Said, IReadOnlyList<ChangedParts> Changed) PairRepayment(
-        Question question, IEnumerable<long> answered)
+    protected string? SaidOfCard(IReadOnlyList<ChangedParts> paired)
     {
-        if (!IngCardCsv.IsRepayment(question.Latest.Transaction))
-            return (null, []);
+        if (paired.Count == 0)
+            return null;
 
-        var cards = new List<CardChange>();
-        importer.PlaceUnplaced(cards, answered.ToHashSet());
-        if (cards.Count == 0)
-            return (null, []);
+        var cards = store.Accounts().Where(account => account.Kind == AccountKind.CreditCard)
+            .Select(account => account.Id).ToHashSet();
+        var ofCard = store.Payments().Where(payment => cards.Contains(payment.AccountId)).Select(payment => payment.Id)
+            .ToHashSet();
+        var changes = paired.Select(one => new CardChange(one.Id, one.Before, one.After)).ToList();
+        var said = new List<string>();
 
-        var after = store.Payments().ToDictionary(payment => payment.Id, payment => payment.Parts);
-        var changed = cards.Select(card => new ChangedParts(card.Id, card.Before, after[card.Id])).ToList();
-        var transfers = cards.Count(card => !card.Released);
+        var repayments = changes.Count(card => card.NewTransfer && ofCard.Contains(card.Id));
+        if (repayments > 0)
+            said.Add($"Also a transfer now, on no budget line: {Repayments(repayments)}.");
+
+        var transfers = changes.Count(card => card.NewTransfer && !ofCard.Contains(card.Id));
+        var released = changes.Where(card => card.Released && !ofCard.Contains(card.Id)).Select(card => card.After).ToList();
         var also = $"Also a transfer now, on no budget line: {Count(transfers)} of that account";
-        var released = cards.Where(card => card.Released).Select(card => after[card.Id]).ToList();
-        if (released.Count == 0)
-            return ($"{also}.", changed);
+        if (released.Count == 0 && transfers > 0)
+        {
+            said.Add($"{also}.");
+        }
+        else if (released.Count > 0)
+        {
+            var one = released.Count == 1;
+            var open = released.Count(parts => parts.Count == 0);
+            var now = open == released.Count ? one ? "is a question again" : "are questions again"
+                : open == 0 ? one ? "is placed by a rule again" : "are placed by rules again"
+                : "are asked or placed again";
+            said.Add(transfers == 0
+                ? $"No longer a repayment of the card: {Count(released.Count)} {now}."
+                : $"{also}; {released.Count} other{(one ? "" : "s")} {now}.");
+        }
 
-        var one = released.Count == 1;
-        var open = released.Count(parts => parts.Count == 0);
-        var now = open == released.Count ? one ? "is a question again" : "are questions again"
-            : open == 0 ? one ? "is placed by a rule again" : "are placed by rules again"
-            : "are asked or placed again";
-        return (transfers == 0
-            ? $"No longer a repayment of the card: {Count(released.Count)} {now}."
-            : $"{also}; {released.Count} other{(one ? "" : "s")} {now}.", changed);
+        var asked = changes.Count(card => card.Released && ofCard.Contains(card.Id));
+        if (asked > 0)
+            said.Add($"Pennywise asks again which account paid {Repayments(asked)}.");
+
+        return said.Count == 0 ? null : string.Join(' ', said);
     }
+
+    private static string Repayments(int count) => count == 1 ? "1 repayment of the card" : $"{count} repayments of the card";
 
     protected (int Placed, bool Contradicted) PlaceOthers(Question question, RuleTarget target)
     {

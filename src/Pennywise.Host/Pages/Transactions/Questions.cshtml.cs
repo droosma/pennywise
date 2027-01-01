@@ -256,17 +256,17 @@ public sealed class QuestionsModel(
 
         proposals.Forget(Core.Questions.Key(question));
         var ids = placements.Select(placement => placement.Id).ToList();
-        var paired = PairRepayment(question, ids);
+        var said = SaidOfCard(answered.Paired);
         List<string> done = rule is null ? [] : [.. Followed(question, target, replaces)];
-        if (paired.Said is not null)
-            done.Add(paired.Said);
+        if (said is not null)
+            done.Add(said);
         var made = answered.Rule?.Id;
         var asSaved = Store.Payments()
             .Where(payment => ids.Contains(payment.Id)
                 || (made is not null && payment.Parts.Any(part => part.RuleId == made)))
             .ToList();
         return ToSaved(answers.Add(
-            new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done) { Paired = paired.Changed }));
+            new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done) { Paired = answered.Paired }));
     }
 
     private static bool IsDeposit(string? other) => other?.StartsWith(Answer.Deposit, StringComparison.Ordinal) == true;

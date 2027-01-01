@@ -5,9 +5,11 @@ namespace Pennywise.Host;
 
 public sealed record Gap(Account Account, Period Without);
 
-public sealed record CardChange(long Id, IReadOnlyList<PlacedPart> Before, bool Released)
+public sealed record CardChange(long Id, IReadOnlyList<PlacedPart> Before, IReadOnlyList<PlacedPart> After)
 {
-    public bool NewTransfer => !Released && Before is not [{ OtherAccountId: not null }];
+    public bool NewTransfer => After is [{ OtherAccountId: not null }] && Before is not [{ OtherAccountId: not null }];
+
+    public bool Released => Before is [{ OtherAccountId: not null }] && After is not [{ OtherAccountId: not null }];
 }
 
 public sealed record Imported(
@@ -28,8 +30,7 @@ public sealed class Importer(
         return new Imported(counts, placed, cards);
     }
 
-    public IReadOnlyDictionary<long, Placement> PlaceUnplaced(
-        List<CardChange>? cards = null, IReadOnlySet<long>? confirmed = null)
+    public IReadOnlyDictionary<long, Placement> PlaceUnplaced(List<CardChange>? cards = null)
     {
         var own = transactions.Accounts();
         var known = rules.All();
@@ -37,24 +38,11 @@ public sealed class Importer(
         var bills = rules.Bills();
         var months = budget.Calendar();
         var placed = new Dictionary<long, Placement>();
-        if (own.Any(account => account.Kind == AccountKind.CreditCard))
+        foreach (var (id, before, after) in transactions.PairCardRepayments())
         {
-            var payments = transactions.Payments();
-            var before = payments.ToDictionary(payment => payment.Id, payment => payment.Parts);
-            foreach (var (id, account) in CardRepayments.Find(payments, own,
-                transaction => Rules.Place(transaction, own, known, lines, bills) is not null, confirmed))
-            {
-                cards?.Add(new CardChange(id, before[id], account is null));
-                if (account is not { } other)
-                {
-                    transactions.Release(id);
-                    continue;
-                }
-
-                var transfer = new Placement.Transfer(other);
-                transactions.Place(id, transfer, new PlacedBy.OwnAccount());
-                placed.Add(id, transfer);
-            }
+            cards?.Add(new CardChange(id, before, after));
+            if (Automatic(after) is { } placement)
+                placed.Add(id, placement);
         }
 
         foreach (var stored in transactions.Unplaced())
@@ -66,14 +54,25 @@ public sealed class Importer(
                 continue;
 
             transactions.Place(stored.Id, placement, ruleId is { } id ? new PlacedBy.Rule(id) : new PlacedBy.OwnAccount());
-            placed.Add(stored.Id, placement);
+            placed[stored.Id] = placement;
         }
 
         foreach (var (id, placement) in transactions.PlaceForAccounts(lines, balances.BillsAccount))
-            placed.Add(id, placement);
+            placed[id] = placement;
 
         return placed;
     }
+
+    private static Placement? Automatic(IReadOnlyList<PlacedPart> parts) => parts switch
+    {
+        [] => null,
+        _ when parts.Any(part => part.UserId is not null) => null,
+        [{ OtherAccountId: { } other }] => new Placement.Transfer(other),
+        [{ Reason: { } reason }] => new Placement.Outside(reason),
+        [{ DepositPerson: { } person, DepositMonth: { } month }] => new Placement.Deposit(person, month),
+        _ => new Placement.OnLines(
+            parts.Where(part => part.LineId is not null).Select(part => (part.LineId!.Value, part.Amount)).ToList()),
+    };
 
     public IReadOnlyList<Gap> Gaps(IReadOnlyList<IReadOnlyList<BankTransaction>> files)
     {

@@ -69,6 +69,8 @@ public sealed partial class ImportModel(
 
     public int Released { get; private set; }
 
+    public int AskedAgain { get; private set; }
+
     public IReadOnlyList<Payment> CountedTwice { get; private set; } = [];
 
     public IReadOnlyList<ImportedFile> Files { get; private set; } = [];
@@ -147,13 +149,19 @@ public sealed partial class ImportModel(
         var imported = readable.ToDictionary(
             upload => upload,
             upload => importer.Import(upload.Rows, upload.FileName, userId, upload.Read!.Balances));
-        Placed = imported.Values.SelectMany(result => result.Placed)
-            .GroupBy(placed => placed.Key, placed => placed.Value)
-            .ToDictionary(placed => placed.Key, placed => placed.Last());
+        var placed = new Dictionary<long, Placement>();
+        foreach (var result in imported.Values)
+        {
+            foreach (var card in result.Cards.Where(card => card.Released))
+                placed.Remove(card.Id);
+            foreach (var (id, placement) in result.Placed)
+                placed[id] = placement;
+        }
+
+        Placed = placed;
         var added = imported.Values.SelectMany(result => result.Counts.Added).Select(row => row.Id).ToHashSet();
         var changed = imported.Values.SelectMany(result => result.Cards).Where(card => !added.Contains(card.Id)).ToList();
         Repaid = changed.Where(card => card.NewTransfer).Select(card => card.Id).Distinct().Count();
-        Released = changed.Where(card => card.Released).Select(card => card.Id).Distinct().Count();
         Waiting = open.Held().SelectMany(held => held.Payments).Select(payment => payment.Id).ToHashSet();
 
         Ask(unknown.Select(number => Describe(number, waiting, accounts)).ToList());
@@ -193,6 +201,11 @@ public sealed partial class ImportModel(
             open.Questions().Count);
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
         _stored = store.Payments().ToDictionary(payment => payment.Id);
+        var cardIds = store.Accounts().Where(account => account.Kind == AccountKind.CreditCard)
+            .Select(account => account.Id).ToHashSet();
+        var released = changed.Where(card => card.Released).Select(card => card.Id).Distinct().ToList();
+        AskedAgain = released.Count(id => cardIds.Contains(_stored[id].AccountId));
+        Released = released.Count - AskedAgain;
         if (readable.Any(upload => upload.Read!.CardNumbers is not null))
             CountedTwice = CardRepayments.StillOnLines([.. _stored.Values], store.Accounts());
         _rules = rules.All().ToDictionary(rule => rule.Id);

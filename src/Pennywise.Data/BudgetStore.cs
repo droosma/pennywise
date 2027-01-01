@@ -671,7 +671,7 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         ReadLines(connection, transaction).SingleOrDefault(line => line.Id == lineId)
         ?? throw new ArgumentException($"There is no budget line {lineId}.", nameof(lineId));
 
-    private static List<BudgetLine> ReadLines(SqliteConnection connection, SqliteTransaction? transaction)
+    internal static List<BudgetLine> ReadLines(SqliteConnection connection, SqliteTransaction? transaction)
     {
         using var command = Command(connection, transaction,
             "SELECT l.id, l.owner, l.group_name, l.name, l.part, l.kind, l.stopped_from, v.cents, v.months, v.weeks, v.from_date, l.through_joint " +
