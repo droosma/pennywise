@@ -83,6 +83,43 @@ public sealed class LineNamePageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_line_that_changes_only_its_group_takes_the_spelling_of_the_name_there()
+    {
+        var browser = await SignedIn();
+        In("Home", "Water", part: "Kim");
+        var id = In("Car", "water", part: "Sam");
+
+        await Change(browser, id, ("Group", "Home"));
+
+        Assert.Equal(("Home", "Water", "Sam"), (Line(id).Group, Line(id).Name, Line(id).Part));
+    }
+
+    [Fact]
+    public async Task A_line_that_gets_a_later_stop_takes_the_spelling_of_the_group_that_runs()
+    {
+        var browser = await SignedIn();
+        var id = In("car", "Fuel");
+        Store.StopLine(id, new DateOnly(2020, 1, 1), User);
+        In("Car", "Parking");
+
+        await Send(browser, id, "Stop", ("StopFrom", "2031-07-01"));
+
+        Assert.Equal(("Car", new DateOnly(2031, 7, 1)), (Line(id).Group, Line(id).StoppedFrom));
+    }
+
+    [Fact]
+    public void An_undone_rename_takes_the_spelling_of_the_group_that_runs_by_then()
+    {
+        var id = In("Car", "Fuel");
+        var changes = Store.ChangeAmounts([], [], null, User, Seen(id), [new NewName(id, "Home", "Fuel")]);
+        In("car", "Parking");
+
+        Store.Undo(changes, User);
+
+        Assert.Equal(("car", "Fuel"), (Line(id).Group, Line(id).Name));
+    }
+
+    [Fact]
     public async Task An_earlier_start_that_meets_the_line_before_is_refused()
     {
         var browser = await SignedIn();

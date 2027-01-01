@@ -7,17 +7,20 @@ public static class LineNames
     public const string NoPart = "Other";
 
     public static LinePlace Place(IReadOnlyList<BudgetLine> others, IReadOnlyList<BudgetLine> placed, DateOnly today,
-        bool wholeName = false, DateOnly? since = null)
+        bool wholeName = false, DateOnly? since = null, BudgetLine? stored = null)
     {
         var (owner, group, name) = (placed[0].Owner, placed[0].Group.Trim(), placed[0].Name.Trim());
         var inGroup = others.Where(line => line.Owner == owner && Same(line.Group, group))
             .OrderByDescending(line => Runs(line, today))
             .ToList();
         var named = inGroup.Where(line => Same(line.Name, name)).ToList();
+        var own = stored is not null && stored.Owner == owner && Runs(stored, today) ? stored : null;
+        var groupStays = own?.Group == group && !inGroup.Any(line => Runs(line, today));
+        var nameStays = (own?.Group, own?.Name) == (group, name) && !named.Any(line => Runs(line, today));
 
         return new LinePlace(
-            inGroup.FirstOrDefault()?.Group ?? group,
-            named.FirstOrDefault()?.Name ?? name,
+            groupStays ? group : inGroup.FirstOrDefault()?.Group ?? group,
+            nameStays ? name : named.FirstOrDefault()?.Name ?? name,
             named.FirstOrDefault(other => placed.Any(line =>
                 (wholeName || Same(line.Part ?? NoPart, other.Part ?? NoPart)) && Together(line, other, since))));
     }

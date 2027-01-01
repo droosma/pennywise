@@ -29,6 +29,25 @@ public sealed class LineNamesTests
         Assert.Equal(spelled, Place([first, second], Line(null) with { Group = "car", Name = "Tyres" }).Group);
     }
 
+    [Theory]
+    [InlineData("Car", "2027-01-01", null, "Car")]
+    [InlineData("Car", null, null, "car")]
+    [InlineData("Car", "2027-01-01", "2027-01-01", "car")]
+    [InlineData("CAR", "2027-01-01", null, "car")]
+    public void A_running_line_keeps_its_spelling_next_to_stopped_lines_only(
+        string typed, string? otherStop, string? ownStop, string spelled)
+    {
+        var other = Line(null) with { Group = "car", StoppedFrom = otherStop is null ? null : DateOnly.Parse(otherStop) };
+        var stored = Line(null) with
+        {
+            Id = 2, Group = "Car", Name = "Fuel", StoppedFrom = ownStop is null ? null : DateOnly.Parse(ownStop),
+        };
+
+        var place = LineNames.Place([other], [stored with { Group = typed, StoppedFrom = null }], March, stored: stored);
+
+        Assert.Equal(spelled, place.Group);
+    }
+
     [Fact]
     public void Another_budget_does_not_decide_the_spelling()
     {

@@ -133,16 +133,20 @@ public sealed class LineModel(
         Form.StopNote = form.StopNote;
         var from = Date(form.StopFrom, "StopFrom", Errors);
         Length(form.StopNote, "StopNote", NoteLength, Errors);
+        LinePlace? place = null;
         if (!Errors.ContainsKey("StopFrom"))
         {
             if (from < line.Start)
                 Errors["StopFrom"] = $"The line starts on {Dutch.Date(line.Start.Value)}. Choose that date or a later one.";
             else if (from == line.StoppedFrom)
                 Errors["StopFrom"] = "The line already stops on that date.";
-            else if (from > line.StoppedFrom
-                && LineNames.Place(Others(line), [line with { StoppedFrom = from }], Today(time), since: line.StoppedFrom).Taken
-                    is { } taken)
-                Taken = Refuse(Errors, "StopFrom", taken, BudgetForms.Named(taken), "Choose an earlier date.");
+            else if (from > line.StoppedFrom)
+            {
+                place = LineNames.Place(Others(line), [line with { StoppedFrom = from }], Today(time),
+                    since: line.StoppedFrom, stored: line);
+                if (place.Taken is { } taken)
+                    Taken = Refuse(Errors, "StopFrom", taken, BudgetForms.Named(taken), "Choose an earlier date.");
+            }
         }
 
         if (Errors.Count > 0)
@@ -150,7 +154,7 @@ public sealed class LineModel(
 
         try
         {
-            store.StopLine(line.Id, from, UserId, Clean(form.StopNote), form.Seen);
+            store.StopLine(line.Id, from, UserId, Clean(form.StopNote), form.Seen, from > Today(time) ? place : null);
         }
         catch (ChangedMeanwhileException)
         {
@@ -439,8 +443,9 @@ public sealed class LineModel(
             Group = group, Name = name, Part = part,
             Versions = amount is null ? line.Versions : [.. line.Versions, amount],
         };
-        var place = LineNames.Place(Others(line), [asked], Today(time));
-        (group, name) = (group == line.Group ? group : place.Group, name == line.Name ? name : place.Name);
+        var place = LineNames.Place(Others(line), [asked], Today(time), stored: line);
+        if ((group, name, part) != (line.Group, line.Name, line.Part))
+            (group, name) = (place.Group, place.Name);
 
         if ((group, name, part) != (line.Group, line.Name, line.Part))
         {
