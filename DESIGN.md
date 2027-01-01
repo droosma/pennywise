@@ -105,6 +105,7 @@ A new monthly deposit counts from the day the next [month of the household](#the
 - A month that starts on day 16 or later has the name of the next calendar month. It runs until the day before the next one starts. Each date is in exactly one month.
 - **It counts for** the month of a deposit, `not received yet`, the standing orders, `Can go to` and `May come back`, what the pot and the reserves set aside, `Coming up`, the check of 12 months, and the headings of the months on the list of transactions and the timeline. A heading says the period when it is not a calendar month.
 - **It does not count for** the date from which an amount or an income counts, the year of the accounts from 1 January, the history of the budget, scenarios and the month in which a yearly bill comes. These follow the calendar, as the bank does.
+- What is set aside for a bill that is counted from its last payment is counted back from the next payment: one part for each start that still comes before it is not there yet. The bill is then full the day before it is due, also when a start moved because of a weekend. Right after a payment the first part can already have to be there.
 - A change of the day changes no payment, rule or answer. It is in the list of changes and can be undone.
 
 ### Forecast
