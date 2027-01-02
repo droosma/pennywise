@@ -4,7 +4,7 @@
 @for (var index = 0; index < Model.Count; index++)
 {
 var account = Model[index];
-@if (index > 0)
+@if (index > 0 && Model[index - 1].Name != Model[index - 1].Owner)
 {
 <text>, </text>
 }
