@@ -179,7 +179,7 @@ public class LoansTests
         Bought(Card, Day(5, 4), 130m, "Desk legs", line: null);
         var transfer = Outgoing(Bills, Joint, Day(5, 10), 610m, "Desk");
 
-        var guess = Assert.Single(Loans.FromTransfers(_payments, Accounts, Book, Today));
+        var guess = Assert.Single(Loans.FromTransfers(_payments, Accounts, [], Book, Today));
         Assert.Equal(transfer.Id, guess.Transfer.Row.Id);
         Assert.Equal([1L, 2L], guess.Costs.Select(cost => cost.Id));
         Assert.Equal("2 costs of the 14 days before are the amount together", guess.Why);
@@ -193,7 +193,7 @@ public class LoansTests
 
         var lent = Assert.Single(Lent());
         Assert.Equal((610m, 410m, Day(5, 10)), (lent.Amount, lent.Open, lent.Since));
-        Assert.Empty(Loans.FromTransfers(_payments, Accounts, Book, Today));
+        Assert.Empty(Loans.FromTransfers(_payments, Accounts, [], Book, Today));
     }
 
     [Fact]
@@ -204,20 +204,97 @@ public class LoansTests
         Outgoing(Bills, Joint, Day(5, 10), 610m, "Desk");
         Outgoing(Bills, Joint, Day(5, 11), 99m, "Transfer");
 
-        Assert.Empty(Loans.FromTransfers(_payments, Accounts, Book, Today));
+        Assert.Empty(Loans.FromTransfers(_payments, Accounts, [], Book, Today));
         Assert.Equal(2, Loans.Lendable(_payments, Accounts, Book, Today).Count);
     }
 
     [Fact]
-    public void A_loan_from_a_personal_account_and_an_older_pair_are_found()
+    public void An_older_pair_is_found_once_and_a_personal_account_lends_only_by_hand()
     {
-        var cost = Bought(Sam, Day(5, 1), 30m, "Voorschot for the bike");
-        Incoming(Sam, Joint, Day(6, 1), 30m, "Thanks");
+        var cost = Bought(Food, Day(5, 1), 30m, "Voorschot for the bike", line: null);
+        Incoming(Food, Joint, Day(6, 1), 30m, "Thanks");
+        Bought(Sam, Day(5, 1), 40m, "Voorschot for the boat", line: null);
+        Incoming(Sam, Joint, Day(6, 1), 40m, "Thanks");
 
         var pair = Assert.Single(Loans.Earlier(_payments, Accounts, [], Book, [], Today));
         Assert.Equal(cost.Id, pair.Payment.Id);
+        Assert.True(Loans.CanBorrowFrom(Accounts.Single(account => account.Id == Sam)));
 
         _declined.Add(pair.Key);
+        Assert.Empty(Loans.Earlier(_payments, Accounts, [], Book, [], Today));
+    }
+
+    private static Payment Shopped(Payment payment, string shop) =>
+        payment with { Transaction = payment.Transaction with { CounterName = shop } };
+
+    private Payment Waiting(long account, DateOnly date, decimal amount, string shop, string text = "Card payment")
+    {
+        var payment = Shopped(Add(account, date, -amount, "", text), shop);
+        _payments[^1] = payment;
+        return payment;
+    }
+
+    [Fact]
+    public void A_desk_still_to_do_is_found_among_many_later_costs_of_one_shop_before_other_sets()
+    {
+        var top = Waiting(Card, Day(11, 17), 480m, "Deskshop GmbH");
+        var legs = Waiting(Card, Day(11, 21), 130m, "Deskshop GmbH");
+        for (var index = 0; index < 45; index++)
+            Waiting(Joint, Day(11, 22), 5m + index, $"Shop {(char)('A' + index % 26)}{(char)('A' + index / 26)}");
+        Waiting(Card, Day(11, 23), 600m, "Garage");
+        Waiting(Card, Day(11, 23), 10m, "Kiosk");
+        Outgoing(Food, Joint, Day(11, 24), 610m, "desk");
+
+        var guess = Assert.Single(Loans.FromTransfers(_payments, Accounts, [], Book, Today));
+
+        Assert.Equal([top.Id, legs.Id], guess.Costs.Select(cost => cost.Id));
+
+        Borrow(top);
+        _loans[0] = _loans[0] with { AccountId = Food };
+        Assert.Equal(480m, Assert.Single(Lent()).Costs.Sum(cost => -cost.Transaction.Amount));
+    }
+
+    [Theory]
+    [InlineData("on a line")]
+    [InlineData("shop went to a line before")]
+    [InlineData("words name a line")]
+    [InlineData("personal lender")]
+    [InlineData("small")]
+    public void A_bill_paid_from_where_its_money_waits_or_a_small_sum_is_no_loan(string why)
+    {
+        var lines = new[] { Line(PetFood, LineKind.Bill) };
+        var amount = why == "small" ? 9.50m : 95m;
+        var lender = why == "personal lender" ? Sam : Food;
+        if (why == "shop went to a line before")
+        {
+            var earlier = Bought(Card, Day(4, 1), amount, "Subscription");
+            _payments[^1] = Shopped(earlier, "Music");
+        }
+        var cost = Waiting(Card, Day(5, 1), amount, "Music", "Subscription");
+        if (why == "on a line")
+            _payments[^1] = cost with { Parts = [new PlacedPart(-amount, PetFood, null, null, "u", null)] };
+        Outgoing(lender, Joint, Day(5, 1), amount, why == "words name a line" ? "For the pet food" : "Subscription");
+        Incoming(lender, Joint, Day(6, 1), amount, why == "words name a line" ? "Pet food" : "Subscription");
+
+        Assert.Empty(Loans.FromTransfers(_payments, Accounts, lines, Book, Today));
+        Assert.Empty(Loans.Earlier(_payments, Accounts, lines, Book, [], Today));
+    }
+
+    [Fact]
+    public void A_small_sum_with_a_word_for_an_advance_is_proposed()
+    {
+        Waiting(Card, Day(5, 1), 9.50m, "Music");
+        Outgoing(Food, Joint, Day(5, 2), 9.50m, "Advance");
+
+        Assert.Single(Loans.FromTransfers(_payments, Accounts, [], Book, Today));
+    }
+
+    [Fact]
+    public void A_transfer_from_savings_to_the_daily_account_is_not_money_put_back()
+    {
+        Waiting(Joint, Day(5, 1), 80m, "Shop", "Advance");
+        Outgoing(Food, Joint, Day(5, 2), 80m);
+
         Assert.Empty(Loans.Earlier(_payments, Accounts, [], Book, [], Today));
     }
 

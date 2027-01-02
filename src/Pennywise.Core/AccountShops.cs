@@ -29,7 +29,7 @@ public static class AccountShops
         return Rules.Identifies(rule) ? rule : null;
     }
 
-    private static (string, string, string, string, long) Key(Payment payment)
+    internal static (string, string, string, string, long) Key(Payment payment)
     {
         var rule = Rules.Suggest(payment.Transaction, new RuleTarget.Outside(""));
         return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains),

@@ -160,7 +160,7 @@ public abstract class AnswerPageModel(
             .Select(purpose => (long?)purpose.AccountId)
             .FirstOrDefault(id => from.Any(account => account.Id == id));
         var ticked = answer.AskedLoan ? answer.Borrowed
-            : loan is not null && !ProposesLoan
+            : loan is not null
                 || (ProposesLoan && (Loans.HasAdvanceWord(latest) || (lender.Kind == AccountKind.Bills && own is not null)));
         var chosen = answer.AskedLoan ? answer.ComesBack
             : loan is not null ? loan.ComesBackFrom

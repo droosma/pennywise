@@ -127,6 +127,30 @@ public sealed class BorrowedPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Answering_a_borrowed_payment_that_was_still_to_do_keeps_the_loan_also_after_undo()
+    {
+        var browser = await SignedIn();
+        var food = Line("Cat food");
+        await Import(browser, Row(Bills, "01-05-2026", "Afschrijvingen", "80,00", "", "Pet shop", "Food"));
+        var cost = Id("Pet shop");
+        Loans.Borrow(cost, Account(Bills), Account(Pot), User);
+
+        var asked = await Read(await browser.GetAsync($"/transacties/anders/{cost}"));
+        var saved = await Follow(browser, await TemporaryHost.Submit(browser, "/transacties/vragen", "/transacties/vragen",
+            ("ids", $"{cost}"), ("Pick", $"{food}"), ("AskedLoan", "true"), ("Borrowed", "true"),
+            ("ComesBack", $"{Account(Pot)}")));
+        var key = Regex.Match(saved, "handler=Undo[^\"]*key=([0-9a-f]+)").Groups[1].Value;
+        if (key.Length == 0)
+            key = Regex.Match(saved, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
+        await Follow(browser, await TemporaryHost.Submit(browser, "/transacties/inlezen", "/transacties/vragen?handler=Undo",
+            ("key", key)));
+
+        Assert.Contains("name=\"Borrowed\" value=\"true\" checked=\"checked\">", asked);
+        Assert.Single(Loans.Book().Loans);
+        Assert.Empty(Store.Payments().Single(payment => payment.Id == cost).Parts);
+    }
+
+    [Fact]
     public async Task One_question_at_a_time_can_borrow_too_and_its_undo_takes_the_loan_away()
     {
         var browser = await SignedIn();
@@ -147,8 +171,10 @@ public sealed class BorrowedPageTests : IDisposable
         Assert.Empty(Loans.Book().Loans);
     }
 
-    [Fact]
-    public async Task Costs_on_the_card_and_one_transfer_are_proposed_and_refused_or_borrowed()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Costs_on_the_card_and_one_transfer_are_proposed_and_refused_or_borrowed(bool answered)
     {
         var browser = await SignedIn();
         Store.AddAccount(Card, "Card", AccountKind.CreditCard, "joint");
@@ -156,7 +182,7 @@ public sealed class BorrowedPageTests : IDisposable
             Row(Card, "03-11-2026", "Afschrijvingen", "480,00", "", "Desk shop", "Desk top"),
             Row(Card, "04-11-2026", "Afschrijvingen", "130,00", "", "Leg shop", "Desk legs"),
             Row(Bills, "09-11-2026", "Afschrijvingen", "610,00", Joint, "Household", "Desk"));
-        foreach (var id in new[] { Id("Desk shop"), Id("Leg shop") })
+        foreach (var id in new[] { Id("Desk shop"), Id("Leg shop") }.Where(_ => answered))
             Store.Place(id, new Placement.Outside("One-time purchase"), new PlacedBy.Person(User));
         var transfer = Store.Payments().Single(payment => payment.Transaction.Amount == -610m).Id;
 
@@ -171,6 +197,8 @@ public sealed class BorrowedPageTests : IDisposable
 
         Assert.Contains("€ 610,00 is borrowed from Savings for bills.", lent);
         Assert.Contains("€ 610,00 is open.", lent);
+        Assert.Contains("Desk shop", lent);
+        Assert.Contains("Leg shop", lent);
         Assert.Contains("This changed in the meantime", await Post(browser, "Lent", ("transfer", $"{transfer}")));
     }
 

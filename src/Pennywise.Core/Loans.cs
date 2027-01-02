@@ -69,7 +69,7 @@ public static partial class Loans
     private const int DaysEarlier = 365;
     private const int DaysBeforeTransfer = 14;
     private const int MostCosts = 4;
-    private const int MostCandidates = 20;
+    private const decimal SmallestWithoutAWord = 50m;
 
     public static string TransferKey(long transferId) => $"back:{transferId}";
 
@@ -224,36 +224,30 @@ public static partial class Loans
     }
 
     public static IReadOnlyList<EarlierLoan> Earlier(
-        IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, IReadOnlyList<AccountPurpose> purposes,
+        IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, IReadOnlyList<BudgetLine> lines,
         LoanBook book, IReadOnlyList<RepaymentGuess> guessed, DateOnly today)
     {
         var transfers = Transfers(payments, accounts);
         var linked = Linked(book);
-        var lenders = accounts.Where(CanBorrowFrom).Select(account => account.Id).ToHashSet();
-        var borrowed = book.Links.Where(link => link.Role == LoanRole.Cost).Select(link => link.TransactionId).ToHashSet();
+        var lenders = ProposedLenders(accounts);
         var standing = StandingTransfers(transfers);
         var taken = guessed.Select(guess => guess.Transfer.Row.Id).ToHashSet();
-        var bought = payments
-            .Where(payment => lenders.Contains(payment.AccountId) && !borrowed.Contains(payment.Id)
-                && payment.Transaction.Amount < 0 && payment.Parts.Any(part => part.LineId is not null))
-            .OrderBy(payment => payment.Transaction.Date)
-            .ThenBy(payment => payment.Id);
         var found = new List<EarlierLoan>();
-        foreach (var payment in bought)
+        foreach (var payment in Unplanned(payments, transfers, book, today)
+            .Where(payment => lenders.Contains(payment.AccountId))
+            .OrderBy(payment => payment.Transaction.Date)
+            .ThenBy(payment => payment.Id))
         {
             var date = payment.Transaction.Date;
-            var own = purposes
-                .Where(purpose => payment.Parts.Any(part => part.LineId is { } line && purpose.LineIds.Contains(line)))
-                .Select(purpose => purpose.AccountId)
-                .ToHashSet();
             var transfer = transfers.FirstOrDefault(one => one.To == payment.AccountId
                 && one.Amount == -payment.Transaction.Amount
                 && one.Date >= date && one.Date <= today && one.Date.DayNumber - date.DayNumber <= DaysEarlier
-                && !linked.Any(one.Is) && !taken.Contains(one.Row.Id)
+                && !standing.Contains(one) && !linked.Any(one.Is) && !taken.Contains(one.Row.Id)
+                && !NamesALine(one.Row.Transaction, lines)
                 && !book.Declined.Contains(TransferKey(one.Row.Id))
                 && !book.Declined.Contains(PairKey(payment.Id, one.Row.Id))
-                && (SameWord(payment.Transaction, one.Row.Transaction)
-                    || (!standing.Contains(one) && (own.Contains(one.From) || HasAdvanceWord(payment.Transaction)))));
+                && (HasAdvanceWord(payment.Transaction) || HasAdvanceWord(one.Row.Transaction)
+                    || (one.Amount >= SmallestWithoutAWord && SameWord(payment.Transaction, one.Row.Transaction))));
             if (transfer is null)
                 continue;
 
@@ -265,42 +259,38 @@ public static partial class Loans
     }
 
     public static IReadOnlyList<TransferLoanGuess> FromTransfers(
-        IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, LoanBook book, DateOnly today)
+        IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, IReadOnlyList<BudgetLine> lines,
+        LoanBook book, DateOnly today)
     {
         var transfers = Transfers(payments, accounts);
         var standing = StandingTransfers(transfers);
         var linked = Linked(book);
-        var lenders = accounts.Where(CanBorrowFrom).Select(account => account.Id).ToHashSet();
+        var lenders = ProposedLenders(accounts);
         var cards = accounts.Where(account => account.Kind == AccountKind.CreditCard).Select(account => account.Id).ToHashSet();
-        var taken = book.Links.Where(link => link.Role == LoanRole.Cost).Select(link => link.TransactionId).ToHashSet();
         var byId = payments.ToDictionary(payment => payment.Id);
-        var costs = payments
-            .Where(payment => IsCost(payment, today) && payment.Parts.All(part => part.SettlementId is null))
+        var costs = Unplanned(payments, transfers, book, today)
             .OrderByDescending(payment => payment.Transaction.Date)
             .ThenByDescending(payment => payment.Id)
             .ToList();
+        var taken = new HashSet<long>();
         var found = new List<TransferLoanGuess>();
         foreach (var transfer in transfers)
         {
+            var row = transfer.Row.Transaction;
             if (!lenders.Contains(transfer.From) || transfer.Date > today || standing.Contains(transfer)
                 || linked.Any(transfer.Is) || byId[transfer.Row.Id].Parts.Any(part => part.SettlementId is not null)
-                || book.Declined.Contains(LentKey(transfer.Row.Id)))
+                || NamesALine(row, lines) || book.Declined.Contains(LentKey(transfer.Row.Id)))
                 continue;
 
+            var advance = HasAdvanceWord(row);
             var near = costs
                 .Where(cost => cost.AccountId != transfer.From && !taken.Contains(cost.Id)
                     && -cost.Transaction.Amount <= transfer.Amount && cost.Transaction.Date <= transfer.Date
                     && transfer.Date.DayNumber - cost.Transaction.Date.DayNumber <= DaysBeforeTransfer)
-                .Take(MostCandidates)
                 .ToList();
-            var advance = HasAdvanceWord(transfer.Row.Transaction);
-            var together = Enumerable.Range(1, MostCosts)
-                .SelectMany(size => Sets(near, size, transfer.Amount))
-                .Where(set => advance || set.All(cost => cards.Contains(cost.AccountId))
-                    || set.Any(cost => SameWord(cost.Transaction, transfer.Row.Transaction)))
-                .OrderByDescending(set => set.Any(cost => SameWord(cost.Transaction, transfer.Row.Transaction)))
-                .FirstOrDefault();
-            if (together is null)
+            var together = Together(near, row, transfer.Amount, advance, cards);
+            if (together is null || (transfer.Amount < SmallestWithoutAWord && !advance
+                && !together.Any(cost => HasAdvanceWord(cost.Transaction))))
                 continue;
 
             taken.UnionWith(together.Select(cost => cost.Id));
@@ -336,7 +326,72 @@ public static partial class Loans
                 .Select(one => new ReturnedMoney(one.Borrowed!, one.Amount, Lent: true)))
             .ToList();
 
-    private static IEnumerable<IReadOnlyList<Payment>> Sets(IReadOnlyList<Payment> from, int size, decimal amount, int start = 0)
+    private static HashSet<long> ProposedLenders(IReadOnlyList<Account> accounts) => accounts
+        .Where(account => account.Kind is AccountKind.Pot or AccountKind.Bills)
+        .Select(account => account.Id)
+        .ToHashSet();
+
+    private static IEnumerable<Payment> Unplanned(
+        IReadOnlyList<Payment> payments, IReadOnlyList<MovedMoney> transfers, LoanBook book, DateOnly today)
+    {
+        var moved = transfers.SelectMany(one => new[] { one.Row.Id, one.MirrorId ?? one.Row.Id }).ToHashSet();
+        var borrowed = book.Links.Where(link => link.Role == LoanRole.Cost).Select(link => link.TransactionId).ToHashSet();
+        var budgeted = payments
+            .Where(payment => payment.Transaction.Amount < 0 && payment.Parts.Any(part => part.LineId is not null))
+            .GroupBy(AccountShops.Key)
+            .ToDictionary(shop => shop.Key, shop => shop.Min(payment => payment.Transaction.Date));
+        return payments.Where(payment => IsCost(payment, today)
+            && !moved.Contains(payment.Id) && !borrowed.Contains(payment.Id)
+            && payment.Parts.All(part => part.LineId is null && part.SettlementId is null)
+            && !(budgeted.TryGetValue(AccountShops.Key(payment), out var since) && since <= payment.Transaction.Date));
+    }
+
+    private static bool NamesALine(BankTransaction transfer, IReadOnlyList<BudgetLine> lines) =>
+        lines.Any(line => Regex.IsMatch(transfer.Description, $@"(?<!\w){Regex.Escape(line.Name)}(?!\w)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+
+    private static IReadOnlyList<Payment>? Together(
+        List<Payment> near, BankTransaction transfer, decimal amount, bool advance, HashSet<long> cards)
+    {
+        List<Payment>[][] tiers =
+        [
+            near.GroupBy(AccountShops.Key).Select(shop => shop.ToList()).ToArray(),
+            [near.Where(cost => cards.Contains(cost.AccountId)).ToList()],
+            [near],
+        ];
+        return tiers
+            .Select(tier => tier.Select(costs => WithSameWord(costs, transfer, amount)).FirstOrDefault(set => set is not null)
+                ?? tier.Select(costs => Fitting(advance ? costs : costs.Where(cost => cards.Contains(cost.AccountId)).ToList(), amount))
+                    .FirstOrDefault(set => set is not null))
+            .FirstOrDefault(set => set is not null);
+    }
+
+    private static IReadOnlyList<Payment>? WithSameWord(List<Payment> from, BankTransaction transfer, decimal amount)
+    {
+        var named = from.Where(cost => SameWord(cost.Transaction, transfer)).ToList();
+        if (named.Count == 0)
+            return null;
+
+        var byAmount = ByAmount(from);
+        return Enumerable.Range(0, MostCosts)
+            .SelectMany(others => named.SelectMany(cost =>
+                Sets(from, byAmount, others, amount + cost.Transaction.Amount)
+                    .Where(set => !set.Contains(cost))
+                    .Select(set => (IReadOnlyList<Payment>)[cost, .. set])))
+            .FirstOrDefault();
+    }
+
+    private static IReadOnlyList<Payment>? Fitting(List<Payment> from, decimal amount)
+    {
+        var byAmount = ByAmount(from);
+        return Enumerable.Range(1, MostCosts).SelectMany(size => Sets(from, byAmount, size, amount)).FirstOrDefault();
+    }
+
+    private static ILookup<decimal, int> ByAmount(List<Payment> from) =>
+        Enumerable.Range(0, from.Count).ToLookup(index => -from[index].Transaction.Amount);
+
+    private static IEnumerable<IReadOnlyList<Payment>> Sets(
+        List<Payment> from, ILookup<decimal, int> byAmount, int size, decimal amount, int start = 0)
     {
         if (size == 0)
         {
@@ -345,20 +400,26 @@ public static partial class Loans
             yield break;
         }
 
+        if (size == 1)
+        {
+            foreach (var index in byAmount[amount].Where(index => index >= start))
+                yield return [from[index]];
+            yield break;
+        }
+
         for (var index = start; index <= from.Count - size; index++)
         {
             var left = amount + from[index].Transaction.Amount;
-            if (left < 0m)
+            if (left <= 0m)
                 continue;
 
-            foreach (var rest in Sets(from, size - 1, left, index + 1))
+            foreach (var rest in Sets(from, byAmount, size - 1, left, index + 1))
                 yield return [from[index], .. rest];
         }
     }
 
     private static bool IsCost(Payment payment, DateOnly today) =>
-        payment.Transaction.Amount < 0 && payment.Transaction.Date <= today && payment.Parts.Count > 0
-        && !StillATransfer(payment);
+        payment.Transaction.Amount < 0 && payment.Transaction.Date <= today && !StillATransfer(payment);
 
     private static HashSet<long> Linked(LoanBook book, string? role = null) => book.Links
         .Where(link => link.Role != LoanRole.Cost && (role is null || link.Role == role))

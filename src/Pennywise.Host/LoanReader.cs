@@ -62,10 +62,11 @@ public sealed class LoanReader(
         var today = BudgetForms.Today(time);
         var book = loans.Book();
         var lent = Core.Loans.Of(payments, accounts, book, today);
+        var lines = budget.Lines();
         var guesses = Core.Loans.Suggest(payments, accounts, lent, book, today);
-        var earlier = Core.Loans.Earlier(payments, accounts, transactions.Purposes(), book, guesses, today);
+        var earlier = Core.Loans.Earlier(payments, accounts, lines, book, guesses, today);
         return new LoanView(payments, accounts, lent, guesses, earlier,
-            Core.Loans.FromTransfers(payments, accounts, book, today),
-            Core.Loans.Lendable(payments, accounts, book, today), names.Read(), budget.Lines(), today);
+            Core.Loans.FromTransfers(payments, accounts, lines, book, today),
+            Core.Loans.Lendable(payments, accounts, book, today), names.Read(), lines, today);
     }
 }

@@ -295,7 +295,11 @@ public static class Household
         {
             _borrowed["food"] = Pay(BillsAccount, 5, 22, -80m, Party(400), "Voorbeeld Bulk Foods", Card, "Advance for bulk food").Reference;
             _borrowed["back"] = Pay(BillsAccount, 6, 22, 45m, FoodAccount, "Groceries account", Transfer, "Bulk food back").Reference;
-            _borrowed["desk"] = Pay(BillsAccount, 4, 22, -610m, Party(401), "Voorbeeld Office Supply", Card, "Desk").Reference;
+            _borrowed["desk top"] = Pay(JointAccount, 4, 18, -480m, Party(401), "Voorbeeld Office Supply", Card, "Desk top").Reference;
+            _borrowed["desk legs"] = Pay(JointAccount, 4, 19, -130m, Party(401), "Voorbeeld Office Supply", Card, "Desk legs").Reference;
+            _borrowed["desk"] = Pay(BillsAccount, 4, 22, -610m, JointAccount, "Joint account", Transfer, "Desk").Reference;
+            _borrowed["shed"] = Pay(BillsAccount, 3, 22, -240m, Party(402), "Voorbeeld Timber Yard", Card, "Garden shed").Reference;
+            _borrowed["shed back"] = Pay(BillsAccount, 5, 24, 240m, JointAccount, "Joint account", Transfer, "Shed back").Reference;
         }
 
         private void AddLoans()
@@ -307,10 +311,14 @@ public static class Household
             long Account(string number) => accounts.Single(account => account.Number == number).Id;
 
             _transactions.Place(Of("food").Id, new Placement.OnLines([(Id("Groceries"), -80m)]), new PlacedBy.Person(UserId));
-            _transactions.Place(Of("desk").Id, new Placement.Outside("One-time purchase"), new PlacedBy.Person(UserId));
+            foreach (var key in new[] { "desk top", "desk legs", "shed" })
+                _transactions.Place(Of(key).Id, new Placement.Outside("One-time purchase"), new PlacedBy.Person(UserId));
             var food = loans.Borrow(Of("food").Id, Account(BillsAccount), Account(FoodAccount), UserId);
             loans.PutBack(Of("back").Id, [(food, 45m)], UserId);
-            loans.Borrow(Of("desk").Id, Account(BillsAccount), null, UserId);
+            loans.BorrowWithTransfer(Of("desk").Id, Account(BillsAccount), null, null,
+                [Of("desk top").Id, Of("desk legs").Id], UserId);
+            var shed = loans.Borrow(Of("shed").Id, Account(BillsAccount), Account(JointAccount), UserId);
+            loans.PutBack(Of("shed back").Id, [(shed, 240m)], UserId);
         }
 
         private static readonly (int Day, decimal Amount, string Name)[] Weekend =
