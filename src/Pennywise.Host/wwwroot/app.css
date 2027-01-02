@@ -1210,7 +1210,7 @@ form.who .error { flex: 1 0 100%; margin: 0 0 12px; font-weight: 600; color: var
 }
 
 /* Saved for: what it costs per month now, what is there and what it is for. Extra has the color of the buffer, with its word */
-.extra { --c: var(--buffer); }
+.extra, .tomove { --c: var(--buffer); }
 span.extra:not(.note) { color: var(--buffer); }
 .fullsaid { color: var(--muted); }
 .asked { margin: 28px 0; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--band); }
@@ -1342,3 +1342,17 @@ html:not(.scripted) .menu .fold { display: none; }
 .form input:not([type="checkbox"], [type="radio"]), .form select, .form textarea { max-width: 28rem; }
 @media (min-width: 820px) { .head > .tools { margin-left: auto; justify-content: flex-end; } }
 .ledger.effects .r > .n:last-child { white-space: normal; }
+
+.use .use-line { display: grid; grid-template-columns: minmax(0, 1fr) 9rem minmax(0, 16rem); gap: 8px 16px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.use .use-line > .name small { display: block; color: var(--muted); font-size: .875rem; }
+.use label { display: grid; gap: 4px; font-size: .8125rem; color: var(--muted); }
+.use label input, .use label select { width: 100%; box-sizing: border-box; }
+.use .use-line .error, .use .use-line .never { grid-column: 1 / -1; margin: 0; }
+.use > .from, .use > .why { max-width: 24rem; margin-block: 14px; }
+@media (max-width: 44rem) { .use .use-line { grid-template-columns: 8rem minmax(0, 1fr); } .use .use-line > .name { grid-column: 1 / -1; } }
+.extra-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.savedfor .fillup { grid-column: 1 / -1; justify-self: end; margin: 0; }
+.moved li form { display: inline; margin-left: 8px; }
+.moved li .undone { color: var(--muted); }
+.expected { margin-block: 18px; }
+.expected form { display: flex; flex-wrap: wrap; gap: 8px; }

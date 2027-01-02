@@ -34,14 +34,15 @@ public sealed record Proposed(IReadOnlyList<Together> ToSettle, IReadOnlyList<To
 }
 
 public sealed class TogetherProposals(TransactionStore transactions, SettlementStore settlements, BalanceStore balances,
-    DepositReader deposits, Users users)
+    DepositReader deposits, Users users, ExtraStore extra)
 {
     public Proposed Read()
     {
         var all = transactions.Payments();
         var accounts = transactions.Accounts();
         var held = AccountPurposes.Held(all, accounts, transactions.Purposes(), balances.BillsAccount);
-        var payments = all.Where(payment => !held.Contains(payment.Id)).ToList();
+        var expected = ExtraMoves.Claimed(extra.All(), all, accounts);
+        var payments = all.Where(payment => !held.Contains(payment.Id) && !expected.Contains(payment.Id)).ToList();
         var advances = settlements.Open();
         var declined = settlements.Declined();
         var linked = transactions.Linked();

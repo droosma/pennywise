@@ -127,6 +127,7 @@
 <p>There is no budget yet. You can fill it once from an Excel file with fixed columns.</p>
 <p><a class="button" href="/budget/start">Fill the budget with the start sheet</a></p>
 </section>
+<partial name="_ExtraOverview" model="Model.Extras" />
 <partial name="_StillToCome" model="Model.StillToCome" />
 }
 else
@@ -158,6 +159,7 @@ else
 </dl>
 }
 </section>
+<partial name="_ExtraOverview" model="Model.Extras" />
 <partial name="_StillToCome" model="Model.StillToCome" />
 <p class="tools"><a class="button" href="/transacties/inlezen">Import a bank file</a> <a class="button plain" href="/budget">Open the budget</a></p>
 </div>
@@ -223,6 +225,7 @@ else
 </dl>
 }
 </section>
+<partial name="_ExtraOverview" model="Model.Extras" />
 <partial name="_StillToCome" model="Model.StillToCome" />
 @if (pot.Doubts.Any(doubt => doubt is not Doubt.StartUnknown))
 {

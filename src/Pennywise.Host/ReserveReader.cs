@@ -16,16 +16,22 @@ public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next, DateOnl
 public sealed record SetAside(decimal Held, decimal FullYear, ReserveStart? Known, bool Unlimited = false,
     bool LongRound = false, decimal Extra = 0m, DateOnly? EnoughOn = null);
 
-public sealed class ReserveReader(BalanceStore balances, LinePayments payments, BudgetStore budget)
+public sealed class ReserveReader(BalanceStore balances, LinePayments payments, BudgetStore budget, ExtraStore extra)
 {
     public ReserveBook Read() =>
-        new(payments.Read(), balances.ReserveHistory(), balances.BillsAccount is not null, budget.Calendar());
+        new(payments.Read(), balances.ReserveHistory(), balances.BillsAccount is not null, budget.Calendar(),
+            ExtraMoves.PerLine(extra.All()));
 }
 
 public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, ReserveStart> history, bool unsaidIsFull,
-    HouseholdMonths months)
+    HouseholdMonths months, ILookup<long, (DateOnly Date, decimal Amount)>? shifted = null)
 {
     public HouseholdMonths Months => months;
+
+    private readonly ILookup<long, (DateOnly Date, decimal Amount)> moved =
+        shifted ?? Array.Empty<long>().ToLookup(id => id, _ => (default(DateOnly), 0m));
+
+    public ILookup<long, (DateOnly Date, decimal Amount)> Moved => moved;
 
     public IReadOnlyList<Payment> Payments => payments;
 
@@ -50,18 +56,27 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
     public ReserveState StateOf(BudgetLine line, DateOnly today)
     {
         var spent = SpentOn(line, today);
-        var start = Reserves.StartOf(line, history[line.Id].LastOrDefault(), spent, today, months);
-        return Reserves.On(line, start.Date, start.Amount, spent, today, months);
+        var shifts = MovedOn(line, today);
+        var start = Reserves.StartOf(line, history[line.Id].LastOrDefault(), [.. spent, .. shifts], today, months);
+        return Reserves.On(line, start.Date, start.Amount, spent, today, months, shifts);
     }
+
+    public decimal? NeverBelow(BudgetLine line, decimal there, DateOnly today) =>
+        Reserves.NeverBelow(line, there, SpentOn(line, today), MovedOn(line, today), today, months);
 
     public decimal PaidOn(BudgetLine line, DateOnly day) =>
         SpentOn(line, day).Where(payment => payment.Date == day).Sum(payment => payment.Amount);
 
     public decimal StartFor(BudgetLine line, decimal there, DateOnly today) =>
-        Reserves.StartFor(line, there, PaidOn(line, today), today);
+        Reserves.StartFor(line, there,
+            PaidOn(line, today) - MovedOn(line, today).Where(move => move.Date == today).Sum(move => move.Amount), today);
 
     public decimal ThereAfter(BudgetLine line, ReserveStart start) =>
-        Reserves.On(line, start.Date, start.Amount, SpentOn(line, start.Date), start.Date, months).Balance;
+        Reserves.On(line, start.Date, start.Amount, SpentOn(line, start.Date), start.Date, months,
+            MovedOn(line, start.Date)).Balance;
+
+    private List<(DateOnly Date, decimal Amount)> MovedOn(BudgetLine line, DateOnly today) =>
+        moved[line.Id].Where(move => move.Date <= today).ToList();
 
     private List<(DateOnly Date, decimal Amount)> SpentOn(BudgetLine line, DateOnly today) => payments
         .Where(payment => payment.Transaction.Date <= today)
@@ -71,7 +86,7 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
         .ToList();
 
     public IReadOnlyDictionary<long, ReserveState> On(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
-        Reserves.States(lines, payments, history, unsaidIsFull, date, months);
+        Reserves.States(lines, payments, history, unsaidIsFull, date, months, moved);
 
     public IReadOnlyDictionary<long, ReserveState> ForDeposit(IReadOnlyList<BudgetLine> lines, DateOnly month) =>
         On(lines, Deposits.ReserveDate(month, months));

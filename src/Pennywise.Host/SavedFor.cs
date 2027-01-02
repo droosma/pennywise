@@ -13,10 +13,16 @@ public sealed record SavedLine(long Id, string Group, string Name, AmountVersion
 public sealed record SavedAccount(long Id, string Name);
 
 public sealed record SavedMoney(string Owner, IReadOnlyList<SavedAccount> Accounts, SavedAccount? Chosen, decimal ShouldBe,
-    decimal? Balance);
+    decimal? Balance, IReadOnlyList<ExpectedTransfer> Leaving);
 
 public sealed record SavedFor(IReadOnlyList<SavedLine> Lines, SavedMoney? Money)
 {
+    public string Owner { get; init; } = BudgetView.Joint;
+
+    public long? Seen { get; init; }
+
+    public FillUp? FillUpOf(SavedLine line) => Seen is null ? null : ExtraReader.FillUpOf(Owner, line, Lines);
+
     public static IReadOnlyList<SavedLine> LinesOf(IReadOnlyList<BudgetLine> lines, string owner, DateOnly date,
         IReadOnlyDictionary<long, ReserveState> states, IReadOnlyDictionary<long, decimal> added, HouseholdMonths months) =>
         lines

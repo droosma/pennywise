@@ -3,7 +3,7 @@ using Pennywise.Data;
 
 namespace Pennywise.Host;
 
-public sealed class LinePayments(TransactionStore transactions, BudgetStore budget, BalanceStore balances)
+public sealed class LinePayments(TransactionStore transactions, BudgetStore budget, BalanceStore balances, ExtraStore extra)
 {
     public IReadOnlyList<Payment> Read()
     {
@@ -12,6 +12,6 @@ public sealed class LinePayments(TransactionStore transactions, BudgetStore budg
         return purposes.Count == 0
             ? payments
             : AccountPurposes.Counted(payments, transactions.Accounts(), purposes, budget.Lines(), balances.BillsAccount,
-                transactions.Linked());
+                transactions.Linked(), ExtraMoves.Claimed(extra.All(), payments, transactions.Accounts()));
     }
 }

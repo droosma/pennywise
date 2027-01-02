@@ -13,7 +13,8 @@ public sealed record AccountRow(
 [ExpiredForm]
 public sealed class IndexModel(
     TransactionStore store, BalanceStore balances, AccountBalances counted, BudgetStore budget, Users users, SavedNotices notices,
-    AccountUndos undos, BankNames names, TimeProvider time) : PageModel
+    AccountUndos undos, BankNames names, TimeProvider time,
+    ExtraReader expected, ExtraStore extra) : PageModel
 {
     public Overview Overview { get; private set; } = null!;
 
@@ -24,6 +25,10 @@ public sealed class IndexModel(
     public Notice? Notice { get; private set; }
 
     public long? Open { get; private set; }
+
+    public IReadOnlyList<ExpectedTransfer> Expected { get; private set; } = [];
+
+    public DateOnly Today => BudgetForms.Today(time);
 
     public bool Running => Overview.Year == BudgetForms.Today(time).Year;
 
@@ -39,6 +44,7 @@ public sealed class IndexModel(
                     new Dictionary<string, string> { ["key"] = undo!, ["jaar"] = $"{Overview.Year}" }),
             };
         Naming = names.Read();
+        Expected = expected.Transfers().Where(transfer => transfer.Transfer.Pending).ToList();
 
         var payments = store.Payments().ToDictionary(payment => payment.Id);
         var typed = balances.Typed();
@@ -88,6 +94,33 @@ public sealed class IndexModel(
 
         undos.Remove(key!);
         return Said(new Notice([undo()]), jaar);
+    }
+
+    public IActionResult OnPostExpected(long[] move, string? answer, int? jaar)
+    {
+        var found = expected.Transfers()
+            .FirstOrDefault(transfer => transfer.Transfer.Pending && transfer.Transfer.MoveIds.SequenceEqual(move));
+        if (found is null)
+            return Said(Notice.Refused(["This transfer is not expected any more. Nothing is changed."]), jaar);
+
+        var ids = found.Transfer.MoveIds;
+        if (answer == "coming")
+        {
+            extra.KeepWaiting(ids, Today);
+            return Said(new Notice([$"Saved: {found.What} is still expected."]), jaar);
+        }
+
+        if (answer == "done")
+        {
+            extra.MarkDone(ids);
+            return Said(new Notice([$"Saved: {found.What} is made."]), jaar);
+        }
+
+        if (answer != "undo")
+            return BadRequest();
+
+        extra.Undo(ids, Today, CurrentUser.From(User)!.Id);
+        return Said(new Notice([$"Undone: {Dutch.Euro(found.Transfer.Amount)} is back on the lines."]), jaar);
     }
 
     private RedirectToPageResult Said(Notice notice, int? jaar, string? undo = null, long? open = null) =>

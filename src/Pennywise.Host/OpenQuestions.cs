@@ -6,8 +6,16 @@ namespace Pennywise.Host;
 public sealed record HeldPayments(Account Account, IReadOnlyList<long> LineIds, IReadOnlyList<Payment> Payments);
 
 public sealed class OpenQuestions(
-    TransactionStore transactions, TogetherProposals together, OpenProposals proposed, BalanceStore balances)
+    TransactionStore transactions, TogetherProposals together, OpenProposals proposed, BalanceStore balances,
+    ExtraStore extra)
 {
+    public IReadOnlyList<Payment> NotExpected()
+    {
+        var payments = transactions.Payments();
+        var claimed = ExtraMoves.Claimed(extra.All(), payments, transactions.Accounts());
+        return payments.Where(payment => !claimed.Contains(payment.Id)).ToList();
+    }
+
     public IReadOnlyList<OpenPayment> Unplaced() =>
         transactions.Unplaced()
             .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction))
@@ -67,7 +75,7 @@ public sealed class OpenQuestions(
         return AccountPurposes.Active(purposes, accounts, balances.BillsAccount)
             .Where(purpose => purpose.LineIds.Count > 0)
             .Select(purpose => purpose.AccountId)
-            .Concat(AccountPurposes.ToAsk(transactions.Payments(), accounts, purposes, balances.BillsAccount)
+            .Concat(AccountPurposes.ToAsk(NotExpected(), accounts, purposes, balances.BillsAccount)
                 .Select(account => account.Id))
             .ToHashSet();
     }

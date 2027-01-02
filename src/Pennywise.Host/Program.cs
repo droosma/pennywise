@@ -46,6 +46,8 @@ builder.Services.AddSingleton<AccountBalances>();
 builder.Services.AddSingleton<Importer>();
 builder.Services.AddSingleton<OpenQuestions>();
 builder.Services.AddSingleton<Ticking>();
+builder.Services.AddSingleton<ExtraStore>();
+builder.Services.AddSingleton<ExtraReader>();
 builder.Services.AddSingleton<ReserveReader>();
 builder.Services.AddSingleton<LinePayments>();
 builder.Services.AddSingleton<AccountUndos>();

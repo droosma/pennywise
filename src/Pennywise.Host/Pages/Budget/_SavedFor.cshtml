@@ -38,6 +38,17 @@ else
 <span>Enough@(line.Keeps ? "" : ", saving stops")</span>
 }
 </span>
+@if (Model.FillUpOf(line) is { } fill)
+{
+<form class="fillup" method="post" action="/budget/extra?van=@Uri.EscapeDataString(fill.Owner)&amp;handler=FillUp">
+@Html.AntiForgeryToken()
+<input type="hidden" name="from" value="@fill.From">
+<input type="hidden" name="to" value="@fill.To">
+<input type="hidden" name="amount" value="@BudgetForms.Input(fill.Amount)">
+<input type="hidden" name="seen" value="@Model.Seen">
+<button class="plain">Fill up from the extra of @fill.FromName</button>
+</form>
+}
 </div>
 }
 }
@@ -66,6 +77,10 @@ else
 }
 @if (money.Chosen is { } chosen)
 {
+@foreach (var transfer in money.Leaving)
+{
+<p><a href="/rekeningen#expected">@Dutch.Euro(transfer.Transfer.Amount) of it is still to move to @transfer.To.</a></p>
+}
 @if (money.Balance is { } balance)
 {
 var difference = balance - money.ShouldBe;

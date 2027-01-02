@@ -5,6 +5,8 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages;
 
+public sealed record OwnerExtra(string Owner, IReadOnlyList<SavedLine> Lines);
+
 public sealed record ToCome(
     long PaymentId, BankTransaction Payment, string What, string For, DateOnly Since, decimal Open,
     IReadOnlyList<(BankTransaction Payment, string Who)> Behind);
@@ -14,7 +16,7 @@ public sealed class IndexModel(
     BalanceStore balances, AccountBalances counted, BudgetStore budget, TransactionStore transactions, OpenQuestions questions,
     SavedNotices notices,
     ReserveReader reserves, SettlementStore settlements, BankNames names, DepositReader deposits, TogetherProposals proposals,
-    TimeProvider time) : PageModel
+    TimeProvider time, ExtraReader extra) : PageModel
 {
     private ReserveBook? _book;
     private IReadOnlyList<BudgetLine> _lines = [];
@@ -29,6 +31,8 @@ public sealed class IndexModel(
     public IReadOnlyList<DepositCell> LateDeposits { get; private set; } = [];
     public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
     public IReadOnlySet<string> Paying { get; private set; } = new HashSet<string>();
+
+    public IReadOnlyList<OwnerExtra> Extras { get; private set; } = [];
 
     public string? MonthLink(IReadOnlyList<FloatLine> unknown)
     {
@@ -94,16 +98,38 @@ public sealed class IndexModel(
         Orders = DepositLedger.StandingOrders(proposed.Arrived(paid), should, today, household);
     }
 
+    private void ReadExtras(IReadOnlyList<BudgetLine> lines)
+    {
+        var today = BudgetForms.Today(time);
+        var states = Book.On(lines, today);
+        var added = Book.Added(lines, today);
+        var asked = budget.ToAsk();
+        Extras = lines.Select(line => line.Owner).Distinct()
+            .OrderBy(owner => owner == BudgetView.Joint ? 0 : 1)
+            .ThenBy(owner => owner, StringComparer.Ordinal)
+            .Select(owner => new OwnerExtra(owner,
+                SavedFor.LinesOf(lines, owner, today, states, added, Book.Months)
+                    .Where(line => line.Extra > 0 && !asked.Contains(line.Id))
+                    .ToList()))
+            .Where(owner => owner.Lines.Count > 0)
+            .ToList();
+    }
+
     private void Load()
     {
         ReadDeposits();
         ReadStillToCome();
         var lines = _lines = budget.Lines();
+        ReadExtras(lines);
         if (lines.Count == 0 || BillsAccount() is not { } account)
             return;
 
         var input = new PotInput(account, counted.On(account, transactions.Payments(), BudgetForms.Today(time)), balances.Buffer, lines, Book.Payments,
-            balances.DueMonths(), Book.Starts, questions.ToDo(), proposals.Read().Count, questions.Ready(), Book.Months);
+            balances.DueMonths(), Book.Starts, questions.ToDo(), proposals.Read().Count, questions.Ready(), Book.Months,
+            Book.Moved, extra.Transfers()
+                .Where(expected => expected.Transfer.Pending && expected.Transfer.FromAccountId == account.Id)
+                .Select(expected => new Leaving(expected.To, expected.Transfer.Amount))
+                .ToList());
         AccountId = account.Id;
         var today = BudgetForms.Today(time);
         Pot = Pots.Contents(input, today);

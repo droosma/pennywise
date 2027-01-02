@@ -47,7 +47,15 @@
 <a class="chip@(Model.Filtered ? " on" : "")" href="@Model.WithoutLink" aria-current="@(Model.Filtered ? "true" : null)">Without a month <b>@Model.Waiting.Count</b></a>
 }
 <a class="button plain" href="/budget/bijwerken?van=@Uri.EscapeDataString(Model.Owner)">Update all amounts</a>
+@if (Model.Saved is { Seen: not null } use && use.Lines.Sum(line => line.Extra) is var spare and > 0)
+{
+<a class="button plain" href="/budget/regel">Add a line</a>
+<a class="button" href="/budget/extra?van=@Uri.EscapeDataString(Model.Owner)">Use @Dutch.Euro(spare) extra…</a>
+}
+else
+{
 <a class="button" href="/budget/regel">Add a line</a>
+}
 </div>
 }
 </div>

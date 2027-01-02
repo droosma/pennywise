@@ -14,7 +14,8 @@ public sealed record OtherAccount(OwnAccountGuess Guess, AccountForm Form, IRead
 [ExpiredForm]
 public sealed partial class AccountsModel(
     TransactionStore store, BalanceStore balances, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    BankNames names, BudgetStore budget, OpenQuestions open, AccountUndos undos, TimeProvider time) : PageModel
+    BankNames names, BudgetStore budget, OpenQuestions open, AccountUndos undos, TimeProvider time,
+    ExtraStore extra) : PageModel
 {
     public const string JointQuestion = "Does the money for bills wait on the joint account?";
 
@@ -185,6 +186,7 @@ public sealed partial class AccountsModel(
         var payments = store.Payments();
         var all = rules.All();
         var bills = balances.BillsAccount;
+        var moved = extra.All().SelectMany(move => new[] { move.FromAccountId, move.ToAccountId }).ToHashSet();
         ReadPurposes(accounts, payments);
         Accounts = accounts
             .Select(account => new KnownAccount(
@@ -203,7 +205,9 @@ public sealed partial class AccountsModel(
                     ? "Its own statement was imported, so it cannot be removed."
                     : balances.EverTyped(account.Id)
                         ? "A balance was typed for it, so it cannot be removed."
-                        : null,
+                        : moved.Contains(account.Id)
+                            ? "Extra of a budget line was moved from or to it, so it cannot be removed."
+                            : null,
                 TransfersTo(payments, account.Id),
                 RulesTo(all, account.Id),
                 PurposeLines(account, payments)))

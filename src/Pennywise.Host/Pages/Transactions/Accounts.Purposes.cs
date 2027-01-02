@@ -235,7 +235,9 @@ public sealed partial class AccountsModel
         var payments = store.Payments();
         var accounts = store.Accounts();
         var transfers = AccountPurposes.Counting(payments, accounts, purpose.AccountId).Select(payment => payment.Id).ToHashSet();
-        return AccountPurposes.Counted(payments, accounts, [purpose], budget.Lines(), balances.BillsAccount, store.Linked())
+        var expected = payments.Select(payment => payment.Id).Except(open.NotExpected().Select(payment => payment.Id)).ToHashSet();
+        return AccountPurposes.Counted(payments, accounts, [purpose], budget.Lines(), balances.BillsAccount, store.Linked(),
+            expected)
             .Where(payment => transfers.Contains(payment.Id))
             .ToList();
     }
@@ -317,7 +319,7 @@ public sealed partial class AccountsModel
         _lines = budget.Lines();
         _purposes = store.Purposes();
         Held = open.Held();
-        ToAsk = AccountPurposes.ToAsk(payments, accounts, _purposes, balances.BillsAccount)
+        ToAsk = AccountPurposes.ToAsk(open.NotExpected(), accounts, _purposes, balances.BillsAccount)
             .Where(_ => _lines.Count > 0)
             .Select(account => new AskedPurpose(FormFor(account), AccountPurposes.Transfers(payments, accounts, account.Id)))
             .ToList();

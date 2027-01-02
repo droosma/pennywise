@@ -25,10 +25,12 @@ public static class Forecasts
     public static IReadOnlyList<ForecastMonth> Next12(PotContents pot, IReadOnlyList<BudgetLine> lines, DepositInput deposit,
         DateOnly today)
     {
-        if (pot.Balance is not { } balance)
+        if (pot.Balance is not { } counted)
         {
             return [];
         }
+
+        var balance = counted - pot.ToMove;
 
         var household = pot.Months ?? HouseholdMonths.Calendar;
         var first = household.Of(today);
