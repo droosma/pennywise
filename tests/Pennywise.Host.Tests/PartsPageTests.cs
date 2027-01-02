@@ -459,6 +459,18 @@ public sealed class PartsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_search_that_finds_only_a_changed_bill_does_not_say_that_no_payment_is_shown()
+    {
+        var browser = await SignedIn();
+        await ChangedBill(browser, "119,10");
+
+        var list = await Read(await browser.GetAsync("/transacties?toon=te-doen&zoek=119%2C10"));
+
+        Assert.Contains($"href=\"/transacties/rekening/{Latest()}?terug=", list);
+        Assert.DoesNotContain("No payment is shown here.", list);
+    }
+
+    [Fact]
     public async Task A_new_part_gets_the_difference()
     {
         var browser = await SignedIn();

@@ -601,6 +601,46 @@ public sealed partial class ToDoPageTests : IDisposable
     }
 
     [Fact]
+    public async Task A_ticked_deposit_and_a_ticked_settled_payment_are_left_out_and_stay_as_they_were()
+    {
+        var food = AddLine("Household", "Food");
+        Store.AddAccount(Joint, "Samen", AccountKind.Joint, "joint");
+        Import([.. Shop("Voorbeeld Bakker", 2, 1),
+            Row("01-12-2026", "900,00", Counter(9), "Hanna Voorbeeld", "Bijschrijvingen"),
+            Row("02-12-2026", "30,00", Counter(3), "Gemeente Voorbeeld"),
+            Row("03-12-2026", "30,00", Counter(4), "Kim Voorbeeld", "Bijschrijvingen")]);
+        StoredTransaction Of(string name) => Store.Unplaced().Single(payment => payment.Transaction.CounterName == name);
+        Store.Place(Of("Hanna Voorbeeld").Id, new Placement.Deposit("Sam", new DateOnly(2026, 12, 1)), new PlacedBy.Person(User));
+        _host.Services.GetRequiredService<SettlementStore>().Settle(
+            [new Together(Of("Gemeente Voorbeeld"), [Of("Kim Voorbeeld")], PaidWith.PaidBack, null, 0m)], User);
+        var before = Store.Payments().Where(payment => payment.Parts.Count > 0).ToList();
+        var browser = await SignedIn();
+        var shown = await Get(browser, "/transacties");
+        var every = Regex.Matches(shown, "name=\"Chosen\" value=\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToList();
+
+        var saved = await Post(browser, "/transacties", Tick,
+            [("line", $"{food}"), ("terug", "/transacties"), .. every.Select(value => ("Chosen", value))]);
+
+        Assert.Equal(4, every.Count);
+        Assert.Contains("1 payment on Food.", saved);
+        Assert.Contains("Left out, they keep what they have: 3 payments.", saved);
+        Assert.Equal(before.Select(payment => string.Join(';', payment.Parts)),
+            before.Select(payment => string.Join(';', Store.Payments().Single(now => now.Id == payment.Id).Parts)));
+    }
+
+    [Fact]
+    public async Task Ticked_payments_on_a_personal_line_name_the_person_in_the_saved_message()
+    {
+        var insurance = AddLine("Motorcycle", "Insurance", "Sam");
+        Import(Shop("Voorbeeld Verzekeraar", 1, 3));
+        var browser = await SignedIn();
+
+        var saved = await Save(browser, Page, $"{insurance}", Values(await Get(browser, Page)));
+
+        Assert.Contains("3 payments on Sam: Insurance.", saved);
+    }
+
+    [Fact]
     public async Task A_group_and_a_single_payment_of_another_group_are_saved_with_a_rule_for_the_group_only()
     {
         var food = AddLine("Household", "Food");
@@ -689,6 +729,15 @@ public sealed partial class ToDoPageTests : IDisposable
 
         await Press(chrome, "Enter");
         await chrome.WaitFor("document.querySelector('.duegroup').open");
+        Assert.Equal("2 payments, € 20,00", await chrome.Text("document.querySelector('.sum strong').textContent"));
+
+        await chrome.Text("(tx => { tx.open = true; tx.querySelector('.bank summary').focus() })(document.querySelector('.duegroup .tx'))");
+        await chrome.Text("document.querySelector('.duegroup .bank').open = false");
+        await Press(chrome, " ");
+
+        await chrome.WaitFor("document.querySelector('.duegroup .bank').open");
+        Assert.Equal("false", await chrome.Text("document.querySelector('.duegroup .tickrow > .tickbox input').checked && " +
+            "!document.querySelector('.duerow > .tickbox input').checked"));
         Assert.Equal("2 payments, € 20,00", await chrome.Text("document.querySelector('.sum strong').textContent"));
     }
 

@@ -208,8 +208,6 @@ public sealed class IndexModel(
 
     public ToDoView? ToDo { get; private set; }
 
-    public string? Message { get; private set; }
-
     public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening, string? toon, string? wie,
         string? pagina, string? melding, long? rij, string? winkel, string? sort, string? fout)
     {

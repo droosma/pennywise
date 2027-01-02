@@ -2,7 +2,7 @@
 
 This page is about the files of Knab, ING and an ING credit card, what happens to each payment in it, what to do after an import, rules, splits and corrections.
 
-You find these pages through the menu item `Transactions` (`/transacties`). The number after it is the number of payments that are still to do. A payment that is in [What belongs together](#deposits) or in the proposals of a model is not a question, so it is not in this number. `Overview` names these places too.
+You find these pages through the menu item `Transactions` (`/transacties`). The number after it is the number of payments that are still to do. A payment that is in [What belongs together](#deposits) or in the proposals of a model is not a question, but it is still to do, so it is part of this number. `Overview` names these places too.
 
 ## Banks
 
