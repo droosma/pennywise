@@ -12,7 +12,7 @@ public sealed partial class HouseholdPagesTests
     private static string PathOf(string address) => Ids().Replace(address.Split('?', '#')[0], "{id}");
 
     private static readonly string[] OpenedFromTheRowOfOneItem =
-        ["/budget/regel/{id}", "/budget/regel/{id}/berekening", "/transacties/rekening/{id}"];
+        ["/budget/regel/{id}/berekening", "/transacties/rekening/{id}"];
 
     private async Task<Tab> Signed(int width)
     {
