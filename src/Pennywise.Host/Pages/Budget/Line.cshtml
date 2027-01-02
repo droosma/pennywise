@@ -86,6 +86,27 @@ from
 @{ Error("Every"); }
 @{ Error("From"); }
 </form>
+@if (Model.Saved is { } saved)
+{
+<p class="thereline">@Pennywise.Host.Dutch.There(saved.Balance) there of @Pennywise.Host.Dutch.Euro(Model.Held!.FullYear).
+@if (saved.Balance < 0)
+{
+<span>Comes from the next months</span>
+}
+else if (Model.Held.Extra > 0)
+{
+<span class="extra">@Dutch.Euro(Model.Held.Extra) extra</span>
+}
+else if (Model.Held.EnoughOn is { } enough)
+{
+<span>Enough in @Dutch.MonthYear(enough)</span>
+}
+else
+{
+<span>Enough@(line.Kind == LineKind.Reserve ? ", saving stops" : "")</span>
+}
+</p>
+}
 @if (Model.Costs is { } costs)
 {
 <h2>This year</h2>
@@ -202,7 +223,7 @@ else
         : "/budget";
 
     bool Correcting() => Model.AskOwner is not null ||
-        new[] { "Name", "Part", "Group", "ThroughJoint", "Note", "Kind", "Owner", "CorrectNote" }.Any(Model.Errors.ContainsKey);
+        new[] { "Name", "Part", "Group", "ThroughJoint", "Note", "Kind", "There", "Owner", "CorrectNote" }.Any(Model.Errors.ContainsKey);
 
     bool Focus(string field) =>
         new[] { "Name", "Part", "Amount", "Every", "Month", "From", "Kind", "Group", "Owner", "ThroughJoint", "Note" }
@@ -279,16 +300,18 @@ else
 </label>
 @{ Error("From"); }
 <fieldset class="lines">
-<legend>Kind</legend>
-@{ KindOption(LineKind.Bill, "it always comes"); }
-@{ KindOption(LineKind.Reserve, "only when it is needed, stays at one year's amount"); }
-@{ KindOption(LineKind.Saving, "goes to another account"); }
-<details open="@(form.Kind == nameof(LineKind.Refund))">
+<legend>When the money is there</legend>
+@{ KindOption(LineKind.Keep, "each month its amount is added, and what is paid is taken off"); }
+@{ KindOption(LineKind.Reserve, "nothing per month until something is bought"); }
+@{ KindOption(LineKind.Bill, "it comes anyway, with a fixed amount"); }
+<details open="@(form.Kind is nameof(LineKind.Saving) or nameof(LineKind.Refund))">
 <summary>More</summary>
+@{ KindOption(LineKind.Saving, "goes to another account"); }
 @{ KindOption(LineKind.Refund, "money that comes back"); }
 </details>
 </fieldset>
 @{ Error("Kind"); }
+@{ ThereField(); }
 <label>In which group?
 <input type="text" name="Group" list="groups" autocomplete="off" value="@form.Group" aria-invalid="@Invalid("Group")" autofocus="@Focus("Group")">
 </label>
@@ -322,9 +345,18 @@ else
 </form>
     }
 
+    void ThereField()
+    {
+<label>There now
+<small>Only for stop saving and keep saving. Empty is 0.</small>
+<input class="n" type="text" inputmode="decimal" name="There" value="@Model.Form.There" aria-invalid="@Invalid("There")">
+</label>
+        Error("There");
+    }
+
     void KindOption(LineKind kind, string meaning)
     {
-<label class="option"><input type="radio" name="Kind" value="@kind" checked="@(Model.Form.Kind == kind.ToString())" autofocus="@(Focus("Kind") && kind == LineKind.Bill)"><span>@LineModel.KindLabel(kind): @meaning</span></label>
+<label class="option"><input type="radio" name="Kind" value="@kind" checked="@(Model.Form.Kind == kind.ToString())" autofocus="@(Focus("Kind") && kind == LineKind.Keep)"><span>@LineModel.KindLabel(kind): @meaning</span></label>
     }
 
     string? Invalid(string field) => Model.Errors.ContainsKey(field) ? "true" : null;
@@ -332,15 +364,16 @@ else
     async Task KindAndOwner()
     {
         var form = Model.Form;
-<label>Kind
+<label>When the money is there
 <select name="Kind">
-@foreach (var kind in Enum.GetValues<LineKind>())
+@foreach (var kind in new[] { LineKind.Keep, LineKind.Reserve, LineKind.Bill, LineKind.Saving, LineKind.Refund })
 {
 <option value="@kind" selected="@(form.Kind == kind.ToString())">@LineModel.KindLabel(kind)</option>
 }
 </select>
 </label>
         Error("Kind");
+        ThereField();
 <div class="pair">
 <label>Whose
 <select name="Owner">

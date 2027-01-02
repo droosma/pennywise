@@ -1,0 +1,33 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@model AskedLines
+<section class="asked" id="asked" aria-labelledby="askedhead">
+<h2 id="askedhead">When the money is there</h2>
+<p class="muted">Asked once. Choose “It is a bill” for a fixed amount that comes anyway. An empty “there now” is 0.</p>
+<form method="post" action="/budget?van=@Uri.EscapeDataString(Model.Owner)&amp;handler=Answers#asked">
+@Html.AntiForgeryToken()
+<input type="hidden" name="Seen" value="@Model.Seen">
+@for (var index = 0; index < Model.Lines.Count; index++)
+{
+var line = Model.Lines[index];
+<div class="ask">
+<span class="name"><a href="/budget/regel/@line.Id">@line.Name</a> <small class="muted">@Dutch.Euro(line.Amount.Amount) @Dutch.Rhythm(line.Amount.Rhythm)</small></span>
+<input type="hidden" name="Answers[@index].Line" value="@line.Id">
+<label>Answer
+<select name="Answers[@index].Kind">
+@foreach (var kind in new[] { LineKind.Keep, LineKind.Reserve, LineKind.Bill })
+{
+<option value="@kind" selected="@(line.Kind == kind.ToString())">@LineModel.KindLabel(kind)</option>
+}
+</select></label>
+<label>There now <input class="n" type="text" inputmode="decimal" autocomplete="off" name="Answers[@index].There" value="@line.There" aria-invalid="@(line.Error is null ? null : "true")"></label>
+@if (line.Error is { } error)
+{
+<span class="error">@error</span>
+}
+</div>
+}
+<button>Save</button>
+</form>
+</section>

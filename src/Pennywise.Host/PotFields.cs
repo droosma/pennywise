@@ -9,7 +9,7 @@ public static class PotFields
     public const string MonthRefused = "A month is only for a bill that comes less than once a month.";
 
     public static bool TakesSetAside(BudgetLine line, DateOnly today) =>
-        line.Kind == LineKind.Reserve && line.PaidFromJoint && !(today >= line.StoppedFrom);
+        line.SavesUp && !(today >= line.StoppedFrom);
 
     public static string Often(Rhythm rhythm) => rhythm switch
     {
@@ -63,13 +63,16 @@ public static class PotFields
             errors[field] = "An amount cannot be below zero.";
         else if (!confirms && amount == before)
             return null;
-        else if (amount > now.FullYear)
-            errors[field] = $"This is more than a full year. Enter at most {Dutch.Euro(now.FullYear)}.";
+        else if (!now.Unlimited && amount > now.FullYear)
+            errors[field] = TooMuch(now.FullYear, now.LongRound);
         else
             return new ReserveStart(today, amount);
 
         return null;
     }
+
+    public static string TooMuch(decimal goal, bool longRound) =>
+        $"This is more than {(longRound ? "the amount" : "a full year")}. Enter at most {Dutch.Euro(goal)}.";
 
     public static string Said(PotChange change, Func<long, BudgetLine> line)
     {

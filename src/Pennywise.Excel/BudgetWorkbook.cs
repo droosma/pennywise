@@ -136,8 +136,9 @@ public static class BudgetWorkbook
         var target = reserve?.PerYearForDeposit is { } written
             ? $"IF(AND(F{row}={Number(version.Amount)},G{row}={every},H{row}=\"{unit}\"),{Number(written)},{perYear})"
             : perYear;
+        var goal = BudgetLine.LongerThanAYear(version.Rhythm) ? $"F{row}" : target;
         Formula(sheet.Cell(row, 10), reserve?.HeldForDeposit is { } held
-            ? $"MIN({target},12*MAX(0,ROUNDDOWN({target},2)-{Number(held)}))"
+            ? $"MIN({target},12*MAX(0,ROUNDDOWN({goal},2)-{Number(held)}))"
             : perYear);
         if (reserve is not null)
             Amount(sheet.Cell(row, 11), reserve.Held);

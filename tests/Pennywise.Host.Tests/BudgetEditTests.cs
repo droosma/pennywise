@@ -666,13 +666,13 @@ public sealed class BudgetEditTests : IDisposable
         var line = Assert.Single(Store.Lines());
         Assert.Equal((id, LineKind.Reserve), (line.Id, line.Kind));
         Assert.Null(line.StoppedFrom);
-        Assert.Contains("Kind: Saving → Reserve, also for the past.", page);
+        Assert.Contains("Kind: Saving → Stop saving, also for the past.", page);
         var today = Dutch.Date(BudgetForms.Today(TimeProvider.System));
-        Assert.Contains($"{today}, Sam: Kind: Saving → Reserve. Note: Typed wrong", page);
+        Assert.Contains($"{today}, Sam: Kind: Saving → Stop saving. Note: Typed wrong", page);
         Assert.Contains("Line added: € 10,00 per month", page);
         Assert.Contains("This also changes the past: use it to correct a mistake.", page);
         var history = await Page(browser, $"/budget/geschiedenis?regel={id}");
-        Assert.Contains("Water. Kind: Saving → Reserve. “Typed wrong”", history);
+        Assert.Contains("Water. Kind: Saving → Stop saving. “Typed wrong”", history);
     }
 
     [Fact]
@@ -752,7 +752,7 @@ public sealed class BudgetEditTests : IDisposable
         var page = await Html(await Post(browser, $"/budget/regel/{id}?handler=Correct", Correction(seen, "Reserve", "joint")));
 
         Assert.Contains("Sam changed this line while you were busy. Nothing is saved.", page);
-        Assert.Contains("You chose this kind: Reserve.", page);
+        Assert.Contains("You chose this kind: Stop saving.", page);
         Assert.Equal(LineKind.Saving, Assert.Single(Store.Lines()).Kind);
     }
 

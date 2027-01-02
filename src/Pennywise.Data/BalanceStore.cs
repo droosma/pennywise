@@ -103,6 +103,16 @@ public sealed class BalanceStore(Database database)
     public void SetStays(decimal stays, DateOnly date) => Scalar(
         "INSERT INTO joint_stays(date, cents) VALUES ($date, $cents)", ("$date", Text(date)), ("$cents", Cents(stays)));
 
+    public long? SavedIn(string owner) =>
+        Scalar("SELECT account_id FROM saved_in WHERE owner = $owner", ("$owner", owner)) as long?;
+
+    public void SetSavedIn(string owner, long? accountId) => Scalar(
+        accountId is null
+            ? "DELETE FROM saved_in WHERE owner = $owner"
+            : "INSERT INTO saved_in(owner, account_id) VALUES ($owner, $account) " +
+              "ON CONFLICT(owner) DO UPDATE SET account_id = $account",
+        ("$owner", owner), ("$account", accountId));
+
     public long Revision => Scalar("SELECT revision FROM pot_setting") as long? ?? 0;
 
     public long? BillsAccount

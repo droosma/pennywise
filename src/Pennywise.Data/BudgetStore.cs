@@ -14,6 +14,8 @@ public enum ChangeKind { LineAdded, AmountChanged, LineStopped, LineRenamed, Inc
 
 public sealed record NewName(long LineId, string Group, string Name);
 
+public sealed record LineAnswer(long LineId, LineKind Kind, ReserveStart? There);
+
 public sealed record ChangeValue(
     string? Owner = null, string? Group = null, string? Name = null, string? Part = null,
     decimal? Amount = null, Rhythm? Rhythm = null, DateOnly? From = null, LineKind? Kind = null, bool? ThroughJoint = null,
@@ -96,6 +98,45 @@ public sealed class BudgetStore(Database database, TimeProvider time)
         using var reader = command.ExecuteReader();
         return reader.Read() ? (Parse(reader.GetString(0)).Day!.Value, reader.GetInt64(1)) : null;
     }
+
+    public IReadOnlySet<long> ToAsk()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT line_id FROM to_ask");
+        using var reader = command.ExecuteReader();
+        var lines = new HashSet<long>();
+        while (reader.Read())
+            lines.Add(reader.GetInt64(0));
+
+        return lines;
+    }
+
+    public void Answer(IReadOnlyList<LineAnswer> answers, string userId, long seen) => Write((connection, transaction) =>
+    {
+        foreach (var (lineId, kind, there) in answers)
+        {
+            if (LastChange(connection, transaction, lineId) > seen)
+                throw new ChangedMeanwhileException(lineId);
+
+            var line = Line(connection, transaction, lineId);
+            if (line.Kind != kind)
+            {
+                Insert(connection, transaction, "UPDATE budget_line SET kind = $kind WHERE id = $id",
+                    ("$kind", kind.ToString()), ("$id", lineId));
+                Record(connection, transaction, userId, ChangeKind.LineCorrected, lineId,
+                    new ChangeValue(Kind: line.Kind), new ChangeValue(Kind: kind));
+            }
+
+            if (there is not null)
+                Insert(connection, transaction,
+                    "INSERT INTO reserve_start(line_id, date, cents) VALUES ($line, $date, $cents) " +
+                    "ON CONFLICT(line_id, date) DO UPDATE SET cents = $cents",
+                    ("$line", lineId), ("$date", Text(there.Date)), ("$cents", Cents(there.Amount)));
+            Insert(connection, transaction, "DELETE FROM to_ask WHERE line_id = $id", ("$id", lineId));
+        }
+
+        return answers.Count;
+    });
 
     public long LastLineAddedOrStopped()
     {
@@ -439,6 +480,8 @@ public sealed class BudgetStore(Database database, TimeProvider time)
                 "UPDATE budget_line SET owner = $owner, kind = $kind, through_joint = $through WHERE id = $id",
                 ("$owner", owner), ("$kind", kind.ToString()), ("$through", line.ThroughJoint && !unmarked ? 1 : 0),
                 ("$id", lineId));
+            if (newKind)
+                Insert(connection, transaction, "DELETE FROM to_ask WHERE line_id = $id", ("$id", lineId));
             Record(connection, transaction, userId, ChangeKind.LineCorrected, lineId,
                 new ChangeValue(Owner: newOwner ? line.Owner : null, Kind: newKind ? line.Kind : null,
                     ThroughJoint: unmarked ? true : null),

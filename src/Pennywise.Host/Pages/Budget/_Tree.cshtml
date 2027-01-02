@@ -117,14 +117,14 @@
             var why = ViewData["Rows"] is IndexModel page && !page.Holding.Contains(row.LineId!.Value)
                 ? "does not count this month"
                 : "full, does not count";
-            return $"{Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)} · reserve · {why}";
+            return $"{Dutch.Euro(version.Amount)} {Dutch.Rhythm(version.Rhythm)} · stop saving · {why}";
         }
 
         var often = PotFields.When(version.Rhythm, bill);
         return row.Kind switch
         {
             LineKind.Bill => often,
-            LineKind.Reserve => $"{often}, for emergencies",
+            LineKind.Reserve => $"{often} · stop saving",
             var kind => $"{often} · {LineModel.KindLabel(kind!.Value).ToLowerInvariant()}",
         };
     }

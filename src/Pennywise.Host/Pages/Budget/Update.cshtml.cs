@@ -308,7 +308,7 @@ public sealed class UpdateModel(BudgetStore store, ReserveReader reserves, Users
                 .Where(offer => offer.OtherPart && offer.Ticked)
                 .Select(offer => offer.Line.Id)
                 .ToList();
-            var how = Dutch.Rhythm(was.Rhythm) + (line.Kind == LineKind.Refund ? " · refund" : "") + (reserve ? " · reserve" : "");
+            var how = Dutch.Rhythm(was.Rhythm) + (line.Kind == LineKind.Refund ? " · refund" : "") + (reserve ? " · stop saving" : line.Kind == LineKind.Keep ? " · keep saving" : "");
             if (addedBefore.TryGetValue(line.Id, out var counted) && counted == 0m && current is not null)
                 how += holding.Contains(line.Id) ? " · full, does not count" : " · does not count this month";
             var bill = current is null ? null : BillMonths.Of(line);

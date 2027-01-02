@@ -75,6 +75,7 @@ public static class Household
                     _transactions.Accounts().Single(account => account.Number == FoodAccount).Id, [Id("Groceries")]),
                 UserId);
             AddCalculations();
+            AddSavedFor();
             AddMeters();
             AddChanges();
             AddScenario();
@@ -132,6 +133,12 @@ public static class Household
             Line(Sam, "Free time", "Magazine", 27m, Rhythm.EveryMonths(3));
             Line(Sam, "Free time", "Clothes", 75m, kind: LineKind.Saving);
 
+            Line(Sam, "Looks", "Bicycle", 900m, Rhythm.EveryMonths(72), LineKind.Reserve);
+            Line(Sam, "Looks", "Winter coat", 360m, Rhythm.EveryMonths(48), LineKind.Reserve);
+            Line(Sam, "Looks", "Shoes", 120m, Rhythm.Yearly, LineKind.Reserve);
+            Line(Sam, "Looks", "Shirts", 15m, Rhythm.EveryMonths(3), LineKind.Keep);
+            Line(Sam, "Looks", "Running shoes", 96m, Rhythm.Yearly, LineKind.Reserve);
+
             Line(Noor, "Phone and apps", "Mobile subscription", 18m);
             Line(Noor, "Phone and apps", "App subscriptions", 4.99m);
             Line(Noor, "Care", "Health insurance", 158.40m, through: true);
@@ -143,6 +150,28 @@ public static class Household
 
             _budget.AddIncome(new Income(Sam, 3250m, null), UserId);
             _budget.AddIncome(new Income(Noor, 2680m, null), UserId);
+        }
+
+        private void AddSavedFor()
+        {
+            var there = new[] { ("Bicycle", 520m), ("Winter coat", 210m), ("Shoes", 120m), ("Shirts", 82.50m), ("Running shoes", 40m) };
+            _balances.Save(new PotSettings(null,
+                there.ToDictionary(line => Id(line.Item1, Sam), line => new ReserveStart(today, line.Item2)),
+                new Dictionary<long, int?>()), _balances.Revision);
+            Ask(Id("Yoga", Noor), Id("Museum card", Noor), Id("Course", Noor), Id("App subscriptions", Noor));
+            _balances.SetSavedIn(Sam, _transactions.Accounts().Single(account => account.Number == SamAccount).Id);
+        }
+
+        private void Ask(params long[] lines)
+        {
+            using var connection = database.Open();
+            foreach (var line in lines)
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = "INSERT INTO to_ask(line_id) VALUES ($line)";
+                command.Parameters.AddWithValue("$line", line);
+                command.ExecuteNonQuery();
+            }
         }
 
         private void Line(string owner, string group, string name, decimal amount, Rhythm? rhythm = null,

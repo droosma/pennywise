@@ -49,21 +49,21 @@ public class ReservesTests
     }
 
     [Fact]
-    public void A_lower_target_frees_the_rest()
+    public void A_lower_target_keeps_what_is_there_and_the_rest_is_extra()
     {
         var line = Reserve(240, new AmountVersion(180, Rhythm.Yearly, new DateOnly(2026, 7, 1)));
 
-        Assert.Equal(new ReserveState(180, 180, 0, Start, 0), Reserves.On(line, Start, 240, [], new DateOnly(2026, 7, 1)));
+        Assert.Equal(new ReserveState(240, 180, 0, Start, 0, 60), Reserves.On(line, Start, 240, [], new DateOnly(2026, 7, 1)));
     }
 
     [Fact]
-    public void Money_freed_by_a_lower_target_does_not_return_with_a_higher_one()
+    public void What_is_there_stays_when_the_amount_goes_down_and_up_again()
     {
         var line = Reserve(240,
             new AmountVersion(180, Rhythm.Yearly, new DateOnly(2026, 7, 2)),
             new AmountVersion(240, Rhythm.Yearly, new DateOnly(2026, 7, 3)));
 
-        Assert.Equal(180m, Reserves.On(line, Start, 240, [], new DateOnly(2026, 7, 3)).Balance);
+        Assert.Equal(240m, Reserves.On(line, Start, 240, [], new DateOnly(2026, 7, 3)).Balance);
     }
 
     [Fact]
@@ -126,17 +126,18 @@ public class ReservesTests
     }
 
     [Fact]
-    public void It_never_holds_more_than_its_target()
+    public void Nothing_is_added_above_the_target()
     {
         var line = Reserve(100,
             new AmountVersion(50, Rhythm.Yearly, new DateOnly(2026, 8, 15)),
             new AmountVersion(70, Rhythm.EveryWeeks(6), new DateOnly(2027, 3, 1)));
         var spent = new[] { (new DateOnly(2026, 4, 3), 60m), (new DateOnly(2027, 5, 5), -1000m) };
 
-        Assert.All(Enumerable.Range(0, 800), day =>
+        Assert.All(Enumerable.Range(1, 800), day =>
         {
+            var before = Reserves.On(line, Start, 500, spent, Start.AddDays(day - 1));
             var state = Reserves.On(line, Start, 500, spent, Start.AddDays(day));
-            Assert.InRange(state.Balance, 0m, state.Target);
+            Assert.InRange(state.Balance, 0m, Math.Max(before.Balance, state.Target));
         });
     }
 

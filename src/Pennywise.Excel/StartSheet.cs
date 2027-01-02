@@ -32,6 +32,7 @@ public static class StartSheet
         ("Reservering", LineKind.Reserve),
         ("Sparen", LineKind.Saving),
         ("Teruggave", LineKind.Refund),
+        ("Doorsparen", LineKind.Keep),
     ];
 
     private static readonly string[] Units = ["maand", "jaar", "week"];

@@ -69,6 +69,14 @@ public static class Forecasts
                     }
                 }
 
+                foreach (var line in lines.Where(line => line.Kind == LineKind.Keep && held.ContainsKey(line.Id)
+                    && line.On(month) is not null))
+                {
+                    var amount = Math.Round(line.PerMonth(month), 2, MidpointRounding.AwayFromZero);
+                    held[line.Id] += amount;
+                    paidIn[index] += amount;
+                }
+
                 foreach (var line in lines.Where(line => held.ContainsKey(line.Id) && line.On(month) is null))
                 {
                     held[line.Id] = 0m;

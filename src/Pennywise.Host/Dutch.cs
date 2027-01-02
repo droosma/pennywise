@@ -18,6 +18,9 @@ public static partial class Dutch
 
     public static string Euro(decimal amount) => Money.Euro(amount);
 
+    public static string There(decimal amount) =>
+        Money.Euro(amount) is var text && text.StartsWith('-') ? $"− {text[1..]}" : text;
+
     public static HtmlString Amount(decimal amount)
     {
         var text = Euro(amount);

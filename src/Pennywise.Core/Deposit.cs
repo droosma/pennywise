@@ -61,13 +61,14 @@ public static class Deposits
         .Where(line => line.Kind == LineKind.Reserve && line.PerYear(date) > 0 && reserves.ContainsKey(line.Id))
         .ToDictionary(line => line.Id, line =>
         {
-            var target = line.PerYear(FirstOf(date));
-            return Math.Max(0m, Math.Min(target / 12, Left(target, reserves[line.Id])));
+            var month = FirstOf(date);
+            return Math.Max(0m, Math.Min(line.PerYear(month) / 12, Left(line.Goal(month), reserves[line.Id])));
         });
 
     public static IReadOnlySet<long> Holding(IReadOnlyList<BudgetLine> lines,
         IReadOnlyDictionary<long, ReserveState> reserves, DateOnly date) => lines
-        .Where(line => reserves.ContainsKey(line.Id) && Left(line.PerYear(date), reserves[line.Id]) <= 0m)
+        .Where(line => line.Kind == LineKind.Reserve && reserves.ContainsKey(line.Id)
+            && Left(line.Goal(date), reserves[line.Id]) <= 0m)
         .Select(line => line.Id)
         .ToHashSet();
 
@@ -117,8 +118,8 @@ public static class Deposits
             }
 
             var wasFull = wasAdded.ContainsKey(line.Id) && then == 0m;
-            var target = line.PerYear(FirstOf(month));
-            var oldTarget = line.PerYear(FirstOf(before.Date));
+            var target = line.Goal(FirstOf(month));
+            var oldTarget = line.Goal(FirstOf(before.Date));
             var kind = (line.On(before.Date), line.On(month)) switch
             {
                 (null, _) => DepositChange.New,
@@ -129,7 +130,7 @@ public static class Deposits
                 _ => DepositChange.Amount,
             };
             var once = kind == DepositChange.Amount && reserve && target > oldTarget && then == 0m && now > 0m
-                && Left(target, reserves[line.Id]) <= target / 12;
+                && Left(target, reserves[line.Id]) <= line.PerYear(FirstOf(month)) / 12;
             yield return (line, kind, change, once);
         }
     }

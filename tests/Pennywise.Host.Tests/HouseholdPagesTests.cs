@@ -381,9 +381,9 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         var lines = services.GetRequiredService<BudgetStore>().Lines();
         var transactions = services.GetRequiredService<TransactionStore>();
 
-        Assert.Equal(55, lines.Count);
+        Assert.Equal(60, lines.Count);
         Assert.Equal(3, lines.Select(line => line.Owner).Distinct().Count());
-        Assert.Equal(14, lines.Select(line => (line.Owner, line.Group)).Distinct().Count());
+        Assert.Equal(15, lines.Select(line => (line.Owner, line.Group)).Distinct().Count());
         Assert.Equal(6, transactions.Accounts().Count);
         Assert.Equal(472, transactions.Payments().Count);
         Assert.Equal(117, services.GetRequiredService<OpenQuestions>().ToDo());

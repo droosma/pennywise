@@ -306,7 +306,7 @@ public static class Moves
     {
         var joint = input.Joint.Select(state => state.Account.Id).ToHashSet();
         var lines = input.Lines
-            .Where(line => line.PaidFromJoint && (line.Kind == LineKind.Reserve
+            .Where(line => line.PaidFromJoint && (line.SavesUp
                 || (line.Kind == LineKind.Bill && line.Versions.Any(version => version.Rhythm.Months > 1))))
             .ToDictionary(line => line.Id);
         var from = today.AddDays(-MatchedDays);
@@ -446,7 +446,7 @@ public static class Moves
     }
 
     private static bool Rare(BudgetLine line, DateOnly date) =>
-        line.Kind == LineKind.Reserve || Bills.Budgeted(line, date).Rhythm.Months > 1;
+        line.SavesUp || Bills.Budgeted(line, date).Rhythm.Months > 1;
 
     private static DateOnly FirstOf(DateOnly date) => new(date.Year, date.Month, 1);
 

@@ -1,0 +1,117 @@
+@using System.Globalization
+@using Pennywise.Core
+@using Pennywise.Host
+@model SavedFor
+<section class="savedfor" aria-labelledby="savedfor">
+<h2 id="savedfor">Saved for</h2>
+<div class="r cap"><span>Line</span><span class="n">per month</span><span></span><span class="n">there</span><span class="n">of</span></div>
+@foreach (var group in Model.Lines.GroupBy(line => line.Group))
+{
+<div class="r group">@{ Sums(group.Key, group.ToList()); }</div>
+@foreach (var line in group)
+{
+<div class="r">
+<span class="name"><a href="/budget/regel/@line.Id">@line.Name</a>
+<small>@Dutch.Euro(line.Amount.Amount) @Dutch.Rhythm(line.Amount.Rhythm)</small>
+@if (line.State is null)
+{
+<small><a href="/budget?van=@Uri.EscapeDataString(Model.Money?.Owner ?? BudgetView.Joint)&amp;regel=@line.Id&amp;field=setaside#regel-@line.Id">Enter what is there</a></small>
+}
+else if (line.There < 0)
+{
+<small>Comes from the next months</small>
+}
+else if (line.Extra > 0)
+{
+<small class="extra">@Dutch.Euro(line.Extra) extra</small>
+}
+else if (line.EnoughOn is { } enough)
+{
+<small>Enough in @Dutch.MonthYear(enough)</small>
+}
+else
+{
+<small class="enough">Enough@(line.Keeps ? "" : ", saving stops")</small>
+}
+</span>
+<span class="n">@Dutch.Amount(line.PerMonth)</span>
+@{ Bar(line); }
+<span class="n">@if (line.State is not null) {@if (line.There < 0) {@Dutch.There(line.There)} else {@Dutch.Amount(line.There)}} else {<span class="muted">?</span>}</span>
+<span class="n muted">@Dutch.Amount(line.Goal)</span>
+</div>
+}
+}
+<div class="r together">@{ Sums("Together", Model.Lines); }</div>
+@if (Model.Money is { } money)
+{
+<div class="money">
+@if (money.Accounts.Count == 0)
+{
+<p class="muted">Import a statement of an account of @money.Owner first, then you can say that the money is there.</p>
+}
+else
+{
+<form method="post" action="/budget?van=@Uri.EscapeDataString(money.Owner)&amp;handler=SavedIn">
+@Html.AntiForgeryToken()
+<label>The money is in
+<select name="account">
+<option value="">not said</option>
+@foreach (var account in money.Accounts)
+{
+<option value="@account.Id" selected="@(money.Chosen?.Id == account.Id)">@account.Name</option>
+}
+</select></label>
+<button class="plain">Save</button>
+</form>
+}
+@if (money.Chosen is { } chosen)
+{
+@if (money.Balance is { } balance)
+{
+var difference = balance - money.ShouldBe;
+<p>Should be there: <strong>@Dutch.Euro(money.ShouldBe)</strong>. <a href="/rekeningen?open=@chosen.Id#account-@chosen.Id">@chosen.Name holds @Dutch.Euro(balance)</a>.</p>
+@if (difference < 0)
+{
+<p class="short">@Dutch.Euro(-difference) less than should be there.</p>
+}
+else if (difference > 0)
+{
+<p>@Dutch.Euro(difference) more than these lines need.</p>
+}
+else
+{
+<p>That is exactly what should be there.</p>
+}
+}
+else
+{
+<p>Should be there: <strong>@Dutch.Euro(money.ShouldBe)</strong>. <a href="/rekeningen/saldi?rekening=@chosen.Id">Type the balance of @chosen.Name</a> to compare.</p>
+}
+}
+</div>
+}
+</section>
+
+@functions {
+    void Sums(string name, IReadOnlyList<SavedLine> lines)
+    {
+        var extra = lines.Sum(line => line.Extra);
+<span class="name">@name@if (extra > 0)
+{<small class="extra">@Dutch.Euro(extra) extra</small>}</span>
+<span class="n">@Dutch.Amount(lines.Sum(line => line.PerMonth))</span>
+<span></span>
+<span class="n">@if (lines.Sum(line => line.There) is < 0 and var short_) {@Dutch.There(short_)} else {@Dutch.Amount(lines.Sum(line => line.There))}</span>
+<span></span>
+    }
+
+    void Bar(SavedLine line)
+    {
+        var whole = Math.Max(line.Goal, line.There);
+        var there = whole > 0 ? Math.Clamp((line.There - line.Extra) / whole, 0m, 1m) * 100 : 0m;
+        var extra = whole > 0 ? Math.Clamp(line.Extra / whole, 0m, 1m) * 100 : 0m;
+<svg class="saved" aria-hidden="true" width="100%" height="6"><rect class="there" width="@Percent(there)" height="6" rx="3"></rect>@if (extra > 0)
+{<rect class="more" x="@Percent(there)" width="@Percent(extra)" height="6" rx="3"></rect>}</svg>
+    }
+
+    static string Percent(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+}

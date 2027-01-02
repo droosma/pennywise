@@ -41,7 +41,7 @@ public sealed class StartSheetTests
     }
 
     [Theory]
-    [InlineData(4, "Gokje", "Unknown “Soort” value “Gokje”. Choose from: “Rekening”, “Reservering”, “Sparen”, “Teruggave”.")]
+    [InlineData(4, "Gokje", "Unknown “Soort” value “Gokje”. Choose from: “Rekening”, “Reservering”, “Sparen”, “Teruggave”, “Doorsparen”.")]
     [InlineData(5, null, "“Bedrag” is empty.")]
     [InlineData(5, "twaalf", "“Bedrag” is not a number: “twaalf”.")]
     [InlineData(5, -1, "“Bedrag” must be 0 or more")]
