@@ -90,7 +90,7 @@ A number can be wrong when Pennywise does not know enough. The part `Check this`
 
 - nothing newer than 14 days is imported or typed;
 - the statement of this account does not cover the whole period since the typed balance, so interest and other payments can be missing;
-- questions about payments are open;
+- payments are still to do;
 - a bill is late;
 - no payment and no month is known for a bill;
 - nobody typed what is set aside for a reserve.

@@ -20,6 +20,10 @@ public sealed record PaymentRows(
 
     public Notice? Notice { get; init; }
 
+    public TickBar? Ticks { get; init; }
+
+    public bool Grouped { get; init; }
+
     public static PaymentRows ReadOnly(
         PlacementWords words, IEnumerable<BankTransaction> transactions, HouseholdMonths household)
     {

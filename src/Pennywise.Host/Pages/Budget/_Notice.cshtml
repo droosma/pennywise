@@ -79,7 +79,7 @@ else
 }
 else if (Model is Pennywise.Host.Notice notice)
 {
-<section class="@notice.Tone" role="status">
+<section class="@notice.Tone@(notice.Stays ? " stays" : "")" id="@(notice.Stays ? "saved" : null)" role="status">
 <div>
 @foreach (var line in notice.Lines)
 {

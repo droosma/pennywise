@@ -3,7 +3,7 @@
 <div class="savebar many"><div class="wrap">
 <p class="sum" hidden><strong></strong> <span class="muted"></span></p>
 <div class="put">
-<span>Put on</span>
+<span>Put on…</span>
 <select name="choice" form="many" aria-label="Budget line">
 <option value="">Choose a budget line</option>
 @foreach (var owner in Model.Lines.GroupBy(line => line.Owner))
@@ -21,6 +21,7 @@
 <div class="best" hidden></div>
 <button class="plain outside" name="choice" value="outside" form="many" hidden>Not in the budget</button>
 <button class="save" form="many">Save</button>
+<button type="button" class="plain cancel" hidden>Cancel</button>
 </div>
 </div></div>
 <script src="/many.js"></script>

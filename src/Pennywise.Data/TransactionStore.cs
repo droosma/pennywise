@@ -42,6 +42,9 @@ public sealed record ChangedParts(long Id, IReadOnlyList<PlacedPart> Before, IRe
     public IReadOnlyDictionary<long, string> Accounts { get; init; } = new Dictionary<long, string>();
 }
 
+public sealed record Ticked(
+    IReadOnlyList<ChangedParts> Changed, IReadOnlyList<ChangedParts> Paired, IReadOnlyList<MadeRule> Rules);
+
 public sealed record SaidFor(long PaymentId, IReadOnlyList<ChangedParts> Changed, MadeRule? Rule);
 
 public sealed record Correction(
@@ -383,6 +386,37 @@ public sealed partial class TransactionStore(Database database)
 
         var others = paired.Where(one => !ids.Contains(one.Id)).ToList();
         return made?.Select(rule => new Answered(rule, others)).ToList();
+    }
+
+    public Ticked PlaceTicked(IReadOnlyList<(Payment Seen, Placement Placement)> answers,
+        IReadOnlyList<(Rule Rule, IReadOnlyList<long> Ids)> rules, string userId)
+    {
+        var placed = new HashSet<long>();
+        var (ticked, paired) = WriteAndPair((connection, transaction) =>
+        {
+            var accounts = Numbers(ReadAccounts(connection, transaction));
+            var changed = new List<ChangedParts>();
+            foreach (var (seen, placement) in answers)
+            {
+                var now = Parts(connection, transaction, seen.Id)[seen.Id].ToList();
+                using var settled = Command(connection, transaction,
+                    "SELECT count(*) FROM settlement_member WHERE transaction_id = $id", ("$id", seen.Id));
+                if (!now.SequenceEqual(seen.Parts) || (long)settled.ExecuteScalar()! > 0)
+                    continue;
+
+                var ruled = RulesOf(connection, transaction, seen);
+                Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
+                placed.Add(seen.Id);
+                changed.Add(new ChangedParts(seen.Id, seen.Parts, []) { Rules = ruled, Accounts = accounts });
+            }
+
+            var made = rules.Where(rule => rule.Ids.Any(placed.Contains))
+                .Select(rule => Replace(connection, transaction, rule.Rule, userId))
+                .ToList();
+            return new Ticked(changed, [], made);
+        }, _ => placed);
+
+        return ticked with { Paired = paired.Where(one => !placed.Contains(one.Id)).ToList() };
     }
 
     public IReadOnlyList<Linked> Linked()

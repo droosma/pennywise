@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Pennywise.Core;
 using Pennywise.Data;
@@ -6,6 +7,22 @@ using Pennywise.Data;
 namespace Pennywise.Host.Pages.Transactions;
 
 public sealed record Chip(string Label, string Url, bool On, int? Count);
+
+public sealed record ToDoGroup(
+    long Id, string Title, IReadOnlyList<ListedPayment> Rows, decimal Total, DateOnly First, DateOnly Last, int Size,
+    bool Repayment)
+{
+    public string Value => $"{string.Join(',', Rows.Select(row => Ticking.Value(row.Payment)))}|{Size}";
+}
+
+public sealed record WaitingChip(string Label, string Url, int Count);
+
+public sealed record ToDoView(
+    IReadOnlyList<ToDoGroup> Groups, IReadOnlyList<Difference> Differences, IReadOnlyList<Chip> Accounts,
+    IReadOnlyList<WaitingChip> Waiting, Chip Sort, int Guessed, IReadOnlyDictionary<long, int> Unknown)
+{
+    public string Order => string.Join(',', Groups.Select(group => group.Id));
+}
 
 public abstract class ListFilterModel(TransactionStore store, BudgetStore budget, Users users, BankNames names) : PageModel
 {
@@ -157,12 +174,17 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
     }
 }
 
+[ExpiredForm]
+[RequestFormLimits(ValueCountLimit = 20_000)]
 public sealed class IndexModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices,
-    BankNames names, OpenQuestions open, TimeProvider time, LinePayments counted)
+    BankNames names, OpenQuestions open, TimeProvider time, LinePayments counted, Ticking ticking,
+    TogetherProposals together, OwnAccountGuesses guesses)
     : ListFilterModel(store, budget, users, names)
 {
     public const int PageSize = 100;
+    public const string Newest = "date";
+    private const string SortCookie = "sort";
 
     public override string BasePath => "/transacties";
 
@@ -184,11 +206,16 @@ public sealed class IndexModel(
 
     public Notice? Notice { get; private set; }
 
+    public ToDoView? ToDo { get; private set; }
+
+    public string? Message { get; private set; }
+
     public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening, string? toon, string? wie,
-        string? pagina, string? melding, long? rij, string? winkel)
+        string? pagina, string? melding, long? rij, string? winkel, string? sort, string? fout)
     {
+        toon ??= fout == "verlopen" ? "te-doen" : null;
         ReadFilter(regel, door, van, tot, zoek, rekening, toon, wie, winkel);
-        Notice = notices.Find(melding);
+        Notice = fout == "verlopen" ? Host.Notice.Expired : notices.Find(melding);
         var lines = AllLines;
         var (line, from, until) = (Filter.LineId, Filter.From, Filter.Until);
 
@@ -202,11 +229,23 @@ public sealed class IndexModel(
         Number = at.Id != 0 ? (at.index / PageSize) + 1
             : int.TryParse(pagina, out var page) ? Math.Clamp(page, 1, Pages)
             : 1;
-        Chips = ChipsFor(open.Count());
-        Rows = new PaymentRows(
-            Words, List, List.Rows.Skip((Number - 1) * PageSize).Take(PageSize).ToList(),
-            rules.All().ToDictionary(known => known.Id), BudgetForms.Names(People), ListUrl(Number), Household)
+        Chips = ChipsFor(open.ToDo());
+        var shown = List.Rows.Skip((Number - 1) * PageSize).Take(PageSize).ToList();
+        if (Filter.Kind == PaymentKind.ToDo)
         {
+            (ToDo, shown) = ReadToDo(payments, sort);
+            Number = 1;
+            Pages = 1;
+        }
+
+        var ticks = ticking.Bar(shown.Select(row => row.Payment).ToList(), ListUrl(Number), melding);
+        Notice = ticks.Draft?.Notice ?? Notice;
+        Rows = new PaymentRows(
+            Words, List, shown, rules.All().ToDictionary(known => known.Id), BudgetForms.Names(People), ListUrl(Number),
+            Household)
+        {
+            Ticks = ticks,
+            Grouped = ToDo is not null,
             WithTransfers = Filter.Kind == PaymentKind.OwnAccounts || Filter.AccountId is not null,
             HiddenLine = Filter.LineId,
             HiddenPerson = Owners.FirstOrDefault(known => known.Value == Filter.Owner).Label,
@@ -215,6 +254,98 @@ public sealed class IndexModel(
             Notice = Notice,
         };
     }
+
+    private (ToDoView, List<ListedPayment>) ReadToDo(IReadOnlyList<Payment> payments, string? sort)
+    {
+        if (sort is not null)
+        {
+            Response.Cookies.Append(SortCookie, sort == Newest ? Newest : "count", new CookieOptions
+            {
+                MaxAge = TimeSpan.FromDays(365), HttpOnly = true, SameSite = SameSiteMode.Lax, IsEssential = true,
+            });
+        }
+
+        var newest = (sort ?? Request.Cookies[SortCookie]) == Newest;
+        var within = PaymentList.Of(payments, Filter with { Search = null }, Words.Naming, AllLines).Rows
+            .ToDictionary(row => row.Payment.Id);
+        var found = List.Rows.Select(row => row.Payment.Id).ToHashSet();
+        var questions = open.Questions();
+        var groups = questions
+            .Select(question =>
+            {
+                var members = question.Payments
+                    .Select(payment => within.GetValueOrDefault(payment.Id))
+                    .OfType<ListedPayment>()
+                    .ToList();
+                var matching = members.Where(row => found.Contains(row.Payment.Id)
+                    || ManyAnswers.Finds(Filter.Search, Texts(row.Payment.Transaction))).ToList();
+                if (matching.Count == 0 && members.Count > 0 && ManyAnswers.Finds(Filter.Search,
+                    members.SelectMany(row => Texts(row.Payment.Transaction))
+                        .Append(Dutch.Euro(Math.Abs(members.Sum(row => row.Amount))))))
+                {
+                    matching = members;
+                }
+
+                return (Question: question, Rows: matching);
+            })
+            .Where(group => group.Rows.Count > 0)
+            .Select(group => new ToDoGroup(
+                group.Question.Latest.Id, Words.Naming.Of(group.Question.Latest.Transaction).Title, group.Rows,
+                group.Rows.Sum(row => row.Amount),
+                group.Rows.Min(row => row.Payment.Transaction.Date), group.Rows.Max(row => row.Payment.Transaction.Date),
+                group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction)))
+            .ToList();
+        groups = (newest
+            ? groups.OrderByDescending(group => group.Last)
+            : groups.OrderByDescending(group => group.Rows.Count))
+            .ThenByDescending(group => Math.Abs(group.Total))
+            .ThenBy(group => group.Id)
+            .ToList();
+
+        var differences = Bills.Differences(payments).Where(difference => found.Contains(difference.Payment.Id)).ToList();
+
+        var held = open.Held();
+        List<WaitingChip> waiting = [];
+        if (together.Read().Count is var belong and > 0)
+            waiting.Add(new WaitingChip("Belong together", "/transacties/samen", belong));
+        waiting.AddRange(held.Select(one => new WaitingChip(
+            one.Account.Name, $"/transacties/rekeningen#held-{one.Account.Id}", one.Payments.Count)));
+        if (open.Ready() is var ready and > 0)
+            waiting.Add(new WaitingChip("Proposals", "/transacties/voorstellen", ready));
+
+        var perAccount = questions.SelectMany(question => question.Payments).CountBy(payment => payment.AccountId)
+            .ToDictionary();
+        var accounts = Transactions.Accounts()
+            .Where(account => perAccount.ContainsKey(account.Id) || account.Id == Filter.AccountId)
+            .Select(account => new Chip(account.Name, Address(Filter with { AccountId = account.Id }),
+                Filter.AccountId == account.Id, perAccount.GetValueOrDefault(account.Id)))
+            .ToList();
+        if (accounts.Count > 0)
+        {
+            accounts.Insert(0, new Chip("All accounts", Address(Filter with { AccountId = null }), Filter.AccountId is null,
+                perAccount.Values.Sum()));
+        }
+
+        var chip = new Chip(newest ? "Newest first" : "Most payments first",
+            Address(Filter, $"sort={(newest ? "count" : Newest)}"), false, null);
+
+        var unknown = differences.ToDictionary(
+            difference => difference.Payment.Id,
+            difference => payments.Count(payment => payment.Parts.Any(part => part.Unknown)
+                && string.Equals(Bills.PartyKey(payment.Transaction), Bills.PartyKey(difference.Payment.Transaction),
+                    StringComparison.OrdinalIgnoreCase)));
+
+        return (new ToDoView(groups, differences, accounts, waiting, chip, guesses.Read().Guesses.Count, unknown),
+            groups.SelectMany(group => group.Rows).ToList());
+    }
+
+    private IEnumerable<string> Texts(BankTransaction row) =>
+        [row.CounterName, row.Description, Dutch.Euro(Math.Abs(row.Amount)), Words.Naming.Of(row).Title];
+
+    public IActionResult OnPostTick() => Redirect(ticking.Save(Request.Form, CurrentUser.From(User)!.Id));
+
+    public IActionResult OnPostUndo(string? key, string? terug) =>
+        Redirect(ticking.Undo(key, Url.IsLocalUrl(terug) ? terug : "/transacties?toon=te-doen"));
 
     public string ListUrl(int page) => page > 1 ? Address(Filter, $"pagina={page}") : Address(Filter);
 

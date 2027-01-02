@@ -28,12 +28,12 @@
 <div class="head"><div><h1>@(Model.Active is null ? "Questions" : "What was this for?")</h1>
 @if (Model.Questions.Count + Model.Differences.Count is var open && open > 0)
 {
-<p class="muted"><a href="/transacties/vragen/lijst">@(open == 1 ? "1 question left" : $"{open} questions left")</a></p>
+<p class="muted"><a href="@Model.ListLink">@(open == 1 ? "1 question left" : $"{open} questions left")</a></p>
 }
 </div>
 @if (Model.ReturnTo is null && Model.Questions.Count + Model.Differences.Count > 0)
 {
-<div class="tools"><a class="button plain" href="/transacties/vragen/lijst">All in a list</a></div>
+<div class="tools"><a class="button plain" href="@Model.ListLink">All in a list</a></div>
 }
 @if (Model.ReturnTo is { } back)
 {
@@ -57,7 +57,7 @@
 <partial name="_OwnAccountsFirst" model="Model.Guessed" />
 @if (Model.Saved is { } saved)
 {
-    await Html.RenderPartialAsync("_Saved", (Model.Words, saved, Model.SavedKey!, Model.Later));
+    await Html.RenderPartialAsync("_Saved", (Model.Words, saved, Model.SavedKey!, Model.Later, Model.ListAt));
 }
 else if (Model.Notice is { } notice)
 {
@@ -128,11 +128,12 @@ var words = Model.PairWords;
 @{
     var latest = active.Question.Latest;
     var here = active.Change is null ? $"vraag={latest.Id}" : $"split={active.Change}";
-    var from = Model.ReturnTo is { } list ? $"/transacties/vragen?vraag={latest.Id}&terug={Uri.EscapeDataString(list)}" : "/transacties/vragen";
+    var from = Model.ReturnTo is { } proposals ? $"/transacties/vragen?vraag={latest.Id}&terug={Uri.EscapeDataString(proposals)}"
+        : Model.ListAt is null ? "/transacties/vragen" : $"/transacties/vragen?vraag={latest.Id}{Model.Carried}";
     var bill = active.Change is null && latest.Transaction.Amount < 0 && Model.OwnAccountNumber(active.Question) is null
         ? $"/transacties/rekening/{latest.Id}?terug={Uri.EscapeDataString(from)}"
         : null;
-    var callBack = $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}{(Model.ReturnTo is null ? "" : $"&terug={Uri.EscapeDataString(Model.ReturnTo)}")}";
+    var callBack = $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}{Model.Carried}{(Model.ReturnTo is null ? "" : $"&terug={Uri.EscapeDataString(Model.ReturnTo)}")}";
     await Html.RenderPartialAsync("_PaidFor", (Model.Words.Naming, active.Question, (string?)callBack, bill));
 }
 @if (!active.Unsaved && active.Change is null && Model.Thought(active.Question) is { } thought)

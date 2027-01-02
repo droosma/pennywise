@@ -98,7 +98,7 @@ public sealed class TogetherPageTests : IDisposable
         Assert.Contains("<bdi>Tickets 2 and Friend 2</bdi>: paid back</p>", no);
         Assert.Equal(4, Store.Unplaced().Count);
         Assert.Single(Settlement.Declined());
-        Assert.Contains("Questions (2)</a>", no);
+        Assert.Contains("Transactions (4)</a>", no);
         var again = await Get(browser);
         Assert.Equal("Tickets 3 ", Assert.Single(TogetherForms.Asks(again)).Label[..10]);
         Assert.DoesNotContain("Tickets 2", again);

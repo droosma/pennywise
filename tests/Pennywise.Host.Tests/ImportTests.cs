@@ -146,7 +146,7 @@ public sealed partial class ImportTests : IDisposable
         var list = await Read(await browser.GetAsync("/transacties"));
         Assert.Contains("Unknown, not divided yet", list);
         Assert.DoesNotContain("Outside the budget:", list);
-        Assert.Contains("Questions (1)", list);
+        Assert.Contains("Transactions (1)", list);
         Assert.Contains("is divided by what is in the bill.", Text(await Read(await browser.GetAsync("/transacties/regels"))));
     }
 
@@ -316,7 +316,7 @@ public sealed partial class ImportTests : IDisposable
         var page = await Read(await TemporaryHost.Upload(browser, Page, Csv(savings, Row("A1", "02-12-2026", "11,00"))));
 
         Assert.Contains("<a class=\"button\" href=\"/transacties/eigen-rekeningen\">Confirm own accounts</a>", page);
-        Assert.Contains("href=\"/transacties/vragen\">Other questions: ", page);
+        Assert.Contains("href=\"/transacties?toon=te-doen\">Other questions: ", page);
         Assert.Single(Regex.Matches(page, "class=\"button\""));
     }
 

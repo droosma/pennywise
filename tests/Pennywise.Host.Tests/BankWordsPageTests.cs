@@ -31,7 +31,7 @@ public sealed partial class BankWordsPageTests : IDisposable
     [Theory]
     [InlineData("/transacties")]
     [InlineData("/transacties/vragen")]
-    [InlineData("/transacties/vragen/lijst")]
+    [InlineData("/transacties?toon=te-doen")]
     [InlineData("/transacties/anders/1")]
     [InlineData("/transacties/regels")]
     public async Task No_page_shows_a_reference_or_a_mandate_number_outside_what_the_bank_says(string path)

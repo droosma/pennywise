@@ -52,7 +52,7 @@ public static class Pages
             $"/transacties/rekening/{package}",
             $"/transacties/anders/{open}",
             "/transacties/vragen",
-            "/transacties/vragen/lijst",
+            "/transacties?toon=te-doen",
             "/transacties/voorstellen",
             "/transacties/samen",
             "/rekeningen",

@@ -13,7 +13,7 @@ public sealed class ModelAsidePageTests : IDisposable
     private const string Hanna = "NL00TEST0000000002";
     private const string Company = "NL00TEST0000000003";
     private const string Questions = "/transacties/vragen";
-    private const string QuestionList = "/transacties/vragen/lijst";
+    private const string QuestionList = "/transacties?toon=te-doen";
     private const string Proposals = "/transacties/voorstellen";
     private const string Together = "/transacties/samen";
     private const string Import = "/transacties/inlezen";
@@ -53,7 +53,7 @@ public sealed class ModelAsidePageTests : IDisposable
 
         Assert.Contains("Hanna: 3 deposits", await Read(browser, Together));
         Assert.Empty(Open.Questions());
-        Assert.Contains("Questions (0)</a>", await Read(browser, Questions));
+        Assert.Contains("Transactions (3)</a>", await Read(browser, Questions));
     }
 
     [Theory]
@@ -149,12 +149,12 @@ public sealed class ModelAsidePageTests : IDisposable
         var asked = Open.Questions().SelectMany(question => question.Payments).Select(payment => payment.Id).ToList();
 
         Assert.Equal((2, 1, 2), (together, proposed, asked.Count));
-        Assert.Contains("Questions (2)</a>", await Read(browser, Questions));
+        Assert.Contains("Transactions (5)</a>", await Read(browser, Questions));
 
         var account = Store.AddAccount("NL00TEST0000000099", "Bills", AccountKind.Bills, "joint");
         _host.Services.GetRequiredService<BalanceStore>().Add(new Balance(account, new DateOnly(2026, 12, 30), 500m, "aad:test:sam"));
         var overview = await Read(browser, "/");
-        Assert.Contains("2 questions about payments are open.", overview);
+        Assert.Contains("5 payments are still to do.", overview);
         Assert.Contains("1 group of payments may belong together.", overview);
         Assert.Contains("1 proposal waits for your answer.", overview);
     }

@@ -130,7 +130,7 @@ public sealed partial class BankWordsPageTests
         var before = await Get(browser, "/transacties/vragen");
 
         var page = await Name(browser, FirstId(), "Insurance package", $"/transacties/vragen?vraag={FirstId()}");
-        var list = await Get(browser, "/transacties/vragen/lijst");
+        var list = await Get(browser, "/transacties?toon=te-doen");
 
         Assert.Contains("<summary>Call this</summary>", before);
         Assert.Contains("<strong>Insurance package</strong>", page);
@@ -139,7 +139,7 @@ public sealed partial class BankWordsPageTests
     }
 
     [Theory]
-    [InlineData("/transacties/vragen/lijst")]
+    [InlineData("/transacties?toon=te-doen")]
     [InlineData("/transacties/voorstellen")]
     [InlineData("/transacties/rekeningen")]
     [InlineData("/transacties/regels")]
@@ -150,7 +150,7 @@ public sealed partial class BankWordsPageTests
         _host.Settings["Model:Name"] = "Qwen";
         var browser = await SignedIn();
         await Import(browser, Debit("R1", "Premie"), Debit("R2", "Premie"));
-        ProposeOutside(path.EndsWith("lijst", StringComparison.Ordinal) ? 50 : 95);
+        ProposeOutside(path.EndsWith("te-doen", StringComparison.Ordinal) ? 50 : 95);
         if (path.EndsWith("rekeningen", StringComparison.Ordinal))
             Store.ConfirmOwnAccounts([], [Company], "aad:test:sam");
         _host.Services.GetRequiredService<RuleStore>().Add(

@@ -1,0 +1,65 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model (ToDoView View, PaymentRows Rows, string All, string Here)
+@{
+    var (view, rows, all, here) = Model;
+    var ticks = view.Groups.Sum(group => group.Rows.Count);
+}
+<partial name="_OwnAccountsFirst" model="view.Guessed" />
+<partial name="_ModelState" />
+@if (view.Differences.Count > 0)
+{
+<ul class="rows">
+@foreach (var difference in view.Differences)
+{
+<li><a href="/transacties/rekening/@difference.Payment.Id?terug=@Uri.EscapeDataString(here)"><span>@rows.Words.Naming.Of(difference.Payment.Transaction).Title<small class="muted">Which part is the difference? · @Dutch.Date(difference.Payment.Transaction.Date)@(view.Unknown.GetValueOrDefault(difference.Payment.Id) is var count and > 1 ? $" · {AnswerPageModel.Count(count)}" : "")</small></span><span class="n">@Dutch.Amount(Math.Abs(difference.Amount))</span></a></li>
+}
+</ul>
+}
+@if (view.Accounts.Count > 0 || view.Groups.Count > 0)
+{
+<nav class="chips todochips" aria-label="Accounts and order">
+@foreach (var chip in view.Accounts)
+{
+<a class="chip@(chip.On ? " on" : "")" href="@chip.Url" aria-current="@(chip.On ? "true" : null)">@chip.Label <small>@chip.Count</small></a>
+}
+<a class="chip sort" href="@view.Sort.Url">@view.Sort.Label</a>
+</nav>
+}
+@if (view.Groups.Count == 0)
+{
+    if (here != all)
+    {
+<p>No payment is shown here. <a href="@all">Show all</a></p>
+    }
+    else if (view.Differences.Count == 0 && view.Waiting.Count == 0)
+    {
+<p>Nothing is left to do. <a href="/transacties/inlezen">Import a file</a></p>
+    }
+}
+else
+{
+<p class="allticks"><label class="allbelow" hidden><input type="checkbox" data-all="all" autocomplete="off"> Tick all @ticks</label></p>
+<div class="duegroups">
+@foreach (var group in view.Groups)
+{
+    var dates = group.First == group.Last ? Dutch.Date(group.Last)
+        : $"{(group.First.Year == group.Last.Year ? Dutch.Day(group.First) : Dutch.Date(group.First))} – {Dutch.Date(group.Last)}";
+    var opened = group.Rows.Any(row => row.Payment.Id == rows.Open);
+<div class="duerow" id="g@(group.Id)">
+<label class="tickbox"><input type="checkbox" form="many" name="Group" value="@group.Value" autocomplete="off" data-all=".duerow" aria-label="Tick @group.Title"></label>
+<details class="duegroup" open="@opened">
+<summary><span class="nm">@group.Title<small>@dates@(group.Repayment ? " · Is this a repayment of the card?" : "")</small></span><span class="cnt">@AnswerPageModel.Count(group.Rows.Count)</span><span class="n">@(group.Total < 0 ? "−" : "+") @Dutch.Amount(Math.Abs(group.Total))</span></summary>
+<div class="inside-due">
+@foreach (var row in group.Rows)
+{
+    await Html.RenderPartialAsync("/Pages/Shared/_PaymentRow.cshtml", (rows, row));
+}
+<p class="tools"><a class="button plain open1" href="/transacties/vragen?vraag=@group.Id&lijst=@Uri.EscapeDataString(here)" aria-label="Open @group.Title">Open</a></p>
+</div>
+</details>
+</div>
+}
+</div>
+}

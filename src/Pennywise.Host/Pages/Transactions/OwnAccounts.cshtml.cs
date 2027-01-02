@@ -96,7 +96,7 @@ public sealed class OwnAccountsModel(
         {
             $"Saved: {Count(added.Count, "own account")}. {Count(transfers, "payment")} placed as transfer.",
         };
-        var link = new NoticeLink("Go to the questions", "/transacties/vragen");
+        var link = new NoticeLink("See what is to do", "/transacties?toon=te-doen");
         NoticeRows? left = null;
         if (notOwn.Count > 0)
         {

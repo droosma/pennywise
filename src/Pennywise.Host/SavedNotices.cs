@@ -63,6 +63,8 @@ public sealed record Notice(IReadOnlyList<string> Lines, NoticeLink? Link = null
     public SplitShown? Split { get; init; }
 
     public PostedUndo? Undo { get; init; }
+
+    public bool Stays { get; init; }
 }
 
 public sealed record PostedUndo(string Url, IReadOnlyDictionary<string, string>? Fields = null);

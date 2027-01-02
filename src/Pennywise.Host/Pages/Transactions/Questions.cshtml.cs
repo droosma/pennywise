@@ -35,6 +35,16 @@ public sealed class QuestionsModel(
 
     private string? _back;
 
+    private const string ToDo = "/transacties?toon=te-doen";
+
+    private string? _list;
+
+    public override string? ListAt => _list;
+
+    public string Carried => _list is null ? "" : $"&lijst={Uri.EscapeDataString(_list)}";
+
+    public string ListLink => $"{_list ?? ToDo}{(Active is null ? "" : $"#g{Active.Question.Latest.Id}")}";
+
     public override string? ReturnTo => _back;
 
     public override string? Later => _later.Count == 0 ? null : string.Join(',', _later);
@@ -83,7 +93,7 @@ public sealed class QuestionsModel(
 
     public string? SkipLink => _back is not null || Active is null || Active.Change is not null || Questions.Count < 2
         ? null
-        : $"/transacties/vragen?later={string.Join(',', _later.Where(id => !Holds(Active.Question, id)).Append(Active.Question.Latest.Id))}";
+        : $"/transacties/vragen?later={string.Join(',', _later.Where(id => !Holds(Active.Question, id)).Append(Active.Question.Latest.Id))}{Carried}";
 
     public string Thinks(Proposal proposal)
     {
@@ -94,9 +104,10 @@ public sealed class QuestionsModel(
     }
 
     public IActionResult OnGet(
-        string? fout, string? melding, string? bij, string? split, long? vraag, string? later, string? terug)
+        string? fout, string? melding, string? bij, string? split, long? vraag, string? later, string? terug, string? lijst)
     {
         ReadBack(terug);
+        ReadList(lijst);
         if (fout == "verlopen")
             Message = "The page had expired, so nothing is saved. Try again.";
         ReadLater(later);
@@ -135,6 +146,9 @@ public sealed class QuestionsModel(
     private void ReadBack(string? terug) =>
         _back = Url.IsLocalUrl(terug) && terug.StartsWith(Proposals, StringComparison.Ordinal) ? terug : null;
 
+    private void ReadList(string? lijst) => _list =
+        Url.IsLocalUrl(lijst) && lijst.StartsWith("/transacties?", StringComparison.Ordinal) ? lijst : null;
+
     private Question? Direct(long id)
     {
         if (Questions.FirstOrDefault(question => Holds(question, id)) is { } listed)
@@ -171,9 +185,10 @@ public sealed class QuestionsModel(
         .Where(number => number > 0)
         .ToList();
 
-    public IActionResult OnPost(string? ids, Answer answer, string? later, string? terug)
+    public IActionResult OnPost(string? ids, Answer answer, string? later, string? terug, string? lijst)
     {
         ReadBack(terug);
+        ReadList(lijst);
         ReadLater(later);
         Show();
         var asked = (ids ?? "").Split(',').Select(id => long.TryParse(id, out var number) ? number : 0).ToHashSet();
@@ -200,8 +215,9 @@ public sealed class QuestionsModel(
         return Active is null ? ShowNext() : Page();
     }
 
-    public IActionResult OnPostSplit(string? key, Answer answer, string? later)
+    public IActionResult OnPostSplit(string? key, Answer answer, string? later, string? lijst)
     {
+        ReadList(lijst);
         ReadLater(later);
         Show();
         if (Unchanged(key) is not var (saved, question))
@@ -229,8 +245,9 @@ public sealed class QuestionsModel(
         return ToSaved(key!);
     }
 
-    public IActionResult OnPostUndo(string? key, string? later)
+    public IActionResult OnPostUndo(string? key, string? later, string? lijst)
     {
+        ReadList(lijst);
         ReadLater(later);
         if (answers.Find(key) is not { } saved)
             return ToNotice(Notice.Refused(["This answer can no longer be undone here. Nothing is changed."]));
@@ -529,7 +546,7 @@ public sealed class QuestionsModel(
         return Page();
     }
 
-    private string Keep => Later is { } later ? $"&later={later}" : "";
+    private string Keep => $"{(Later is { } later ? $"&later={later}" : "")}{Carried}";
 
     private RedirectResult ToSaved(string key) => Redirect(_back is null
         ? $"/transacties/vragen?melding={key}{Keep}#saved"

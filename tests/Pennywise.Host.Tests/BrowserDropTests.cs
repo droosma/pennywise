@@ -210,7 +210,7 @@ public sealed class BrowserDropTests : IDisposable
         await chrome.Text("document.querySelector('button[name=leave]').click()");
         await chrome.WaitFor("document.querySelector('.newaccount') === null && document.querySelector('.files') !== null");
 
-        Assert.Equal("true", await chrome.Text("String(document.querySelector('a[href=\"/transacties/vragen\"].button') !== null)"));
+        Assert.Equal("true", await chrome.Text("String(document.querySelector('a[href=\"/transacties?toon=te-doen\"].button') !== null)"));
     }
 
     [Fact]

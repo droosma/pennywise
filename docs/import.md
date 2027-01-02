@@ -2,7 +2,7 @@
 
 This page is about the files of Knab, ING and an ING credit card, what happens to each payment in it, what to do after an import, rules, splits and corrections.
 
-You find these pages through the menu items `Transactions` (`/transacties`) and `Questions` (`/transacties/vragen`). The number after `Questions` is the number of open questions. A payment that is in [What belongs together](#deposits) or in the proposals of a model is not a question, so it is not in this number. `Overview` names these places too.
+You find these pages through the menu item `Transactions` (`/transacties`). The number after it is the number of payments that are still to do. A payment that is in [What belongs together](#deposits) or in the proposals of a model is not a question, so it is not in this number. `Overview` names these places too.
 
 ## Banks
 
@@ -92,7 +92,7 @@ Do the open work in this order. Each step leaves less for the next one. The resu
 3. **Proposals.** Only with a [local model](model.md). Answer the proposals that are sure enough, one by one (`Proposals to approve`).
 4. **[Questions](#questions).** Answer the rest (`Other questions`).
 
-The model works in the background, so just after an import there can be fewer proposals than later. While it works, the pages say `Model: busy`. Open `Questions` again to see the new proposals. You do not have to wait: an answer of yours wins over an answer of the model that comes later.
+The model works in the background, so just after an import there can be fewer proposals than later. While it works, the pages say `Model: busy`. Open `To do` again to see the new proposals. You do not have to wait: an answer of yours wins over an answer of the model that comes later.
 
 ## Own accounts
 
@@ -108,7 +108,7 @@ The list `Not my accounts` shows each account that you did not tick. Select `It 
 
 ### Confirm the accounts that Pennywise finds
 
-After an import, Pennywise can see that an account looks like your own, for example a savings account with a short number. The import result and the page `Questions` then link to `Own accounts` (`/transacties/eigen-rekeningen`). Check the name, the kind and the owner of each account, untick what is not yours, and select `Save`. Payments to and from the ticked accounts that are not placed yet become transfers. Pennywise does not offer an unticked account again. You find it on `Own accounts`, under `Not my accounts`. Pennywise does not offer the bank itself, or an account that only sent money by iDEAL.
+After an import, Pennywise can see that an account looks like your own, for example a savings account with a short number. The import result and the list `To do` then link to `Own accounts` (`/transacties/eigen-rekeningen`). Check the name, the kind and the owner of each account, untick what is not yours, and select `Save`. Payments to and from the ticked accounts that are not placed yet become transfers. Pennywise does not offer an unticked account again. You find it on `Own accounts`, under `Not my accounts`. Pennywise does not offer the bank itself, or an account that only sent money by iDEAL.
 
 A question about one account also has a link to this page, with `Also an own account`.
 
@@ -147,7 +147,7 @@ The [local model](model.md) is not asked about payments of an account that is fo
 | `On budget lines` | New payments that a rule put on budget lines |
 | `Transfers` | New transfers between own accounts |
 | `Outside the budget` | New payments that a rule put outside the budget, with the reason |
-| `Questions` | New payments that wait for your answer |
+| `Questions` | New payments that wait for your answer, on `To do` |
 | `Waiting for one answer about an own account` | New payments of an account that is for a budget line, before you said whether they all go there. Only shown when there are some |
 | `Already known` | Rows that are already stored. You can import a file twice, or two files that overlap |
 | `Errors` | Rows with the reference of a stored payment but another date, amount or other account. Pennywise does not store them |
@@ -232,18 +232,28 @@ A press on a budget line saves at once and places all payments of the question. 
 
 Without script, all tabs are on the page below each other and there is no search field. The same choice is used on the page of a payment, on `What is in this bill?` and in the filter of `Transactions`.
 
-### Answer many questions at once
+### What is to do
 
-The page `/transacties/vragen/lijst` shows each question as one row. The menu item `Questions` opens this list when there are more than 10 questions. `One at a time` and `All in a list` go from the one page to the other. A search field and a chip for each account limit the list.
+There is one list of what is still to do: `Transactions`, filter `To do` (`/transacties?toon=te-doen`). The menu item `Transactions` has the number of payments that are still to do, and opens this list when there are any. The chip `To do` and the start page give the same number. An old address of the list of questions goes to this list, with its search and its account.
 
-1. Tick the rows. A click on a row sets the tick. A click with Shift sets a range. `All below` ticks only the rows that you see. No row is ticked before you do it.
+Above the list are small chips for what is answered on a page of its own: `Belong together`, an own account that is for a budget line, and `Proposals`. Their payments are part of the number.
+
+Payments that look alike are one row with the name, the period, the number of payments and the total. A click opens the payments in it. The button `Open` in it shows the one question. The button `One at a time` starts with the first question, and `All in a list` there goes back to the same row. The chip `Most payments first` or `Newest first` changes the order, and Pennywise remembers it. A search field, `More filters` and a chip for each account limit the list.
+
+### Tick several payments
+
+Every list of transactions has a tick on each row, also in the other filters and on the page of a budget line.
+
+1. Tick rows. A click on a tick ticks the row, and a click on the row opens it. Space on a row with the focus ticks it. A click with Shift sets a range. A group has a tick for all its payments, a month has one for its rows, and `Tick all` is above the list. No row is ticked before you do it.
 2. In the bar at the bottom, type a part of the name, the group or the person of a budget line. Then choose a result. You can also choose one of the two suggested lines or `Not in the budget`.
 
 The choice saves at once. A line with parts is one result, and the budgeted amounts divide each payment over the parts.
 
-With `Also from now on`, Pennywise makes a rule for each chosen question that has more payments of one company. When you set the tick yourself, each chosen question gets a rule. Remove the tick to make no rules.
+A payment that already has a line moves to the new line. The bar says how many do. A divided payment, a transfer, a settled payment and a deposit keep what they have. The bar says how many are left out.
 
-Pennywise saves all chosen questions or none. When a question changed or has an answer from another window, the page names it. `Undo` takes back all the payments and the rules of this save.
+With `Do this by itself next time`, Pennywise makes a rule for each group that is ticked as a whole and has more payments of one company. When you set the tick yourself, each ticked payment with something to make a rule from gets one. Remove the tick to make no rules.
+
+A payment that changed in another window is left out, and the message names it. When a ticked group got more payments since the page was opened, nothing is saved. `Undo` gives each payment back exactly what it had, and takes away the rules of this save.
 
 Without script, tick the rows, choose a line in the list and select `Save`.
 
@@ -251,7 +261,7 @@ Without script, tick the rows, choose a line in the list and select `Save`.
 
 With a [local model](model.md), a question can have a proposal:
 
-- A proposal with a chance of `Model__Limit` or more is on the page `Proposals from your own model` (`/transacties/voorstellen`). The page `Questions` links to it. Answer each proposal with `Yes`, `No` or `Something else`. See [model.md](model.md).
+- A proposal with a chance of `Model__Limit` or more is on the page `Proposals from your own model` (`/transacties/voorstellen`). The list `To do` links to it. Answer each proposal with `Yes`, `No` or `Something else`. See [model.md](model.md).
 - A lower proposal is filled in on the question, with the name of the model, the chance and the reason. Change it if it is wrong, and select `Save`.
 
 The model never places a payment by itself and never changes an amount.
@@ -277,7 +287,7 @@ One payment can hold more than one thing, for example an insurance package. Sele
 
 When a part differs from its budget line, `Change the budget from <date>` gives the line the new amount from that date.
 
-When a later bill has another amount, Pennywise keeps the difference as unknown and asks one question on `Questions`: which part it is. Your answer divides all bills from that date. With `It is a new part` you add it on the page of the bill. When there is no budget line for it yet, add the line in the budget first. The page has a link to the budget.
+When a later bill has another amount, Pennywise keeps the difference as unknown and asks one question on `To do`: which part it is. Your answer divides all bills from that date. With `It is a new part` you add it on the page of the bill. When there is no budget line for it yet, add the line in the budget first. The page has a link to the budget.
 
 ## Rules
 

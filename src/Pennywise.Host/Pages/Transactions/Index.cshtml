@@ -9,11 +9,22 @@
     var filter = Model.Filter;
 }
 <div class="sheet wide">
-<div class="head"><div><h1>Transactions</h1></div>
-<p class="tools"><a class="button" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/regels">Rules</a><a class="button plain" href="/transacties/rekeningen">Accounts</a></p></div>
-@if (Model.Rows?.Notice is null || !Model.Rows.Shown.Any(row => row.Payment.Id == Model.Rows.Open))
+@if (Model.ToDo is { Waiting.Count: > 0 } beside)
 {
-@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+<nav class="waiting" aria-label="Also waiting">
+@foreach (var waiting in beside.Waiting)
+{
+<a class="chip" href="@waiting.Url">@waiting.Label <b>@waiting.Count</b></a>
+}
+</nav>
+}
+<div class="head"><div><h1>Transactions</h1></div>
+<p class="tools">@if (Model.ToDo is { } answering && answering.Groups.Count + answering.Differences.Count > 0)
+{
+<a class="button plain" href="/transacties/vragen?lijst=@Uri.EscapeDataString(Model.ListUrl(1))">One at a time</a>}<a class="button" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/regels">Rules</a><a class="button plain" href="/transacties/rekeningen">Accounts</a></p></div>
+@if (Model.Rows?.Notice is null || Model.Rows.Notice.Stays || !Model.Rows.Shown.Any(row => row.Payment.Id == Model.Rows.Open))
+{
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Rows?.Notice ?? Model.Notice)
 }
 @foreach (var warning in Model.Warnings)
 {
@@ -84,6 +95,12 @@ else
 {
 <p class="notice">You only see the open payments of one shop.</p>
 }
+@if (Model.ToDo is { } todo)
+{
+@await Html.PartialAsync("_ToDo", (todo, Model.Rows!, Model.Address(new PaymentFilter(Kind: PaymentKind.ToDo)), Model.ListUrl(1)))
+}
+else
+{
 @if (filter != new PaymentFilter())
 {
 <div class="total">
@@ -110,7 +127,7 @@ else
 }
 @if (Model.List.Unplaced is { Count: > 0 } unplaced)
 {
-<p class="hint">Of these not placed yet: @AnswerPageModel.Count(unplaced.Count), total @Dutch.Euro(unplaced.Sum(row => row.Amount)). <a href="/transacties/vragen">Go to the questions</a></p>
+<p class="hint">Of these not placed yet: @AnswerPageModel.Count(unplaced.Count), total @Dutch.Euro(unplaced.Sum(row => row.Amount)). <a href="@Model.Address(filter with { Kind = PaymentKind.ToDo })">See what is to do</a></p>
 }
 </div>
 <p class="links"><a href="/transacties">Show all</a></p>
@@ -135,5 +152,12 @@ else
 </nav>
 }
 }
+}
 </div>
+@if (Model.Rows is { Shown.Count: > 0, Ticks: { } ticks })
+{
+@section Savebar {
+@await Html.PartialAsync("/Pages/Shared/_TickBar.cshtml", (ticks, Model.ToDo?.Order ?? ""))
+}
+}
 <script src="/answer.js" defer></script>

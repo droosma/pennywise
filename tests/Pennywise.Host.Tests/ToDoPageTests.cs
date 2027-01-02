@@ -11,10 +11,12 @@ using Pennywise.Demo;
 namespace Pennywise.Host.Tests;
 
 [Collection(nameof(BrowserTests))]
-public sealed partial class QuestionListPageTests : IDisposable
+public sealed partial class ToDoPageTests : IDisposable
 {
     private const string FakeUser = "aad:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001";
-    private const string Page = "/transacties/vragen/lijst";
+    private const string Page = "/transacties?toon=te-doen";
+    private const string Tick = "/transacties?handler=Tick";
+    private const string Undo = "/transacties?handler=Undo";
     private const string Joint = "NL00TEST0123456789";
     private const string User = "aad:test:sam";
 
@@ -27,7 +29,7 @@ public sealed partial class QuestionListPageTests : IDisposable
 
     private readonly SharedBrowser shared;
 
-    public QuestionListPageTests(SharedBrowser browser)
+    public ToDoPageTests(SharedBrowser browser)
     {
         shared = browser;
         _host.Settings["Auth:FakeLogin:Enabled"] = "true";
@@ -53,7 +55,7 @@ public sealed partial class QuestionListPageTests : IDisposable
 
         var saved = await Save(browser, Page, $"{food}", Values(shown).Take(4), ("always", "true"));
 
-        Assert.Contains("4 questions, 173 payments on Food", saved);
+        Assert.Contains("173 payments on Food.", saved);
         Assert.Contains("4 rules from now on.", saved);
         Assert.Equal(4, Rules.All().Count);
         Assert.Equal(6, Store.Unplaced().Count);
@@ -61,7 +63,7 @@ public sealed partial class QuestionListPageTests : IDisposable
         Assert.All(Store.Payments().Where(payment => payment.Parts.Count > 0),
             payment => Assert.Equal(food, Assert.Single(payment.Parts).LineId));
 
-        var undone = await Post(browser, Page, $"{Page}?handler=Undo", ("key", Key(saved)));
+        var undone = await Post(browser, Page, Undo, ("key", Key(saved)));
 
         Assert.Contains("Undone: 173 payments are questions again. The rules of this answer are gone.", undone);
         Assert.Empty(Rules.All());
@@ -78,7 +80,7 @@ public sealed partial class QuestionListPageTests : IDisposable
 
         var shown = await Get(browser, Page);
 
-        Assert.DoesNotMatch("name=\"Chosen\"[^>]*checked", shown);
+        Assert.DoesNotMatch("name=\"(Chosen|Group)\"[^>]*checked", shown);
         Assert.Contains($"<option value=\"{food}\"", shown);
         Assert.Contains(">Not in the budget</option>", shown);
         Assert.Contains("<button class=\"save\" form=\"many\">Save</button>", shown);
@@ -95,7 +97,7 @@ public sealed partial class QuestionListPageTests : IDisposable
 
         var saved = await Save(browser, Page, $"{food}", Values(await Get(browser, Page)));
 
-        Assert.Contains("1 question, 3 payments on Food", saved);
+        Assert.Contains("3 payments on Food.", saved);
         Assert.Empty(Rules.All());
         Assert.Empty(Store.Unplaced());
     }
@@ -142,14 +144,14 @@ public sealed partial class QuestionListPageTests : IDisposable
         var browser = await SignedIn();
         var shown = await Get(browser, Page);
 
-        var saved = await Save(browser, Page, $"{food}", Values(await Get(browser, $"{Page}?zoek=bakker")));
+        var saved = await Save(browser, Page, $"{food}", Values(await Get(browser, $"{Page}&zoek=bakker")));
 
         Assert.Contains($"<option value=\"{food}\"", shown);
-        Assert.Contains("1 question, 1 payment on Food", saved);
+        Assert.Contains("1 payment on Food.", saved);
     }
 
     [Fact]
-    public async Task A_question_that_another_window_answered_stops_the_whole_save_and_is_named()
+    public async Task A_question_that_another_window_answered_is_left_out_and_named()
     {
         var food = AddLine("Household", "Food");
         Import([.. Shop("Voorbeeld Bakker", 2, 3), .. Shop("Voorbeeld Slager", 3, 2)]);
@@ -157,12 +159,26 @@ public sealed partial class QuestionListPageTests : IDisposable
         var values = Values(await Get(browser, Page));
         await Save(browser, Page, $"{food}", [values[0]]);
 
+        var saved = await Save(browser, Page, $"{food}", values);
+
+        Assert.Contains("2 payments on Food.", saved);
+        Assert.Contains("Voorbeeld Bakker: already answered in another window, left out.", saved);
+        Assert.Empty(Store.Unplaced());
+    }
+
+    [Fact]
+    public async Task Only_questions_that_another_window_answered_save_nothing_and_say_so()
+    {
+        var food = AddLine("Household", "Food");
+        Import(Shop("Voorbeeld Bakker", 2, 3));
+        var browser = await SignedIn();
+        var values = Values(await Get(browser, Page));
+        await Save(browser, Page, $"{food}", values);
+
         var refused = await Save(browser, Page, $"{food}", values, ("always", "true"));
 
         Assert.Contains("Voorbeeld Bakker: already answered in another window. Nothing is saved.", refused);
-        Assert.Equal(2, Store.Unplaced().Count);
         Assert.Empty(Rules.All());
-        Assert.Matches($"value=\"{values[1]}\" checked", refused);
     }
 
     [Fact]
@@ -181,7 +197,7 @@ public sealed partial class QuestionListPageTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, true, "Tick at least one question. Nothing is saved.")]
+    [InlineData(false, true, "Tick at least one payment. Nothing is saved.")]
     [InlineData(true, false, "Choose a budget line. Nothing is saved.")]
     public async Task A_save_without_a_tick_or_a_line_says_what_is_missing(bool ticked, bool lined, string message)
     {
@@ -223,8 +239,8 @@ public sealed partial class QuestionListPageTests : IDisposable
         var payment = Store.Payments()[0];
         Store.Correct(payment, new Placement.OnLines([(other, payment.Transaction.Amount)]), null, User);
 
-        var refused = await Post(browser, Page, $"{Page}?handler=Undo", ("key", Key(saved)));
-        var unknown = await Post(browser, Page, $"{Page}?handler=Undo", ("key", "gone"));
+        var refused = await Post(browser, Page, Undo, ("key", Key(saved)));
+        var unknown = await Post(browser, Page, Undo, ("key", "gone"));
 
         Assert.Contains("Not undone: somebody changed a payment of this answer after it.", refused);
         Assert.Contains("This answer can no longer be undone here. Nothing is changed.", unknown);
@@ -237,10 +253,10 @@ public sealed partial class QuestionListPageTests : IDisposable
         Import(Shop("Voorbeeld Bakker", 2, 2));
         var browser = await SignedIn();
 
-        var response = await browser.PostAsync(Page, new FormUrlEncodedContent([]));
+        var response = await browser.PostAsync(Tick, new FormUrlEncodedContent([]));
 
-        Assert.Equal($"{Page}?fout=verlopen", response.Headers.Location!.OriginalString);
-        Assert.Contains("The page had expired, so nothing is saved.", await Get(browser, $"{Page}?fout=verlopen"));
+        Assert.Equal("/transacties?fout=verlopen", response.Headers.Location!.OriginalString);
+        Assert.Contains("The page had expired, so nothing is saved.", await Get(browser, "/transacties?fout=verlopen"));
     }
 
     [Fact]
@@ -251,19 +267,20 @@ public sealed partial class QuestionListPageTests : IDisposable
             .. Shop("Andere Winkel", 4, 1)]);
         var account = Store.Accounts()[0].Id;
         var browser = await SignedIn();
-        var here = $"{Page}?zoek=voorbeeld&rekening={account}";
+        var here = $"{Page}&zoek=voorbeeld&rekening={account}";
         var shown = await Get(browser, here);
 
-        var response = await Submit(browser, here, Page,
-            ("Chosen", Values(shown)[1]), ("line", $"{food}"), ("zoek", "voorbeeld"), ("rekening", $"{account}"));
+        var response = await Submit(browser, here, Tick,
+            ("Group", Values(shown)[1]), ("line", $"{food}"), ("terug", $"/transacties?zoek=voorbeeld&rekening={account}&toon=te-doen"),
+            ("rij", Order(shown)));
         var saved = await Get(browser, response.Headers.Location!.OriginalString);
 
         var last = Store.Unplaced().Last(payment => payment.Transaction.CounterName == "Voorbeeld Slager").Id;
-        Assert.Matches($"^{Page}\\?zoek=voorbeeld&rekening={account}&melding=[0-9a-f]+#r{last}$",
+        Assert.Matches($"^/transacties\\?zoek=voorbeeld&rekening={account}&toon=te-doen&melding=[0-9a-f]+#g{last}$",
             response.Headers.Location.OriginalString);
         Assert.Equal(["Voorbeeld Supermarkt", "Voorbeeld Slager"], Titles(saved));
-        Assert.Contains("value=\"voorbeeld\" placeholder=\"Search, for example a shop\"", saved);
-        Assert.Matches("class=\"chip on\"[^>]*>Lasten <small>3</small>", saved);
+        Assert.Contains("value=\"voorbeeld\" placeholder=\"Search a name, an amount or a budget line\"", saved);
+        Assert.Matches("class=\"chip on\"[^>]*>Lasten <small>8</small>", saved);
     }
 
     [Fact]
@@ -276,23 +293,36 @@ public sealed partial class QuestionListPageTests : IDisposable
         var shown = await Get(browser, Page);
 
         Assert.Equal(["Voorbeeld Bakker"], Titles(shown));
-        Assert.Contains("href=\"/transacties/samen\">1 group of payments belongs together</a>", shown);
+        Assert.Contains("href=\"/transacties/samen\">Belong together <b>1</b></a>", shown);
+    }
+
+    [Fact]
+    public async Task The_menu_opens_what_is_to_do_with_its_number_and_one_at_a_time_goes_back_to_the_same_row()
+    {
+        Import([.. Shop("Voorbeeld Bakker", 2, 3), .. Shop("Voorbeeld Slager", 3, 1)]);
+        var browser = await SignedIn();
+        var search = "/transacties?zoek=slager&toon=te-doen";
+
+        var shown = await Get(browser, search);
+        var one = await Get(browser, $"/transacties/vragen?lijst={Uri.EscapeDataString(search)}");
+
+        Assert.Matches("<a href=\"/transacties\\?toon=te-doen\" aria-current=\"page\">Transactions \\(4\\)</a>", shown);
+        Assert.DoesNotContain(">Questions", Regex.Match(shown, "<nav aria-label=\"Menu\">.*?</nav>", RegexOptions.Singleline).Value);
+        Assert.Contains($"href=\"/transacties/vragen?lijst={Uri.EscapeDataString(search)}\">One at a time</a>", shown);
+        var latest = Store.Unplaced().Last(payment => payment.Transaction.CounterName == "Voorbeeld Bakker").Id;
+        Assert.Contains($"href=\"{search}#g{latest}\">All in a list</a>", one);
     }
 
     [Theory]
-    [InlineData(10, "/transacties/vragen")]
-    [InlineData(11, "/transacties/vragen/lijst")]
-    public async Task The_menu_opens_the_list_when_there_are_more_than_10_questions(int questions, string link)
+    [InlineData("/transacties/vragen/lijst", "/transacties?toon=te-doen")]
+    [InlineData("/transacties/vragen/lijst?zoek=bak%20ker&rekening=3", "/transacties?toon=te-doen&zoek=bak%20ker&rekening=3")]
+    public async Task An_old_address_from_a_bookmark_goes_to_what_is_to_do_with_its_filters(string old, string now)
     {
-        Import([.. Enumerable.Range(1, questions).SelectMany(number => Shop($"Voorbeeld Winkel {number}", number, 1))]);
         var browser = await SignedIn();
 
-        var shown = await Get(browser, Page);
-        var one = await Get(browser, "/transacties/vragen");
+        var response = await browser.GetAsync(old);
 
-        Assert.Matches($"<a href=\"{link}\" aria-current[^>]*>Questions \\({questions}\\)</a>", shown);
-        Assert.Contains("href=\"/transacties/vragen\">One at a time</a>", shown);
-        Assert.Contains("href=\"/transacties/vragen/lijst\">All in a list</a>", one);
+        Assert.Equal(now, response.Headers.Location!.OriginalString);
     }
 
     [Fact]
@@ -309,13 +339,13 @@ public sealed partial class QuestionListPageTests : IDisposable
         var values = Values(shown);
         var token = shown;
         before = Environment.CpuUsage.TotalTime;
-        var response = await browser.PostAsync(Page, Form(token,
-            [("line", $"{food}"), ("always", "true"), .. values.Select(value => ("Chosen", value))]));
+        var response = await browser.PostAsync(Tick, Form(token,
+            [("line", $"{food}"), ("always", "true"), ("terug", Page), .. values.Select(value => ("Group", value))]));
         var saved = await Get(browser, response.Headers.Location!.OriginalString);
         var saving = Environment.CpuUsage.TotalTime - before;
 
         Assert.Equal(300, values.Count);
-        Assert.Contains("300 questions, 600 payments on Food", saved);
+        Assert.Contains("600 payments on Food.", saved);
         Assert.True(showing < TimeSpan.FromSeconds(2), $"Shown in {showing}");
         Assert.True(saving < TimeSpan.FromSeconds(2), $"Saved in {saving}");
     }
@@ -333,7 +363,7 @@ public sealed partial class QuestionListPageTests : IDisposable
 
         Assert.Equal("true", await chrome.Text("document.querySelector('.savebar').hidden"));
         await Click(chrome, "Voorbeeld Verzekeraar");
-        Assert.Equal("1 chosen|2 payments, € 20,00|true|1 rule", await chrome.Text(
+        Assert.Equal("2 payments, € 20,00||true|1 rule", await chrome.Text(
             "[...document.querySelectorAll('.sum strong, .sum span')].map(e => e.textContent).join('|') + '|' + " +
             "document.querySelector('[name=always]').checked + '|' + document.querySelector('.rules').textContent"));
 
@@ -436,17 +466,17 @@ public sealed partial class QuestionListPageTests : IDisposable
         var food = AddLine("Household", "Food");
         Import([.. Shop("Voorbeeld Bakker", 2, 3), .. Shop("Voorbeeld Slager", 3, 2)]);
         await using var chrome = await Browse();
-        await chrome.Text("document.querySelector('.mq input').focus()");
+        await chrome.Text("document.querySelector('.duerow > .tickbox input').focus()");
 
         await Press(chrome, "Enter");
         Assert.Equal(5, Store.Unplaced().Count);
         await Press(chrome, " ");
-        Assert.Equal("1 chosen", await chrome.Text("document.querySelector('.sum strong').textContent"));
+        Assert.Equal("3 payments, € 30,00", await chrome.Text("document.querySelector('.sum strong').textContent"));
         await chrome.Text(
             "(window.sent = 0, document.addEventListener('submit', () => window.sent++), document.querySelector('[name=always]').focus())");
         await Press(chrome, "Enter");
         Assert.Equal("0", await chrome.Text("window.sent"));
-        await chrome.Text("document.querySelector('.mq input').focus()");
+        await chrome.Text("document.querySelector('.duerow > .tickbox input').focus()");
         for (var tabs = 0; tabs < 10 && await chrome.Text("document.activeElement.type") != "search"
              || await chrome.Text("document.activeElement.closest('.savebar') !== null") != "true"; tabs++)
         {
@@ -472,21 +502,21 @@ public sealed partial class QuestionListPageTests : IDisposable
 
         await Click(chrome, "Voorbeeld Supermarkt");
         await Click(chrome, "Voorbeeld Slager", shift: true);
-        Assert.Equal("3 chosen", await chrome.Text("document.querySelector('.sum strong').textContent"));
+        Assert.Equal("9 payments, € 90,00", await chrome.Text("document.querySelector('.sum strong').textContent"));
         await Click(chrome, "Andere Werkgever");
         Assert.Equal("10 payments, out € 90,00, in € 900,00",
-            await chrome.Text("document.querySelector('.sum span').textContent"));
+            await chrome.Text("document.querySelector('.sum strong').textContent"));
 
-        await Open_(chrome, $"{Page}?zoek=voorbeeld");
-        await chrome.Text("document.querySelector('.allbelow input').click()");
+        await Open_(chrome, $"{Page}&zoek=voorbeeld");
+        await chrome.Text("document.querySelector('.allticks input').click()");
 
-        Assert.Equal("3 chosen", await chrome.Text("document.querySelector('.sum strong').textContent"));
+        Assert.Equal("9 payments, € 90,00", await chrome.Text("document.querySelector('.sum strong').textContent"));
         await chrome.Text("document.querySelector('.outside').click()");
         await chrome.WaitFor("document.querySelector('.saved') !== null && document.readyState === 'complete'");
 
         Assert.Equal("Andere Werkgever", Assert.Single(Store.Unplaced()).Transaction.CounterName);
-        Assert.Equal("3 questions, 9 payments not in the budget",
-            await chrome.Text("document.querySelector('.saved .what').textContent.trim()"));
+        Assert.Equal("9 payments not in the budget.",
+            await chrome.Text("document.querySelector('.saved p').textContent.trim()"));
     }
 
     [Fact]
@@ -505,6 +535,210 @@ public sealed partial class QuestionListPageTests : IDisposable
         Assert.Equal("true true", await chrome.Text(
             "`${document.querySelector('.savebar').offsetHeight <= innerHeight / 2} " +
             "${document.documentElement.scrollWidth <= innerWidth}`"));
+    }
+
+    [Fact]
+    public async Task Twenty_payments_of_different_shops_get_one_line_with_one_press_and_undo_takes_it_back()
+    {
+        Serve();
+        var food = AddLine("Household", "Food");
+        Import(Shop("Voorbeeld Bakker", 99, 1));
+        var earlier = Store.Unplaced()[0].Id;
+        Store.Place(earlier, new Placement.OnLines([(food, -10m)]), new PlacedBy.Person(User));
+        Import([.. Enumerable.Range(1, 20).SelectMany(number => Shop($"Voorbeeld Winkel {number}", number, 1))]);
+        await using var chrome = await Browse();
+
+        await chrome.Text("document.querySelector('.allticks input').click()");
+        Assert.Equal("20 payments, € 200,00|0 rules", await chrome.Text(
+            "document.querySelector('.sum strong').textContent + '|' + document.querySelector('.rules').textContent"));
+        await chrome.Text("document.querySelector('.best button').click()");
+        await chrome.WaitFor("document.querySelector('.saved') !== null && document.readyState === 'complete'");
+
+        Assert.Equal("20 payments on Food.", await chrome.Text("document.querySelector('.saved p').textContent.trim()"));
+        Assert.Empty(Store.Unplaced());
+        Assert.Empty(Rules.All());
+
+        await chrome.Text("document.querySelector('.saved .undo').click()");
+        await chrome.WaitFor("document.querySelector('.saved p')?.textContent.startsWith('Undone') === true");
+
+        Assert.Equal(20, Store.Unplaced().Count);
+        Assert.Equal(food, Assert.Single(Store.Payments().Single(payment => payment.Id == earlier).Parts).LineId);
+    }
+
+    [Fact]
+    public async Task Ticked_payments_with_a_line_change_and_those_that_keep_what_they_have_are_left_out_until_undo()
+    {
+        var food = AddLine("Household", "Food");
+        var other = AddLine("Household", "Other");
+        Import([.. Shop("Voorbeeld Bakker", 2, 2), .. Shop("Voorbeeld Slager", 3, 1), .. Shop("Voorbeeld Markt", 4, 1),
+            .. Shop("Voorbeeld Kiosk", 5, 1), .. Shop("Voorbeeld Spaarrekening", 6, 1),
+            Row("03-12-2026", "900,00", Counter(9), "Hanna Voorbeeld", "Bijschrijvingen")]);
+        var pot = Store.AddAccount(Counter(50), "Sparen", AccountKind.Pot, "joint");
+        var joint = Store.AddAccount(Counter(51), "Samen", AccountKind.Joint, "joint");
+        long Of(string name) => Store.Payments().First(payment => payment.Transaction.CounterName == name).Id;
+        Store.Place(Of("Voorbeeld Slager"), new Placement.OnLines([(other, -10m)]), new PlacedBy.Person(User));
+        Store.Place(Of("Voorbeeld Markt"), new Placement.OnLines([(other, -4m), (food, -6m)]), new PlacedBy.Person(User));
+        Store.Place(Of("Voorbeeld Spaarrekening"), new Placement.Transfer(pot), new PlacedBy.Person(User));
+        var before = Store.Payments();
+        var browser = await SignedIn();
+        var shown = await Get(browser, "/transacties");
+        var every = Regex.Matches(shown, "name=\"Chosen\" value=\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToList();
+
+        var saved = await Post(browser, "/transacties", Tick,
+            [("line", $"{food}"), ("terug", "/transacties"), .. every.Select(value => ("Chosen", value))]);
+
+        Assert.Contains("5 payments on Food.", saved);
+        Assert.Contains("Left out, they keep what they have: 2 payments.", saved);
+        Assert.All(Store.Payments().Where(payment => payment.Transaction.CounterName is not ("Voorbeeld Markt" or "Voorbeeld Spaarrekening")),
+            payment => Assert.Equal(food, Assert.Single(payment.Parts).LineId));
+
+        var undone = await Post(browser, "/transacties", Undo, ("key", Key(saved)), ("terug", "/transacties"));
+
+        Assert.Contains("Undone:", undone);
+        Assert.Equal(before.Select(payment => string.Join(';', payment.Parts)),
+            Store.Payments().Select(payment => string.Join(';', payment.Parts)));
+        Assert.NotEqual(joint, pot);
+    }
+
+    [Fact]
+    public async Task A_group_and_a_single_payment_of_another_group_are_saved_with_a_rule_for_the_group_only()
+    {
+        var food = AddLine("Household", "Food");
+        Import([.. Shop("Voorbeeld Bakker", 2, 3), .. Shop("Voorbeeld Slager", 3, 2)]);
+        var browser = await SignedIn();
+        var shown = await Get(browser, Page);
+        var single = Regex.Matches(shown, "name=\"Chosen\" value=\"([^\"]+)\"[^>]*aria-label=\"Tick Voorbeeld Slager")[0]
+            .Groups[1].Value;
+
+        var saved = await Post(browser, Page, Tick, ("line", $"{food}"), ("always", "true"), ("terug", Page),
+            ("Group", Values(shown)[0]), ("Chosen", single));
+
+        Assert.Contains("4 payments on Food.", saved);
+        Assert.Contains("1 rule from now on.", saved);
+        Assert.Single(Rules.All());
+        Assert.Single(Store.Unplaced());
+    }
+
+    [Theory]
+    [InlineData("date", "Voorbeeld Slager|Voorbeeld Bakker", "Newest first")]
+    [InlineData("count", "Voorbeeld Bakker|Voorbeeld Slager", "Most payments first")]
+    public async Task The_chosen_order_of_what_is_to_do_is_remembered(string sort, string order, string chip)
+    {
+        Import([.. Shop("Voorbeeld Bakker", 2, 3), Row("28-12-2026", "10,00", Counter(3), "Voorbeeld Slager")]);
+        var browser = await SignedIn();
+
+        await Get(browser, $"{Page}&sort={sort}");
+        var later = await Get(browser, Page);
+
+        Assert.Equal(order, string.Join('|', Titles(later)));
+        Assert.Contains($">{chip}</a>", later);
+    }
+
+    [Fact]
+    public async Task The_number_is_the_same_in_the_menu_on_the_chip_and_on_the_start_page_with_an_account_that_waits()
+    {
+        var food = AddLine("Household", "Food");
+        Import(Shop("Voorbeeld Bakker", 2, 3));
+        var pot = Store.AddAccount("NL00TEST0000000077", "Groceries account", AccountKind.Pot, "joint");
+        Store.Import(KnabCsv.Read(new StringReader($"{Header}\nNL00TEST0000000077;01-12-2026;EUR;Afschrijvingen;5,00;" +
+            $"{Counter(4)};Voorbeeld Markt;Betaalautomaat;Aankoop;;;P1")).Transactions, "made-up.csv", User);
+        Store.SetPurpose(pot, new AccountPurpose(pot, [food]), User);
+        var account = Store.Accounts().Single(known => known.Number == Joint).Id;
+        _host.Services.GetRequiredService<BalanceStore>().Add(new Balance(account, new DateOnly(2026, 12, 30), 500m, User));
+        var browser = await SignedIn();
+
+        var list = await Get(browser, Page);
+        var start = await Get(browser, "/");
+
+        Assert.Contains(">Transactions (4)</a>", list);
+        Assert.Contains("To do <b>4</b></a>", list);
+        Assert.Contains($"href=\"/transacties/rekeningen#held-{pot}\">Groceries account <b>1</b></a>", list);
+        Assert.Contains("4 payments are still to do.", start);
+        Assert.Equal(["Voorbeeld Bakker"], Titles(list));
+    }
+
+    [Theory]
+    [InlineData("/transacties")]
+    [InlineData("/transacties/vragen")]
+    [InlineData("/")]
+    [InlineData("/transacties?toon=te-doen")]
+    [InlineData("/transacties/eigen-rekeningen")]
+    [InlineData("/transacties/regels")]
+    public async Task No_link_to_the_old_list_is_left(string page)
+    {
+        Import(Shop("Voorbeeld Bakker", 2, 2));
+        var browser = await SignedIn();
+
+        Assert.DoesNotContain("vragen/lijst", await Get(browser, page));
+    }
+
+    [Fact]
+    public async Task With_the_keyboard_only_Space_on_a_row_ticks_it_and_Enter_opens_it()
+    {
+        Serve();
+        AddLine("Household", "Food");
+        Import([.. Shop("Voorbeeld Bakker", 2, 2), .. Shop("Voorbeeld Slager", 3, 1)]);
+        await using var chrome = await Browse();
+
+        await chrome.Text("document.querySelector('.duegroup > summary').focus()");
+        await Press(chrome, " ");
+
+        Assert.Equal("true|false|2 payments, € 20,00", await chrome.Text(
+            "[document.querySelector('.duerow > .tickbox input').checked, document.querySelector('.duegroup').open, " +
+            "document.querySelector('.sum strong').textContent].join('|')"));
+
+        await Press(chrome, "Enter");
+        await chrome.WaitFor("document.querySelector('.duegroup').open");
+        Assert.Equal("2 payments, € 20,00", await chrome.Text("document.querySelector('.sum strong').textContent"));
+    }
+
+    [Fact]
+    public async Task A_click_opens_a_row_without_a_tick_and_a_month_and_a_range_tick_their_rows_and_Cancel_clears_them()
+    {
+        Serve();
+        AddLine("Household", "Food");
+        Import([Row("01-11-2026", "1,00", Counter(2), "Voorbeeld Een"), Row("02-12-2026", "2,00", Counter(3), "Voorbeeld Twee"),
+            Row("03-12-2026", "3,00", Counter(4), "Voorbeeld Drie"), Row("04-12-2026", "4,00", Counter(5), "Voorbeeld Vier")]);
+        await using var chrome = await Browse();
+        await Open_(chrome, "/transacties");
+        Task<string> Sum() => chrome.Text(
+            "document.querySelector('.savebar').hidden ? '' : document.querySelector('.sum strong').textContent");
+
+        await chrome.Text("document.querySelector('.tx > summary strong').click()");
+        Assert.Equal("true|", await chrome.Text("document.querySelector('.tx').open") + "|" + await Sum());
+
+        await chrome.Text("document.querySelector('.monthhead .tickbox input').click()");
+        Assert.Equal("3 payments, € 9,00", await Sum());
+        await chrome.Text("document.querySelector('.cancel').click()");
+        Assert.Equal("", await Sum());
+
+        await chrome.Text("document.querySelectorAll('.tickrow > .tickbox input')[0].click()");
+        await chrome.Text("document.querySelectorAll('.tickrow > .tickbox input')[3].dispatchEvent(" +
+            "new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }))");
+        Assert.Equal("4 payments, € 10,00", await Sum());
+
+        Assert.Equal("true", await chrome.Text(
+            "[...document.querySelectorAll('.tickrow > .tickbox')].every(tick => tick.offsetHeight >= 44 && tick.offsetWidth >= 44)"));
+    }
+
+    [Fact]
+    public async Task The_payments_of_a_budget_line_have_ticks_and_the_page_of_the_line_says_what_changed()
+    {
+        var food = AddLine("Household", "Food");
+        var other = AddLine("Household", "Other");
+        Import(Shop("Voorbeeld Bakker", 2, 2));
+        foreach (var payment in Store.Unplaced())
+            Store.Place(payment.Id, new Placement.OnLines([(food, -10m)]), new PlacedBy.Person(User));
+        var browser = await SignedIn();
+        var page = $"/budget/regel/{food}";
+        var shown = await Get(browser, page);
+        var first = Regex.Match(shown, "name=\"Chosen\" value=\"([^\"]+)\"").Groups[1].Value;
+
+        var saved = await Post(browser, page, Tick, ("line", $"{other}"), ("terug", page), ("Chosen", first));
+
+        Assert.Contains("1 payment on Other.", saved);
+        Assert.Contains("class=\"undo\"", saved);
+        Assert.Equal([food, other], Store.Payments().Select(payment => payment.Parts[0].LineId!.Value).Order());
     }
 
     private long AddLine(string group, string name, string owner = "joint", string? part = null, decimal amount = 20m) =>
@@ -561,13 +795,15 @@ public sealed partial class QuestionListPageTests : IDisposable
 
     private static Task<string> Save(
         HttpClient browser, string page, string line, IEnumerable<string> chosen, params (string, string)[] fields) =>
-        Post(browser, page, Page, [("line", line), .. chosen.Select(value => ("Chosen", value)), .. fields]);
+        Post(browser, page, Tick, [("line", line), ("terug", Page), .. chosen.Select(value => ("Group", value)), .. fields]);
 
     private static List<string> Values(string html) =>
         Chosen().Matches(html).Select(match => match.Groups[1].Value).ToList();
 
     private static List<string> Titles(string html) =>
         Name().Matches(html).Select(match => match.Groups[1].Value).ToList();
+
+    private static string Order(string page) => Regex.Match(page, "name=\"rij\" value=\"([0-9,]*)\"").Groups[1].Value;
 
     private static string Key(string page) => Regex.Match(page, "name=\"key\" value=\"([0-9a-f]+)\"").Groups[1].Value;
 
@@ -603,8 +839,8 @@ public sealed partial class QuestionListPageTests : IDisposable
     }
 
     private static Task Click(Tab chrome, string name, bool shift = false) => chrome.Text(
-        "[...document.querySelectorAll('.mq .nm')].find(e => e.firstChild.textContent === " +
-        string.Create(CultureInfo.InvariantCulture, $"'{name}').dispatchEvent(") +
+        "[...document.querySelectorAll('.duerow')].find(e => e.querySelector('summary .nm').firstChild.textContent === " +
+        string.Create(CultureInfo.InvariantCulture, $"'{name}').querySelector(':scope > .tickbox input').dispatchEvent(") +
         $"new MouseEvent('click', {{ bubbles: true, cancelable: true, shiftKey: {(shift ? "true" : "false")} }}))");
 
     private static async Task Type(Tab chrome, string text, bool focus = true)
@@ -637,7 +873,7 @@ public sealed partial class QuestionListPageTests : IDisposable
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex Token();
 
-    [GeneratedRegex("name=\"Chosen\" value=\"([0-9,]+)\"")]
+    [GeneratedRegex("name=\"Group\" value=\"([^\"]+)\"")]
     private static partial Regex Chosen();
 
     [GeneratedRegex("<span class=\"nm\">([^<]+)<small>")]
