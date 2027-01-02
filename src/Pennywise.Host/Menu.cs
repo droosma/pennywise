@@ -24,7 +24,8 @@ public static class Menu
     public static readonly MenuPlace Transactions = new(
         new MenuPage("Transactions", "/transacties", "transactions"),
         new MenuPage("List", "/transacties", "list",
-            "/Transactions/Index", "/Transactions/Place", "/Transactions/Parts", "/Transactions/Name"),
+            "/Transactions/Index", "/Transactions/Place", "/Transactions/Parts", "/Transactions/Name",
+            "/Transactions/Event"),
         new MenuPage("Timeline", "/transacties/tijdlijn", "timeline", "/Transactions/Timeline"),
         new MenuPage("Rules", "/transacties/regels", "rules", "/Transactions/Rules"));
 
