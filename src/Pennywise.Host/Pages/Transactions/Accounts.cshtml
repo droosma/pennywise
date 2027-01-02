@@ -206,7 +206,7 @@ else
 @if (Model.CanHaveLine(account) && Model.ToAsk.All(asked => asked.Form.Account.Id != account.Id))
 {
 var purpose = Model.PurposeOf(account);
-<details class="purpose">
+<details class="purpose" id="for-@account.Id" open="@(Model.Change == account.Id)">
 <summary class="button plain">@(purpose is null ? "What is this account for?" : purpose.LineIds.Count == 0 ? "Only for saving. Change" : "Change what it is for")</summary>
 @await Html.PartialAsync("_AccountPurpose", Model.FormFor(account))
 @if (purpose is not null)

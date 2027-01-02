@@ -101,7 +101,10 @@ public sealed class IndexModel(
         : account.Kind == AccountKind.CreditCard
             ? account.Owner == AccountForm.Joint ? "credit card" : $"credit card of {account.Owner}"
         : account.Id == bills ? "the money for yearly bills waits here"
-        : purpose is { LineIds.Count: > 0 } ? $"for {AccountWords.Lines(purpose.LineIds, lines)}"
+        : purpose is { LineIds.Count: 0 } ? "only for saving"
+        : purpose is not null ? $"for {AccountWords.Lines(purpose.LineIds, lines)}"
         : account.Kind == AccountKind.Personal ? account.Owner
         : "";
+
+    public static bool AsksPurpose(AccountRow row) => row.Role.Length == 0 && row.Year.Account.Kind == AccountKind.Pot;
 }

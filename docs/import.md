@@ -118,7 +118,7 @@ Some households move money to a separate account and pay from there, for example
 
 The page `Own accounts` asks `What is this account for?` once for each savings account that got money from the joint account in three or more months. For another account, open its row and select `What is this account for?`. The lines that fit the name of the account are on top, the others under `Another line`.
 
-- Tick one or more lines and select `Show what changes`. The page shows how many transfers, and how much, will count. Nothing is saved until you select `Yes, count them`.
+- Tick one or more lines and select `Save`. `What would change?` first shows how many transfers, and how much, will count. Nothing is saved until you select `Yes, count them`.
 - `Only for saving` changes nothing in the budget, and the question does not come back.
 
 The answer counts for the whole history. Money to the account is spent on the line, and money that comes back lowers it. With more lines, each transfer is divided by the budgeted amounts. A `Saving` line shows `Put aside` and `Used` as two numbers. `Undo` takes the answer back. To change it later, open the row of the account: `Change what it is for`, or `Take the answer away`.

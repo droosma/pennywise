@@ -510,6 +510,7 @@ button.linkbutton { padding: 0; border: 0; border-radius: 4px; font-weight: 400;
 .ledger .edit details.purpose > summary { display: inline-flex; min-height: 44px; list-style: none; margin-bottom: 8px; background: none; }
 .ledger .edit details.purpose form.lines, .card form.lines { display: grid; padding: 0; }
 .card form.lines label.option { display: grid; margin: 0; font-weight: 400; }
+form.lines > .tools { position: sticky; bottom: 0; z-index: 1; padding: 10px 0; background: var(--band); } form.lines .option::before { display: none; } form.lines .option input { position: static; opacity: 1; width: 20px; height: 20px; min-height: 0; margin: 0 0 0 4px; padding: 0; accent-color: var(--focus); }
 .card form.lines fieldset, .ledger form.lines fieldset { margin: 0; padding: 0; border: 0; }
 form.lines legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 form.lines summary { justify-content: flex-start; gap: 8px; }

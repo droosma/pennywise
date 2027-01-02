@@ -59,6 +59,28 @@ public sealed partial class AccountPurposePageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_accounts_page_links_to_the_question_and_Save_answers_it_in_one_step()
+    {
+        var browser = await Start();
+        var line = Line("Food");
+        TransferTwelveMonths(500m);
+        var id = Store.Accounts().Single(account => account.Name == "Food account").Id;
+
+        var accounts = await Read(browser, "/rekeningen");
+        Assert.Contains($"<a href=\"/transacties/rekeningen?change={id}#for-{id}\">What is it for?</a>", accounts);
+        var asked = await Read(browser, $"/transacties/rekeningen?change={id}");
+        Assert.Contains($"id=\"for-{id}\"", asked);
+        Assert.Contains("<button name=\"confirmed\" value=\"true\">Save</button>", asked);
+
+        var saved = await Answer(browser, ("id", $"{id}"), ("lines", $"{line}"), ("confirmed", "true"));
+
+        Assert.Contains("Food account is for Food", saved);
+        accounts = await Read(browser, "/rekeningen");
+        Assert.DoesNotContain("What is it for?", accounts);
+        Assert.Contains("for Food", accounts);
+    }
+
+    [Fact]
     public async Task A_counted_transfer_is_listed_on_its_line_and_its_month_counts_it()
     {
         var browser = await Start();
