@@ -41,7 +41,7 @@ public sealed partial class BankWordsPageTests
 
     [Theory]
     [InlineData("/transacties/tijdlijn")]
-    [InlineData("/transacties/vragen/lijst")]
+    [InlineData("/transacties?toon=te-doen")]
     public async Task The_label_of_a_familiar_account_is_on_the_page(string path)
     {
         var browser = await SignedIn();
@@ -61,7 +61,7 @@ public sealed partial class BankWordsPageTests
             Transfer("R1", "Mw A de Jong", "Piano lesson"), Transfer("R2", "Mw A de Jong", "Birthday present"));
         await NameAccount(browser, Person, "Anne");
 
-        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/vragen/lijst"));
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties?toon=te-doen"));
 
         Assert.Contains("<span class=\"nm\">To Anne<span", page);
     }

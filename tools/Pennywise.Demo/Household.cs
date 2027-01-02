@@ -345,7 +345,7 @@ public static class Household
             [
                 "Hardware store", "Pharmacy", "Petrol station", "Clothing store", "Shoe shop", "Optician", "Hairdresser",
                 "Electronics", "Cinema", "Swimming pool", "Parking", "Butcher", "Greengrocer", "Liquor store",
-                "Stationery", "Pet shop", "Dry cleaner",
+                "Stationery", "Pet shop", "Dry cleaner", "Car wash",
             ];
             for (var index = 0; index < parties.Length; index++)
             {
