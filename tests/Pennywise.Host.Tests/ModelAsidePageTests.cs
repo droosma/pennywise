@@ -92,7 +92,7 @@ public sealed class ModelAsidePageTests : IDisposable
     [Theory]
     [InlineData("Yes")]
     [InlineData("No")]
-    public async Task A_payment_that_was_paid_back_is_only_with_what_belongs_together_until_it_is_answered(string answer)
+    public async Task A_payment_that_was_paid_back_gets_no_proposal_and_says_in_the_list_that_it_may_belong_together(string answer)
     {
         var browser = await SignedIn("Sam");
         await Upload(browser, Out("02-12-2026", "45,00", Company, "Parking Voorbeeldstad"),
@@ -101,12 +101,13 @@ public sealed class ModelAsidePageTests : IDisposable
         var parking = Store.Unplaced().Single(payment => payment.Transaction.Amount < 0).Id;
 
         Assert.Contains("Parking Voorbeeldstad", await Read(browser, Together));
-        foreach (var page in new[] { QuestionList, Proposals })
-        {
-            var shown = await Read(browser, page);
-            Assert.DoesNotContain("Parking Voorbeeldstad", shown);
-            Assert.DoesNotContain(Reason, shown);
-        }
+        var proposals = await Read(browser, Proposals);
+        Assert.DoesNotContain("Parking Voorbeeldstad", proposals);
+        Assert.DoesNotContain(Reason, proposals);
+        var list = await Read(browser, QuestionList);
+        Assert.Contains("Parking Voorbeeldstad", list);
+        Assert.Contains("with Hanna Voorbeeld?", list);
+        Assert.DoesNotContain(Reason, list);
 
         var direct = await Read(browser, $"{Questions}?vraag={parking}");
         Assert.Contains("Do these belong together?", direct);

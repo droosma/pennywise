@@ -67,7 +67,7 @@ public sealed class Ticking(
             .ToList();
 
         var ids = shown.Select(payment => payment.Id).ToHashSet();
-        var groups = Core.Questions.Group(open.Payments())
+        var groups = open.All()
             .Where(question => question.Payments.Any(payment => ids.Contains(payment.Id)))
             .Select(question => (Question: question, Size: question.Payments.Count))
             .ToList();
@@ -155,7 +155,7 @@ public sealed class Ticking(
             (Ticking.Stamp(payment) == stamp ? seen : moved).Add(payment);
         }
 
-        var questions = Core.Questions.Group(open.Payments());
+        var questions = open.All();
         foreach (var group in groups)
         {
             var ids = group[0].Split(',').Select(value => Parse(value).Id).ToHashSet();
@@ -274,7 +274,7 @@ public sealed class Ticking(
             .ToList();
         var first = order.FindIndex(id => before.Any(question => question.Latest.Id == id
             && question.Payments.Any(payment => ticked.Contains(payment.Id))));
-        var left = Core.Questions.Group(open.Payments()).Select(question => question.Latest.Id).ToHashSet();
+        var left = open.All().Select(question => question.Latest.Id).ToHashSet();
         var next = first <= 0 ? 0 : order.Skip(first).FirstOrDefault(left.Contains) is var after and > 0
             ? after
             : order.Take(first).LastOrDefault(left.Contains);
