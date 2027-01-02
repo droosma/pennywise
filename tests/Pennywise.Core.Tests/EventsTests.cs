@@ -139,6 +139,82 @@ public sealed class EventsTests
     }
 
     [Fact]
+    public void A_declined_trip_stays_declined_when_a_later_import_brings_an_earlier_online_payment_into_it()
+    {
+        var online = Knab(2, "Web shop", "bestel. BE", "Online betaling");
+        Payment[] trip =
+        [
+            Knab(3, "Burger bar", "Seedorf DE", "Betaalautomaat"), Knab(4, "Supermarket", "Seedorf DE", "Betaalautomaat"),
+            Knab(5, "Museum", "Seedorf DE", "Betaalautomaat"), Knab(6, "Fuel station", "Seedorf DE", "Betaalautomaat"),
+        ];
+        var declined = Assert.Single(Events.Propose(Input([online, .. trip]))).Key;
+
+        var later = Knab(7, "Friterie", "Ville-sur-Lac BE", "Betaalautomaat");
+
+        Assert.Equal(Events.TripKey(trip[0].Id), declined);
+        Assert.Empty(Events.Propose(Input([online, .. trip, later], declined: [declined])));
+    }
+
+    [Fact]
+    public void Two_capitals_behind_a_place_at_home_are_not_a_country()
+    {
+        var payments = Enumerable.Range(1, 5)
+            .Select(day => Knab(day, $"Shop {(char)('A' + day)}", day % 2 == 0 ? "ZALTSTAD ZH" : "BERGSTAD NL", "Betaalautomaat"));
+
+        Assert.Empty(Events.Propose(Input([.. payments])));
+    }
+
+    [Fact]
+    public void An_online_payment_of_an_account_that_did_not_pay_for_the_trip_stays_out()
+    {
+        Payment[] trip =
+        [
+            Knab(3, "Burger bar", "Seedorf DE", "Betaalautomaat"), Knab(4, "Supermarket", "Seedorf DE", "Betaalautomaat"),
+            Knab(5, "Museum", "Seedorf DE", "Betaalautomaat"), Knab(6, "Fuel station", "Seedorf DE", "Betaalautomaat"),
+        ];
+        var other = Knab(5, "Web shop", "bestel. DE", "Online betaling") with { AccountId = Food };
+
+        Assert.Equal(trip.Select(one => one.Id), Assert.Single(Events.Propose(Input([.. trip, other]))).Payments.Select(one => one.Id));
+    }
+
+    [Fact]
+    public void A_shop_over_the_border_that_is_called_online_every_week_is_not_part_of_a_trip()
+    {
+        Payment[] trip =
+        [
+            Knab(15, "Burger bar", "Seedorf DE", "Betaalautomaat"), Knab(16, "Supermarket", "Seedorf DE", "Betaalautomaat"),
+            Knab(17, "Museum", "Seedorf DE", "Betaalautomaat"), Knab(18, "Fuel station", "Seedorf DE", "Betaalautomaat"),
+        ];
+        var weekly = new[] { 1, 8, 16, 24 }.Select(day => Knab(day, "Border market", "Grenzdorf DE", "Online betaling"));
+
+        Assert.Equal(trip.Select(one => one.Id), Assert.Single(Events.Propose(Input([.. trip, .. weekly]))).Payments.Select(one => one.Id));
+    }
+
+    [Theory]
+    [InlineData("Kim Anne Voorbeeld", "Kim Anne")]
+    [InlineData("Kim Voorbeeld", "Kim")]
+    [InlineData("Kim en Alex Voorbeeld", null)]
+    public void The_longest_name_that_holds_the_others_is_the_person(string holder, string? person)
+    {
+        var input = Input([]) with { Persons = ["Kim", "Kim Anne", "Alex"] };
+
+        Assert.Equal(person, Events.From(Pay(2, 80m, holder), ["Kim", "Kim Anne", "Alex"], input));
+    }
+
+    [Fact]
+    public void A_trip_on_the_credit_card_has_the_money_of_the_accounts_of_its_owner_and_the_joint_account()
+    {
+        const long card = 77;
+        var accounts = Accounts.Append(new Account(card, "1234********5678", "Card", AccountKind.CreditCard, "Sam")).ToList();
+        var costs = new[] { 3, 3, 4, 5 }.Select((day, index) => Abroad(day, $"Place {index}") with { AccountId = card }).ToList();
+        var money = Pay(2, 100m, "Kim Voorbeeld");
+
+        var guess = Assert.Single(Events.Propose(Input([.. costs, money]) with { Accounts = accounts }));
+
+        Assert.Contains(money.Id, guess.Payments.Select(one => one.Id));
+    }
+
+    [Fact]
     public void Web_shops_abroad_alone_are_not_a_trip()
     {
         var payments = Enumerable.Range(1, 6).Select(day => Knab(day, $"Web shop {(char)('A' + day)}", "bestel. IE", "Online betaling"));

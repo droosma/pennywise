@@ -159,7 +159,8 @@ public static partial class Events
         var found = new List<EventGuess>();
         var taken = new HashSet<long>();
         var shops = free
-            .Where(payment => payment.Transaction.Amount < 0 && IsAbroad(payment.Transaction))
+            .Where(payment => payment.Transaction.Amount < 0
+                && (IsAbroad(payment.Transaction) || CardPlace(payment.Transaction) is not null))
             .GroupBy(payment => Shop(payment.Transaction))
             .Where(shop => shop.Select(payment => payment.Transaction.Date.DayNumber / 7).Distinct().Count() >= WeeksOfAShop)
             .Select(shop => shop.Key)
@@ -209,13 +210,14 @@ public static partial class Events
             var first = chain[0].Transaction.Date;
             var last = chain[^1].Transaction.Date;
             var places = Places(chain);
+            var paying = chain.Select(payment => payment.AccountId).ToHashSet();
             var costs = chain
                 .Concat(free.Where(payment => payment.Transaction.Amount < 0 && !taken.Contains(payment.Id)
-                    && OnTrip(payment, places) && !shops.Contains(Shop(payment.Transaction))
-                    && Within(payment, first, last, 1, 1)))
+                    && paying.Contains(payment.AccountId) && Within(payment, first, last, MostDaysApart, MostDaysApart)
+                    && OnTrip(payment, places) && !shops.Contains(Shop(payment.Transaction))))
                 .DistinctBy(payment => payment.Id)
                 .ToList();
-            Add(costs, $"{costs.Count} card payments abroad on following days.");
+            Add(costs, $"{costs.Count} card payments abroad on following days.", chain[0]);
         }
 
         var worded = free.Where(payment => !taken.Contains(payment.Id) && Word(payment.Transaction) is not null
@@ -228,7 +230,7 @@ public static partial class Events
                 .Concat(abroad.Where(payment => !taken.Contains(payment.Id) && Within(payment, first, last, 1, 1)))
                 .DistinctBy(payment => payment.Id)
                 .ToList();
-            var accounts = costs.Select(payment => payment.AccountId).ToHashSet();
+            var accounts = PaidFrom(costs, input.Accounts);
             var money = free.Where(payment => !taken.Contains(payment.Id) && payment.Transaction.Amount > 0
                 && accounts.Contains(payment.AccountId)
                 && Within(payment, first, last, DaysBefore, DaysBefore) && From(payment, household, input) is not null).ToList();
@@ -242,13 +244,13 @@ public static partial class Events
 
         return found;
 
-        void Add(List<Payment> costs, string why)
+        void Add(List<Payment> costs, string why, Payment? start = null)
         {
             var first = costs.Min(payment => payment.Transaction.Date);
             var last = costs.Max(payment => payment.Transaction.Date);
-            var start = costs.OrderBy(payment => payment.Transaction.Date).ThenBy(payment => payment.Id).First();
+            start ??= costs.OrderBy(payment => payment.Transaction.Date).ThenBy(payment => payment.Id).First();
             var key = TripKey(start.Id);
-            var accounts = costs.Select(payment => payment.AccountId).ToHashSet();
+            var accounts = PaidFrom(costs, input.Accounts);
             var money = free.Where(payment => !taken.Contains(payment.Id) && payment.Transaction.Amount > 0
                 && accounts.Contains(payment.AccountId)
                 && Within(payment, first, last, DaysBefore, DaysAfter) && From(payment, household, input) is not null);
@@ -282,9 +284,11 @@ public static partial class Events
             }
         }
 
-        return household.Where(person => Settlements.Mentions(payment.Transaction.CounterName, person)).ToList() is [var only]
-            ? only
-            : null;
+        var named = household
+            .Where(person => Settlements.Mentions(payment.Transaction.CounterName, person))
+            .OrderByDescending(person => person.Length)
+            .ToList();
+        return named.Count > 0 && named.All(person => Settlements.Mentions(named[0], person)) ? named[0] : null;
     }
 
     public static IReadOnlyList<string> Household(EventInput input) =>
@@ -299,9 +303,22 @@ public static partial class Events
         && (CardPlace(row) is not null || ForeignCountry().IsMatch($"{row.Method}\n{row.CounterName}\n{row.Description}"));
 
     private static string? CardPlace(BankTransaction row) =>
-        PlaceOfCard().Match(row.Description) is { Success: true } found && found.Groups["country"].Value is var country and not "NL"
-            ? country
-            : null;
+        PlaceOfCard().Match(row.Description) is { Success: true } found ? found.Groups["country"].Value : null;
+
+    private static HashSet<long> PaidFrom(IReadOnlyList<Payment> costs, IReadOnlyList<Account> accounts)
+    {
+        var used = costs.Select(payment => payment.AccountId).ToHashSet();
+        var holders = accounts
+            .Where(account => used.Contains(account.Id) && account.Kind == AccountKind.CreditCard)
+            .Select(account => account.Owner)
+            .ToHashSet();
+        if (holders.Count > 0)
+            used.UnionWith(accounts
+                .Where(account => holders.Contains(account.Owner) || account.Kind == AccountKind.Joint)
+                .Select(account => account.Id));
+
+        return used;
+    }
 
     private static HashSet<string> Places(IEnumerable<Payment> payments) => payments
         .Where(payment => IsAbroad(payment.Transaction))
@@ -374,7 +391,7 @@ public static partial class Events
     [GeneratedRegex("betaalautomaat|pinbetaling|payment terminal|pasvolgnr|card sequence", RegexOptions.IgnoreCase)]
     private static partial Regex CardPayment();
 
-    [GeneratedRegex(@"(?:^|\s)(?<country>[A-Z]{2}) \d{2}-\d{2}-\d{4} \d{2}:\d{2} Pas: \d")]
+    [GeneratedRegex(@"(?:^|\s)(?<country>AD|AE|AL|AT|AU|BA|BE|BG|CA|CH|CY|CZ|DE|DK|EE|EG|ES|FI|FR|GB|GR|HR|HU|ID|IE|IS|IT|JP|LI|LT|LU|LV|MA|MC|ME|MK|MT|NO|PL|PT|RO|RS|SE|SI|SK|SM|TH|TN|TR|US|ZA) \d{2}-\d{2}-\d{4} \d{2}:\d{2} Pas: \d")]
     private static partial Regex PlaceOfCard();
 
     [GeneratedRegex(@"\b(?:BEL|DEU|FRA|ESP|ITA|PRT|GBR|AUT|CHE|LUX|DNK|SWE|NOR|GRC|HRV|POL|CZE|HUN|IRL|ISL|TUR|USA|SVN|SVK|ROU|BGR|FIN|EST|LVA|LTU|MLT|CYP|MAR)\b")]
