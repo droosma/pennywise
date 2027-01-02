@@ -19,7 +19,7 @@ public sealed record WaitingChip(string Label, string Url, int Count);
 
 public sealed record ToDoView(
     IReadOnlyList<ToDoGroup> Groups, IReadOnlyList<Difference> Differences, IReadOnlyList<Chip> Accounts,
-    IReadOnlyList<WaitingChip> Waiting, Chip Sort, int Guessed, IReadOnlyDictionary<long, int> Unknown)
+    IReadOnlyList<WaitingChip> Waiting, Chip Sort, int Guessed, IReadOnlyDictionary<long, int> Unknown, bool Asks)
 {
     public string Order => string.Join(',', Groups.Select(group => group.Id));
 }
@@ -191,7 +191,7 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
 public sealed class IndexModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices,
     BankNames names, OpenQuestions open, TimeProvider time, LinePayments counted, Ticking ticking,
-    TogetherProposals together, OwnAccountGuesses guesses)
+    OwnAccountGuesses guesses)
     : ListFilterModel(store, budget, users, names)
 {
     public const int PageSize = 100;
@@ -321,16 +321,17 @@ public sealed class IndexModel(
             .ThenBy(group => group.Id)
             .ToList();
 
-        var differences = Bills.Differences(payments).Where(difference => found.Contains(difference.Payment.Id)).ToList();
+        var differences = Bills.Differences(payments.Where(payment => within.ContainsKey(payment.Id)))
+            .Where(difference => found.Contains(difference.Payment.Id)).ToList();
 
         var held = open.Held();
         List<WaitingChip> waiting = [];
-        if (together.Read().Count is var belong and > 0)
-            waiting.Add(new WaitingChip("Belong together", "/transacties/samen", belong));
+        if (hints.TogetherGroups > 0)
+            waiting.Add(new WaitingChip("Belong together", "/transacties/samen", hints.TogetherGroups));
         waiting.AddRange(held.Select(one => new WaitingChip(
             one.Account.Name, $"/transacties/rekeningen#held-{one.Account.Id}", one.Payments.Count)));
-        if (open.Ready() is var ready and > 0)
-            waiting.Add(new WaitingChip("Proposals", "/transacties/voorstellen", ready));
+        if (hints.ReadyQuestions > 0)
+            waiting.Add(new WaitingChip("Proposals", "/transacties/voorstellen", hints.ReadyQuestions));
 
         var perAccount = _perAccount = payments.Where(payment => payment.ToDo).CountBy(payment => payment.AccountId).ToDictionary();
         var accounts = Transactions.Accounts()
@@ -354,17 +355,20 @@ public sealed class IndexModel(
                 && string.Equals(Bills.PartyKey(payment.Transaction), Bills.PartyKey(difference.Payment.Transaction),
                     StringComparison.OrdinalIgnoreCase)));
 
-        return (new ToDoView(groups, differences, accounts, waiting, chip, guesses.Read().Guesses.Count, unknown),
+        return (new ToDoView(groups, differences, accounts, waiting, chip, guesses.Read().Guesses.Count, unknown,
+            differences.Count > 0 || questions.Any(question => question.Payments.Any(payment => hints.IsAsked(payment.Id)))),
             groups.SelectMany(group => group.Rows).ToList());
     }
 
     private (string? Text, string? Url) HintFor(IReadOnlyList<ListedPayment> rows, Hints hints)
     {
         var ids = rows.Select(row => row.Payment.Id).ToList();
+        var paired = ids.Count(hints.IsPaired);
+        var some = paired < ids.Count ? $"{paired} of {ids.Count} " : "";
         if (ids.Where(hints.With.ContainsKey).Select(id => hints.With[id]).FirstOrDefault() is { } with)
-            return ($"with {Words.Naming.Of(with.Transaction).Title}?", "/transacties/samen");
+            return ($"{some}with {Words.Naming.Of(with.Transaction).Title}?", "/transacties/samen");
         if (ids.Where(hints.Deposits.ContainsKey).Select(id => hints.Deposits[id]).FirstOrDefault() is { } person)
-            return ($"deposit of {person}?", "/transacties/samen");
+            return ($"{some}deposit of {person}?", "/transacties/samen");
         if (ids.Where(hints.Ready.ContainsKey).Select(id => hints.Ready[id]).FirstOrDefault() is { } thought)
         {
             var target = thought.Kind == ProposalKind.Outside ? "not in the budget"

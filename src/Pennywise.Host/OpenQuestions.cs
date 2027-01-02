@@ -6,7 +6,17 @@ namespace Pennywise.Host;
 public sealed record HeldPayments(Account Account, IReadOnlyList<long> LineIds, IReadOnlyList<Payment> Payments);
 
 public sealed record Hints(
-    IReadOnlyDictionary<long, StoredTransaction> With, IReadOnlyDictionary<long, string> Deposits, IReadOnlyDictionary<long, Proposal> Ready);
+    IReadOnlyDictionary<long, StoredTransaction> With, IReadOnlyDictionary<long, string> Deposits, IReadOnlyDictionary<long, Proposal> Ready,
+    IReadOnlySet<long> Held)
+{
+    public int ReadyQuestions { get; init; }
+
+    public int TogetherGroups { get; init; }
+
+    public bool IsPaired(long id) => With.ContainsKey(id) || Deposits.ContainsKey(id);
+
+    public bool IsAsked(long id) => !IsPaired(id) && !Ready.ContainsKey(id) && !Held.Contains(id);
+}
 
 public sealed class OpenQuestions(
     TransactionStore transactions, TogetherProposals together, OpenProposals proposed, BalanceStore balances)
@@ -16,13 +26,16 @@ public sealed class OpenQuestions(
             .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction))
             .ToList();
 
-    public IReadOnlyList<OpenPayment> Payments()
+    public IReadOnlyList<OpenPayment> Payments() => Without(together.Read(), HeldIds());
+
+    private List<OpenPayment> Without(Proposed pairs, IReadOnlySet<long> held)
     {
-        var elsewhere = together.Read().Payments.ToHashSet();
-        elsewhere.UnionWith(AccountPurposes.Held(
-            transactions.Payments(), transactions.Accounts(), transactions.Purposes(), balances.BillsAccount));
-        return Unplaced().Where(payment => !elsewhere.Contains(payment.Id)).ToList();
+        var paired = pairs.Payments.ToHashSet();
+        return Unplaced().Where(payment => !paired.Contains(payment.Id) && !held.Contains(payment.Id)).ToList();
     }
+
+    private HashSet<long> HeldIds() => AccountPurposes.Held(
+        transactions.Payments(), transactions.Accounts(), transactions.Purposes(), balances.BillsAccount).ToHashSet();
 
     public IReadOnlyList<HeldPayments> Held()
     {
@@ -41,9 +54,10 @@ public sealed class OpenQuestions(
 
     public Hints Hints()
     {
-        var groups = Core.Questions.Group(Payments());
-        var thoughts = proposed.For(groups);
         var proposals = together.Read();
+        var held = HeldIds();
+        var groups = Core.Questions.Group(Without(proposals, held));
+        var ready = proposed.For(groups).Where(found => proposed.Ready(found.Value)).ToDictionary();
         return new Hints(
             proposals.ToSettle
                 .SelectMany(pair => pair.Others.Select(other => (other.Id, With: pair.Payment)).Prepend((pair.Payment.Id, With: pair.Others[0])))
@@ -56,10 +70,15 @@ public sealed class OpenQuestions(
                 .DistinctBy(one => one.Id)
                 .ToDictionary(one => one.Id, one => one.Person),
             groups
-                .Select(question => (question, Thought: thoughts.GetValueOrDefault(Core.Questions.Key(question))))
-                .Where(one => one.Thought is not null && proposed.Ready(one.Thought))
+                .Select(question => (question, Thought: ready.GetValueOrDefault(Core.Questions.Key(question))))
+                .Where(one => one.Thought is not null)
                 .SelectMany(one => one.question.Payments.Select(payment => (payment.Id, Thought: one.Thought!)))
-                .ToDictionary(one => one.Id, one => one.Thought));
+                .ToDictionary(one => one.Id, one => one.Thought),
+            held)
+        {
+            ReadyQuestions = ready.Count,
+            TogetherGroups = proposals.Count,
+        };
     }
 
     public IReadOnlyList<Question> Questions()

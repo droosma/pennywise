@@ -373,6 +373,53 @@ public sealed partial class ToDoPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Open_on_a_row_asks_about_every_payment_of_the_row_also_when_its_account_waits_for_one_answer()
+    {
+        var food = AddLine("Household", "Food");
+        Import(Shop("Voorbeeld Bakker", 2, 1));
+        var pot = Store.AddAccount("NL00TEST0000000077", "Groceries account", AccountKind.Pot, "joint");
+        var rows = Shop("Voorbeeld Markt", 4, 4).Select(row => row.Replace(Joint, "NL00TEST0000000077", StringComparison.Ordinal));
+        Store.Import(KnabCsv.Read(new StringReader(string.Join('\n', [Header, .. rows]))).Transactions, "made-up.csv", User);
+        Store.SetPurpose(pot, new AccountPurpose(pot, [food]), User);
+        var browser = await SignedIn();
+        var list = await Get(browser, Page);
+
+        var open = Regex.Match(list, "href=\"(/transacties/vragen\\?vraag=[^\"]*)\" aria-label=\"Open Voorbeeld Markt\"").Groups[1].Value;
+        var asked = await Get(browser, open);
+
+        Assert.Contains("4 payments of € 10,00", asked);
+        Assert.Contains($"{Page}#g{Regex.Match(open, "vraag=([0-9]+)").Groups[1].Value}\">All in a list</a>", asked);
+    }
+
+    [Fact]
+    public async Task A_row_with_one_paid_back_payment_says_how_many_and_makes_no_rule_by_itself()
+    {
+        Import([.. Shop("Voorbeeld Parking", 8, 3), Row("20-12-2026", "12,00", Counter(8), "Voorbeeld Parking"),
+            Row("21-12-2026", "12,00", Counter(9), "Hanna Voorbeeld", "Bijschrijvingen")]);
+        var browser = await SignedIn();
+
+        var shown = await Get(browser, Page);
+
+        Assert.Contains("class=\"hint1\">1 of 4 with Hanna Voorbeeld?</small>", shown);
+        Assert.DoesNotContain("data-repeats=\"true\"", shown);
+    }
+
+    [Fact]
+    public async Task One_at_a_time_is_offered_only_when_it_has_a_question()
+    {
+        Import([Row("01-12-2026", "45,00", Counter(8), "Parking Voorbeeldstad"),
+            Row("02-12-2026", "45,00", Counter(9), "Hanna Voorbeeld", "Bijschrijvingen")]);
+        var browser = await SignedIn();
+
+        var pair = await Get(browser, Page);
+        Import(Shop("Voorbeeld Bakker", 2, 1));
+        var more = await Get(browser, Page);
+
+        Assert.DoesNotContain(">One at a time</a>", pair);
+        Assert.Contains(">One at a time</a>", more);
+    }
+
+    [Fact]
     public async Task A_question_that_may_belong_together_with_another_payment_says_so_in_the_list()
     {
         Import([Row("01-12-2026", "45,00", Counter(8), "Parking Voorbeeldstad"),

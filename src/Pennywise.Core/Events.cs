@@ -314,7 +314,8 @@ public static partial class Events
             .ToHashSet();
         if (holders.Count > 0)
             used.UnionWith(accounts
-                .Where(account => holders.Contains(account.Owner) || account.Kind == AccountKind.Joint)
+                .Where(account => account.Kind == AccountKind.Joint
+                    || (account.Kind == AccountKind.Personal && holders.Contains(account.Owner)))
                 .Select(account => account.Id));
 
         return used;
@@ -391,7 +392,7 @@ public static partial class Events
     [GeneratedRegex("betaalautomaat|pinbetaling|payment terminal|pasvolgnr|card sequence", RegexOptions.IgnoreCase)]
     private static partial Regex CardPayment();
 
-    [GeneratedRegex(@"(?:^|\s)(?<country>AD|AE|AL|AT|AU|BA|BE|BG|CA|CH|CY|CZ|DE|DK|EE|EG|ES|FI|FR|GB|GR|HR|HU|ID|IE|IS|IT|JP|LI|LT|LU|LV|MA|MC|ME|MK|MT|NO|PL|PT|RO|RS|SE|SI|SK|SM|TH|TN|TR|US|ZA) \d{2}-\d{2}-\d{4} \d{2}:\d{2} Pas: \d")]
+    [GeneratedRegex(@"(?:^|\s)(?<country>AD|AE|AL|AR|AT|AU|AW|BA|BE|BG|BR|CA|CH|CL|CN|CO|CR|CU|CW|CY|CZ|DE|DK|EE|EG|ES|FI|FR|GB|GR|HR|HU|ID|IE|IL|IN|IS|IT|JO|JP|KE|KR|LK|LI|LT|LU|LV|MA|MC|MD|ME|MK|MT|MX|MY|NO|NZ|PE|PH|PL|PT|RO|RS|SE|SG|SI|SK|SM|SN|SR|TH|TN|TR|TZ|UA|US|VN|ZA) \d{2}-\d{2}-\d{4} \d{2}:\d{2} Pas: \d")]
     private static partial Regex PlaceOfCard();
 
     [GeneratedRegex(@"\b(?:BEL|DEU|FRA|ESP|ITA|PRT|GBR|AUT|CHE|LUX|DNK|SWE|NOR|GRC|HRV|POL|CZE|HUN|IRL|ISL|TUR|USA|SVN|SVK|ROU|BGR|FIN|EST|LVA|LTU|MLT|CYP|MAR)\b")]

@@ -45,7 +45,7 @@ public sealed class QuestionsModel(
 
     public string Carried => _list is null ? "" : $"&lijst={Uri.EscapeDataString(_list)}";
 
-    public string ListLink => $"{_list ?? ToDo}{(Active is null ? "" : $"#g{Active.Question.Latest.Id}")}";
+    public string ListLink => $"{_list ?? ToDo}{(Active is null ? "" : $"#g{RowOf(Active.Question.Latest.Id)}")}";
 
     public override string? ReturnTo => _back;
 
@@ -159,8 +159,10 @@ public sealed class QuestionsModel(
         if (Core.Questions.Group(open.Payments()).FirstOrDefault(question => Holds(question, id)) is { } proposedOne)
             return proposedOne;
 
-        return Core.Questions.Group(open.Unplaced().Where(payment => payment.Id == id)) is [var alone] ? alone : null;
+        return open.All().FirstOrDefault(question => Holds(question, id));
     }
+
+    private long RowOf(long id) => open.All().FirstOrDefault(question => Holds(question, id))?.Latest.Id ?? id;
 
     public bool MovedBetweenAccounts(Question question) =>
         _together.Moved.Any(moved => Holds(question, moved.Payment.Id));
