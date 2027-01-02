@@ -7,10 +7,15 @@
     ViewData["Title"] = "What is in this bill?";
     ViewData["OwnHead"] = true;
     var possible = Model.Impossible is null;
+    var up = Model.Back.StartsWith("/transacties/regels", StringComparison.Ordinal) ? "Back to the rules"
+        : Model.Back.StartsWith("/transacties/vragen", StringComparison.Ordinal) ? "Back to the questions"
+        : Model.Back.StartsWith(PaymentReturn.Timeline, StringComparison.Ordinal) ? "Back to the timeline"
+        : Model.Back.Length == 0 || Model.Back.StartsWith("/transacties/anders/", StringComparison.Ordinal) ? "Back to the payment"
+        : "Back to the list";
 }
 <div class="sheet narrow">
 <div class="head"><div><h1>What is in this bill?</h1><p class="muted">Say it once. The next bill of this company is divided in the same way.</p></div></div>
-<p class="links"><a href="@(Model.Back.Length > 0 ? Model.Back : $"/transacties/anders/{Model.Payment.Id}")">Back</a></p>
+<p class="links"><a href="@(Model.Back.Length > 0 ? Model.Back : $"/transacties/anders/{Model.Payment.Id}")">@up</a></p>
 @if (Model.Message is { } message)
 {
 <section class="card warning" role="alert"><p><strong>@message</strong></p></section>

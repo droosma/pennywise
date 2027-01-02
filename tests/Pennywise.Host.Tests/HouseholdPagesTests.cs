@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
@@ -36,7 +37,7 @@ public sealed class MeasuredHousehold(SharedBrowser shared) : IAsyncLifetime
 
         await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
-        foreach (var width in new[] { 1280, 390 })
+        foreach (var width in new[] { 1920, 1280, 1024, 820, 390 })
         {
             await browser.Look(width, dark: false);
             foreach (var page in Demo.Pages.Of(Host.Folder))
@@ -150,23 +151,6 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         Assert.True(top <= 420, $"The money for bills starts at {top}");
     }
 
-    [Theory]
-    [InlineData(1100)]
-    [InlineData(1280)]
-    public async Task The_menu_the_name_and_Sign_out_are_one_row_on_a_wide_screen(int width)
-    {
-        var address = household.Host.ClientOptions.BaseAddress.ToString().TrimEnd('/');
-        await using var browser = await shared.Browser.NewTab();
-        await browser.SignIn(address);
-        await browser.Look(width, dark: false);
-        await browser.Open(address + "/");
-
-        var found = await browser.Evaluate("({ height: document.querySelector('.top').offsetHeight })");
-
-        var height = found["height"]!.GetValue<int>();
-        Assert.True(height <= 64, $"The menu is {height} high at {width}");
-    }
-
     [Fact]
     public async Task On_a_phone_the_lines_that_fit_best_stand_beside_each_other_in_the_bar()
     {
@@ -253,7 +237,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
     }
 
     [Fact]
-    public async Task The_command_takes_a_picture_of_every_page_at_both_widths_dark_and_light()
+    public async Task The_command_takes_a_picture_of_every_page_at_three_widths_dark_and_light()
     {
         var pictures = new DirectoryInfo(TemporaryFolders.Create("look"));
         try
@@ -267,7 +251,8 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
             Assert.True(result == 0, output.ToString());
             var pages = Demo.Pages.Of(household.Host.Folder);
             var files = pictures.GetFiles().Select(file => file.Name).ToHashSet();
-            Assert.Equal(pages.Count * 4, files.Count);
+            Assert.Equal(pages.Count * 6, files.Count);
+            Assert.Contains("overview-1920-light.png", files);
             Assert.Contains("overview-1280-dark.png", files);
             Assert.Contains("budget-390-light.png", files);
             Assert.Contains("budget-van-joint-390-dark.png", files);
@@ -276,7 +261,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
                 var picture = File.ReadAllBytes(Path.Combine(pictures.FullName, dark));
                 var light = File.ReadAllBytes(Path.Combine(pictures.FullName, dark.Replace("-dark.png", "-light.png")));
                 Assert.False(picture.SequenceEqual(light), $"{dark} is the same as the light picture");
-                Assert.Equal(dark.EndsWith("-390-dark.png", StringComparison.Ordinal) ? 390 : 1280,
+                Assert.Equal(int.Parse(dark.Split('-')[^2], CultureInfo.InvariantCulture),
                     BinaryPrimitives.ReadInt32BigEndian(picture.AsSpan(16)));
             }
         }
@@ -330,7 +315,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
                 null, TextWriter.Null, error, TimeSpan.FromSeconds(5), shared.Browser);
 
             Assert.Equal(1, result);
-            Assert.Matches(@"^/ did not load at (1280|390) pixels within 5 seconds\.", error.ToString());
+            Assert.Matches(@"^/ did not load at (1920|1280|390) pixels within 5 seconds\.", error.ToString());
         }
         finally
         {

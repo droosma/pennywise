@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Takes a picture of every page with the made-up demo household, at 1280 and 390 pixels, dark and light.
+# Takes a picture of every page with the made-up demo household, at 1920, 1280 and 390 pixels, dark and light.
 #   scripts/look.sh [folder for the pictures, default look/]
 # It starts its own app on a free port with a new temporary data folder, and stops only that process.
 set -euo pipefail
@@ -47,7 +47,7 @@ done
 [ -n "$address" ] || { echo "Pennywise did not start:"; cat "$work/app.log"; exit 1; }
 
 mkdir -p "$out"
-rm -f "$out"/*-{1280,390}-{dark,light}.png
+rm -f "$out"/*-{1920,1280,390}-{dark,light}.png
 dotnet "$demo" shoot "$work/data" "$address" "$out" &
 shoot=$!
 wait "$shoot"

@@ -1,10 +1,23 @@
 @using Pennywise.Host
 @model Drawing
-@foreach (var path in Model.Paths)
+@if (Model.Fluid && Model.Paths.Count > 0)
 {
-<g class="tr p@(path.Leg)"><title>@path.Title</title><path d="@path.Data" stroke-width="@path.Width" /></g>
+<svg class="paths" viewBox="0 0 @Model.Width @Model.Height" preserveAspectRatio="none" width="100%" height="@Model.Height">@{ Lines(); }</svg>
+}
+else
+{
+    Lines();
 }
 @foreach (var dot in Model.Dots)
 {
-<circle class="@dot.Class" cx="@dot.X" cy="@dot.Y" r="@dot.Radius" />
+<circle class="@dot.Class" cx="@Model.Across(dot.X)" cy="@dot.Y" r="@dot.Radius" />
+}
+@functions {
+    void Lines()
+    {
+        foreach (var path in Model.Paths)
+        {
+<g class="tr p@(path.Leg)"><title>@path.Title</title><path d="@path.Data" stroke-width="@path.Width" /></g>
+        }
+    }
 }

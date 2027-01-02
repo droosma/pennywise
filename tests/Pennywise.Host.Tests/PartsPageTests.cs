@@ -147,7 +147,7 @@ public sealed class PartsPageTests : IDisposable
         Assert.Single(Regex.Matches(asked, "Which part is it\\?"));
         Assert.Contains("This bill is € 2,10 higher since 1 March 2026. Which part is it?", asked);
         Assert.Contains("It is a new part", asked);
-        Assert.Contains("Transactions (3)</a>", asked);
+        Assert.Contains("To do</span> <span class=\"count\">3</span></a>", asked);
         Assert.DoesNotContain("There are no open questions.", asked);
         var first = Store.Payments().Single(payment => payment.Transaction.Date == new DateOnly(2026, 3, 1));
         var seen = string.Join(';', first.Parts);
@@ -157,7 +157,7 @@ public sealed class PartsPageTests : IDisposable
 
         Assert.Contains("Also divided now: 2 payments.", answered);
         Assert.DoesNotContain("Which part is it?", answered);
-        Assert.Contains("Transactions</a>", answered);
+        Assert.Contains("To do</span></a>", answered);
         Assert.All(Store.Payments(), payment => Assert.DoesNotContain(payment.Parts, part => part.Unknown));
         Assert.Equal(
             [-41.20m, -41.20m, -43.30m, -43.30m, -43.30m],

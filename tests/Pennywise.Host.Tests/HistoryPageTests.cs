@@ -188,7 +188,7 @@ public sealed partial class HistoryPageTests : IDisposable
         Assert.DoesNotContain("Together in", page);
         Assert.DoesNotContain("at the start", page);
         Assert.Contains($"href=\"/budget/geschiedenis?regel={water}\"", await Page(browser, $"/budget/regel/{water}"));
-        Assert.Contains("href=\"/budget/geschiedenis?van=joint\"", await Page(browser, "/budget"));
+        Assert.Contains("href=\"/budget/geschiedenis\"", await Page(browser, "/budget"));
     }
 
     [Fact]

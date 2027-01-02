@@ -9,8 +9,7 @@
     var filter = Model.Filter;
 }
 <div class="sheet tlsheet">
-<div class="head"><div><h1>Transactions</h1></div>
-<p class="tools"><a class="button" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/regels">Rules</a><a class="button plain" href="/transacties/rekeningen">Accounts</a></p></div>
+<div class="head"><div><h1>Transactions</h1></div></div>
 @foreach (var warning in Model.Warnings)
 {
 <p class="notice" role="alert">@warning</p>
@@ -110,9 +109,9 @@ if (once)
 <span class="cell @(lane.Wide ? "wide" : "narrow")"><bdi>@lane.Account.Name</bdi></span>
 }</div>
 <div class="tlbody">
-<svg class="tllanes d" width="@drawing.Width" height="100%" aria-hidden="true">@foreach (var lane in drawing.Lanes)
+<svg class="tllanes d" width="100%" height="100%" aria-hidden="true">@foreach (var lane in drawing.Lanes)
 {
-<line class="lane" x1="@lane.X" x2="@lane.X" y1="0" y2="100%" />
+<line class="lane" x1="@drawing.Across(lane.X)" x2="@drawing.Across(lane.X)" y1="0" y2="100%" />
 }</svg>
 <svg class="tllanes p" width="@drawing.PhoneWidth" height="100%" aria-hidden="true">@foreach (var lane in drawing.Lanes)
 {
@@ -142,7 +141,7 @@ if (once)
 {
 <time datetime="@row.Row.Date.ToString("yyyy-MM-dd")">@row.Row.Date.Day @Dutch.Month(row.Row.Date.Month)[..3]</time>
 }</span>
-<svg class="draw d" width="@row.Desk.Width" height="@row.Desk.Height" aria-hidden="true">@{ await Html.RenderPartialAsync("_TimelineDrawing", row.Desk); }</svg>
+<svg class="draw d" width="100%" height="@row.Desk.Height" aria-hidden="true">@{ await Html.RenderPartialAsync("_TimelineDrawing", row.Desk); }</svg>
 <svg class="draw p" width="@row.Phone.Width" height="@row.Phone.Height" aria-hidden="true">@{ await Html.RenderPartialAsync("_TimelineDrawing", row.Phone); }</svg>
 @for (var index = 0; index < drawing.Lanes.Count; index++)
 {

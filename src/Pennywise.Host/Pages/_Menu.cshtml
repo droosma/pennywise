@@ -1,0 +1,28 @@
+@using Pennywise.Host
+@model (string? Page, int ToDo, string Name)
+@{
+    var (page, toDo, name) = Model;
+}
+<nav class="menu" id="menu" popover aria-label="Menu">
+<a class="brand" href="/" title="Pennywise"><img src="/icon.svg" alt="" width="28" height="28"><span class="t">Pennywise</span></a>
+@foreach (var place in Menu.Places)
+{
+<a class="place" href="@place.Top.Address" title="@place.Top.Name" aria-current="@place.Current(page)"><svg aria-hidden="true"><use href="/signs.svg#@place.Top.Sign"/></svg><span class="t">@place.Top.Name</span>@if (place == Menu.ToDo && toDo > 0) {<text> <span class="count">@toDo</span></text>}</a>
+@if (place.Below.Length > 0)
+{
+<div class="below@(place.Holds(page) ? " here" : "")">
+@foreach (var below in place.Below)
+{
+<a href="@below.Address" title="@below.Name" aria-current="@(below.Holds(page) ? "page" : null)"><svg aria-hidden="true"><use href="/signs.svg#@below.Sign"/></svg><span class="t">@below.Name</span></a>
+}
+</div>
+}
+}
+<a class="import" href="@Menu.Import.Address" title="@Menu.Import.Name" aria-current="@(Menu.Import.Holds(page) ? "page" : null)"><svg aria-hidden="true"><use href="/signs.svg#@Menu.Import.Sign"/></svg><span class="t">@Menu.Import.Name</span></a>
+<form class="account" method="post" action="/afmelden">
+@Html.AntiForgeryToken()
+<a class="me" href="@Menu.Access.Address" title="@name: @Menu.Access.Name" aria-current="@(Menu.Access.Holds(page) ? "page" : null)"><svg aria-hidden="true"><use href="/signs.svg#@Menu.Access.Sign"/></svg><span class="t"><bdi>@name</bdi></span></a>
+<button title="Sign out"><svg aria-hidden="true"><use href="/signs.svg#signout"/></svg><span class="t">Sign out</span></button>
+</form>
+<button type="button" class="fold" title="Smaller menu" aria-pressed="false" aria-keyshortcuts="["><svg aria-hidden="true"><use href="/signs.svg#fold"/></svg><span class="t">Smaller menu</span></button>
+</nav>

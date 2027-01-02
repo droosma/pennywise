@@ -9,7 +9,13 @@ public sealed record DrawnPath(string Data, string Width, int Leg, string Title)
 
 public sealed record DrawnDot(int X, int Y, string Radius, string Class);
 
-public sealed record Drawing(int Width, int Height, IReadOnlyList<DrawnPath> Paths, IReadOnlyList<DrawnDot> Dots);
+public sealed record Drawing(int Width, int Height, IReadOnlyList<DrawnPath> Paths, IReadOnlyList<DrawnDot> Dots)
+{
+    public bool Fluid { get; init; }
+
+    public string Across(int x) =>
+        Fluid ? string.Create(CultureInfo.InvariantCulture, $"{100m * x / Width:0.###}%") : x.ToString(CultureInfo.InvariantCulture);
+}
 
 public sealed record TimelineText(string Class, string Title, decimal Amount, string Said)
 {
@@ -45,8 +51,9 @@ public sealed class TimelineDrawing
     public const int DateColumn = 70;
     public const int Narrow = 56;
     public const int PhoneLane = 18;
-    private const int PhoneBreakpoint = 800;
-    private const int PageMargins = 40;
+    private const int PhoneBreakpoint = 819;
+    private const int PageMargins = 236 + 72;
+    private const int NarrowestLane = 150;
     public const int RowHeight = 46;
     private const int DateLine = 22;
     private const int Top = 13;
@@ -75,9 +82,12 @@ public sealed class TimelineDrawing
 
     public int Width { get; }
 
-    public int PhoneUpTo => Math.Max(PhoneBreakpoint, Width + PageMargins - 1);
+    public int PhoneUpTo => Math.Max(PhoneBreakpoint,
+        DateColumn + Lanes.Sum(lane => lane.Wide ? NarrowestLane : Narrow) + PageMargins - 1);
 
     public int PhoneWidth => Lanes.Count * PhoneLane;
+
+    public string Across(int x) => new Drawing(Width, 0, [], []) { Fluid = true }.Across(x);
 
     public IReadOnlyList<DrawnRow> Draw(IReadOnlyList<TimelineRow> rows, HouseholdMonths months)
     {
@@ -118,7 +128,7 @@ public sealed class TimelineDrawing
         }
 
         return new DrawnRow(row, cells,
-            new Drawing(Width, RowHeight, [], desk),
+            new Drawing(Width, RowHeight, [], desk) { Fluid = true },
             new Drawing(PhoneWidth, offset + row.Items.Count * RowHeight, [], phone));
     }
 
@@ -188,7 +198,7 @@ public sealed class TimelineDrawing
 
         var texts = cells.Sum(cell => cell.Count);
         return new DrawnRow(row, cells,
-            new Drawing(Width, reached + 28, deskPaths, deskDots),
+            new Drawing(Width, reached + 28, deskPaths, deskDots) { Fluid = true },
             new Drawing(PhoneWidth, offset + Math.Max(1, texts) * RowHeight, phonePaths, phoneDots));
     }
 
