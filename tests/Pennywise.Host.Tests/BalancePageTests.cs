@@ -8,6 +8,8 @@ namespace Pennywise.Host.Tests;
 
 public sealed class BalancePageTests : IDisposable
 {
+    private const string Asks = "<a href=\"/transacties/rekeningen\\?change=[0-9]+#for-[0-9]+\">What is it for\\?</a>";
+
     private const string Listed = "22222222-2222-2222-2222-222222222222";
     private const string User = $"aad:{FakeMicrosoft.Tenant}:{Listed}";
     private const string Joint = "NL00TEST0123456789";
@@ -251,7 +253,7 @@ public sealed class BalancePageTests : IDisposable
 
         var page = await Get(browser, Page);
 
-        Assert.Matches("<span class=\"nm\">Savings<small></small></span><span class=\"was\">payments not known</span>" +
+        Assert.Matches($"<span class=\"nm\">Savings<small>{Asks}</small></span><span class=\"was\">payments not known</span>" +
             "<span class=\"n now\">€ 500<small>,00</small></span><span class=\"diff\"><a href=\"/transacties/inlezen\">Import</a></span>", page);
         Assert.Contains("<p class=\"big\">+ € 200<small>,00</small></p>", page);
         Assert.Contains("2 accounts are not in it: their payments are not known", page);
@@ -309,7 +311,7 @@ public sealed class BalancePageTests : IDisposable
 
         var page = await Get(browser, Page);
 
-        Assert.Contains("<span class=\"nm\">Savings<small></small></span><small class=\"said\">transfers only since 1 July</small>", page);
+        Assert.Matches($"<span class=\"nm\">Savings<small>{Asks}</small></span><small class=\"said\">transfers only since 1 July</small>", page);
     }
 
     [Fact]
@@ -383,7 +385,7 @@ public sealed class BalancePageTests : IDisposable
 
         var page = await Get(browser, Page);
 
-        Assert.Matches("Other bank<small></small></span><span class=\"was\">payments not known</span><span class=\"n now\">€ 100<small>,00</small></span><span class=\"diff\"></span>", page);
+        Assert.Matches($"Other bank<small>{Asks}</small></span><span class=\"was\">payments not known</span><span class=\"n now\">€ 100<small>,00</small></span><span class=\"diff\"></span>", page);
     }
 
     private Task<HttpResponseMessage> Save(HttpClient browser, string date, string joint, string savings, string food) =>
