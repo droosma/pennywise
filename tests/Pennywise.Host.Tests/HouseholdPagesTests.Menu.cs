@@ -85,6 +85,7 @@ public sealed partial class HouseholdPagesTests
     [InlineData("/transacties?toon=te-doen")]
     [InlineData("/transacties/voorstellen")]
     [InlineData("/transacties/samen")]
+    [InlineData("/transacties/geleend")]
     [InlineData("/transacties/rekeningen")]
     [InlineData("/transacties/gebeurtenis/1")]
     [InlineData("/rekeningen")]
