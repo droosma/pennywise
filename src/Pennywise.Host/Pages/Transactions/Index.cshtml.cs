@@ -240,8 +240,7 @@ public sealed class IndexModel(
         Empty = payments.Count == 0;
         var advanced = settlements.Open();
         var expected = Lending.Open
-            .SelectMany(lent => lent.Costs.Select(cost => cost.Id)
-                .Concat(lent.Borrowed is { } borrowed ? [borrowed.Row.Id] : Array.Empty<long>()))
+            .SelectMany(lent => lent.Costs.Count > 0 ? lent.Costs.Select(cost => cost.Id) : [lent.Borrowed!.Row.Id])
             .Concat(advanced.Select(one => one.PaymentId)).ToHashSet();
         if (Filter.Kind == PaymentKind.ToComeBack)
         {

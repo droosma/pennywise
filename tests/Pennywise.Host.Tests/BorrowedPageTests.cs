@@ -199,6 +199,7 @@ public sealed class BorrowedPageTests : IDisposable
         Assert.Contains("€ 610,00 is open.", lent);
         Assert.Contains("Desk shop", lent);
         Assert.Contains("Leg shop", lent);
+        Assert.Contains("2 payments", await Read(await browser.GetAsync("/transacties?toon=tegoed")));
         Assert.Contains("This changed in the meantime", await Post(browser, "Lent", ("transfer", $"{transfer}")));
     }
 
