@@ -72,6 +72,10 @@
 <p>Changed parts apply only now. A rule divides later payments by the budgeted amounts.</p>
 }
 </fieldset>
+if (host.BorrowFor(card) is { } borrowed)
+{
+await Html.RenderPartialAsync("_Borrow", borrowed);
+}
 }
 else
 {
@@ -147,6 +151,10 @@ else if (!repayment)
 <label class="chip"><input type="checkbox" name="Other" value="@Answer.PaidBack" checked="@answer.Other.Contains(Answer.PaidBack)">Paid back</label>
 </div>
 }
+}
+@if (host.BorrowFor(card) is { } borrow)
+{
+await Html.RenderPartialAsync("_Borrow", borrow);
 }
 @if (best)
 {

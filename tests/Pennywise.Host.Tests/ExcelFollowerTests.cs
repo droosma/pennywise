@@ -217,7 +217,7 @@ public sealed class ExcelFollowerTests : IDisposable
 
     private ExcelFollower Follower() =>
         new(_folder, _store, new Users(_database), new BalanceStore(_database), new TransactionStore(_database), _time,
-            NullLogger<ExcelFollower>.Instance);
+            NullLogger<ExcelFollower>.Instance, new LoanStore(_database));
 
     private long Add(string name) => Add(_store, name);
 

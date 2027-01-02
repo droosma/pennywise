@@ -63,7 +63,8 @@ public static class AccountPurposes
 
     public static IReadOnlyList<Payment> Counted(
         IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, IReadOnlyList<AccountPurpose> purposes,
-        IReadOnlyList<BudgetLine> lines, long? billsAccount, IReadOnlyList<Linked> linked)
+        IReadOnlyList<BudgetLine> lines, long? billsAccount, IReadOnlyList<Linked> linked,
+        IReadOnlyList<ReturnedMoney>? returned = null)
     {
         var byId = payments.ToDictionary(payment => payment.Id);
         var changed = new Dictionary<long, Payment>();
@@ -76,7 +77,14 @@ public static class AccountPurposes
 
             var saving = chosen.Where(line => line.Kind == LineKind.Saving).Select(line => (long?)line.Id).ToHashSet();
             var unused = new Dictionary<long, decimal>();
-            foreach (var transfer in Counting(payments, accounts, account.Id))
+            var counting = Counting(payments, accounts, account.Id);
+            var (repaid, wentBack) = Repaid(returned ?? [], account.Id, counting.Select(payment => payment.Id).ToHashSet());
+            var ownFrom = OwnFrom(payments, account.Id);
+            var back = wentBack.Keys
+                .Where(id => counting.All(payment => payment.Id != id) && !(byId[id].Transaction.Date >= ownFrom))
+                .Select(id => byId[id]);
+            foreach (var (transfer, counts) in counting.Select(payment => (payment, true))
+                .Concat(back.Select(payment => (payment, false))))
             {
                 var used = 0m;
                 foreach (var id in linked.Where(link => link.TransferId == transfer.Id).Select(link => link.PaymentId).Distinct())
@@ -94,7 +102,8 @@ public static class AccountPurposes
                 {
                     Parts = current.Parts
                         .SelectMany(part => part.OtherAccountId == account.Id && part.LineId is null
-                            ? OnLines(part, chosen, transfer.Transaction.Date, used)
+                            ? Divided(part, chosen, transfer.Transaction.Date, used, counts,
+                                repaid.GetValueOrDefault(transfer.Id), wentBack.GetValueOrDefault(transfer.Id))
                             : [part])
                         .ToList(),
                 };
@@ -102,6 +111,42 @@ public static class AccountPurposes
         }
 
         return payments.Select(payment => changed.GetValueOrDefault(payment.Id, payment)).ToList();
+    }
+
+    private static (Dictionary<long, decimal> Repaid, Dictionary<long, decimal> WentBack) Repaid(
+        IReadOnlyList<ReturnedMoney> returned, long accountId, HashSet<long> counting)
+    {
+        var repaid = new Dictionary<long, decimal>();
+        var wentBack = new Dictionary<long, decimal>();
+        foreach (var (transfer, amount, lent) in returned)
+        {
+            var row = transfer.MirrorId is { } mirror && counting.Contains(mirror) ? mirror : transfer.Row.Id;
+            var into = lent ? transfer.From == accountId ? repaid : null
+                : transfer.To == accountId ? repaid : transfer.From == accountId ? wentBack : null;
+            if (into is not null)
+                into[row] = into.GetValueOrDefault(row) + amount;
+        }
+
+        return (repaid, wentBack);
+    }
+
+    private static IEnumerable<PlacedPart> Divided(
+        PlacedPart transfer, List<BudgetLine> chosen, DateOnly date, decimal used, bool counts, decimal repaid,
+        decimal wentBack)
+    {
+        var sign = Math.Sign(transfer.Amount);
+        var excluded = Math.Min(Math.Abs(transfer.Amount), repaid);
+        var back = Math.Min(Math.Abs(transfer.Amount) - excluded, wentBack);
+        var rest = transfer.Amount - sign * (excluded + back);
+        var parts = new List<PlacedPart>();
+        if (back > 0m)
+            parts.AddRange(OnLines(transfer with { Amount = sign * back, WentBack = true }, chosen, date, 0m));
+        if (rest != 0m)
+            parts.AddRange(counts ? OnLines(transfer with { Amount = rest }, chosen, date, used) : [transfer with { Amount = rest }]);
+        if (excluded > 0m)
+            parts.Add(transfer with { Amount = sign * excluded });
+
+        return parts;
     }
 
     private static IEnumerable<PlacedPart> OnLines(

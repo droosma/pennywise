@@ -41,6 +41,12 @@ public sealed class Answer
 
     public bool More { get; set; }
 
+    public bool AskedLoan { get; set; }
+
+    public bool Borrowed { get; set; }
+
+    public long? ComesBack { get; set; }
+
     public void Press()
     {
         if (string.IsNullOrEmpty(Pick))
@@ -97,11 +103,13 @@ public sealed record BackChoice(string Value, string Text, BankTransaction Payme
 
 public sealed record Offer(IReadOnlyList<string> Persons, IReadOnlyList<BackChoice> Back);
 
+public sealed record BorrowOffer(string Lender, IReadOnlyList<Account> From, bool Ticked, long? Chosen);
+
 public sealed record DepositOffer(IReadOnlyList<string> Fits, string Why, IReadOnlyList<string> Persons);
 
 public abstract class AnswerPageModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, BankNames names,
-    DepositReader payers)
+    DepositReader payers, LoanStore loans)
     : PageModel
 {
     protected HouseholdMonths Household => budget.Calendar();
@@ -127,6 +135,68 @@ public abstract class AnswerPageModel(
     public virtual DepositOffer? DepositFor(Question question) => null;
 
     public virtual string Why(Fit fit) => fit.Why;
+
+    protected virtual bool ProposesLoan => true;
+
+    public BorrowOffer? BorrowFor(Card card)
+    {
+        var question = card.Question;
+        if (Lender(question) is not { } lender)
+            return null;
+
+        var from = Words.Accounts
+            .Where(account => account.Id != lender.Id && account.Kind != AccountKind.CreditCard)
+            .ToList();
+        if (from.Count == 0)
+            return null;
+
+        var answer = card.Answer;
+        var latest = question.Latest.Transaction;
+        var book = loans.Book();
+        var loan = book.Loans.FirstOrDefault(loan => loan.Id == book.LoanOf(question.Latest.Id));
+        var lines = answer.Lines.Count > 0 ? answer.Lines : FitsFor(question).FirstOrDefault()?.LineIds.ToList() ?? [];
+        var own = store.Purposes()
+            .Where(purpose => purpose.AccountId != lender.Id && purpose.LineIds.Any(lines.Contains))
+            .Select(purpose => (long?)purpose.AccountId)
+            .FirstOrDefault(id => from.Any(account => account.Id == id));
+        var ticked = answer.AskedLoan ? answer.Borrowed
+            : loan is not null && !ProposesLoan
+                || (ProposesLoan && (Loans.HasAdvanceWord(latest) || (lender.Kind == AccountKind.Bills && own is not null)));
+        var chosen = answer.AskedLoan ? answer.ComesBack
+            : loan is not null ? loan.ComesBackFrom
+            : own ?? from.FirstOrDefault(account => account.Kind == AccountKind.Joint)?.Id;
+        return new BorrowOffer(lender.Name, from, ticked, chosen);
+    }
+
+    protected string? ApplyLoan(Question question, Answer answer, RuleTarget target)
+    {
+        if (!answer.AskedLoan || Lender(question) is not { } lender)
+            return null;
+
+        var id = question.Latest.Id;
+        var known = loans.Book().LoanOf(id);
+        if (!answer.Borrowed || target is RuleTarget.Transfer)
+        {
+            if (known is not { } loan)
+                return null;
+
+            loans.Unborrow(loan);
+            return "It is no longer borrowed money.";
+        }
+
+        var from = Words.Accounts.FirstOrDefault(account =>
+            account.Id == answer.ComesBack && account.Id != lender.Id && account.Kind != AccountKind.CreditCard);
+        loans.Borrow(id, lender.Id, from?.Id, UserId);
+        return from is null
+            ? $"Borrowed from {lender.Name}."
+            : $"Borrowed from {lender.Name}, comes back from {from.Name}.";
+    }
+
+    private Account? Lender(Question question) =>
+        question.Payments.Count == 1 && question.Latest.Transaction.Amount < 0
+            ? Words.Accounts.FirstOrDefault(account =>
+                account.Id == question.Latest.AccountId && Loans.CanBorrowFrom(account))
+            : null;
 
     public IReadOnlyList<LineChoice> LineChoices(Question question) =>
         Fits.Choices(Words.Lines, question.Latest.Transaction.Date);

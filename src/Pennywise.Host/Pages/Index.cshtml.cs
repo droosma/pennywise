@@ -5,6 +5,13 @@ using Pennywise.Data;
 
 namespace Pennywise.Host.Pages;
 
+public sealed record StillToCome(IReadOnlyList<ToCome> Advances, LoanView Loans)
+{
+    public bool Any => Advances.Count > 0 || Loans.Open.Count > 0 || Loans.Questions > 0;
+
+    public bool InList { get; init; }
+}
+
 public sealed record ToCome(
     long PaymentId, BankTransaction Payment, string What, string For, DateOnly Since, decimal Open,
     IReadOnlyList<(BankTransaction Payment, string Who)> Behind);
@@ -14,7 +21,7 @@ public sealed class IndexModel(
     BalanceStore balances, AccountBalances counted, BudgetStore budget, TransactionStore transactions, OpenQuestions questions,
     SavedNotices notices,
     ReserveReader reserves, SettlementStore settlements, BankNames names, DepositReader deposits, TogetherProposals proposals,
-    TimeProvider time) : PageModel
+    TimeProvider time, LoanReader lending) : PageModel
 {
     private ReserveBook? _book;
     private IReadOnlyList<BudgetLine> _lines = [];
@@ -25,7 +32,9 @@ public sealed class IndexModel(
     public long AccountId { get; private set; }
     public Notice? Notice { get; private set; }
     public Move? Move { get; private set; }
-    public IReadOnlyList<ToCome> StillToCome { get; private set; } = [];
+    public IReadOnlyList<ToCome> Advanced { get; private set; } = [];
+    public LoanView Loans { get; private set; } = null!;
+    public StillToCome StillToCome => new(Advanced, Loans);
     public IReadOnlyList<DepositCell> LateDeposits { get; private set; } = [];
     public IReadOnlyList<StandingOrder> Orders { get; private set; } = [];
     public IReadOnlySet<string> Paying { get; private set; } = new HashSet<string>();
@@ -63,7 +72,7 @@ public sealed class IndexModel(
 
         var payments = transactions.Payments().ToDictionary(payment => payment.Id, payment => payment.Transaction);
         var naming = names.Read();
-        StillToCome = open
+        Advanced = open
             .Select(advance => new ToCome(
                 advance.PaymentId, payments[advance.PaymentId], naming.Of(payments[advance.PaymentId]).Title, advance.For, advance.Date,
                 advance.Amount - advance.Back, settlements.Behind(advance.Id).Select(id => (payments[id], naming.Of(payments[id]).Title)).ToList()))
@@ -98,12 +107,13 @@ public sealed class IndexModel(
     {
         ReadDeposits();
         ReadStillToCome();
+        Loans = lending.Read();
         var lines = _lines = budget.Lines();
         if (lines.Count == 0 || BillsAccount() is not { } account)
             return;
 
         var input = new PotInput(account, counted.On(account, transactions.Payments(), BudgetForms.Today(time)), balances.Buffer, lines, Book.Payments,
-            balances.DueMonths(), Book.Starts, questions.ToDo(), proposals.Read().Count, questions.Ready(), Book.Months);
+            balances.DueMonths(), Book.Starts, questions.ToDo(), proposals.Read().Count, questions.Ready(), Book.Months, Loans.InPot(account.Id));
         AccountId = account.Id;
         var today = BudgetForms.Today(time);
         Pot = Pots.Contents(input, today);

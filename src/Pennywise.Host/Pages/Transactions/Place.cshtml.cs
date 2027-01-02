@@ -8,8 +8,8 @@ namespace Pennywise.Host.Pages.Transactions;
 [ExpiredForm]
 public sealed class PlaceModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    BankNames names, DepositReader deposits, PlacedAnswers placed)
-    : AnswerPageModel(store, budget, rules, users, importer, names, deposits)
+    BankNames names, DepositReader deposits, PlacedAnswers placed, LoanStore loans)
+    : AnswerPageModel(store, budget, rules, users, importer, names, deposits, loans)
 {
     private const string Changed =
         "This payment was placed differently in the meantime, so nothing is saved. Below is how it is placed now.";
@@ -17,6 +17,8 @@ public sealed class PlaceModel(
     private readonly RuleStore _rules = rules;
 
     private readonly BudgetStore _budget = budget;
+
+    private readonly LoanStore _loans = loans;
 
     private Payment _payment = null!;
 
@@ -51,6 +53,8 @@ public sealed class PlaceModel(
     }
 
     public override string? Seen => string.Join(';', _payment.Parts);
+
+    protected override bool ProposesLoan => _payment.Parts.Count == 0;
 
     public override string? ReturnTo => Back;
 
@@ -100,13 +104,17 @@ public sealed class PlaceModel(
 
         var (rule, replaces) = NewRule(Question, target, answer.Always);
         var previous = _payment.Parts.Select(part => part.RuleId).FirstOrDefault(ruleId => ruleId is not null);
+        var before = _loans.Book().LoanOf(id) is { } known ? _loans.Snapshot(known) : null;
         if (Store.CorrectAndKeep(_payment, placements[0].Placement, rule, UserId) is not { } correction)
         {
             Load(id, terug);
             return Stale(id);
         }
 
-        return Saved(id, target, rule, replaces, previous, correction);
+        var borrowed = ApplyLoan(Question, answer, target);
+        var after = _loans.Book().LoanOf(id);
+        return Saved(id, target, rule, replaces, previous, correction, borrowed,
+            before ?? (after is { } made ? new LoanSnapshot(made, null, []) : null));
     }
 
     public IActionResult OnPostUndo(long id, string? key, string? terug)
@@ -118,7 +126,10 @@ public sealed class PlaceModel(
         if (placed.Find(key) is { } saved)
         {
             var before = Store.Payments();
-            text = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction) switch
+            var put = Store.PutBack(saved.AsSaved, saved.Before, saved.Correction);
+            if (put == PutBackResult.Done && saved.Lent is { } lent)
+                _loans.Restore(lent, UserId);
+            text = put switch
             {
                 PutBackResult.Done => PutBackText(saved, before),
                 PutBackResult.RuleRemoved =>
@@ -178,7 +189,8 @@ public sealed class PlaceModel(
     }
 
     private RedirectResult Saved(
-        long id, RuleTarget target, Rule? rule, bool replaces, long? previous, Correction correction)
+        long id, RuleTarget target, Rule? rule, bool replaces, long? previous, Correction correction, string? borrowed,
+        LoanSnapshot? lent)
     {
         var asSaved = Store.Payments().Single(payment => payment.Id == id);
         var parts = asSaved.Parts;
@@ -191,6 +203,8 @@ public sealed class PlaceModel(
         };
 
         var then = new List<string>();
+        if (borrowed is not null)
+            then.Add(borrowed);
         if (SaidOfCard(correction.Paired) is { } said)
             then.Add(said);
         if (rule is not null)
@@ -222,7 +236,7 @@ public sealed class PlaceModel(
 
         var change = $"/transacties/anders/{id}?split=true&terug={Uri.EscapeDataString(Back)}";
         var undo = correction.Reversible
-            ? $"/transacties/anders/{id}?handler=Undo&key={placed.Add(new PlacedAnswer(_payment, asSaved, correction))}&terug={Uri.EscapeDataString(Back)}"
+            ? $"/transacties/anders/{id}?handler=Undo&key={placed.Add(new PlacedAnswer(_payment, asSaved, correction, lent))}&terug={Uri.EscapeDataString(Back)}"
             : null;
         var key = notices.Add(new Notice(text, link)
         {

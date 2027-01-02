@@ -3,7 +3,9 @@ namespace Pennywise.Core;
 public sealed record PotInput(Account Account, CountedBalance? Balance, decimal Buffer, IReadOnlyList<BudgetLine> Lines,
     IReadOnlyList<Payment> Payments, IReadOnlyDictionary<long, int> DueMonths,
     IReadOnlyDictionary<long, ReserveStart> ReserveStarts, int OpenQuestions,
-    int Groups = 0, int Proposals = 0, HouseholdMonths? Months = null);
+    int Groups = 0, int Proposals = 0, HouseholdMonths? Months = null, IReadOnlyList<PotLoan>? Lent = null);
+
+public sealed record PotLoan(long LoanId, string Name, string? From, decimal Amount);
 
 public sealed record ReserveUse(DateOnly Date, decimal Amount);
 
@@ -36,8 +38,12 @@ public abstract record Doubt
 public sealed record PotContents(string Name, decimal? Balance, DateOnly? BalanceDate, decimal Bills, decimal ReservesHeld,
     decimal Buffer, decimal? NoPurpose, IReadOnlyList<FloatLine> BillLines, IReadOnlyList<ReserveLine> ReserveLines,
     IReadOnlyList<Doubt> Doubts, DateOnly Today,
-    HouseholdMonths? Months = null, decimal Extra = 0m)
+    HouseholdMonths? Months = null, decimal Extra = 0m, IReadOnlyList<PotLoan>? Loans = null)
 {
+    public IReadOnlyList<PotLoan> LentLines => Loans ?? [];
+
+    public decimal Lent => LentLines.Sum(loan => loan.Amount);
+
     internal const int FreshDays = 14;
 
     private const int ComingUpCount = 3;
@@ -97,8 +103,8 @@ public static class Pots
         var held = reserves.Sum(reserve => Math.Max(0m, reserve.Held)) - extra;
         var balance = input.Balance?.Amount;
         return new PotContents(input.Account.Name, balance, input.Balance?.From.Date, billsTotal, held, input.Buffer,
-            balance - billsTotal - held - extra - input.Buffer, bills, reserves,
-            Doubts(input, bills, startUnknown, today), today, input.Months, extra);
+            balance - billsTotal - held - extra - input.Buffer + (input.Lent ?? []).Sum(loan => loan.Amount), bills, reserves,
+            Doubts(input, bills, startUnknown, today), today, input.Months, extra, input.Lent);
     }
 
     private static FloatLine? Bill(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today, HouseholdMonths? months)

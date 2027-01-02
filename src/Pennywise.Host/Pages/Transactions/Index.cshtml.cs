@@ -27,7 +27,8 @@ public sealed record ToDoView(
 public abstract class ListFilterModel(TransactionStore store, BudgetStore budget, Users users, BankNames names) : PageModel
 {
     private static readonly (PaymentKind Kind, string Value)[] Kinds =
-        [(PaymentKind.ToDo, "te-doen"), (PaymentKind.OwnAccounts, "eigen"), (PaymentKind.NotInTheBudget, "buiten")];
+        [(PaymentKind.ToDo, "te-doen"), (PaymentKind.OwnAccounts, "eigen"), (PaymentKind.NotInTheBudget, "buiten"),
+            (PaymentKind.ToComeBack, "tegoed")];
 
     protected TransactionStore Transactions => store;
 
@@ -191,7 +192,7 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
 public sealed class IndexModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices,
     BankNames names, OpenQuestions open, TimeProvider time, LinePayments counted, Ticking ticking,
-    OwnAccountGuesses guesses)
+    OwnAccountGuesses guesses, LoanReader lending, SettlementStore settlements)
     : ListFilterModel(store, budget, users, names)
 {
     public const int PageSize = 100;
@@ -220,6 +221,12 @@ public sealed class IndexModel(
 
     public ToDoView? ToDo { get; private set; }
 
+    public Pages.StillToCome? StillToCome { get; private set; }
+
+    private LoanView? _loans;
+
+    private LoanView Lending => _loans ??= lending.Read();
+
     public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening, string? toon, string? wie,
         string? pagina, string? melding, long? rij, string? winkel, string? sort, string? fout, string? evenement)
     {
@@ -231,7 +238,24 @@ public sealed class IndexModel(
 
         var payments = line is null && Filter.LineIds is null ? Transactions.Payments() : counted.Read();
         Empty = payments.Count == 0;
-        List = PaymentList.Of(payments, Filter, Words.Naming, lines, Transactions.Accounts());
+        var advanced = settlements.Open();
+        var expected = Lending.Open
+            .SelectMany(lent => lent.Costs.Select(cost => cost.Id)
+                .Concat(lent.Borrowed is { } borrowed ? [borrowed.Row.Id] : Array.Empty<long>()))
+            .Concat(advanced.Select(one => one.PaymentId)).ToHashSet();
+        if (Filter.Kind == PaymentKind.ToComeBack)
+        {
+            var byId = Lending.Payments.ToDictionary(payment => payment.Id);
+            StillToCome = new Pages.StillToCome(advanced.Select(one => new Pages.ToCome(
+                one.PaymentId, byId[one.PaymentId].Transaction, Words.Naming.Of(byId[one.PaymentId].Transaction).Title,
+                one.For, one.Date, one.Amount - one.Back, [])).ToList(), Lending) { InList = true };
+        }
+
+        List = PaymentList.Of(
+            Filter.Kind == PaymentKind.ToComeBack
+                ? payments.Where(payment => expected.Contains(payment.Id)).ToList()
+                : payments,
+            Filter, Words.Naming, lines, Transactions.Accounts());
         if (Words.Lines.FirstOrDefault(known => known.Id == line) is { } chosen)
             Costs = LineCosts.Of(List, chosen, from, until, BudgetForms.Today(time));
         Pages = Math.Max(1, (List.Rows.Count + PageSize - 1) / PageSize);
@@ -247,7 +271,7 @@ public sealed class IndexModel(
             Pages = 1;
         }
 
-        Chips = ChipsFor(open.ToDo());
+        Chips = ChipsFor(open.ToDo(), expected.Count);
 
         var ticks = ticking.Bar(shown.Select(row => row.Payment).ToList(), ListUrl(Number), melding);
         Notice = ticks.Draft?.Notice ?? Notice;
@@ -330,6 +354,8 @@ public sealed class IndexModel(
             waiting.Add(new WaitingChip("Belong together", "/transacties/samen", hints.TogetherGroups));
         waiting.AddRange(held.Select(one => new WaitingChip(
             one.Account.Name, $"/transacties/rekeningen#held-{one.Account.Id}", one.Payments.Count)));
+        if (Lending.Questions is var borrowed and > 0)
+            waiting.Add(new WaitingChip("Borrowed money", BorrowedModel.Path, borrowed));
         if (hints.ReadyQuestions > 0)
             waiting.Add(new WaitingChip("Proposals", "/transacties/voorstellen", hints.ReadyQuestions));
 
@@ -389,7 +415,7 @@ public sealed class IndexModel(
 
     public string ListUrl(int page) => page > 1 ? Address(Filter, $"pagina={page}") : Address(Filter);
 
-    private IReadOnlyList<Chip> ChipsFor(int questions)
+    private IReadOnlyList<Chip> ChipsFor(int questions, int expected)
     {
         var rest = Filter with { Kind = null, Owner = null };
         var toDo = Filter.Kind == PaymentKind.ToDo;
@@ -413,6 +439,9 @@ public sealed class IndexModel(
             .. Owners.Select(owner => toDo ? Holder(owner.Label, owner.Value) : Of(owner.Label, null, owner.Value)),
             Of("Own accounts", PaymentKind.OwnAccounts, null),
             Of("Not in the budget", PaymentKind.NotInTheBudget, null),
+            .. expected > 0 || Filter.Kind == PaymentKind.ToComeBack
+                ? [Of("Still to come back", PaymentKind.ToComeBack, null, expected)]
+                : Array.Empty<Chip>(),
         ];
     }
 }

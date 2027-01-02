@@ -62,10 +62,12 @@ else
 {
     var year = row.Year;
     var account = year.Account;
+var lent = Model.Lent.GetValueOrDefault(account.Id);
 if (year.End is not { } now)
 {
 <div class="bal none" id="account-@account.Id"><span class="nm">@account.Name<small>@row.Role@if (IndexModel.AsksPurpose(row))
-{<a href="/transacties/rekeningen?change=@account.Id#for-@account.Id">What is it for?</a>}</small></span><span class="type"><a href="/rekeningen/saldi?rekening=@account.Id">Type a balance</a></span></div>
+{<a href="/transacties/rekeningen?change=@account.Id#for-@account.Id">What is it for?</a>}</small></span><span class="type"><a href="/rekeningen/saldi?rekening=@account.Id">Type a balance</a></span>@if (lent > 0)
+{<small class="said"><a href="/transacties/geleend">@Dutch.Euro(lent) lent</a></small>}</div>
 }
 else
 {
@@ -77,8 +79,13 @@ var note = string.Join(", ", BalanceWords.Row(year, before, overview.End));
 {<span class="n was">@Dutch.Balance(year.Start!.Amount)</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span>}
 else
 {<span class="was">payments not known</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="diff">@if (BankFile.Reads(account.Number) || account.Kind == AccountKind.CreditCard || year.Coverage.Stated is not null)
-{<a href="/transacties/inlezen">Import</a>}</span>}</summary>
+{<a href="/transacties/inlezen">Import</a>}</span>}@if (lent > 0)
+{<small class="said lent">@Dutch.Euro(now.Amount) there · @Dutch.Euro(lent) lent · @Dutch.Euro(now.Amount + lent) when it is back</small>}</summary>
 <div class="txmore">
+@if (lent > 0)
+{
+<p><a href="/transacties/geleend">What is lent from this account</a></p>
+}
 <p>@BalanceWords.Counted(now)</p>
 @if (year.HasYear)
 {
