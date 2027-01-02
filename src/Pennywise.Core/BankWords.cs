@@ -54,24 +54,94 @@ public sealed record Naming(IReadOnlyList<string> Household)
     {
         var latest = question.Latest.Transaction;
         var read = Of(latest);
-        var fits = read.Account.Length == 0 || question.Payments.All(payment =>
-            Of(payment.Transaction).Title.Equals(read.Title, StringComparison.OrdinalIgnoreCase));
-        return fits ? read : read with { Title = BankWords.Towards(latest.Amount, read.Account), Line = "", Due = "" };
+        var all = question.Payments.Select(payment => Of(payment.Transaction)).ToList();
+        if (all.All(one => one.Title.Equals(read.Title, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (!read.ShowsLine || all.All(one => one.Line.Equals(read.Line, StringComparison.OrdinalIgnoreCase)))
+                return read;
+
+            var start = read.Line.Split(" · ")[0];
+            return read with { Line = all.All(one => one.Line.Split(" · ")[0] == start) ? start : "" };
+        }
+
+        var title = read.Account.Length > 0 ? BankWords.Towards(latest.Amount, read.Account) : Common(question);
+        return read with { Title = title, Line = "", Due = "" };
     }
 
-    private static Readable? Asked(BankTransaction payment)
+    private static string Common(Question question)
+    {
+        var said = question.Payments.Select(payment => BankWords.Said(payment.Transaction)).ToList();
+        if (said[0].Length > 0 && said.All(one => one.Equals(said[0], StringComparison.OrdinalIgnoreCase)))
+            return BankWords.Cut(said[0], BankWords.LongestTitle);
+
+        var latest = question.Latest.Transaction;
+        var name = BankWords.Spaced(latest.CounterName);
+        return name.Length > 0 ? BankWords.Cut(name, BankWords.LongestTitle)
+            : latest.CounterAccount.Length > 0 ? latest.CounterAccount
+            : "Unknown party";
+    }
+
+    private Readable? Asked(BankTransaction payment)
     {
         if (PaymentRequests.Of(payment) is not { } request)
             return null;
 
+        var persons = PaymentRequests.Persons(request.Person);
+        if (Known(persons) is var (label, person))
+            return Labelled(payment, request.Reason, label, person);
+
         var done = payment.Amount > 0 ? "paid your request" : "you paid a request";
+        var crowded = persons.Count > 1 || request.Person.Length > BankWords.LongestTitle;
+        if (crowded && request.Reason.Length > 0)
+        {
+            var read = Labelled(payment, request.Reason, BankWords.Cut(persons[0], BankWords.LongestTitle), request.Person);
+            var line = read.Line.Length > 0 ? $"{done} · {read.Line}" : done;
+            return read with { Line = BankWords.Cut(line, BankWords.LongestLine), ShowsLine = true };
+        }
+
         return new Readable(
-            BankWords.Cut(request.Person, BankWords.LongestTitle),
+            BankWords.Cut(request.Person.Length > BankWords.LongestTitle ? persons[0] : request.Person, BankWords.LongestTitle),
             BankWords.Cut(request.Reason.Length > 0 ? $"{done} · {request.Reason}" : done, BankWords.LongestLine),
             payment.Description)
         {
             Person = request.Person,
             ShowsLine = true,
+        };
+    }
+
+    private (string Label, string Person)? Known(IReadOnlyList<string> persons)
+    {
+        foreach (var name in persons)
+        {
+            if (Familiar.All.FirstOrDefault(account => account.BankNames.Any(known => BankWords.SameHolder(name, known)))
+                is { } familiar)
+            {
+                return (familiar.Name, familiar.Person);
+            }
+
+            if (Household.FirstOrDefault(member => BankWords.IsMember(name, member)) is { } found)
+            {
+                var person = Household.FirstOrDefault(one =>
+                    found.StartsWith($"{one} ", StringComparison.OrdinalIgnoreCase)) ?? found;
+                return (person, person);
+            }
+        }
+
+        return null;
+    }
+
+    private static Readable Labelled(BankTransaction payment, string reason, string label, string person)
+    {
+        var said = reason.Length > 0 ? char.ToUpperInvariant(reason[0]) + reason[1..] : "";
+        var title = said.Length > 0
+            ? BankWords.Cut(said, BankWords.LongestTitle)
+            : BankWords.Towards(payment.Amount, label);
+        var rest = said.Length > title.Length ? said[title.Length..].Trim() : "";
+        return new Readable(title, BankWords.Cut(rest, BankWords.LongestLine), payment.Description)
+        {
+            Account = label,
+            Arrow = payment.Amount < 0 ? "→" : "←",
+            Person = person,
         };
     }
 
@@ -96,6 +166,8 @@ public static partial class BankWords
     private const string Edges = " -–:;,./|*+=";
     private const string Mark = "\u0001";
 
+    private static readonly string[] Services = ["PayPal", "Mollie", "Adyen", "Buckaroo"];
+
     private static readonly SearchValues<char> Signs = SearchValues.Create("?!#$*=_~^<>{}[]|\\");
 
     public static Readable Of(
@@ -103,6 +175,7 @@ public static partial class BankWords
         IReadOnlyList<string>? familiar = null)
     {
         var (words, due) = Read(payment);
+        var service = ServiceOnly(payment);
         if (given is not null)
         {
             var said = words.Equals(given, StringComparison.OrdinalIgnoreCase) ? "" : words;
@@ -115,7 +188,9 @@ public static partial class BankWords
         var fromWords = false;
         var fromCreditor = false;
         string title;
-        if (name.Length > 0 && !own && !(words.Length > 0 && IsBank(name)))
+        if (service is not null && (own || name.Length == 0 || IsBank(name)))
+            (title, words) = (service, "");
+        else if (name.Length > 0 && !own && !(words.Length > 0 && IsBank(name)))
             title = name;
         else if (words.Length > 0)
             (title, fromWords) = (words, true);
@@ -140,12 +215,22 @@ public static partial class BankWords
     {
         var (words, due) = Read(payment);
         var holder = Spaced(payment.CounterName);
-        var said = SameHolder(words, holder) || (familiar && words.Equals(holder, StringComparison.OrdinalIgnoreCase))
+        var said = ServiceOnly(payment) is { } service ? service
+            : SameHolder(words, holder) || (familiar && words.Equals(holder, StringComparison.OrdinalIgnoreCase))
             ? ""
             : words;
         var title = said.Length > 0 ? Cut(said, LongestTitle) : Towards(payment.Amount, other);
         var rest = said.Length > title.Length && title.Length > 0 ? said[title.Length..].Trim(Edges.ToCharArray()) : "";
         return new Readable(title, Short(rest, due), payment.Description) { Due = due };
+    }
+
+    private static string? ServiceOnly(BankTransaction payment)
+    {
+        var named = Service().Matches(payment.Description);
+        if (named.Count == 0 || Service().Replace(payment.Description, " ").Any(char.IsLetter))
+            return null;
+
+        return Services.First(service => service.Equals(named[0].Value, StringComparison.OrdinalIgnoreCase));
     }
 
     public static bool IsBank(string name) => Bank().IsMatch(WithoutSigns(name));
@@ -180,7 +265,7 @@ public static partial class BankWords
                 .Where(word => word == "-" || (!IsCode(word) && !IsScrambled(word))))
             .Trim(Edges.ToCharArray());
 
-    private static bool SameHolder(string written, string known)
+    internal static bool SameHolder(string written, string known)
     {
         var one = NameParts(written);
         var other = NameParts(known);
@@ -195,8 +280,22 @@ public static partial class BankWords
 
         var surname = one.Skip(initials).ToList();
         var full = other.Skip(knownInitials).ToList();
-        return surname.Count <= full.Count && Same(surname.SkipLast(1), full.Take(surname.Count - 1))
-            && full[surname.Count - 1].StartsWith(surname[^1], StringComparison.OrdinalIgnoreCase);
+        if (surname.Count > full.Count || !Same(surname.SkipLast(1), full.Take(surname.Count - 1)))
+            return false;
+
+        var last = full[surname.Count - 1];
+        return last.Equals(surname[^1], StringComparison.OrdinalIgnoreCase)
+            || (last.StartsWith(surname[^1], StringComparison.OrdinalIgnoreCase)
+                && surname.SkipLast(1).Any(part => !Particle().IsMatch(part)));
+    }
+
+    internal static string Said(BankTransaction payment)
+    {
+        if (OnlyInterest(payment))
+            return "Interest";
+
+        var words = Spaced(Month().Replace(Read(payment).Words, " ")).Trim(Edges.ToCharArray());
+        return words.Length > 0 ? char.ToUpperInvariant(words[0]) + words[1..] : "";
     }
 
     public static string Words(BankTransaction payment)
@@ -395,11 +494,11 @@ public static partial class BankWords
     [GeneratedRegex(@"[.,()\[\]]")]
     private static partial Regex NameSigns();
 
-    [GeneratedRegex(@"\b(?:s ?a ?r ?l|s ?c ?a|et cie|b ?v|n ?v|europe|ltd)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:s ?a ?r ?l|s ?c ?a|et cie|b ?v|n ?v|u ?a|europe|ltd)\b", RegexOptions.IgnoreCase)]
     private static partial Regex CompanyKind();
 
     [GeneratedRegex(
-        @"^(?:Stichting (?:Derdengelden )?)?(?:AAB (?:\p{L}+ )*INZ )?" +
+        @"^(?:(?:Stichting(?: Derdengelden)?|Cooperatie(?:ve)?|Koninklijke) )?(?:AAB (?:\p{L}+ )*INZ )?" +
         @"(?:(?-i:ING)|ING(?= Bank\b)|Rabo(?:bank)?|Knab|bunq|SNS|ASN|ABN AMRO|Triodos|RegioBank|(?:de )?Volksbank|" +
         @"Voorbeeldbank|Testbank|Tikkie|Mollie|Adyen|Buckaroo|PayPal|Betaalverzoek)" +
         @"(?: (?:Bank|Payments|Betaalverzoek|Tikkie|Nederland))*$",
@@ -419,6 +518,18 @@ public static partial class BankWords
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex NamePart();
+
+    [GeneratedRegex(@"(?<!\p{L})(?:paypal|mollie|adyen|buckaroo)(?!\p{L})", RegexOptions.IgnoreCase)]
+    private static partial Regex Service();
+
+    [GeneratedRegex("^(?:van|de|den|der|ter|ten|het|t|op|in)$", RegexOptions.IgnoreCase)]
+    private static partial Regex Particle();
+
+    [GeneratedRegex(
+        @"\b(?:januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december|january|february|" +
+        @"march|may|june|july|august|october|jan|feb|mrt|mar|apr|jun|jul|aug|sept?|okt|oct|nov|dec)\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex Month();
 
     [GeneratedRegex("^(?:hr|dhr|mw|mevr|mevrouw|mr|mrs|en|eo|of|cj)$", RegexOptions.IgnoreCase)]
     private static partial Regex Address();

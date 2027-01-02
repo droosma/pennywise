@@ -77,7 +77,8 @@ public sealed partial class FamiliarAccounts
         }
 
         var members = persons.Concat(signIns).ToList();
-        foreach (var counter in byNumber.Where(counter => counter.Key.Length > 0 && !OwnAccounts.DirectDebit(counter)))
+        foreach (var counter in byNumber.Where(counter => 
+                     counter.Key.Length > 0 && !shared.Contains(counter.Key) && !OwnAccounts.DirectDebit(counter)))
         {
             if (counter.Select(row => Member(row.CounterName, members, persons)).FirstOrDefault(found => found is not null)
                 is { } member)

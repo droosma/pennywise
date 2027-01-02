@@ -23,7 +23,7 @@ public class NamingTests
     {
         var payments = rows.Select((row, index) => new Payment(index + 1, 1, row, [])).ToList();
         string[] persons = ["Sam", "Kim"];
-        return new Naming(BankWords.Household(persons, Own, rows))
+        return new Naming(BankWords.Household([.. persons, "Sam Voorbeeld"], Own, rows))
         {
             Own = Own,
             Familiar = FamiliarAccounts.Find(persons, ["Sam Voorbeeld"], Own, payments,
@@ -78,7 +78,8 @@ public class NamingTests
     [InlineData("pizza van R. de Vries", 12.50, "R. de Vries", "paid your request · pizza")]
     [InlineData("pizza van R. de Vries", -12.50, "R. de Vries", "you paid a request · pizza")]
     [InlineData("Van R. de Vries", 12.50, "R. de Vries", "paid your request")]
-    [InlineData("pizza van A. de Wit eo B. de Wit", 12.50, "A. de Wit eo B. de Wit", "paid your request · pizza")]
+    [InlineData("pizza van A. de Wit eo B. de Wit", 12.50, "Pizza", "paid your request")]
+    [InlineData("Van A. de Wit eo B. de Wit", 12.50, "A. de Wit eo B. de Wit", "paid your request")]
     [InlineData("cadeau van oma van J. van den Berg", 12.50, "J. van den Berg", "paid your request · cadeau van oma")]
     [InlineData("R de VriesNL00TEST012345678900012345pizzaNL00TEST0987654321", 12.50, "R de Vries",
         "paid your request · pizza")]
@@ -233,6 +234,12 @@ public class NamingTests
     [InlineData("Adyen N V")]
     [InlineData("Buckaroo, [BV]")]
     [InlineData("PayPal Ltd.")]
+    [InlineData("Coöperatieve Rabobank U.A.")]
+    [InlineData("Rabobank U.A.")]
+    [InlineData("Coöperatie Rabobank U.A.")]
+    [InlineData("de Volksbank N.V.")]
+    [InlineData("Triodos Bank N.V.")]
+    [InlineData("Koninklijke ING Bank N.V.")]
     public void The_whole_name_of_a_bank_or_a_payment_service_is_a_bank(string name) =>
         Assert.True(BankWords.IsBank(name));
 
@@ -307,6 +314,135 @@ public class NamingTests
         Assert.Equal(2, questions.Count);
         Assert.All(questions, question => Assert.Null(question.Conditions));
     }
+
+    [Theory]
+    [InlineData("pizza van S. Voorbeeld", -12.50, "Pizza", "Sam", "→")]
+    [InlineData("Hypotheek van S. Voorbeeld", 12.50, "Hypotheek", "Sam", "←")]
+    [InlineData("Van S. Voorbeeld", -12.50, "To Sam", "Sam", "→")]
+    [InlineData("Van S. Voorbeeld", 12.50, "From Sam", "Sam", "←")]
+    [InlineData("pizza van A. de Wit eo S. Voorbeeld", 12.50, "Pizza", "Sam", "←")]
+    [InlineData("pizza van K. Voorbeeld - de Boer", 12.50, "Pizza", "Kim", "←")]
+    public void A_request_of_somebody_of_the_household_is_named_after_its_reason(
+        string description, double amount, string title, string label, string arrow)
+    {
+        var known = Row("K. Voorbeeld - de Boer", "Groceries");
+        var row = Row("VOORBEELDBANK", description, (decimal)amount, Bank);
+
+        var read = Names([known, row]).Of(row);
+
+        Assert.Equal((title, label, arrow), (read.Title, read.Account, read.Arrow));
+    }
+
+    [Theory]
+    [InlineData("van CHM Voorbeeld", "C.H.M. Voorbeeld")]
+    [InlineData("van CHM VOORBEELD", "C.H.M. Voorbeeld")]
+    [InlineData("van VOORBEELD E K M C", "E.K.M.C. Voorbeeld")]
+    [InlineData("van BB VOORBEELD", "B.B. Voorbeeld")]
+    [InlineData("VAN JAN DE VRIES", "Jan de Vries")]
+    public void All_that_follows_van_at_the_start_is_the_person_in_ordinary_letters(string description, string person)
+    {
+        var row = Row("Testbank", description, 12.50m, Bank);
+
+        var read = new Naming([]).Of(row);
+
+        Assert.Equal((person, "paid your request"), (read.Title, read.Line));
+    }
+
+    [Theory]
+    [InlineData("veel friet van Mw S van Voorbeeld-Bakker,Hr MA van Voorbeeld")]
+    [InlineData("veel friet van Mw S van Voorbeeld-Bakker van der Lange-Achternaam")]
+    public void A_reason_with_a_long_person_or_two_persons_is_the_title(string description)
+    {
+        var row = Row("Testbank", description, 12.50m, Bank);
+
+        var read = new Naming([]).Of(row);
+
+        Assert.Equal("Veel friet", read.Title);
+        Assert.StartsWith("Mw S van Voorbeeld-Bakker", read.Account);
+        Assert.Equal("paid your request", read.Line);
+    }
+
+    [Theory]
+    [InlineData("PayPal (Europe) S.a r.l. et Cie, S.C.A.", Bank)]
+    [InlineData("Hr S Voorbeeld", Stranger)]
+    [InlineData("S. Voorbeeld", Bank)]
+    public void Only_numbers_and_the_name_of_a_payment_service_give_the_service_as_title(string name, string counter)
+    {
+        var row = Row(name, "1234567890123/PAYPAL, 1234567890123", counter: counter);
+
+        Assert.Equal("PayPal", Names([row]).Of(row).Title);
+    }
+
+    [Theory]
+    [InlineData("pizza van Mw de Jong", "Mw de Jong")]
+    [InlineData("pizza van Piet Jansen", "Piet Jansen")]
+    public void A_person_has_a_title_or_a_second_name_when_there_is_no_initial(string description, string person)
+    {
+        var row = Row("Voorbeeldbank", description, 12.50m, Bank);
+
+        Assert.Equal(person, Names([row]).Of(row).Title);
+    }
+
+    [Theory]
+    [InlineData("Diner van maandag", "Cadeau van Oma", 2)]
+    [InlineData("Lidmaatschap november", "Lidmaatschap december", 1)]
+    public void Payments_of_a_bank_are_one_question_only_with_the_same_words(string first, string second, int count)
+    {
+        var questions = Questions.Group(Open(first, second));
+
+        Assert.Equal(count, questions.Count);
+    }
+
+    [Theory]
+    [InlineData("Lidmaatschap november", "Lidmaatschap december", "Lidmaatschap", "")]
+    [InlineData("pizza van R. de Vries", "cinema van R. de Vries", "R. de Vries", "paid your request")]
+    public void A_question_of_a_bank_shows_only_what_all_its_payments_say(
+        string first, string second, string title, string line)
+    {
+        var open = Open(first, second);
+        var question = Assert.Single(Questions.Group(open));
+
+        var read = Names(open.Select(payment => payment.Transaction).ToList()).Of(question);
+
+        Assert.Equal((title, line), (read.Title, read.Line));
+    }
+
+    [Fact]
+    public void A_question_without_a_common_title_has_the_name_at_the_bank()
+    {
+        var open = Open("Diner van maandag", "Cadeau van Oma");
+        var question = new Question(open, null);
+
+        var read = Names(open.Select(payment => payment.Transaction).ToList()).Of(question);
+
+        Assert.Equal(("Voorbeeldbank", ""), (read.Title, read.Line));
+    }
+
+    [Fact]
+    public void One_row_with_a_member_name_does_not_make_a_shared_account_familiar()
+    {
+        var request = Row("VOORBEELDBANK", "pizza van R. de Vries", 12.50m, Bank);
+        var member = Row("Hr S Voorbeeld", "Deposit", 12.50m, Bank);
+
+        var naming = Names([request, member]);
+
+        Assert.Equal(("R. de Vries", ""), (naming.Of(request).Title, naming.Of(request).Account));
+    }
+
+    [Fact]
+    public void A_stranger_whose_name_starts_the_surname_keeps_their_own_name()
+    {
+        var known = Row("K. Vossen", "Groceries");
+        var stranger = Row("K. Vos", "Bicycle", counter: Stranger);
+
+        var read = Names([known, stranger], (Kim, "Partner")).Of(stranger);
+
+        Assert.Equal("K. Vos", read.Title);
+    }
+
+    private static List<OpenPayment> Open(params string[] descriptions) => descriptions
+        .Select((description, index) => new OpenPayment(index + 1, 1, Row("Voorbeeldbank", description, 25m, Bank)))
+        .ToList();
 
     [Fact]
     public void Search_finds_the_new_name_the_name_at_the_bank_and_the_person()

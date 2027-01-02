@@ -12,8 +12,17 @@ public static partial class PaymentRequests
         @"(?:(?i:van|de|den|der|ter|ten|het|'t|op|in)\s+)*\p{Lu}[\p{L}'’]+" +
         @"(?:(?:\s*-\s*|\s+)(?:(?i:van|de|den|der|ter|ten)\s+)*\p{Lu}[\p{L}'’]+)*";
 
+    private const string Initials = @"(?:\p{Lu}\.\s?|\p{Lu}\s)";
+
     private const string Person =
-        @"(?:(?i:hr|dhr|mw|mevr)\.?\s+)?(?:\p{Lu}\.\s?|\p{Lu}\s)+" + Surname;
+        @"(?:(?i:hr|dhr|mw|mevr|mevrouw)\.?\s+" + Initials + "*|" + Initials + @"+|\p{Lu}\p{Ll}+\s+)" + Surname;
+
+    private const string Titles = "(?i:hr|dhr|mw|mevr|mevrouw|mr|mrs)";
+
+    private const string Joins =
+        @"(?:\s+(?i:eo|e/o|en/of|en|&|cj)\s+|\s*,\s*(?=" + Titles + @"\b|(?:\p{Lu}\.\s?)+\p{L}))";
+
+    internal static IReadOnlyList<string> Persons(string written) => Regex.Split(written, Joins);
 
     private static readonly (Regex Form, bool Coded)[] Forms =
     [
@@ -26,9 +35,13 @@ public static partial class PaymentRequests
         if (!BankWords.IsBank(payment.CounterName))
             return null;
 
+        var said = BankWords.WithoutNoise(payment);
+        if (NameAfterVan().Match(said) is { Success: true } whole)
+            return new PaymentRequest(Ordinary(whole.Groups["name"].Value), "");
+
         foreach (var (form, coded) in Forms)
         {
-            var text = coded ? BankWords.Spaced(payment.Description) : BankWords.WithoutNoise(payment);
+            var text = coded ? BankWords.Spaced(payment.Description) : said;
             if (form.Match(text) is { Success: true } found)
                 return new PaymentRequest(found.Groups["name"].Value.Trim(), BankWords.Tidied(found.Groups["reason"].Value));
         }
@@ -36,10 +49,80 @@ public static partial class PaymentRequests
         return null;
     }
 
+    private static string Ordinary(string written)
+    {
+        var parts = Regex.Split(written, "(" + Joins + ")");
+        return string.Concat(parts.Select((part, index) => index % 2 == 0 ? OnePerson(part) : part));
+    }
+
+    private static string OnePerson(string written)
+    {
+        var words = written.Replace(".", ". ").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var title = words.Count > 1 && Title().IsMatch(words[0]) ? Capital(words[0].ToLowerInvariant()) : null;
+        if (title is not null)
+            words.RemoveAt(0);
+
+        var initials = new List<char>();
+        while (words.Count > 1 && Letter().IsMatch(words[0]))
+        {
+            initials.Add(words[0][0]);
+            words.RemoveAt(0);
+        }
+
+        if (initials.Count == 0 && words.Count > 1 && Together(words[0], words.Skip(1)))
+        {
+            initials.AddRange(words[0]);
+            words.RemoveAt(0);
+        }
+
+        var behind = new List<char>();
+        while (initials.Count == 0 && words.Count > 1 && Letter().IsMatch(words[^1]))
+        {
+            behind.Insert(0, words[^1][0]);
+            words.RemoveAt(words.Count - 1);
+        }
+
+        initials.AddRange(behind);
+        var named = words.Select(word => word.Any(char.IsUpper) && word.Any(char.IsLower) ? word
+            : Particle().IsMatch(word) ? word.ToLowerInvariant()
+            : Capital(word.ToLowerInvariant()));
+        var start = string.Concat(initials.Select(letter => $"{char.ToUpperInvariant(letter)}."));
+        return string.Join(' ', new[] { title, start }.Concat(named).Where(part => !string.IsNullOrEmpty(part)));
+    }
+
+    private static bool Together(string word, IEnumerable<string> rest)
+    {
+        if (word.Length is < 2 or > 4 || !word.All(char.IsLetter) || Particle().IsMatch(word))
+            return false;
+
+        var vowelless = word.IndexOfAny("aeiouyAEIOUY".ToCharArray()) < 0;
+        return word.All(char.IsUpper)
+            ? vowelless || word.Length == 2 || rest.Any(other => other.Any(char.IsLower))
+            : vowelless && word.All(char.IsLower);
+    }
+
+    private static string Capital(string word) =>
+        Start().Replace(word, match => match.Value.ToUpperInvariant());
+
+    [GeneratedRegex(@"^(?i:van)\s+(?<name>\p{L}[\p{L}.,'’&/ -]*)$")]
+    private static partial Regex NameAfterVan();
+
+    [GeneratedRegex("^" + Titles + @"\.?$")]
+    private static partial Regex Title();
+
+    [GeneratedRegex(@"^\p{L}\.?$")]
+    private static partial Regex Letter();
+
+    [GeneratedRegex("^(?:van|de|den|der|ter|ten|het|'t|op|in)$", RegexOptions.IgnoreCase)]
+    private static partial Regex Particle();
+
+    [GeneratedRegex(@"(?<![\p{L}'’])\p{Ll}")]
+    private static partial Regex Start();
+
     [GeneratedRegex(@"^(?<name>[^\d]+?)\s*" + Iban + @"\s*\d+\s*(?<reason>.*?)\s*" + Iban + "$")]
     private static partial Regex NameNumberReason();
 
     [GeneratedRegex(@"^(?<reason>.*?)(?<![\p{L}\p{Nd}])(?i:van)\s+(?<name>" + Person +
-        @"(?:\s+(?i:eo|e/o|en/of|en|&|cj)\s+" + Person + @")?)$")]
+        @"(?:" + Joins + Person + @")?)$")]
     private static partial Regex ReasonFromName();
 }
