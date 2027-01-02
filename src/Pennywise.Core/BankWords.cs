@@ -327,6 +327,9 @@ public static partial class BankWords
         return words.Length > 0 ? char.ToUpperInvariant(words[0]) + words[1..] : "";
     }
 
+    internal static string RuleWords(BankTransaction payment) =>
+        OnlyInterest(payment) ? InterestWord().Match(Read(payment).Words).Value : Said(payment);
+
     public static string Words(BankTransaction payment)
     {
         var (words, due) = Read(payment);

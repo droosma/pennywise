@@ -27,12 +27,6 @@ public static partial class PaymentRequests
 
     internal static IReadOnlyList<string> Persons(string written) => Regex.Split(written, Joins);
 
-    private static readonly (Regex Form, bool Coded)[] Forms =
-    [
-        (NameNumberReason(), true),
-        (ReasonFromName(), false),
-    ];
-
     public static PaymentRequest? Of(BankTransaction payment)
     {
         if (!BankWords.IsBank(payment.CounterName))
@@ -43,14 +37,20 @@ public static partial class PaymentRequests
         if (startsWithVan && AfterVan(said) is { } request)
             return request;
 
-        foreach (var (form, coded) in Forms)
-        {
-            if (startsWithVan && !coded)
-                continue;
+        if (NameNumberReason().Match(BankWords.Spaced(payment.Description)) is { Success: true } coded)
+            return new PaymentRequest(coded.Groups["name"].Value.Trim(), BankWords.Tidied(coded.Groups["reason"].Value));
 
-            var text = coded ? BankWords.Spaced(payment.Description) : said;
-            if (form.Match(text) is { Success: true } found)
-                return new PaymentRequest(found.Groups["name"].Value.Trim(), BankWords.Tidied(found.Groups["reason"].Value));
+        return startsWithVan ? null : ReasonThenName(said);
+    }
+
+    private static PaymentRequest? ReasonThenName(string said)
+    {
+        foreach (var van in Van().Matches(said).Reverse())
+        {
+            var reason = said[..van.Index];
+            var name = said[(van.Index + van.Length)..];
+            if (FullName().IsMatch(name) && !EndsInInitial().IsMatch(reason))
+                return new PaymentRequest(name.Trim(), BankWords.Tidied(reason));
         }
 
         return null;
@@ -158,7 +158,12 @@ public static partial class PaymentRequests
     [GeneratedRegex(@"^(?<name>[^\d]+?)\s*" + Iban + @"\s*\d+\s*(?<reason>.*?)\s*" + Iban + "$")]
     private static partial Regex NameNumberReason();
 
-    [GeneratedRegex(@"^(?<reason>.*?)(?<![\p{L}\p{Nd}])(?i:van)\s+(?<name>" + Person +
-        @"(?:" + Joins + Person + @")?)$")]
-    private static partial Regex ReasonFromName();
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}])(?i:van)\s+")]
+    private static partial Regex Van();
+
+    [GeneratedRegex("^" + Person + "(?:" + Joins + Person + ")?$")]
+    private static partial Regex FullName();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}])(?:\p{Lu}|" + Titles + @")\.?\s*$")]
+    private static partial Regex EndsInInitial();
 }

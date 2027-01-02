@@ -158,6 +158,22 @@ public sealed partial class BankWordsPageTests
         Assert.Contains(naming.Familiar.Unknown, unknown => unknown.Holder == "Mw A de Jong");
     }
 
+    [Fact]
+    public void No_offered_rule_of_the_demo_household_fits_a_payment_of_another_open_question()
+    {
+        Household.Fill(_host.Folder, new DateOnly(2026, 12, 15), "Development");
+        var questions = Core.Questions.Group(Store.Unplaced()
+            .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)));
+
+        var offered = questions.Where(question => question.Conditions is not null).ToList();
+
+        Assert.NotEmpty(offered);
+        Assert.All(offered, question => Assert.All(
+            questions.Where(other => other != question).SelectMany(other => other.Payments),
+            payment => Assert.Null(Rules.Match(
+                payment.Transaction, [], [question.Conditions! with { Id = 1 }]))));
+    }
+
     private async Task<string> NameAccount(HttpClient browser, string number, string name)
     {
         var response = await TemporaryHost.Submit(browser, "/transacties/rekeningen",

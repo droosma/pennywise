@@ -86,12 +86,38 @@ public sealed partial class FamiliarAccounts
         }
 
         var ofHousehold = known.Keys.ToList();
+        var holders = ofHousehold.ToDictionary(number => number, number => Holders(byNumber[number]));
+        var sameAs = new Dictionary<string, string>();
+        foreach (var counter in byNumber.Where(counter =>
+                     counter.Key.Length > 0 && !known.ContainsKey(counter.Key) && !shared.Contains(counter.Key)
+                     && !balances.Contains(counter.Key) && own.All(account => account.Number != counter.Key)
+                     && !OwnAccounts.DirectDebit(counter)))
+        {
+            var written = Holders(counter);
+            if (written.Any(name => Members(name, members, persons).Count > 1))
+                continue;
+
+            var alike = ofHousehold
+                .Where(number => written.Any(name => holders[number].Any(other =>
+                    name.Equals(other, StringComparison.OrdinalIgnoreCase) || BankWords.SameHolder(name, other))))
+                .OrderByDescending(given.ContainsKey)
+                .ToList();
+            if (alike.Select(number => known[number].Person).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+                sameAs[counter.Key] = alike[0];
+        }
+
+        foreach (var (number, other) in sameAs)
+            Add(number, known[other].Name, known[other].Person, FamiliarFrom.Household);
+
         foreach (var (number, name) in given.Where(one => !balances.Contains(one.Key)))
         {
             known[number] = known.TryGetValue(number, out var found)
                 ? (name, found.Person, FamiliarFrom.User)
                 : (name, name, FamiliarFrom.User);
         }
+
+        foreach (var (number, other) in sameAs.Where(one => !given.ContainsKey(one.Key)))
+            known[number] = known[number] with { Name = known[other].Name };
 
         var familiar = known.ToDictionary(account => account.Key, account => new Familiar(
             account.Key, account.Value.Name, account.Value.Person, account.Value.From,
@@ -121,15 +147,21 @@ public sealed partial class FamiliarAccounts
             .Select(group => group.First())
             .ToList();
 
-    private static string? Member(string counterName, IReadOnlyList<string> members, IReadOnlyList<string> persons)
+    private static string? Member(string counterName, IReadOnlyList<string> members, IReadOnlyList<string> persons) =>
+        Members(counterName, members, persons) is [var only] ? only : null;
+
+    private static List<string> Members(string counterName, IReadOnlyList<string> members, IReadOnlyList<string> persons)
     {
         var name = Spaces().Replace(counterName, " ").Trim();
-        if (name.Length == 0 || BankWords.IsBank(name)
-            || members.FirstOrDefault(member => BankWords.IsMember(name, member)) is not { } found)
-            return null;
+        if (name.Length == 0 || BankWords.IsBank(name))
+            return [];
 
-        return persons.FirstOrDefault(person => found.Equals(person, StringComparison.OrdinalIgnoreCase)
-            || found.StartsWith($"{person} ", StringComparison.OrdinalIgnoreCase)) ?? found;
+        return members
+            .Where(member => BankWords.IsMember(name, member))
+            .Select(found => persons.FirstOrDefault(person => found.Equals(person, StringComparison.OrdinalIgnoreCase)
+                || found.StartsWith($"{person} ", StringComparison.OrdinalIgnoreCase)) ?? found)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     [GeneratedRegex(@"\s+")]

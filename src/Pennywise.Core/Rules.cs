@@ -133,7 +133,7 @@ public static partial class Rules
         && Same(one.TextContains ?? "", other.TextContains ?? "")
         && one.Amounts == other.Amounts;
 
-    private static bool Fits(Rule rule, BankTransaction transaction) =>
+    internal static bool Fits(Rule rule, BankTransaction transaction) =>
         Identifiers(rule) > 0
         && (rule.MoneyIn is not { } moneyIn || moneyIn == transaction.Amount > 0)
         && (rule.Amounts is not { } range

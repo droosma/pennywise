@@ -292,6 +292,57 @@ public class NamingTests
         Assert.Equal(("Lamp for the hall", "Sam"), (read.Title, read.Account));
     }
 
+    [Theory]
+    [InlineData("K. Voorbeeld - de Boer", "Lamp for the hall", -25, "Lamp for the hall", "→")]
+    [InlineData("Mw K. Voorbeeld - de B", "Lamp for the hall", 25, "Lamp for the hall", "←")]
+    [InlineData("K VOORBEELD-DE BOER", "", -25, "To Kim", "→")]
+    [InlineData("K. Voorbeeld", "", 25, "From Kim", "←")]
+    public void Another_account_with_the_holder_of_a_familiar_account_has_the_same_label(
+        string holder, string description, double amount, string title, string arrow)
+    {
+        var known = Row("K. Voorbeeld - de Boer", "Groceries");
+        var second = Row(holder, description, (decimal)amount, Stranger);
+
+        var naming = Names([known, second]);
+        var read = naming.Of(second);
+
+        Assert.Equal((title, "Kim", arrow), (read.Title, read.Account, read.Arrow));
+        Assert.Contains(naming.Familiar.All, account => account is { Number: Stranger, Name: "Kim" });
+    }
+
+    [Theory]
+    [InlineData(Kim, "Partner", "Partner")]
+    [InlineData(Stranger, "Savings of Kim", "Savings of Kim")]
+    public void Another_account_of_a_familiar_holder_follows_a_new_name(string number, string name, string label)
+    {
+        var known = Row("K. Voorbeeld - de Boer", "Groceries");
+        var second = Row("K. Voorbeeld - de Boer", "Lamp", counter: Stranger);
+
+        var read = Names([known, second], (number, name)).Of(second);
+
+        Assert.Equal((label, "Kim"), (read.Account, read.Person));
+    }
+
+    [Fact]
+    public void A_collection_with_the_holder_of_a_familiar_account_does_not_make_its_number_familiar()
+    {
+        var known = Row("K. Voorbeeld - de Boer", "Groceries");
+        var collected = Row("K. Voorbeeld - de Boer", "Rent", counter: Stranger, creditor: "NL00ZZZ000000000000");
+
+        Assert.Null(Names([known, collected]).Familiar.Of(Stranger));
+    }
+
+    [Fact]
+    public void A_name_that_fits_two_persons_of_the_household_gets_no_person()
+    {
+        var row = Row("Mw S Voorbeeld", "Lamp", counter: Stranger);
+
+        var familiar = FamiliarAccounts.Find(["Sam", "Sophie"], ["Sam Voorbeeld", "Sophie Voorbeeld"], Own,
+            [new Payment(1, 1, row, [])], [], new Dictionary<string, string>());
+
+        Assert.Null(familiar.Of(Stranger));
+    }
+
     [Fact]
     public void A_name_that_the_user_gave_goes_before_the_description()
     {
@@ -460,6 +511,9 @@ public class NamingTests
     [InlineData("VOORBEELDBANK", "Cadeau van Oma", "Cadeau van Oma", "")]
     [InlineData("VOORBEELDBANK", "cadeau van oma van J. van den Berg", "J. van den Berg", "")]
     [InlineData("VOORBEELDBANK", "pizza van Piet Jansen", "Piet Jansen", "")]
+    [InlineData("VOORBEELDBANK", "Cadeau van Oma van Piet Jansen", "Piet Jansen", "")]
+    [InlineData("VOORBEELDBANK", "pizza van K. van Voorbeeld Bakker", "K. van Voorbeeld Bakker", "")]
+    [InlineData("VOORBEELDBANK", "pizza van Jan van den Berg", "Jan van den Berg", "")]
     [InlineData("VOORBEELDBANK", "pizza van A. de Wit eo B. de Wit", "Pizza", "A. de Wit")]
     [InlineData("VOORBEELDBANK", "veel friet van Mw S van Voorbeeld-Bakker,Hr MA van Voorbeeld", "Veel friet",
         "Mw S van Voorbeeld-Bakker")]
@@ -531,6 +585,61 @@ public class NamingTests
     private static List<OpenPayment> Open(params string[] descriptions) => descriptions
         .Select((description, index) => new OpenPayment(index + 1, 1, Row("Voorbeeldbank", description, 25m, Bank)))
         .ToList();
+
+    [Theory]
+    [InlineData("Autoverzekering", "Woonverzekering")]
+    [InlineData("Premie", "Premie woning")]
+    [InlineData("Diner van maandag", "Cadeau van Oma")]
+    [InlineData("000123456", "Cadeau van Oma")]
+    [InlineData("Rente november", "Kosten november")]
+    public void The_offered_rule_of_a_question_fits_no_payment_of_another_question(string first, string second)
+    {
+        var bank = Questions.Group(Open(first, second));
+        var collected = Questions.Group(Collections(first, second, "NL00ZZZ000000000000"));
+
+        AssertRulesStayInTheirQuestion(bank);
+        AssertRulesStayInTheirQuestion(collected);
+    }
+
+    [Theory]
+    [InlineData("Lidmaatschap november", "Lidmaatschap december", "Lidmaatschap")]
+    [InlineData("Creditrente november", "Creditrente december", "Creditrente")]
+    public void The_offered_rule_of_a_bank_holds_the_words_of_its_question(string first, string second, string words)
+    {
+        var question = Assert.Single(Questions.Group(Open(first, second)));
+
+        Assert.Equal(words, question.Conditions?.TextContains, ignoreCase: true);
+    }
+
+    [Fact]
+    public void No_offered_rule_of_a_made_up_household_fits_a_payment_of_another_question()
+    {
+        string[] names = ["Voorbeeldbank", "S. Voorbeeld", "Voorbeeld Water", "Voorbeeld", ""];
+        string[] texts = ["Premie", "Premie auto", "Premie woning", "Rente", "Cadeau", "000123456", "pizza van R. de Vries"];
+        string[] accounts = [Bank, Stranger, ""];
+        string?[] creditors = [null, "NL00ZZZ000000000000"];
+        var random = new Random(292);
+
+        for (var round = 0; round < 200; round++)
+        {
+            var open = Enumerable.Range(1, 12)
+                .Select(id => new OpenPayment(id, 1, Row(
+                    names[random.Next(names.Length)], texts[random.Next(texts.Length)],
+                    counter: accounts[random.Next(accounts.Length)], creditor: creditors[random.Next(creditors.Length)])))
+                .ToList();
+
+            AssertRulesStayInTheirQuestion(Questions.Group(open));
+        }
+    }
+
+    private static void AssertRulesStayInTheirQuestion(IReadOnlyList<Question> questions)
+    {
+        var offered = questions.Where(question => question.Conditions is not null);
+        Assert.All(offered, question => Assert.All(
+            questions.Where(other => other != question).SelectMany(other => other.Payments),
+            payment => Assert.Null(Rules.Match(
+                payment.Transaction, [], [question.Conditions! with { Id = 1 }]))));
+    }
 
     [Fact]
     public void Search_finds_the_new_name_the_name_at_the_bank_and_the_person()
