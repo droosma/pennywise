@@ -333,8 +333,8 @@ public sealed partial class ToDoPageTests : IDisposable
         Assert.DoesNotContain("Voorbeeld Kiosk", all);
         Assert.Contains("Voorbeeld Kiosk", sam);
         Assert.DoesNotContain("Voorbeeld Supermarkt", sam);
-        Assert.Matches("Paid from</span>\\s*<b class=\"person\">Sam</b>\\s*<span>Sam's account</span>", sam);
-        Assert.Matches("Paid from</span>\\s*<span>Lasten</span>", all);
+        Assert.Matches(", from\\s*<b class=\"person\">Sam</b>\\s*<span>Sam's account</span>", sam);
+        Assert.Matches(", from\\s*<span>Lasten</span>", all);
     }
 
     [Fact]
