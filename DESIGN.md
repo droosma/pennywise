@@ -276,6 +276,21 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 - **An advance that is not paid back yet** can be marked as `Paid for <person>`. The overview shows what is still open, and for whom, until it comes back. Part of it may come back.
 - A small difference is shown and stays with the account that paid.
 
+### Borrowed from your own account
+
+**Decided by the owner (2027-01-02).** A cost can be paid with money from one of your own accounts that is not the joint account or a credit card, such as the savings for bills or a personal savings account. Later money pays it back.
+
+- **At the answer** of such a payment: `Borrowed from …`, with `comes back from` an own account or `I do not know yet`. The tick is only a proposal: a word for an advance in the description, or the savings for bills and a line with an account of its own. A cost outside the budget can be borrowed too.
+- **From a transfer:** costs of at most 14 days before a transfer that are the amount together are proposed as one, when the words, an advance word or a credit card give a sign. Costs that are still to do count too. Costs of one shop come first, then costs on a credit card, then the rest. A transfer without such a cost can be borrowed with a name.
+- **What is not proposed** (here and for older payments): a lender that is not a pot or the account for the bills, a cost on a budget line or from a shop whose payments went to a line before, a transfer whose words name a budget line, and less than € 50,00 without a word for an advance. That is a bill paid from the account where its money waits. The user can still borrow by hand.
+- The cost counts once, on its line, on its own date. A loan changes only where the money is. The app works out the counts each time; the transfers stay transfers.
+- **Stored** as a loan with links to payments, each with a role (`cost`, `borrowed`, `put_back`), so that later kinds of links can be added.
+- **What comes back** is a transfer from any own account to the account that lent. It is proposed when it is after the loan and at most what is open, the same word or the named account first. A standing transfer only counts with one of these. More loans: the oldest first, and the user can choose.
+- **A repayment is not an expense.** On a line that counts the transfers to its own account, money that goes back from that account lowers what was spent, shown as `Went back`.
+- **Open to repay** is on the overview, per account that lent. An account with money lent shows three numbers: there, lent, and when it is back. The pot has `Lent` as a part below zero, so that the parts still add up to the balance.
+- After two months: `Is this still coming back?`, `Yes, later` (asks again after three months) or `No, it stays a cost`. Never in red.
+- Every step can be undone. Money lent to others is `Paid for`, not this. There is no interest.
+
 ### One event
 
 **Decided by the owner (2027-01-02).** Any number of costs and any number of payments that came in for them can be one event, such as a weekend away. Example: [docs/design/event.html](docs/design/event.html).

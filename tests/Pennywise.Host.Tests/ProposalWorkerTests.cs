@@ -261,7 +261,7 @@ public sealed class ProposalWorkerTests : IDisposable
         Assert.Empty(_model.Questions);
 
         var pair = Assert.Single(new TogetherProposals(_transactions, settlements, new BalanceStore(_database!),
-            new DepositReader(_budget, new ReserveReader(new BalanceStore(_database!), new LinePayments(_transactions, _budget, new BalanceStore(_database!)), _budget), _transactions, users), new Users(_database!))
+            new DepositReader(_budget, new ReserveReader(new BalanceStore(_database!), new LinePayments(_transactions, _budget, new BalanceStore(_database!), new LoanStore(_database!), TimeProvider.System), _budget), _transactions, users), new Users(_database!))
             .Read().ToSettle);
         settlements.Decline([Settlements.Key(pair)], User);
 
@@ -424,7 +424,7 @@ public sealed class ProposalWorkerTests : IDisposable
     {
         var users = new Users(_database!);
         var balances = new BalanceStore(_database!);
-        var deposits = new DepositReader(_budget, new ReserveReader(balances, new LinePayments(_transactions, _budget, balances), _budget), _transactions, users);
+        var deposits = new DepositReader(_budget, new ReserveReader(balances, new LinePayments(_transactions, _budget, balances, new LoanStore(_database!), TimeProvider.System), _budget), _transactions, users);
         return new OpenQuestions(_transactions,
             new TogetherProposals(_transactions, Settlement(), balances, deposits, new Users(_database!)),
             new OpenProposals(_proposals, _budget, _time, deposits), balances);

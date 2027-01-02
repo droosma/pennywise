@@ -2,7 +2,7 @@ namespace Pennywise.Core;
 
 public sealed record PlacedPart(decimal Amount, long? LineId, long? OtherAccountId, string? Reason, string? UserId, long? RuleId,
     long? SettlementId = null, string? DepositPerson = null, DateOnly? DepositMonth = null, bool Unknown = false, bool ByPurpose = false,
-    InEvent? Event = null)
+    InEvent? Event = null, bool WentBack = false)
 {
     public bool Answered => UserId is not null && !ByPurpose;
 }
@@ -27,7 +27,7 @@ public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, Dat
     PaymentKind? Kind = null, string? Owner = null, IReadOnlyList<long>? LineIds = null,
     long? ShopOf = null, IReadOnlyList<long>? Ids = null, long? EventId = null);
 
-public enum PaymentKind { ToDo, OwnAccounts, NotInTheBudget }
+public enum PaymentKind { ToDo, OwnAccounts, NotInTheBudget, ToComeBack }
 
 public sealed record MonthTotal(DateOnly Month, decimal Out, decimal In);
 
@@ -79,6 +79,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
     private static bool Is(Payment payment, PaymentKind kind) => kind switch
     {
         PaymentKind.ToDo => payment.ToDo,
+        PaymentKind.ToComeBack => true,
         PaymentKind.OwnAccounts => payment.Parts.Any(part => part.OtherAccountId is not null),
         _ => payment.Parts.Any(part => part is { LineId: null, OtherAccountId: null, DepositPerson: null, Unknown: false, Event: null }),
     };

@@ -13,12 +13,14 @@ public sealed class QuestionsModel(
     OpenQuestions open, TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer,
     OwnAccountGuesses guesses, ProposalStore proposals, OpenProposals proposed, SavedNotices notices, SavedAnswers answers,
     SettlementStore settlements, TogetherProposals together, BankNames names, DepositReader deposits,
-    TogetherVisits visits, AnswerUndo undo)
-    : AnswerPageModel(store, budget, rules, users, importer, names, deposits)
+    TogetherVisits visits, AnswerUndo undo, LoanStore loans)
+    : AnswerPageModel(store, budget, rules, users, importer, names, deposits, loans)
 {
     private readonly TransactionStore _store = store;
     private readonly RuleStore _rules = rules;
     private readonly Users _users = users;
+
+    private readonly LoanStore _loans = loans;
     private readonly DepositReader _deposits = deposits;
 
     private const string AlreadyAnswered = "This question is already answered. Nothing is saved.";
@@ -280,6 +282,9 @@ public sealed class QuestionsModel(
             return ToNotice(Notice.Refused(["This answer can no longer be undone here. Nothing is changed."]));
 
         var (done, text) = undo.Undo(key!, saved);
+        if (done && saved.Lent is { } lent)
+            _loans.Restore(lent, UserId);
+
         return done ? ToNotice(new Notice(text), saved.Question) : ToNotice(Notice.Refused([.. text]));
     }
 
@@ -304,13 +309,27 @@ public sealed class QuestionsModel(
         List<string> done = rule is null ? [] : [.. Followed(question, target, replaces)];
         if (said is not null)
             done.Add(said);
+        var before = _loans.Book().LoanOf(question.Latest.Id) is { } known ? _loans.Snapshot(known) : null;
+        LoanSnapshot? lent = null;
+        if (ApplyLoan(question, answer, target) is { } borrowed)
+        {
+            done.Add(borrowed);
+            lent = before ?? (_loans.Book().LoanOf(question.Latest.Id) is { } after
+                ? new LoanSnapshot(after, null, [])
+                : null);
+        }
+
         var made = answered.Rule?.Id;
         var asSaved = Store.Payments()
             .Where(payment => ids.Contains(payment.Id)
                 || (made is not null && payment.Parts.Any(part => part.RuleId == made)))
             .ToList();
         return ToSaved(answers.Add(
-            new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done) { Paired = answered.Paired }));
+            new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done)
+            {
+                Paired = answered.Paired,
+                Lent = lent,
+            }));
     }
 
     private static bool IsDeposit(string? other) => other?.StartsWith(Answer.Deposit, StringComparison.Ordinal) == true;

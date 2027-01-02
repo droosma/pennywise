@@ -1,0 +1,14 @@
+@using Pennywise.Host.Pages.Transactions
+@model BorrowOffer
+<div class="borrow">
+<input type="hidden" name="AskedLoan" value="true">
+<label class="next"><input type="checkbox" name="Borrowed" value="true" checked="@Model.Ticked"> Borrowed from <bdi>@Model.Lender</bdi></label>
+<label>comes back from
+<select name="ComesBack">
+<option value="" selected="@(Model.Chosen is null)">I do not know yet</option>
+@foreach (var account in Model.From)
+{
+<option value="@account.Id" selected="@(account.Id == Model.Chosen)">@account.Name</option>
+}
+</select></label>
+</div>

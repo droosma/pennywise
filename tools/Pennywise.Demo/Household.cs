@@ -81,6 +81,7 @@ public static class Household
             AddScenario();
             AddProposals();
             AddWeekendAway();
+            AddLoans();
         }
 
         private void AddBudget()
@@ -252,6 +253,7 @@ public static class Household
             AddTogether();
             AddOpen();
             AddTrips();
+            AddBorrowing();
             for (var index = 0; _rows.Count < PaymentCount; index++)
                 Known(new RuleTarget.Lines([Id("Groceries")]), null,
                     Pay(JointAccount, index % 12, 2 + index / 12 * 3 % 26, -(31.15m + index * 1.37m % 58m), Party(40),
@@ -285,6 +287,38 @@ public static class Household
                 Pay(JointAccount, index, 4, -amount, Party(100 + index), $"Voorbeeld {shops[index]}", Card, "Paid for a friend");
                 Pay(JointAccount, index, 9, amount, Party(130 + index), $"Friend {(char)('A' + index)}", Transfer, "Paid back");
             }
+        }
+
+        private readonly Dictionary<string, string> _borrowed = [];
+
+        private void AddBorrowing()
+        {
+            _borrowed["food"] = Pay(BillsAccount, 5, 22, -80m, Party(400), "Voorbeeld Bulk Foods", Card, "Advance for bulk food").Reference;
+            _borrowed["back"] = Pay(BillsAccount, 6, 22, 45m, FoodAccount, "Groceries account", Transfer, "Bulk food back").Reference;
+            _borrowed["desk top"] = Pay(JointAccount, 4, 18, -480m, Party(401), "Voorbeeld Office Supply", Card, "Desk top").Reference;
+            _borrowed["desk legs"] = Pay(JointAccount, 4, 19, -130m, Party(401), "Voorbeeld Office Supply", Card, "Desk legs").Reference;
+            _borrowed["desk"] = Pay(BillsAccount, 4, 22, -610m, JointAccount, "Joint account", Transfer, "Desk").Reference;
+            _borrowed["shed"] = Pay(BillsAccount, 3, 22, -240m, Party(402), "Voorbeeld Timber Yard", Card, "Garden shed").Reference;
+            _borrowed["shed back"] = Pay(BillsAccount, 5, 24, 240m, JointAccount, "Joint account", Transfer, "Shed back").Reference;
+        }
+
+        private void AddLoans()
+        {
+            var loans = new LoanStore(database);
+            var payments = _transactions.Payments();
+            var accounts = _transactions.Accounts();
+            Payment Of(string key) => payments.Single(payment => payment.Transaction.Reference == _borrowed[key]);
+            long Account(string number) => accounts.Single(account => account.Number == number).Id;
+
+            _transactions.Place(Of("food").Id, new Placement.OnLines([(Id("Groceries"), -80m)]), new PlacedBy.Person(UserId));
+            foreach (var key in new[] { "desk top", "desk legs", "shed" })
+                _transactions.Place(Of(key).Id, new Placement.Outside("One-time purchase"), new PlacedBy.Person(UserId));
+            var food = loans.Borrow(Of("food").Id, Account(BillsAccount), Account(FoodAccount), UserId);
+            loans.PutBack(Of("back").Id, [(food, 45m)], UserId);
+            loans.BorrowWithTransfer(Of("desk").Id, Account(BillsAccount), null, null,
+                [Of("desk top").Id, Of("desk legs").Id], UserId);
+            var shed = loans.Borrow(Of("shed").Id, Account(BillsAccount), Account(JointAccount), UserId);
+            loans.PutBack(Of("shed back").Id, [(shed, 240m)], UserId);
         }
 
         private static readonly (int Day, decimal Amount, string Name)[] Weekend =

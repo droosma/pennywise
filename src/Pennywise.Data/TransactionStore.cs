@@ -112,6 +112,8 @@ public sealed partial class TransactionStore(Database database)
             "(SELECT transaction_id FROM allocation WHERE other_account_id = $id)", ("$id", id));
         Execute(connection, transaction, "DELETE FROM rule WHERE other_account_id = $id", ("$id", id));
         DeletePurpose(connection, transaction, id);
+        Execute(connection, transaction, "UPDATE loan SET from_account_id = NULL WHERE from_account_id = $id", ("$id", id));
+        Execute(connection, transaction, "DELETE FROM loan WHERE account_id = $id", ("$id", id));
         Execute(connection, transaction, "DELETE FROM timeline_hidden WHERE account_id = $id", ("$id", id));
         Execute(connection, transaction,
             "UPDATE pot_setting SET bills_account_id = NULL WHERE bills_account_id = $id", ("$id", id));

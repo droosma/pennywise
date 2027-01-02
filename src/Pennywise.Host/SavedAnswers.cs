@@ -12,6 +12,8 @@ public sealed record SavedAnswer(
 {
     public PersonAccount? Learned { get; init; }
 
+    public LoanSnapshot? Lent { get; init; }
+
     public string? Earlier { get; init; }
 
     public IReadOnlyList<ChangedParts> Paired { get; init; } = [];

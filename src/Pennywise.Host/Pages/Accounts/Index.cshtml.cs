@@ -13,7 +13,7 @@ public sealed record AccountRow(
 [ExpiredForm]
 public sealed class IndexModel(
     TransactionStore store, BalanceStore balances, AccountBalances counted, BudgetStore budget, Users users, SavedNotices notices,
-    AccountUndos undos, BankNames names, TimeProvider time) : PageModel
+    AccountUndos undos, BankNames names, TimeProvider time, LoanReader lending) : PageModel
 {
     public Overview Overview { get; private set; } = null!;
 
@@ -22,6 +22,8 @@ public sealed class IndexModel(
     public Naming Naming { get; private set; } = Naming.None;
 
     public Notice? Notice { get; private set; }
+
+    public IReadOnlyDictionary<long, decimal> Lent { get; private set; } = new Dictionary<long, decimal>();
 
     public long? Open { get; private set; }
 
@@ -39,6 +41,7 @@ public sealed class IndexModel(
                     new Dictionary<string, string> { ["key"] = undo!, ["jaar"] = $"{Overview.Year}" }),
             };
         Naming = names.Read();
+        Lent = lending.Read().PerLender.ToDictionary(one => one.Account.Id, one => one.Sum);
 
         var payments = store.Payments().ToDictionary(payment => payment.Id);
         var typed = balances.Typed();

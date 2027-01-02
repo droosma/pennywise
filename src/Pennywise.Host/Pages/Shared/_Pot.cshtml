@@ -85,6 +85,21 @@ var fraction = reserve.Target > 0 ? Math.Clamp(reserve.Held / reserve.Target, 0m
 <p class="muted only">Saved above what these lines need.</p>
 }
 <h2 class="kind buffer only"><span><a href="/transacties/rekeningen?stays=true#stays">Buffer</a></span><span class="n">@Dutch.Amount(Model.Buffer)</span></h2>
+@if (Model.LentLines.Count > 0)
+{
+<h2 class="kind rest"><span><a href="/transacties/geleend">Lent</a></span><span class="n">− @Dutch.Amount(Model.Lent)</span></h2>
+<ul class="for rest">
+@foreach (var loan in Model.LentLines)
+{
+<li>
+<span><a href="/transacties/geleend#loan@(loan.LoanId)">Lent to @loan.Name</a> <small class="when">@(loan.From is null ? "" : $"comes back from {loan.From}")</small></span>
+<span></span>
+<span class="n">− @Dutch.Amount(loan.Amount)</span>
+<span class="of">not here now</span>
+</li>
+}
+</ul>
+}
 @if (Model.NoPurpose is { } rest)
 {
 <h2 class="kind rest only"><span><a href="/transacties">No purpose yet</a></span>@if (rest < 0)

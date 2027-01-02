@@ -1,23 +1,64 @@
 @using Pennywise.Host
-@model IReadOnlyList<Pennywise.Host.Pages.ToCome>
-@if (Model.Count > 0)
+@using Pennywise.Host.Pages.Transactions
+@model Pennywise.Host.Pages.StillToCome
+@{
+    var view = Model.Loans;
+}
+@if (view.Open.Count > 0 || view.Questions > 0)
+{
+<section class="side to-come">
+<h2>@(Model.InList ? "Still to come back" : "Open to repay")</h2>
+@foreach (var (account, sum, loans) in view.PerLender)
+{
+<details class="lender" open="@(Model.InList || loans.Any(lent => lent.Asks(view.Today)))">
+<summary><bdi>@account.Name</bdi> <span class="n">@Dutch.Amount(sum)</span></summary>
+<ul>
+@foreach (var lent in loans)
+{
+<li><a href="@(BorrowedModel.Path)#loan@(lent.Id)">@view.What(lent)</a> · since @Dutch.Date(lent.Since) · <span class="n">@Dutch.Euro(lent.Open)</span> left@(lent.Returned > 0 ? $", {Dutch.Euro(lent.Returned)} came back" : "")
+@if (lent.Asks(view.Today))
+{
+<form method="post" action="@(BorrowedModel.Path)?handler=StillComing">
+@Html.AntiForgeryToken()
+<input type="hidden" name="loan" value="@lent.Id">
+<span>Is this still coming back?</span>
+<button class="plain">Yes, later</button>
+<button class="plain" formaction="@(BorrowedModel.Path)?handler=StaysCost">No, it stays a cost</button>
+</form>
+}
+</li>
+}
+</ul>
+<p class="links"><a href="@(BorrowedModel.Path)?put=@(account.Id)#put">Put back…</a></p>
+</details>
+}
+@if (view.Questions > 0)
+{
+<p><a href="@BorrowedModel.Path">@view.Questions @(view.Questions == 1 ? "question" : "questions") about borrowed money</a></p>
+}
+</section>
+}
+@if (Model.Advances.Count > 0)
 {
 <section class="side to-come">
 <h2>Still to come back</h2>
 <dl>
-@foreach (var item in Model)
+@foreach (var item in Model.Advances)
 {
 <dt><a href="/transacties/anders/@item.PaymentId">@item.What</a><br><span class="muted"><bdi>@item.For</bdi> · since @Dutch.Date(item.Since)</span>
 <partial name="/Pages/Transactions/_BankSays.cshtml" model="item.Payment" />
+@if (item.Behind.Count > 0)
+{
 <details class="behind">
-<summary>@Pennywise.Host.Pages.Transactions.AnswerPageModel.Count(item.Behind.Count)</summary>
+<summary>@AnswerPageModel.Count(item.Behind.Count)</summary>
 <ul>
 @foreach (var (payment, who) in item.Behind)
 {
 <li>@Dutch.Date(payment.Date) · <span class="n">@Dutch.Euro(payment.Amount)</span> @who<partial name="/Pages/Transactions/_BankSays.cshtml" model="payment" /></li>
 }
 </ul>
-</details></dt>
+</details>
+}</dt>
 <dd class="n">@Dutch.Amount(item.Open)</dd>
 }
 </dl>

@@ -1342,3 +1342,14 @@ html:not(.scripted) .menu .fold { display: none; }
 .form input:not([type="checkbox"], [type="radio"]), .form select, .form textarea { max-width: 28rem; }
 @media (min-width: 820px) { .head > .tools { margin-left: auto; justify-content: flex-end; } }
 .ledger.effects .r > .n:last-child { white-space: normal; }
+
+.borrow { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 12px 0 18px; }
+.borrow select { max-width: 100%; }
+.pair.loan { display: block; }
+.pair .act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.pair .act p { margin: 0; flex: 1 1 100%; }
+.to-come form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.lender summary { min-height: 36px; cursor: pointer; font-weight: 600; }
+.lender summary .n { float: right; }
+.lender li { margin-bottom: 6px; }
+.pairs ~ details.more { margin-top: 24px; }

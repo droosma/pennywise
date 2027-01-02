@@ -1,0 +1,220 @@
+@page "/transacties/geleend"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Transactions
+@model BorrowedModel
+@{
+    ViewData["Title"] = "Borrowed money";
+    ViewData["OwnHead"] = true;
+    var view = Model.View;
+    var closed = view.Loans.Where(lent => lent.Open == 0m).Reverse().ToList();
+}
+<div class="sheet">
+<p class="links"><a href="/transacties">Back to the transactions</a></p>
+<div class="head"><div><h1>Borrowed money</h1><p class="muted">Money from one of your own accounts for a cost. The cost counts once.</p></div></div>
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Put is { } put)
+{
+<section class="card" id="put">
+<h2>Put back to <bdi>@put.To.Name</bdi></h2>
+<p>Make this transfer at your bank: <strong>@Dutch.Euro(put.Amount)</strong> from <strong><bdi>@(put.From ?? "the account you choose")</bdi></strong> to <strong><bdi>@put.To.Name</bdi></strong> (@put.To.Number), with the words <strong>Back @put.Words</strong>.</p>
+<p class="muted">Pennywise recognises it in the next bank file and asks if it pays this back.</p>
+<form method="get" action="@BorrowedModel.Path">
+<input type="hidden" name="put" value="@put.To.Id">
+<label>Only a part <input type="text" inputmode="decimal" name="amount" value="@BudgetForms.Input(put.Amount)"></label>
+<button class="plain">Show this amount</button>
+</form>
+</section>
+}
+@if (view.FromTransfers.Count > 0)
+{
+<section class="pairs">
+<h2>Borrowed with a transfer?</h2>
+<p class="muted">Yes: the transfer took borrowed money for these costs.</p>
+<ul>
+@foreach (var guess in view.FromTransfers)
+{
+<li class="pair">
+<div class="pays">
+<div class="r"><span class="name"><bdi>@view.Account(guess.Transfer.From)</bdi> to <bdi>@view.Account(guess.Transfer.To)</bdi></span><span class="when">@Dutch.Date(guess.Transfer.Date)</span><span class="n">@Dutch.Amount(guess.Transfer.Amount)</span></div>
+@foreach (var cost in guess.Costs)
+{
+<div class="r"><span class="name"><a href="/transacties/anders/@cost.Id">@view.Who(cost)</a></span><span class="when">@Dutch.Date(cost.Transaction.Date)</span><span class="n">@Dutch.Signed(cost.Transaction.Amount)</span></div>
+}
+<p class="muted">Why: @guess.Why.</p>
+</div>
+<form class="yn" method="post" asp-page-handler="Lent">
+<input type="hidden" name="transfer" value="@guess.Transfer.Row.Id">
+<label>comes back from <select name="from"><option value="">I do not know yet</option>
+@foreach (var account in Model.Own.Where(account => account.Id != guess.Transfer.From))
+{
+<option value="@account.Id" selected="@(account.Id == guess.Transfer.To)">@account.Name</option>
+}
+</select></label>
+<button class="plain">Yes</button>
+<button class="plain" formaction="@(BorrowedModel.Path)?handler=NotLent">No</button>
+</form>
+</li>
+}
+</ul>
+</section>
+}
+@if (view.Guesses.Count > 0)
+{
+<section class="pairs">
+<h2>Did this come back?</h2>
+<p class="muted">Yes: the transfer pays the loan back. It stays a transfer.</p>
+<ul>
+@foreach (var guess in view.Guesses)
+{
+var transfer = guess.Transfer;
+<li class="pair">
+<div class="pays">
+<div class="r"><span class="name"><bdi>@view.Account(transfer.From)</bdi> to <bdi>@view.Account(transfer.To)</bdi></span><span class="when">@Dutch.Date(transfer.Date)</span><span class="n">@Dutch.Amount(transfer.Amount)</span></div>
+<div class="r"><span class="name"><a href="#loan@(guess.Loans[0].Id)">@view.What(guess.Loans[0])</a></span><span class="when">@Dutch.Date(guess.Loans[0].Since)</span><span class="n">@Dutch.Amount(guess.Loans[0].Open)</span></div>
+</div>
+<form class="yn" method="post" asp-page-handler="Back">
+<input type="hidden" name="transfer" value="@transfer.Row.Id">
+@if (guess.Loans.Count > 1)
+{
+<label>For
+<select name="loan">
+@foreach (var lent in guess.Loans)
+{
+<option value="@lent.Id">@view.What(lent), @Dutch.Date(lent.Since)</option>
+}
+</select></label>
+}
+<button class="plain">Yes</button>
+<button class="plain" formaction="@(BorrowedModel.Path)?handler=NotBack">No</button>
+</form>
+</li>
+}
+</ul>
+</section>
+}
+@if (view.Earlier.Count > 0)
+{
+<section class="pairs">
+<h2>Was this borrowed?</h2>
+<p class="muted">Yes: the payment was borrowed money, and this transfer paid it back.</p>
+<ul>
+@foreach (var one in view.Earlier)
+{
+<li class="pair">
+<div class="pays">
+<div class="r"><span class="name"><a href="/transacties/anders/@one.Payment.Id">@view.Who(one.Payment)</a></span><span class="when">@Dutch.Date(one.Payment.Transaction.Date)</span><span class="n">@Dutch.Signed(one.Payment.Transaction.Amount)</span></div>
+<div class="r"><span class="name">from <bdi>@view.Account(one.Transfer.From)</bdi></span><span class="when">@Dutch.Date(one.Transfer.Date)</span><span class="n">@Dutch.Amount(one.Transfer.Amount)</span></div>
+</div>
+<form class="yn" method="post" asp-page-handler="WasBorrowed">
+<input type="hidden" name="payment" value="@one.Payment.Id">
+<input type="hidden" name="transfer" value="@one.Transfer.Row.Id">
+<button class="plain">Yes</button>
+<button class="plain" formaction="@(BorrowedModel.Path)?handler=NotBorrowed">No</button>
+</form>
+</li>
+}
+</ul>
+</section>
+}
+<section class="pairs">
+<h2>Still to come back</h2>
+@if (view.Open.Count == 0)
+{
+<p class="muted">Nothing. Tick “Borrowed from” when you answer a payment from a savings account.</p>
+}
+<ul>
+@foreach (var lent in view.Open)
+{
+await Loan(lent);
+}
+</ul>
+</section>
+@if (closed.Count > 0)
+{
+<details class="more">
+<summary>@closed.Count done</summary>
+<section class="pairs">
+<ul>
+@foreach (var lent in closed)
+{
+await Loan(lent);
+}
+</ul>
+</section>
+</details>
+}
+@if (view.Lendable.Count > 0)
+{
+<details class="more">
+<summary>A transfer that was borrowed money</summary>
+<form class="form" method="post" asp-page-handler="Named">
+<label>Transfer <select name="transfer">
+@foreach (var moved in view.Lendable)
+{
+<option value="@moved.Row.Id">@Dutch.Date(moved.Date), @Dutch.Euro(moved.Amount) from @view.Account(moved.From)</option>
+}
+</select></label>
+<label>For what <input type="text" name="name" maxlength="@BorrowedModel.NameLength"></label>
+<label>Comes back from <select name="from"><option value="">I do not know yet</option>
+@foreach (var account in Model.Own)
+{
+<option value="@account.Id">@account.Name</option>
+}
+</select></label>
+<button>Borrow</button>
+</form>
+</details>
+}
+</div>
+
+@functions {
+    async Task Loan(Lent lent)
+    {
+        var view = Model.View;
+        var single = lent.Costs is [var only] && view.Who(only) == view.What(lent) ? only : null;
+<li class="pair loan" id="loan@(lent.Id)">
+<div class="pays">
+<div class="r"><span class="name">@if (single is null) {<strong>@view.What(lent)</strong>} else {<a href="/transacties/anders/@single.Id">@view.What(lent)</a>} <small class="muted">from <bdi>@view.Account(lent.Lender)</bdi>@(view.ComesBackFrom(lent) is { } back ? $", comes back from {back}" : "")</small></span><span class="when">@Dutch.Date(lent.Since)</span><span class="n">@Dutch.Amount(lent.Amount)</span></div>
+@foreach (var cost in lent.Costs.Where(cost => cost != single))
+{
+<div class="r"><span class="name"><a href="/transacties/anders/@cost.Id">@view.Who(cost)</a></span><span class="when">@Dutch.Date(cost.Transaction.Date)</span><span class="n">@Dutch.Signed(cost.Transaction.Amount)</span></div>
+}
+@foreach (var one in lent.Back)
+{
+<form class="r" method="post" asp-page-handler="Unlink"><input type="hidden" name="transfer" value="@one.Transfer.Row.Id"><span class="name">Came back <button class="plain">Undo</button></span><span class="when">@Dutch.Date(one.Transfer.Date)</span><span class="n">@Dutch.Amount(one.Amount)</span></form>
+}
+<p class="muted">@(lent.Back.Count > 0 ? $"{Dutch.Euro(lent.Returned)} came back on {Dutch.Date(lent.Back[^1].Transfer.Date)}, " : "")@(lent.Open > 0 ? $"{Dutch.Euro(lent.Open)} is open." : lent.Rest > 0 ? $"{Dutch.Euro(lent.Rest)} stays a cost." : "all of it came back.")</p>
+</div>
+<form class="act" method="post">
+<input type="hidden" name="loan" value="@lent.Id">
+@if (lent.Asks(view.Today))
+{
+<p><strong>Is this still coming back?</strong></p>
+<button class="plain" asp-page-handler="StillComing">Yes, later</button>
+<button class="plain" asp-page-handler="StaysCost">No, it stays a cost</button>
+}
+else if (lent.Open > 0)
+{
+<button class="plain" asp-page-handler="StaysCost">No, it stays a cost</button>
+}
+else if (lent.Loan.StaysCostOn is not null)
+{
+<button class="plain" asp-page-handler="Expect">Expect it back again</button>
+}
+<button class="plain" asp-page-handler="TakeApart">Not borrowed</button>
+@if (lent.Open > 0)
+{
+<label>comes back from <select name="from"><option value="">I do not know yet</option>
+@foreach (var account in Model.Own.Where(account => account.Id != lent.Lender))
+{
+<option value="@account.Id" selected="@(account.Id == lent.Loan.ComesBackFrom)">@account.Name</option>
+}
+</select></label>
+<button class="plain" asp-page-handler="From">Save account</button>
+}
+</form>
+</li>
+        await Task.CompletedTask;
+    }
+}

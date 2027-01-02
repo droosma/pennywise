@@ -2,7 +2,9 @@ namespace Pennywise.Core;
 
 public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, DateOnly From, DateOnly Until)
 {
-    public decimal OwnCosts => Paid - CameBack;
+    public decimal OwnCosts => Paid - CameBack + (Kind == LineKind.Saving || WentBack == 0m ? 0m : (PutAside ?? 0m) - WentBack);
+
+    public decimal WentBack { get; init; }
 
     public decimal? PutAside { get; init; }
 
@@ -16,9 +18,11 @@ public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, D
             return null;
 
         var parts = list.Rows.SelectMany(row => row.Parts).Where(part => part.LineId == line.Id).ToList();
-        var aside = line.Kind == LineKind.Saving ? parts.Where(part => part.OtherAccountId is not null).ToList() : [];
-        var amounts = parts.Where(part => line.Kind != LineKind.Saving || part.OtherAccountId is null)
-            .Select(part => part.Amount).ToList();
+        var wentBack = parts.Where(part => part.WentBack).Sum(part => part.Amount);
+        parts = parts.Where(part => !part.WentBack).ToList();
+        var apart = line.Kind == LineKind.Saving || wentBack != 0m;
+        var aside = apart ? parts.Where(part => part.OtherAccountId is not null).ToList() : [];
+        var amounts = parts.Where(part => !apart || part.OtherAccountId is null).Select(part => part.Amount).ToList();
         var dates = list.Rows.Select(row => row.Payment.Transaction.Date).Append(today).ToList();
         var start = from ?? FirstOfMonth(dates.Min());
         var end = until ?? FirstOfMonth(dates.Max()).AddMonths(1).AddDays(-1);
@@ -28,6 +32,7 @@ public sealed record LineCosts(decimal Paid, decimal CameBack, decimal Budget, D
             BudgetOver(line, start, end), start, end)
         {
             Kind = line.Kind,
+            WentBack = wentBack,
             PutAside = aside.Count > 0 ? -aside.Sum(part => part.Amount) : null,
         };
     }
