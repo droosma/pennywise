@@ -72,7 +72,7 @@ public sealed class Ticking(
             .Select(question => (Question: question, Size: question.Payments.Count))
             .ToList();
         var grouped = groups.SelectMany(group => group.Question.Payments).Select(payment => payment.Id).ToHashSet();
-        groups.AddRange(Core.Questions
+        groups.AddRange(open
             .Group(shown.Where(payment => !grouped.Contains(payment.Id))
                 .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
             .Select(question => (question, 0)));
@@ -188,7 +188,7 @@ public sealed class Ticking(
         var answers = new List<ManyAnswer>();
         var grouped = Ticks.Groups(
             taken.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)).ToList(),
-            questions, always && every);
+            questions, open.Unplaced(), always && every);
         foreach (var question in grouped)
         {
             if (line == Ticking.Outside)

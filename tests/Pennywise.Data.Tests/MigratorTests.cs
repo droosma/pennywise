@@ -157,7 +157,7 @@ public sealed class MigratorTests : IDisposable
         var appliedAt = Scalar("SELECT applied_at FROM migration");
 
         Assert.Empty(Migrator.Run(_database, development: true));
-        Assert.Equal((long)Migrator.Embedded().Count, Scalar("SELECT count(*) FROM migration"));
+        Assert.Equal((long)Latest, Scalar("SELECT count(*) FROM migration"));
         Assert.Equal(appliedAt, Scalar("SELECT applied_at FROM migration"));
     }
 
@@ -170,7 +170,7 @@ public sealed class MigratorTests : IDisposable
         var ran = Migrator.Apply(connection, Migrator.Embedded()[0]);
 
         Assert.False(ran);
-        Assert.Equal((long)Migrator.Embedded().Count, Scalar("SELECT count(*) FROM migration"));
+        Assert.Equal((long)Latest, Scalar("SELECT count(*) FROM migration"));
     }
 
     [Fact]
@@ -223,15 +223,12 @@ public sealed class MigratorTests : IDisposable
     }
 
     [Fact]
-    public void No_two_embedded_migrations_have_the_same_number()
+    public void The_embedded_scripts_are_numbered_from_1_without_doubles_or_gaps()
     {
-        var doubled = Migrator.Embedded()
-            .GroupBy(script => script.Number)
-            .Where(same => same.Count() > 1)
-            .Select(same => $"{string.Join(" and ", same.Select(script => $"{script.Name}.sql"))} have the same number.")
-            .ToList();
+        var numbers = Migrator.Embedded().Select(script => script.Number).ToList();
 
-        Assert.True(doubled.Count == 0, string.Join(' ', doubled));
+        Assert.NotEmpty(numbers);
+        Assert.Equal(Enumerable.Range(1, numbers.Count), numbers);
     }
 
     [Fact]
@@ -256,7 +253,7 @@ public sealed class MigratorTests : IDisposable
             File.GetUnixFileMode(Path.GetDirectoryName(_database.Path)!));
     }
 
-    private static int Latest => Migrator.Embedded().Max(script => script.Number);
+    private static int Latest => Migrator.Embedded().Count;
 
     private object? Scalar(string sql)
     {

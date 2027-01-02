@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
 using Pennywise.Data;
@@ -174,6 +175,38 @@ public sealed partial class BankWordsPageTests
                 .SelectMany(other => other.Payments),
             payment => Assert.Null(Rules.Match(
                 payment.Transaction, [], [question.Conditions! with { Id = 1 }]))));
+    }
+
+    [Theory]
+    [InlineData("S. Voorbeeld", "Incasso", "NL00ZZZ000000000001", "Premie", "Premie woning", "Premie", false)]
+    [InlineData("S. Voorbeeld", "Incasso", "NL00ZZZ000000000001", "Premie", "Premie woning", "Premie woning", true)]
+    [InlineData("Voorbeeldbank", "Overschrijving", "", "Cadeau", "Cadeau van Oma", "Cadeau", false)]
+    [InlineData("Voorbeeldbank", "Overschrijving", "", "Cadeau", "Cadeau van Oma", "Cadeau van Oma", true)]
+    public async Task An_answer_for_one_payment_offers_no_rule_that_places_another_question(
+        string name, string how, string creditor, string first, string second, string answered, bool offered)
+    {
+        var browser = await SignedIn();
+        string Paid(string reference, string text) =>
+            $"{Bills};01-12-2026;EUR;Afschrijvingen;25,00;{Person};{name};{how};{text};;{creditor};{reference}";
+        await Import(browser, Paid("R1", first), Paid("R2", second));
+        var line = _host.Services.GetRequiredService<BudgetStore>().AddLine(
+            new NewLine("joint", "Wonen", "Water", null, LineKind.Bill,
+                new AmountVersion(300m, Rhythm.EveryMonths(12), null)),
+            "aad:test:sam");
+        var id = Store.Payments().Single(payment => payment.Transaction.Description == answered).Id;
+        var url = $"/transacties/anders/{id}";
+
+        var asked = await Get(browser, url);
+        var seen = Regex.Match(asked, "name=\"seen\" value=\"([^\"]*)\"").Groups[1].Value;
+        var refused = await TemporaryHost.Submit(browser, url, url, ("seen", seen), ("Always", "true"));
+        var again = await refused.Content.ReadAsStringAsync();
+        var response = await TemporaryHost.Submit(browser, url, url,
+            ("seen", seen), ("Lines", $"{line}"), ("Always", "true"));
+
+        Assert.All([asked, again], page => Assert.Equal(offered, page.Contains("name=\"Always\" value=\"true\"")));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(id, Assert.Single(Store.Payments(), payment => payment.Parts.Count > 0).Id);
+        Assert.Equal(offered ? 1 : 0, _host.Services.GetRequiredService<RuleStore>().All().Count);
     }
 
     private async Task<string> NameAccount(HttpClient browser, string number, string name)

@@ -99,7 +99,7 @@ public sealed partial class FamiliarAccounts
 
             var alike = ofHousehold
                 .Where(number => written.Any(name => holders[number].Any(other =>
-                    name.Equals(other, StringComparison.OrdinalIgnoreCase) || BankWords.SameHolder(name, other))))
+                    name.Equals(other, StringComparison.OrdinalIgnoreCase) || BankWords.SamePerson(name, other))))
                 .OrderByDescending(given.ContainsKey)
                 .ToList();
             if (alike.Select(number => known[number].Person).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)

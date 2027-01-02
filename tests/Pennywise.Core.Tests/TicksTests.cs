@@ -15,7 +15,7 @@ public sealed class TicksTests
         OpenPayment[] payments = [Open(1, "Voorbeeld Bakker"), Open(2, "Voorbeeld Bakker")];
         var open = Questions.Group(payments);
 
-        var ticked = Ticks.Groups(whole ? payments : [payments[0]], open, every);
+        var ticked = Ticks.Groups(whole ? payments : [payments[0]], open, payments, every);
 
         var group = Assert.Single(ticked);
         Assert.Equal(whole ? 2 : 1, group.Payments.Count);

@@ -30,28 +30,39 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
 
 public static class Questions
 {
-    public static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open)
+    public static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> payments, IReadOnlyList<OpenPayment> open)
     {
-        var parties = open.GroupBy(Alike).ToList();
-        var keys = parties.SelectMany(party => party.Select(payment => (Payment: payment, party.Key))).ToList();
-        return parties
+        var grouped = payments.ToList();
+        var others = new Rules.Candidates(open.Union(grouped).ToList());
+        var keys = new Dictionary<OpenPayment, (string, string, string, string, bool, long)>();
+
+        (string, string, string, string, bool, long) Of(OpenPayment payment) =>
+            keys.TryGetValue(payment, out var key) ? key : keys[payment] = Alike(payment);
+
+        return grouped.GroupBy(Of)
             .SelectMany(party => ByAmount(party).Select(group =>
             {
-                var payments = group.OrderByDescending(payment => payment.Transaction.Date)
+                var members = group.OrderByDescending(payment => payment.Transaction.Date)
                     .ThenByDescending(payment => payment.Id).ToList();
-                var rule = party.Key.Alone == 0 ? Offered(payments) : null;
-                if (rule is not null && keys.Any(other =>
-                        !other.Key.Equals(party.Key) && Rules.Fits(rule, other.Payment.Transaction)))
+                var rule = party.Key.Item6 == 0 ? Offered(members) : null;
+                if (rule is not null && others.MayFit(rule).Any(other =>
+                        Rules.Fits(rule, other.Transaction) && !Of(other).Equals(party.Key)))
                 {
                     rule = null;
                 }
 
-                return new Question(payments, rule);
+                return new Question(members, rule);
             }))
             .OrderByDescending(question => Math.Abs(question.Total))
             .ThenByDescending(question => question.Latest.Transaction.Date)
             .ThenBy(question => question.Latest.Id)
             .ToList();
+    }
+
+    internal static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open)
+    {
+        var all = open.ToList();
+        return Group(all, all);
     }
 
     private static Rule? Offered(List<OpenPayment> payments)

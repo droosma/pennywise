@@ -224,7 +224,7 @@ public sealed class TogetherModel(
         }
     }
 
-    private static Question QuestionOf(Moved moved) => Core.Questions.Group(
+    private Question QuestionOf(Moved moved) => open.Group(
         [new OpenPayment(moved.Payment.Id, moved.Payment.AccountId, moved.Payment.Transaction)])[0];
 
     private static bool ByItself(Question question) =>
@@ -397,7 +397,7 @@ public sealed class TogetherModel(
 
         var waiting = open.Unplaced().Select(payment => payment.Id).ToHashSet();
         var placed = before.Where(payment => !waiting.Contains(payment.Id)).Select(payment => payment.Id).ToHashSet();
-        foreach (var question in Questions.Group(before)
+        foreach (var question in open.Group(before)
             .Where(question => question.Payments.All(payment => placed.Contains(payment.Id))))
         {
             thoughts.Forget(Questions.Key(question));

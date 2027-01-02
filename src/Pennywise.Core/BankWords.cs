@@ -91,7 +91,7 @@ public sealed record Naming(IReadOnlyList<string> Household)
 
     private bool Ours(BankTransaction payment, string name) =>
         BankWords.IsHousehold(payment, name, Household)
-        || Familiar.BankNames.Any(known => BankWords.SameHolder(name, known));
+        || Familiar.BankNames.Any(known => BankWords.SamePerson(name, known));
 
     private Readable? Asked(BankTransaction payment)
     {
@@ -125,18 +125,26 @@ public sealed record Naming(IReadOnlyList<string> Household)
     {
         foreach (var name in persons)
         {
-            if (Familiar.All.FirstOrDefault(account => account.BankNames.Any(known => BankWords.SameHolder(name, known)))
-                is { } familiar)
-            {
-                return (familiar.Name, familiar.Person);
-            }
+            var accounts = Familiar.All
+                .Where(account => account.BankNames.Any(known => BankWords.SamePerson(name, known)))
+                .ToList();
+            var members = Household
+                .Where(member => BankWords.IsMember(name, member))
+                .Select(found => Household.FirstOrDefault(one =>
+                    found.StartsWith($"{one} ", StringComparison.OrdinalIgnoreCase)) ?? found)
+                .ToList();
+            var fitting = accounts.Select(account => account.Person)
+                .Concat(members.Where(member => !BankWords.IsPersonName(member)))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (fitting.Count > 1)
+                continue;
 
-            if (Household.FirstOrDefault(member => BankWords.IsMember(name, member)) is { } found)
-            {
-                var person = Household.FirstOrDefault(one =>
-                    found.StartsWith($"{one} ", StringComparison.OrdinalIgnoreCase)) ?? found;
+            if (accounts.Count > 0)
+                return (accounts[0].Name, accounts[0].Person);
+
+            if (fitting.Concat(members).FirstOrDefault() is { } person)
                 return (person, person);
-            }
         }
 
         return null;
@@ -196,7 +204,7 @@ public static partial class BankWords
 
         var name = Spaced(payment.CounterName);
         var own = IsHousehold(payment, name, household)
-            || (familiar ?? []).Any(known => SameHolder(name, known));
+            || (familiar ?? []).Any(known => SamePerson(name, known));
         var fromWords = false;
         var fromCreditor = false;
         string title;
@@ -228,7 +236,7 @@ public static partial class BankWords
         var (words, due) = Read(payment);
         var holder = Spaced(payment.CounterName);
         var said = ServiceOnly(payment) is { } service ? service
-            : SameHolder(words, holder) || (familiar && words.Equals(holder, StringComparison.OrdinalIgnoreCase))
+            : SamePerson(words, holder) || (familiar && words.Equals(holder, StringComparison.OrdinalIgnoreCase))
             ? ""
             : words;
         var title = said.Length > 0 ? Cut(said, LongestTitle) : Towards(payment.Amount, other);
@@ -277,7 +285,9 @@ public static partial class BankWords
                 .Where(word => word == "-" || (!IsCode(word) && !IsScrambled(word))))
             .Trim(Edges.ToCharArray());
 
-    internal static bool SameHolder(string written, string known)
+    internal static bool SamePerson(string one, string other) => SameHolder(one, other) || SameHolder(other, one);
+
+    private static bool SameHolder(string written, string known)
     {
         var one = NameParts(written);
         var other = NameParts(known);

@@ -156,7 +156,7 @@ public sealed class QuestionsModel(
         if (Questions.FirstOrDefault(question => Holds(question, id)) is { } listed)
             return listed;
 
-        if (Core.Questions.Group(open.Payments()).FirstOrDefault(question => Holds(question, id)) is { } proposedOne)
+        if (open.Group(open.Payments()).FirstOrDefault(question => Holds(question, id)) is { } proposedOne)
             return proposedOne;
 
         return open.All().FirstOrDefault(question => Holds(question, id));
@@ -221,7 +221,7 @@ public sealed class QuestionsModel(
         var asked = (ids ?? "").Split(',').Select(id => long.TryParse(id, out var number) ? number : 0).ToHashSet();
         var payments = open.Unplaced().Where(payment => asked.Contains(payment.Id)).ToList();
         if (payments.Count == 0 || payments.Count != asked.Count
-            || Core.Questions.Group(payments) is not [var question])
+            || open.Group(payments) is not [var question])
         {
             if (_back is not null)
                 return Redirect(_back);
@@ -558,7 +558,7 @@ public sealed class QuestionsModel(
             return null;
         }
 
-        var question = Core.Questions.Group(Answered(saved)
+        var question = open.Group(Answered(saved)
             .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))[0];
         return (saved, question);
     }
@@ -618,7 +618,7 @@ public sealed class QuestionsModel(
 
     private void ReadThoughts()
     {
-        Thoughts = proposed.For(Core.Questions.Group(open.Payments()));
+        Thoughts = proposed.For(open.Group(open.Payments()));
         Ready = Thoughts.Values.Count(proposed.Ready);
     }
 

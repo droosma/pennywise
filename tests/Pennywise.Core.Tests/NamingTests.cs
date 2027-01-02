@@ -343,6 +343,39 @@ public class NamingTests
         Assert.Null(familiar.Of(Stranger));
     }
 
+    [Theory]
+    [InlineData("K. Voorbeeld", "K. Voorbeeld - de Boer")]
+    [InlineData("K. Voorbeeld - de Boer", "K. Voorbeeld")]
+    public void A_holder_with_and_without_the_second_surname_is_one_person_in_both_directions(string known, string other)
+    {
+        var first = Row(known, "Groceries");
+        var second = Row(other, "Lamp for the hall", counter: Stranger);
+        var request = Row("VOORBEELDBANK", $"pizza van {other}", 12.50m, Bank);
+        var names = Names([first, second, request]);
+
+        Assert.Equal("Kim", names.Of(second).Account);
+        Assert.Equal("Kim", names.Of(request).Account);
+    }
+
+    [Fact]
+    public void A_request_of_a_name_that_fits_two_persons_gets_none_of_them()
+    {
+        var kim = Row("K. Voorbeeld", "Groceries");
+        var karel = Row("K. Voorbeeld", "Groceries", counter: Stranger);
+        var request = Row("VOORBEELDBANK", "pizza van K. Voorbeeld", 12.50m, Bank);
+        var payments = new[] { kim, karel, request }.Select((row, index) => new Payment(index + 1, 1, row, [])).ToList();
+        var names = new Naming(["Kim", "Karel"])
+        {
+            Own = Own,
+            Familiar = FamiliarAccounts.Find(["Kim", "Karel"], [], Own, payments,
+                [new PersonAccount(Kim, "Kim"), new PersonAccount(Stranger, "Karel")], new Dictionary<string, string>()),
+        };
+
+        var read = names.Of(request);
+
+        Assert.Equal(("K. Voorbeeld", "", ""), (read.Title, read.Account, read.Arrow));
+    }
+
     [Fact]
     public void A_name_that_the_user_gave_goes_before_the_description()
     {

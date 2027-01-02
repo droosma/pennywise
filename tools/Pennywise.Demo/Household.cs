@@ -557,9 +557,10 @@ public static class Household
             var proposals = new ProposalStore(database);
             var open = _transactions.Unplaced()
                 .Where(stored => Proposable.Contains(stored.Transaction.CounterName))
-                .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction));
+                .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction))
+                .ToList();
             var line = Id("Household goods");
-            foreach (var question in Questions.Group(open))
+            foreach (var question in Questions.Group(open, open))
                 proposals.Save(Questions.Key(question),
                     new Proposal(ProposalKind.Lines, [line], 92, "It looks like something for the house."),
                     ModelName, time.GetUtcNow(), _budget.LastLineAddedOrStopped(), PaymentPrompt.Language);
