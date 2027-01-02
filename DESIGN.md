@@ -276,6 +276,16 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 - **An advance that is not paid back yet** can be marked as `Paid for <person>`. The overview shows what is still open, and for whom, until it comes back. Part of it may come back.
 - A small difference is shown and stays with the account that paid.
 
+### One event
+
+**Decided by the owner (2027-01-02).** Any number of costs and any number of payments that came in for them can be one event, such as a weekend away. Example: [docs/design/event.html](docs/design/event.html).
+
+- Costs less what came in counts, on one budget line that the user chooses, on the date of the last cost. Each payment says that it is part of the event and counts nowhere else. When more came in, the difference lowers the line, or stays as `left over` when the user says so.
+- What each payment had is kept. The event is applied when the payments are read, so taking it apart brings back exactly what there was.
+- The app proposes an event and never makes it by itself.
+- Out of scope for now: a budget for a holiday in advance, and splitting between more households.
+- Chosen while building, for the owner to check: a proposed event opens with its payments ticked, as in the example, and nothing is saved before `Save`. A shop abroad that is paid in three different weeks is not part of a trip. The country code for ING is read from new imports only.
+
 ### What is in one bill
 
 **Decided (2026-12-30).** One payment can hold several things: an insurance package, a yearly tax bill, an invoice of a health insurer for two persons. Dividing it in proportion to the budget is only a guess. The user can say what is in it. Example: [docs/design/package.html](docs/design/package.html).

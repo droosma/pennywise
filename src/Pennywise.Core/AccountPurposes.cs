@@ -34,7 +34,7 @@ public static class AccountPurposes
         var joint = accounts.Where(account => account.Kind == AccountKind.Joint).Select(account => account.Id).ToHashSet();
         return payments
             .Where(payment => joint.Contains(payment.AccountId)
-                && payment.Parts.Any(part => part.OtherAccountId == accountId && part.LineId is null))
+                && payment.Parts.Any(part => part.OtherAccountId == accountId && part.LineId is null && part.Event is null))
             .ToList();
     }
 

@@ -50,7 +50,14 @@ else if (row.Payment.Parts is [{ LineId: null } only])
 @if (id != 0)
 {
 <div class="tools">
+@if (row.Payment.Parts.FirstOrDefault(part => part.Event is not null)?.Event is { } held)
+{
+<a class="button plain" href="@PaymentRows.EventUrl(held.Id)">Open @held.Name</a>
+}
+else
+{
 <a class="button plain" href="/transacties/anders/@id?terug=@Uri.EscapeDataString(Model.Rows.Back)">Change the budget line</a>
+}
 @if (Model.Rows.SplitUrl(row) is { } split)
 {
 <a class="button plain" href="@split">Split</a>

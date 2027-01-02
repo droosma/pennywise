@@ -62,6 +62,8 @@ public sealed class PlaceModel(
     {
         if (!Load(id, terug))
             return Missing();
+        if (_payment.Parts.FirstOrDefault(part => part.Event is not null)?.Event is { } held)
+            return Redirect(PaymentRows.EventUrl(held.Id));
 
         Notice = notices.Find(melding);
 

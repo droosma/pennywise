@@ -1244,3 +1244,21 @@ span.extra:not(.note) { color: var(--buffer); }
 .savedfor .fill .there { fill: var(--bill); } .savedfor .fill .more { fill: var(--buffer); }
 .savedfor .money { margin-top: 12px; } .savedfor .money form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; } .savedfor .money .short { color: var(--trouble); }
 @media (max-width: 44rem) { .savedfor .sf { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 8px; padding-inline: 4px; } .savedfor .sf > :first-child { grid-column: 1 / -1; } .savedfor .cap > :first-child { display: none; } .savedfor .sf > :nth-child(3) { display: none; } .savedfor .status { grid-column: 1 / -1; } .savedfor .status:empty, .savedfor .cap .status, .savedfor .cap > :last-child { display: none; } .savedfor .n { font-size: .9375rem; } }
+
+.event .cols { display: grid; gap: 24px 32px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); align-items: start; }
+.event h2 { margin: 0 0 10px; font-size: 1.05rem; }
+.event .box { min-width: 0; padding: 18px 20px; border-radius: 14px; background: var(--band); }
+.event table.ev { width: 100%; border-collapse: collapse; table-layout: auto; }
+.event table.ev td { padding: 10px 6px; border-bottom: 1px solid var(--rule); vertical-align: top; overflow-wrap: anywhere; }
+.event table.ev td:first-child { width: 30px; padding-left: 0; }
+.event table.ev .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.event table.ev input { width: 19px; height: 19px; min-height: 0; margin: 2px 0 0; }
+.event .net { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 20px; margin-bottom: 14px; }
+.event .net b { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.event .net .s { padding-top: 8px; border-top: 2px solid var(--rule-strong); font-weight: 700; }
+.event fieldset.pick2 { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; padding: 0; border: 0; }
+.event fieldset.pick2 legend { margin-bottom: 8px; font-weight: 650; }
+.event fieldset.pick2 .chip { white-space: normal; }
+.event .field { display: grid; gap: 4px; margin: 10px 0; }
+.event .field select, .event .field input { width: 100%; min-width: 0; box-sizing: border-box; }
+.event .foot, .event .apart { margin-top: 18px; }

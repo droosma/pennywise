@@ -56,7 +56,8 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
     public string Account(long accountId) => Accounts.Single(account => account.Id == accountId).Name;
 
     public string Belongs(PlacedPart part) =>
-        part is { LineId: { } counted, OtherAccountId: { } from } ? $"{Line(counted)}, transfer with {Account(from)}"
+        part.Event is { } held ? part.LineId is { } rest ? $"{Line(rest)}, the rest of {held.Name}" : $"Part of {held.Name}"
+        : part is { LineId: { } counted, OtherAccountId: { } from } ? $"{Line(counted)}, transfer with {Account(from)}"
         : part.LineId is { } line ? Line(line)
         : part.OtherAccountId is { } account ? $"Transfer, own account {Account(account)}"
         : part.Unknown ? "Unknown, not divided yet"

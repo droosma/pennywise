@@ -9,11 +9,35 @@
     var shown = rows.Show(row, read);
     var open = id != 0 && id == rows.Open;
     var tick = rows.Ticks?.Rows.GetValueOrDefault(id);
+    var together = rows.OneRowFor(row);
 }
 @if (open && rows.Notice is { } notice)
 {
 <div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
 }
+@if (together is not null)
+{
+<div class="@(tick is null ? null : "tickrow")">
+@if (tick is not null)
+{
+<span class="tickbox"></span>
+}
+<details class="tx" id="r@(id)" open="@open">
+<summary><span class="d">@(rows.Grouped ? Dutch.Day(payment.Date) : $"{payment.Date.Day}")</span><span class="nm"><strong>@together.Name</strong><small>@rows.Members![together.Id].Count() payments together</small></span><span class="to"><span>Event</span></span><span class="n amount">@Dutch.Signed(row.Amount)</span></summary>
+<div class="txmore">
+<ul class="parted">
+@foreach (var member in rows.Members![together.Id])
+{
+<li><span>@rows.Words.Read(member.Transaction).Title <small>@Dutch.Date(member.Transaction.Date)</small></span><span class="n">@Dutch.Signed(member.Transaction.Amount)</span></li>
+}
+</ul>
+<div class="tools"><a class="button plain" href="@PaymentRows.EventUrl(together.Id)">Open @together.Name</a></div>
+</div>
+</details>
+</div>
+}
+else
+{
 <div class="@(tick is null ? null : "tickrow")">
 @if (tick is not null)
 {
@@ -33,3 +57,4 @@ else
 @{ await Html.RenderPartialAsync("/Pages/Shared/_PaymentDetails.cshtml", (rows, row, read)); }
 </details>
 </div>
+}

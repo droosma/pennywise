@@ -29,6 +29,7 @@
 <button class="plain outside" name="line" value="@Ticking.Outside" form="many" hidden>Not in the budget</button>
 <button class="save" form="many">Save</button>
 <button type="button" class="plain cancel" hidden>Cancel</button>
+<button class="plain" name="event" value="true" form="many">One event…</button>
 </div>
 <label class="also"><input type="checkbox" name="always" value="true" form="many" checked="@(draft?.Always ?? true)" autocomplete="off"> Do this by itself next time <small class="muted rules"></small></label>
 <input type="hidden" name="every" value="true" form="many" disabled="@(draft?.Every != true)">

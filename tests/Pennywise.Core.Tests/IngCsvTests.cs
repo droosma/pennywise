@@ -211,6 +211,12 @@ public sealed class IngCsvTests
     }
 
     [Theory]
+    [InlineData("Cafe Voorbeeld OOSTENDE BEL", " BEL")]
+    [InlineData("Supermarkt Voorbeeld UTRECHT NLD", "")]
+    public void A_card_payment_abroad_keeps_the_country_in_how_it_was_paid(string name, string added) =>
+        Assert.Equal($"{Only("Card no: 001", "Supermarkt", "", "BA").Method}{added}", Only("Card no: 001", name, "", "BA").Method);
+
+    [Theory]
     [InlineData("Supermarkt Voorbeeld 12 UTRECHT NLD", "Supermarkt Voorbeeld 12")]
     [InlineData("Bakkerij Voorbeeld ARNHEM", "Bakkerij Voorbeeld")]
     [InlineData("Supermarkt Voorbeeld DEN HAAG NLD", "Supermarkt Voorbeeld")]

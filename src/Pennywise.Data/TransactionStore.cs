@@ -334,10 +334,8 @@ public sealed partial class TransactionStore(Database database)
 
         void Apply(IReadOnlySet<long>? answeredNow)
         {
-            var parts = Parts(connection, transaction, null);
-            var payments = Transactions(connection, transaction, "")
-                .Select(stored => new Payment(stored.Id, stored.AccountId, stored.Transaction, parts[stored.Id].ToList()))
-                .ToList();
+            var held = ReadEvents(connection, transaction).SelectMany(one => one.Members).ToHashSet();
+            var payments = AsStored(connection, transaction).Where(payment => !held.Contains(payment.Id)).ToList();
             var byId = payments.ToDictionary(payment => payment.Id);
             foreach (var (id, account) in CardRepayments.Find(payments, own,
                 row => unanswered.Place(row)?.Placement, answeredNow))
@@ -368,7 +366,8 @@ public sealed partial class TransactionStore(Database database)
             foreach (var (transactionId, _) in groups.SelectMany(group => group.Answers))
             {
                 using var placed = Command(connection, transaction,
-                    "SELECT count(*) FROM allocation WHERE transaction_id = $id", ("$id", transactionId));
+                    "SELECT (SELECT count(*) FROM allocation WHERE transaction_id = $id) + " +
+                    "(SELECT count(*) FROM event_member WHERE transaction_id = $id)", ("$id", transactionId));
                 if ((long)placed.ExecuteScalar()! > 0)
                     return null;
             }
@@ -873,10 +872,7 @@ public sealed partial class TransactionStore(Database database)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction(deferred: true);
-        var parts = Parts(connection, transaction, null);
-        return Transactions(connection, transaction, "")
-            .Select(stored => new Payment(stored.Id, stored.AccountId, stored.Transaction, parts[stored.Id].ToList()))
-            .ToList();
+        return Core.Events.Counted(AsStored(connection, transaction), ReadEvents(connection, transaction));
     }
 
     public bool Correct(Payment seen, Placement placement, Rule? rule, string userId) =>
@@ -946,7 +942,9 @@ public sealed partial class TransactionStore(Database database)
     public IReadOnlyList<StoredTransaction> Unplaced()
     {
         using var connection = database.Open();
-        return Transactions(connection, null, "WHERE NOT EXISTS (SELECT 1 FROM allocation WHERE transaction_id = t.id) ");
+        return Transactions(connection, null,
+            "WHERE NOT EXISTS (SELECT 1 FROM allocation WHERE transaction_id = t.id) " +
+            "AND NOT EXISTS (SELECT 1 FROM event_member WHERE transaction_id = t.id) ");
     }
 
     private static List<StoredTransaction> Transactions(SqliteConnection connection, SqliteTransaction? transaction, string where)

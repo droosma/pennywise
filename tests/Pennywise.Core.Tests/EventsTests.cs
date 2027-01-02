@@ -1,0 +1,190 @@
+namespace Pennywise.Core.Tests;
+
+public sealed class EventsTests
+{
+    private const long Joint = 1;
+    private const long Food = 2;
+    private const long Line = 7;
+    private const long FoodLine = 8;
+    private const string Friend = "NL00TEST0000000050";
+
+    private static readonly IReadOnlyList<Account> Accounts =
+    [
+        new(Joint, "NL00TEST0000000001", "Joint", AccountKind.Joint, "joint"),
+        new(Food, "1000001", "Groceries account", AccountKind.Pot, "joint"),
+        new(3, "NL00TEST0000000003", "Kim's account", AccountKind.Personal, "Kim"),
+        new(4, "NL00TEST0000000004", "Sam's account", AccountKind.Personal, "Sam"),
+    ];
+
+    private long _ids;
+
+    [Theory]
+    [InlineData("150", false, "-16.57", "0")]
+    [InlineData("158.285", false, "0", "0")]
+    [InlineData("200", false, "83.43", "0")]
+    [InlineData("200", true, "0", "83.43")]
+    public void Only_the_rest_counts_on_the_date_of_the_last_cost(string each, bool keep, string onLine, string leftOver)
+    {
+        var put = decimal.Parse(each, System.Globalization.CultureInfo.InvariantCulture);
+        Payment[] payments =
+        [
+            Pay(1, 150m, "Kim Voorbeeld"),
+            OnLine(3, -103.80m, FoodLine, account: Food),
+            Pay(4, -154.57m, "Theme park"),
+            OnLine(5, -58.20m, FoodLine),
+            Pay(12, 2 * put - 150m, "Sam Voorbeeld"),
+        ];
+
+        var counted = Events.Counted(payments, [Event(keep, payments)]);
+
+        var parts = counted.SelectMany(payment => payment.Parts.Select(part => (payment.Transaction.Date, part))).ToList();
+        var lines = parts.Where(one => one.part.LineId is not null).ToList();
+        Assert.Equal(decimal.Parse(onLine, System.Globalization.CultureInfo.InvariantCulture), lines.Sum(one => one.part.Amount));
+        Assert.All(lines, one => Assert.Equal((new DateOnly(2026, 10, 5), Line), (one.Date, one.part.LineId!.Value)));
+        Assert.All(parts, one => Assert.Equal("Weekend by the sea", one.part.Event!.Name));
+        Assert.All(counted, payment => Assert.Equal(payment.Transaction.Amount, payment.Parts.Sum(part => part.Amount)));
+        Assert.All(counted, payment => Assert.False(payment.ToDo));
+        var sums = EventSums.Of(counted);
+        Assert.Equal(decimal.Parse(leftOver, System.Globalization.CultureInfo.InvariantCulture), keep ? -sums.Rest : 0m);
+    }
+
+    [Fact]
+    public void A_line_and_a_month_differ_by_exactly_what_the_event_took_out()
+    {
+        Payment[] payments =
+        [
+            OnLine(2, -40m, FoodLine), OnLine(3, -62.30m, FoodLine), OnLine(4, -36.57m, FoodLine), Pay(4, 60m, "Kim Voorbeeld"),
+        ];
+
+        var counted = Events.Counted(payments, [Event(false, payments[1..])]);
+
+        decimal OnFood(IReadOnlyList<Payment> list) =>
+            -list.SelectMany(payment => payment.Parts).Where(part => part.LineId == FoodLine).Sum(part => part.Amount);
+        decimal Month(IReadOnlyList<Payment> list) =>
+            PaymentList.Of(list, new PaymentFilter()).Months(false).Sum(month => month.Out + month.In);
+        Assert.Equal(62.30m + 36.57m, OnFood(payments) - OnFood(counted));
+        Assert.Equal(-(40m + 62.30m + 36.57m) + 60m, Month(payments));
+        Assert.Equal(-40m - (62.30m + 36.57m - 60m), Month(counted));
+        Assert.Equal(62.30m + 36.57m - 60m,
+            LineCosts.Of(PaymentList.Of(counted, new PaymentFilter(Line)), Budget(Line), null, null, new DateOnly(2026, 10, 31))!.Paid);
+    }
+
+    [Fact]
+    public void A_deposit_a_repayment_a_settled_payment_and_money_to_an_own_account_are_refused()
+    {
+        var none = new HashSet<long>();
+        var deposit = Pay(1, 800m, "Kim") with { Parts = [new PlacedPart(800m, null, null, null, "user", null, DepositPerson: "Kim", DepositMonth: new DateOnly(2026, 10, 1))] };
+        var repayment = Pay(1, -50m, "Card") with
+        {
+            Transaction = Pay(1, -50m, "Card").Transaction with { Reference = "CARD:Repayment:a:1" },
+        };
+        var settled = Pay(1, -50m, "Tickets");
+        var moved = Pay(1, -50m, "Savings", counter: "1000001");
+
+        Assert.Equal("is a monthly deposit", Events.Refusal(deposit, Accounts, none));
+        Assert.Equal("is a repayment of a card", Events.Refusal(repayment, Accounts, none));
+        Assert.Equal("is settled with another payment", Events.Refusal(settled, Accounts, new HashSet<long> { settled.Id }));
+        Assert.Equal("is money moved to your own account, not a cost", Events.Refusal(moved, Accounts, none));
+        Assert.Null(Events.Refusal(Pay(1, 50m, "Pot", counter: "1000001"), Accounts, none));
+        Assert.Null(Events.Refusal(OnLine(1, -50m, FoodLine), Accounts, none));
+    }
+
+    [Fact]
+    public void Four_card_payments_abroad_with_a_day_at_home_are_one_trip_and_a_deposit_stays_one()
+    {
+        var deposit = Pay(2, 800m, "Kim Voorbeeld");
+        Payment[] payments =
+        [
+            Pay(1, 150m, "Sam Voorbeeld"), deposit, Abroad(3, "Beach cafe"), Abroad(3, "Sea market"), Abroad(6, "Theme park"),
+            Abroad(7, "Fuel station"), Pay(8, -12m, "Baker at home"),
+        ];
+
+        var guess = Assert.Single(Events.Propose(Input(payments, deposits: [deposit.Id])));
+
+        Assert.Equal("4 card payments abroad on following days.", guess.Why);
+        Assert.Equal([payments[0].Id, payments[2].Id, payments[3].Id, payments[4].Id, payments[5].Id], guess.Payments.Select(one => one.Id));
+    }
+
+    [Fact]
+    public void A_supermarket_just_over_the_border_every_week_is_not_a_trip()
+    {
+        var payments = Enumerable.Range(0, 5).SelectMany(week => new[]
+        {
+            Abroad(1 + week * 7, "Border market 12"), Abroad(1 + week * 7, "Border market 12"),
+            Abroad(2 + week * 7, "Border market 14"), Abroad(3 + week * 7, "Border market 12"),
+        }).ToArray();
+
+        Assert.Empty(Events.Propose(Input(payments)));
+    }
+
+    [Fact]
+    public void A_word_for_a_trip_needs_money_from_a_person_of_the_household()
+    {
+        var camping = Pay(5, -210m, "Camping De Duinen");
+        var money = Pay(3, 100m, "Kim Voorbeeld");
+
+        var guess = Assert.Single(Events.Propose(Input([money, camping])));
+
+        Assert.Equal("The word “camping” in a description, with money from Kim near it.", guess.Why);
+        Assert.Equal([money.Id, camping.Id], guess.Payments.Select(one => one.Id));
+        Assert.Empty(Events.Propose(Input([camping, Pay(3, 100m, "A friend")])));
+        Assert.Empty(Events.Propose(Input([money, camping], declined: [guess.Key])));
+    }
+
+    [Fact]
+    public void A_later_payment_of_the_same_trip_is_proposed_for_the_event()
+    {
+        Payment[] trip = [Abroad(3, "Beach cafe"), Abroad(4, "Theme park")];
+        var later = Abroad(6, "Ferry");
+        var home = Pay(6, -9m, "Baker at home");
+        var held = Event(false, trip);
+        var payments = Events.Counted([.. trip, later, home], [held]);
+
+        var guess = Assert.Single(Events.Propose(Input(payments, events: [held])));
+
+        Assert.Equal((held.Id, later.Id), (guess.EventId!.Value, Assert.Single(guess.Payments).Id));
+        Assert.Empty(Events.Propose(Input(payments, events: [held], declined: [Events.MoreKey(held.Id, later.Id)])));
+    }
+
+    [Fact]
+    public void Near_an_event_the_likely_payments_come_first()
+    {
+        Payment[] trip = [Abroad(10, "Beach cafe"), Abroad(11, "Theme park")];
+        var money = Pay(3, 50m, "Kim Voorbeeld");
+        var baker = Pay(9, -9m, "Baker at home");
+        Payment[] outside = [Pay(2, -9m, "Too early"), Pay(26, -9m, "Too late"), Pay(10, -9m, "Other account", account: Food)];
+
+        var near = Events.Near(Input([.. trip, money, baker, .. outside]), trip, null);
+
+        Assert.Equal([(money.Id, true), (baker.Id, false)], near.Select(one => (one.Payment.Id, one.Likely)));
+        Assert.Equal("money from Kim", near[0].Why);
+    }
+
+    private static EventInput Input(IReadOnlyList<Payment> payments, IReadOnlyList<long>? deposits = null,
+        IReadOnlyList<HouseholdEvent>? events = null, IReadOnlyList<string>? declined = null) =>
+        new(payments, Accounts, events ?? [], [], new HashSet<long>(), (deposits ?? []).ToHashSet(), (declined ?? []).ToHashSet());
+
+    private static HouseholdEvent Event(bool keep, IEnumerable<Payment> payments) =>
+        new(1, "Weekend by the sea", Line, keep, payments.Select(payment => payment.Id).ToList());
+
+    private static BudgetLine Budget(long id) =>
+        new(id, "joint", "Saving", "Holiday", null, LineKind.Saving, [new AmountVersion(100m, Rhythm.Monthly, null)], null);
+
+    private Payment Abroad(int day, string name) =>
+        Pay(day, -25m, name) with
+        {
+            Transaction = Pay(day, -25m, name).Transaction with { Method = "Betaalautomaat", Description = "Oostende BEL" },
+        };
+
+    private Payment OnLine(int day, decimal amount, long line, long account = Joint) =>
+        Pay(day, amount, "Shop", account) with { Parts = [new PlacedPart(amount, line, null, null, null, 1)] };
+
+    private Payment Pay(int day, decimal amount, string name, long account = Joint, string counter = Friend)
+    {
+        var id = ++_ids;
+        return new Payment(id, account, new BankTransaction(
+            Accounts.Single(one => one.Id == account).Number, $"R{id}", new DateOnly(2026, 10, day), amount,
+            name.EndsWith("Voorbeeld", StringComparison.Ordinal) ? $"NL00TEST00000009{name.Length:00}" : counter,
+            name, "Overboeking", "Payment", null, null), []);
+    }
+}

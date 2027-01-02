@@ -51,6 +51,10 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
 
     public List<string> Warnings { get; } = [];
 
+    public IReadOnlyList<HouseholdEvent> EventChoices { get; private set; } = [];
+
+    public string? EventName { get; private set; }
+
     public string ChosenLines => Filter.LineIds is { } ids ? string.Join(',', ids) : $"{Filter.LineId}";
 
     public string? ChosenName => Filter.LineIds is { } ids ? Words.WholeLine(ids)
@@ -68,7 +72,7 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
     }
 
     protected void ReadFilter(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening,
-        string? toon, string? wie, string? winkel)
+        string? toon, string? wie, string? winkel, string? evenement = null)
     {
         var accounts = store.Accounts();
         Owners = AccountForm.Owners(users);
@@ -110,9 +114,15 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
 
         var (shopOf, shop) = ShopOf(winkel);
 
+        EventChoices = store.Events();
+        var held = EventChoices.FirstOrDefault(one => long.TryParse(evenement, out var id) && one.Id == id);
+        if (!string.IsNullOrEmpty(evenement) && held is null)
+            Warnings.Add("This event does not exist. You see all payments.");
+        EventName = held?.Name;
+
         Filter = new PaymentFilter(
             line, rule, from, until, string.IsNullOrWhiteSpace(zoek) ? null : zoek.Trim(), account?.Id, kind, owner, whole,
-            shopOf, shop);
+            shopOf, shop, held?.Id);
     }
 
     private (long? Of, IReadOnlyList<long>? Ids) ShopOf(string? winkel)
@@ -152,6 +162,8 @@ public abstract class ListFilterModel(TransactionStore store, BudgetStore budget
             query.Add($"rekening={account}");
         if (filter.ShopOf is { } shopOf)
             query.Add($"winkel={shopOf}");
+        if (filter.EventId is { } held)
+            query.Add($"evenement={held}");
         if (filter.Kind is { } kind)
             query.Add($"toon={Kinds.Single(known => known.Kind == kind).Value}");
         if (filter.Owner is { } owner)
@@ -192,7 +204,7 @@ public sealed class IndexModel(
 
     public LineCosts? Costs { get; private set; }
 
-    public bool WholeLine => Filter is { RuleId: null, AccountId: null, Search: null, Ids: null };
+    public bool WholeLine => Filter is { RuleId: null, AccountId: null, Search: null, Ids: null, EventId: null };
 
     public bool Empty { get; private set; }
 
@@ -209,10 +221,10 @@ public sealed class IndexModel(
     public ToDoView? ToDo { get; private set; }
 
     public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening, string? toon, string? wie,
-        string? pagina, string? melding, long? rij, string? winkel, string? sort, string? fout)
+        string? pagina, string? melding, long? rij, string? winkel, string? sort, string? fout, string? evenement)
     {
         toon ??= fout == "verlopen" ? "te-doen" : null;
-        ReadFilter(regel, door, van, tot, zoek, rekening, toon, wie, winkel);
+        ReadFilter(regel, door, van, tot, zoek, rekening, toon, wie, winkel, evenement);
         Notice = fout == "verlopen" ? Host.Notice.Expired : notices.Find(melding);
         var lines = AllLines;
         var (line, from, until) = (Filter.LineId, Filter.From, Filter.Until);
@@ -238,6 +250,7 @@ public sealed class IndexModel(
 
         var ticks = ticking.Bar(shown.Select(row => row.Payment).ToList(), ListUrl(Number), melding);
         Notice = ticks.Draft?.Notice ?? Notice;
+        var oneRow = Filter.LineId is not null || Filter.LineIds is not null;
         Rows = new PaymentRows(
             Words, List, shown, rules.All().ToDictionary(known => known.Id), BudgetForms.Names(People), ListUrl(Number),
             Household)
@@ -248,6 +261,7 @@ public sealed class IndexModel(
             HiddenLine = Filter.LineId,
             HiddenPerson = Owners.FirstOrDefault(known => known.Value == Filter.Owner).Label,
             HiddenKind = Filter.Kind,
+            Members = oneRow ? PaymentRows.MembersOf(payments) : null,
             Open = rij,
             Notice = Notice,
         };

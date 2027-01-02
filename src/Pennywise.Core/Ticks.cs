@@ -4,7 +4,7 @@ public static class Ticks
 {
     public static bool Keeps(Payment payment) =>
         payment.Parts.Count > 1 || payment.Parts.Any(part => part.Unknown || part.OtherAccountId is not null
-            || part.DepositPerson is not null || part.SettlementId is not null);
+            || part.DepositPerson is not null || part.SettlementId is not null || part.Event is not null);
 
     public static IReadOnlyList<Question> Groups(
         IReadOnlyList<OpenPayment> chosen, IReadOnlyList<Question> open, bool every)

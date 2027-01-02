@@ -49,7 +49,7 @@ else
 <a class="chip@(chip.On ? " on" : "")" href="@chip.Url" aria-current="@(chip.On ? "true" : null)">@chip.Label@if (chip.Count is { } count) {<text> <b>@count</b></text>}</a>
 }
 </nav>
-<details class="filters" open="@(filter.LineId is not null || filter.LineIds is not null || filter.From is not null || filter.Until is not null)">
+<details class="filters" open="@(filter.LineId is not null || filter.LineIds is not null || filter.From is not null || filter.Until is not null || filter.EventId is not null)">
 <summary>More filters</summary>
 <details class="byline">
 <summary>Budget line: @(Model.ChosenName ?? "All budget lines")</summary>
@@ -59,6 +59,16 @@ else
 <div class="filter">
 <label>From <input type="date" name="van" value="@(filter.From is { } from ? BudgetForms.Input(from) : "")"></label>
 <label>Up to and including <input type="date" name="tot" value="@(filter.Until is { } until ? BudgetForms.Input(until) : "")"></label>
+@if (Model.EventChoices.Count > 0)
+{
+<label>Event <select name="evenement">
+<option value="">All payments</option>
+@foreach (var choice in Model.EventChoices)
+{
+<option value="@choice.Id" selected="@(choice.Id == filter.EventId)">@choice.Name</option>
+}
+</select></label>
+}
 <button class="plain" name="regel" value="@Model.ChosenLines">Show</button>
 </div>
 </details>
@@ -90,6 +100,10 @@ else
 @if (Model.AccountName is { } accountName)
 {
 <p class="notice">You only see payments of the account <bdi>@accountName</bdi>.</p>
+}
+@if (Model.EventName is { } eventName)
+{
+<p class="notice">You only see the payments of <a href="@PaymentRows.EventUrl(filter.EventId!.Value)">@eventName</a>.</p>
 }
 @if (filter.ShopOf is not null)
 {
