@@ -97,7 +97,9 @@ public static class Questions
         var rule = Rules.Suggest(payment.Transaction, new RuleTarget.Outside(""));
         var alone = Rules.Identifies(rule) && !IngCardCsv.IsRepayment(payment.Transaction) ? 0 : payment.Id;
         var asked = PaymentRequests.Of(payment.Transaction) is { } request ? $"|{request.Person}"
-            : BankWords.IsBank(payment.Transaction.CounterName) ? $"|{BankWords.Said(payment.Transaction)}"
+            : BankWords.IsBank(payment.Transaction.CounterName)
+                || (DirectDebit(payment) && BankWords.IsPersonName(payment.Transaction.CounterName))
+                ? $"|{BankWords.Said(payment.Transaction)}"
             : "";
         return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains + asked),
             rule.MoneyIn == true, alone);

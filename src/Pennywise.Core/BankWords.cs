@@ -61,14 +61,15 @@ public sealed record Naming(IReadOnlyList<string> Household)
                 return read;
 
             var start = read.Line.Split(" · ")[0];
-            return read with { Line = all.All(one => one.Line.Split(" · ")[0] == start) ? start : "" };
+            var line = all.All(one => one.Line.Split(" · ")[0] == start) ? start : "";
+            return read with { Line = line, ShowsLine = line.Length > 0 };
         }
 
         var title = read.Account.Length > 0 ? BankWords.Towards(latest.Amount, read.Account) : Common(question);
-        return read with { Title = title, Line = "", Due = "" };
+        return read with { Title = title, Line = "", Due = "", ShowsLine = false };
     }
 
-    private static string Common(Question question)
+    private string Common(Question question)
     {
         var said = question.Payments.Select(payment => BankWords.Said(payment.Transaction)).ToList();
         if (said[0].Length > 0 && said.All(one => one.Equals(said[0], StringComparison.OrdinalIgnoreCase)))
@@ -76,10 +77,21 @@ public sealed record Naming(IReadOnlyList<string> Household)
 
         var latest = question.Latest.Transaction;
         var name = BankWords.Spaced(latest.CounterName);
-        return name.Length > 0 ? BankWords.Cut(name, BankWords.LongestTitle)
-            : latest.CounterAccount.Length > 0 ? latest.CounterAccount
-            : "Unknown party";
+        if (name.Length == 0)
+            return latest.CounterAccount.Length > 0 ? latest.CounterAccount : "Unknown party";
+
+        if (!Ours(latest, name))
+            return BankWords.Cut(name, BankWords.LongestTitle);
+
+        var shared = BankWords.Shared(said);
+        return shared.Length > 0 && !Ours(latest, shared) ? BankWords.Cut(shared, BankWords.LongestTitle)
+            : OwnAccounts.DirectDebit([latest]) ? "Direct debit"
+            : "Payment";
     }
+
+    private bool Ours(BankTransaction payment, string name) =>
+        BankWords.IsHousehold(payment, name, Household)
+        || Familiar.BankNames.Any(known => BankWords.SameHolder(name, known));
 
     private Readable? Asked(BankTransaction payment)
     {
@@ -91,7 +103,7 @@ public sealed record Naming(IReadOnlyList<string> Household)
             return Labelled(payment, request.Reason, label, person);
 
         var done = payment.Amount > 0 ? "paid your request" : "you paid a request";
-        var crowded = persons.Count > 1 || request.Person.Length > BankWords.LongestTitle;
+        var crowded = request.ReasonLeads || persons.Count > 1 || request.Person.Length > BankWords.LongestTitle;
         if (crowded && request.Reason.Length > 0)
         {
             var read = Labelled(payment, request.Reason, BankWords.Cut(persons[0], BankWords.LongestTitle), request.Person);
@@ -289,6 +301,23 @@ public static partial class BankWords
                 && surname.SkipLast(1).Any(part => !Particle().IsMatch(part)));
     }
 
+    internal static string Shared(IReadOnlyList<string> said)
+    {
+        var words = said.Select(text => text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList();
+        var shared = string.Join(' ', words[0]
+            .Where(word => word.Any(char.IsLetter) && !Particle().IsMatch(word)
+                && words.All(other => other.Contains(word, StringComparer.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+        return shared.Length > 0 ? char.ToUpperInvariant(shared[0]) + shared[1..] : "";
+    }
+
+    internal static bool IsPersonName(string name)
+    {
+        var parts = NameParts(name);
+        var initials = parts.TakeWhile(part => part.Length == 1).Count();
+        return initials > 0 && initials < parts.Count;
+    }
+
     internal static string Said(BankTransaction payment)
     {
         if (OnlyInterest(payment))
@@ -346,7 +375,7 @@ public static partial class BankWords
         return (space > 0 ? text[..space] : text[..most]).TrimEnd(Edges.ToCharArray());
     }
 
-    private static bool IsHousehold(BankTransaction payment, string name, IReadOnlyList<string> household)
+    internal static bool IsHousehold(BankTransaction payment, string name, IReadOnlyList<string> household)
     {
         if (household.Any(member => member.Equals(name, StringComparison.OrdinalIgnoreCase)))
             return true;
@@ -494,13 +523,13 @@ public static partial class BankWords
     [GeneratedRegex(@"[.,()\[\]]")]
     private static partial Regex NameSigns();
 
-    [GeneratedRegex(@"\b(?:s ?a ?r ?l|s ?c ?a|et cie|b ?v|n ?v|u ?a|europe|ltd)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:s ?a ?r ?l|s ?c ?a|et cie|b ?v|n ?v|u ?a|europe|ltd|uab)\b", RegexOptions.IgnoreCase)]
     private static partial Regex CompanyKind();
 
     [GeneratedRegex(
         @"^(?:(?:Stichting(?: Derdengelden)?|Cooperatie(?:ve)?|Koninklijke) )?(?:AAB (?:\p{L}+ )*INZ )?" +
         @"(?:(?-i:ING)|ING(?= Bank\b)|Rabo(?:bank)?|Knab|bunq|SNS|ASN|ABN AMRO|Triodos|RegioBank|(?:de )?Volksbank|" +
-        @"Voorbeeldbank|Testbank|Tikkie|Mollie|Adyen|Buckaroo|PayPal|Betaalverzoek)" +
+        @"Revolut|N26|(?:Van )?Lanschot(?: Kempen)?|NIBC|Voorbeeldbank|Testbank|Tikkie|Mollie|Adyen|Buckaroo|PayPal|Betaalverzoek)" +
         @"(?: (?:Bank|Payments|Betaalverzoek|Tikkie|Nederland))*$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Bank();

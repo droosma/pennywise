@@ -2,7 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace Pennywise.Core;
 
-public sealed record PaymentRequest(string Person, string Reason);
+public sealed record PaymentRequest(string Person, string Reason)
+{
+    public bool ReasonLeads { get; init; }
+}
 
 public static partial class PaymentRequests
 {
@@ -36,11 +39,15 @@ public static partial class PaymentRequests
             return null;
 
         var said = BankWords.WithoutNoise(payment);
-        if (NameAfterVan().Match(said) is { Success: true } whole)
-            return new PaymentRequest(Ordinary(whole.Groups["name"].Value), "");
+        var startsWithVan = StartsWithVan().IsMatch(said);
+        if (startsWithVan && AfterVan(said) is { } request)
+            return request;
 
         foreach (var (form, coded) in Forms)
         {
+            if (startsWithVan && !coded)
+                continue;
+
             var text = coded ? BankWords.Spaced(payment.Description) : said;
             if (form.Match(text) is { Success: true } found)
                 return new PaymentRequest(found.Groups["name"].Value.Trim(), BankWords.Tidied(found.Groups["reason"].Value));
@@ -49,13 +56,35 @@ public static partial class PaymentRequests
         return null;
     }
 
+    private static PaymentRequest? AfterVan(string said)
+    {
+        var start = StartsWithVan().Match(said).Length;
+        foreach (Match later in LaterVan().Matches(said, start))
+        {
+            var behind = said[(later.Index + later.Length)..];
+            if (WrittenAsName(behind))
+            {
+                return new PaymentRequest(Ordinary(behind), BankWords.Tidied(said[..later.Index]))
+                {
+                    ReasonLeads = true,
+                };
+            }
+        }
+
+        var rest = said[start..];
+        return WrittenAsName(rest) ? new PaymentRequest(Ordinary(rest), "") : null;
+    }
+
+    private static bool WrittenAsName(string written) =>
+        OnlyName().IsMatch(written) && Persons(written).All(person => OnePerson(person).Marked);
+
     private static string Ordinary(string written)
     {
         var parts = Regex.Split(written, "(" + Joins + ")");
-        return string.Concat(parts.Select((part, index) => index % 2 == 0 ? OnePerson(part) : part));
+        return string.Concat(parts.Select((part, index) => index % 2 == 0 ? OnePerson(part).Name : part));
     }
 
-    private static string OnePerson(string written)
+    private static (string Name, bool Marked) OnePerson(string written)
     {
         var words = written.Replace(".", ". ").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         var title = words.Count > 1 && Title().IsMatch(words[0]) ? Capital(words[0].ToLowerInvariant()) : null;
@@ -87,7 +116,8 @@ public static partial class PaymentRequests
             : Particle().IsMatch(word) ? word.ToLowerInvariant()
             : Capital(word.ToLowerInvariant()));
         var start = string.Concat(initials.Select(letter => $"{char.ToUpperInvariant(letter)}."));
-        return string.Join(' ', new[] { title, start }.Concat(named).Where(part => !string.IsNullOrEmpty(part)));
+        var name = string.Join(' ', new[] { title, start }.Concat(named).Where(part => !string.IsNullOrEmpty(part)));
+        return (name, title is not null || initials.Count > 0);
     }
 
     private static bool Together(string word, IEnumerable<string> rest)
@@ -104,8 +134,14 @@ public static partial class PaymentRequests
     private static string Capital(string word) =>
         Start().Replace(word, match => match.Value.ToUpperInvariant());
 
-    [GeneratedRegex(@"^(?i:van)\s+(?<name>\p{L}[\p{L}.,'’&/ -]*)$")]
-    private static partial Regex NameAfterVan();
+    [GeneratedRegex(@"^(?i:van)\s+")]
+    private static partial Regex StartsWithVan();
+
+    [GeneratedRegex(@"(?<=\s)(?i:van)\s+")]
+    private static partial Regex LaterVan();
+
+    [GeneratedRegex(@"^\p{L}[\p{L}.,'’&/ -]*$")]
+    private static partial Regex OnlyName();
 
     [GeneratedRegex("^" + Titles + @"\.?$")]
     private static partial Regex Title();
