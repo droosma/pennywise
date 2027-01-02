@@ -81,6 +81,20 @@ public sealed partial class AccountPurposePageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_link_opens_the_question_in_the_row_of_an_account_that_the_page_does_not_ask_about()
+    {
+        var browser = await Start();
+        Line("Food");
+        var id = Store.Accounts().Single(account => account.Name == "Food account").Id;
+
+        Assert.Contains("What is it for?", await Read(browser, "/rekeningen"));
+        var page = await Read(browser, $"/transacties/rekeningen?change={id}");
+
+        Assert.Matches($"<details class=\"purpose\" id=\"for-{id}\" open(=\"[^\"]*\")?>", page);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, $"id=\"for-{id}\""));
+    }
+
+    [Fact]
     public async Task A_counted_transfer_is_listed_on_its_line_and_its_month_counts_it()
     {
         var browser = await Start();
