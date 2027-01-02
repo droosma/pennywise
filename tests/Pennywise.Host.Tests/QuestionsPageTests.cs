@@ -281,7 +281,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         await Import(browser,
             [
                 Row("W0", "01-12-2026", "20,00", Water),
-                .. Enumerable.Range(1, 11).Select(number => Row($"W{number}", "01-11-2026", "20,00", Water, "NL00ZZZ000000000000")),
+                .. Enumerable.Range(1, 11).Select(number => Row($"W{number}", "01-11-2026", "50,00", Water)),
             ]);
         var first = Store.Unplaced().Where(row => row.Transaction.Reference == "W0").Select(row => row.Id).ToList();
         var saved = await Answer(browser, first, ("Lines", $"{line}"), ("Always", "true"));
@@ -437,7 +437,7 @@ public sealed partial class QuestionsPageTests : IDisposable
     {
         var browser = await SignedIn();
         var line = AddLine("Water", 20m);
-        await Import(browser, Row("W1", "01-11-2026", "20,00", Water), Row("W2", "01-12-2026", "20,00", Water, "NL00ZZZ000000000000"));
+        await Import(browser, Row("W1", "01-11-2026", "20,00", Water), Row("W2", "01-12-2026", "50,00", Water));
         Assert.Contains("To do</span> <span class=\"count\">2</span></a>", await Read(await browser.GetAsync(Page)));
         var first = Store.Unplaced().Where(row => row.Transaction.Reference == "W1").Select(row => row.Id).ToList();
 
