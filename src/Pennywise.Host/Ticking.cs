@@ -197,7 +197,7 @@ public sealed class Ticking(
                 answers.Add(answer);
             else
                 return Refuse(
-                    $"This budget line cannot take {naming.Of(question.Latest.Transaction).Title}: " +
+                    $"This budget line cannot take {naming.Of(question).Title}: " +
                     "it had stopped on the date of the payment. Nothing is saved.");
         }
 

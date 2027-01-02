@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Pennywise.Core;
+using Pennywise.Data;
 using Pennywise.Demo;
 
 namespace Pennywise.Host.Tests;
@@ -36,6 +37,51 @@ public sealed partial class BankWordsPageTests
         Assert.Contains("Saved: your name is taken away.", forgotten);
         Assert.Contains("<strong>Mw A de Jong</strong>", after);
         Assert.DoesNotContain("data-d=\"→\"", after);
+    }
+
+    [Theory]
+    [InlineData("/transacties/tijdlijn")]
+    [InlineData("/transacties/vragen/lijst")]
+    public async Task The_label_of_a_familiar_account_is_on_the_page(string path)
+    {
+        var browser = await SignedIn();
+        await Import(browser, Transfer("R1", "Mw A de Jong", "Piano lesson"));
+        await NameAccount(browser, Person, "Anne");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, path));
+
+        Assert.Contains("<span class=\"unseen\">to </span><bdi>Anne</bdi>", page);
+    }
+
+    [Fact]
+    public async Task A_question_with_different_descriptions_is_named_after_the_account()
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            Transfer("R1", "Mw A de Jong", "Piano lesson"), Transfer("R2", "Mw A de Jong", "Birthday present"));
+        await NameAccount(browser, Person, "Anne");
+
+        var page = WebUtility.HtmlDecode(await Get(browser, "/transacties/vragen/lijst"));
+
+        Assert.Contains("<span class=\"nm\">To Anne<span", page);
+    }
+
+    [Fact]
+    public async Task The_timeline_hides_the_label_on_a_deposit_of_that_person()
+    {
+        var browser = await SignedIn();
+        _host.Services.GetRequiredService<BudgetStore>().AddIncome(new Income("Kim", 3000, null), "aad:test:sam");
+        Store.ChangeAccount(Store.Accounts().Single().Id, "Joint", AccountKind.Joint, "joint");
+        Store.KeepPersonAccount(Person, "Kim", "aad:test:sam");
+        await Import(browser, $"{Bills};01-12-2026;EUR;Bijschrijvingen;600,00;{Person};Kim Voorbeeld;Overschrijving;Deposit;;;R1");
+        var payment = Store.Payments().Single();
+        var before = WebUtility.HtmlDecode(await Get(browser, "/transacties/tijdlijn"));
+
+        Store.Place(payment.Id, new Placement.Deposit("Kim", new(2026, 12, 1)), new PlacedBy.Person("aad:test:sam"));
+        var after = WebUtility.HtmlDecode(await Get(browser, "/transacties/tijdlijn"));
+
+        Assert.Contains("<bdi>Kim</bdi>", before);
+        Assert.DoesNotContain("<bdi>Kim</bdi>", after);
     }
 
     [Fact]

@@ -113,6 +113,76 @@ public class NamingTests
         Assert.Equal(("Interest", "Savings for bills"), (read.Title, read.Line));
     }
 
+    [Theory]
+    [InlineData("Rente en aflossing lening")]
+    [InlineData("Interest and repayment of the loan")]
+    public void A_payment_to_a_bank_that_says_more_than_interest_is_named_after_its_description(string description)
+    {
+        var row = Row("Voorbeeldbank", description, -250m, Bank);
+
+        Assert.Equal(description, Names([row]).Of(row).Title);
+    }
+
+    [Theory]
+    [InlineData("Rente")]
+    [InlineData("Creditrente over december 2026")]
+    [InlineData("Spaarrente 4e kwartaal 2026")]
+    [InlineData("Rente periode 01-10-2026 t/m 31-12-2026")]
+    public void A_payment_that_says_only_interest_and_a_period_is_called_interest(string description)
+    {
+        var row = Row("Voorbeeldbank", description, 4.12m, Bank);
+
+        Assert.Equal("Interest", Names([row]).Of(row).Title);
+    }
+
+    [Theory]
+    [InlineData("VOORBEELDBANK", "deposit", true)]
+    [InlineData("AAB INZ TIKKIE", "deposit", true)]
+    [InlineData("VOORBEELDBANK", "answer", false)]
+    public void The_shared_account_of_a_payment_service_never_becomes_familiar(string service, string how, bool placed)
+    {
+        var deposit = Row(service, "Deposit", 600m, Bank);
+        var request = Row(service, "pizza van R. de Vries", 12.50m, Bank);
+        PlacedPart[] parts = placed ? [new PlacedPart(600m, null, null, null, null, null, DepositPerson: "Kim")] : [];
+        var familiar = FamiliarAccounts.Find(["Kim"], [], Own,
+            [new Payment(1, 1, deposit, parts), new Payment(2, 1, request, [])],
+            how == "answer" ? [new PersonAccount(Bank, "Kim")] : [], new Dictionary<string, string>());
+        var naming = new Naming(["Kim"]) { Own = Own, Familiar = familiar };
+
+        var read = naming.Of(request);
+
+        Assert.Equal(("R. de Vries", ""), (read.Title, read.Account));
+        Assert.Empty(familiar.All);
+    }
+
+    [Theory]
+    [InlineData("A de Jong")]
+    [InlineData("A van den Berg")]
+    [InlineData("K VOORBEELD")]
+    [InlineData("K DE VRIES")]
+    public void An_account_of_a_person_in_each_spelling_is_offered_when_it_is_seen_often(string holder)
+    {
+        var rows = Enumerable.Range(0, 3).Select(_ => Row(holder, "", counter: Stranger)).ToList();
+
+        var unknown = Names(rows).Familiar.Unknown;
+
+        Assert.Equal(holder, Assert.Single(unknown).Holder);
+    }
+
+    [Theory]
+    [InlineData("Piano lesson", "Birthday present", "To Anne")]
+    [InlineData("Piano lesson", "Piano lesson", "Piano lesson")]
+    public void A_question_to_a_familiar_account_has_a_title_that_fits_all_its_payments(
+        string first, string second, string title)
+    {
+        var rows = new[] { first, second }.Select(description => Row("Mw A de Jong", description, counter: Stranger)).ToList();
+        var question = Assert.Single(Questions.Group(rows.Select((row, index) => new OpenPayment(index + 1, 1, row))));
+
+        var read = Names(rows, (Stranger, "Anne")).Of(question);
+
+        Assert.Equal((title, "Anne"), (read.Title, read.Account));
+    }
+
     [Fact]
     public void A_familiar_account_can_be_named_renamed_and_forgotten()
     {
@@ -153,6 +223,9 @@ public class NamingTests
     [InlineData("AAB INZ TIKKIE")]
     [InlineData("Stichting Mollie Payments")]
     [InlineData("PayPal (Europe) S.a r.l. et Cie S.C.A.")]
+    [InlineData("PayPal (Europe) S.à r.l. et Cie, S.C.A.")]
+    [InlineData("PayPal (Europe) S.a.r.l. et Cie, S.C.A.")]
+    [InlineData("AAB RETAIL INZ TIKKIE")]
     public void The_whole_name_of_a_bank_or_a_payment_service_is_a_bank(string name) =>
         Assert.True(BankWords.IsBank(name));
 

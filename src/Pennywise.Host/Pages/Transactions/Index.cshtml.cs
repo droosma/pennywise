@@ -310,7 +310,7 @@ public sealed class IndexModel(
             .Where(group => group.Rows.Count > 0)
             .Select(group => (group.Question, group.Rows, Hint: HintFor(group.Rows, hints)))
             .Select(group => new ToDoGroup(
-                group.Question.Latest.Id, Words.Naming.Of(group.Question.Latest.Transaction), group.Rows,
+                group.Question.Latest.Id, Words.Naming.Of(group.Question), group.Rows,
                 group.Rows.Sum(row => row.Amount),
                 group.Rows.Min(row => row.Payment.Transaction.Date), group.Rows.Max(row => row.Payment.Transaction.Date),
                 group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction),

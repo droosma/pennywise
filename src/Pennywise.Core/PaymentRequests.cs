@@ -8,7 +8,7 @@ public static partial class PaymentRequests
 {
     private const string Iban = @"[A-Z]{2}\d{2}[A-Z]{4}\d{10}";
 
-    private const string Surname =
+    internal const string Surname =
         @"(?:(?i:van|de|den|der|ter|ten|het|'t|op|in)\s+)*\p{Lu}[\p{L}'’]+" +
         @"(?:(?:\s*-\s*|\s+)(?:(?i:van|de|den|der|ter|ten)\s+)*\p{Lu}[\p{L}'’]+)*";
 

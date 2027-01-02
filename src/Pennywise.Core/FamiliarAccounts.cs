@@ -60,13 +60,19 @@ public sealed partial class FamiliarAccounts
                 known.TryAdd(number, (name, person, from));
         }
 
+        var shared = byNumber
+            .Where(counter => counter.Any(row => BankWords.IsBank(row.CounterName)))
+            .Select(counter => counter.Key)
+            .ToHashSet();
+
         foreach (var account in own.Where(DepositFind.OfPerson))
             Add(account.Number, account.Owner, account.Owner, FamiliarFrom.OwnAccount);
-        foreach (var account in answered)
+        foreach (var account in answered.Where(account => !shared.Contains(account.Number)))
             Add(account.Number, account.Person, account.Person, FamiliarFrom.Deposits);
         foreach (var payment in payments)
         {
-            if (payment.Parts.Select(part => part.DepositPerson).FirstOrDefault(person => person is not null) is { } depositor)
+            if (payment.Parts.Select(part => part.DepositPerson).FirstOrDefault(person => person is not null) is { } depositor
+                && !shared.Contains(Account.Normalize(payment.Transaction.CounterAccount)))
                 Add(Account.Normalize(payment.Transaction.CounterAccount), depositor, depositor, FamiliarFrom.Deposits);
         }
 
@@ -128,6 +134,7 @@ public sealed partial class FamiliarAccounts
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"^(?:(?i:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+(?:\p{L}\.?\s+)*\p{L}{2}|(?:\p{Lu}\.\s?)+\p{L}{2}|(?:\p{Lu}\s)+\p{Lu}\p{Ll})")]
+    [GeneratedRegex(@"^(?:(?i:mw|mevr|mevrouw|hr|dhr|mr|mrs)\.?\s+(?:\p{L}\.?\s+)*\p{L}{2}|(?:\p{Lu}\.\s?)+\p{L}{2}|(?:\p{Lu}\s)+" +
+        PaymentRequests.Surname + ")")]
     private static partial Regex WrittenAsPerson();
 }

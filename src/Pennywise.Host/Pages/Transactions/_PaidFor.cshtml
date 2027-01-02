@@ -5,7 +5,7 @@
     var (known, question, callBack, bill) = Model;
     var naming = known.Naming;
     var latest = question.Latest.Transaction;
-    var read = naming.Of(latest);
+    var read = naming.Of(question);
     var count = question.Payments.Count;
     var amounts = question.Payments.Select(payment => payment.Transaction.Amount).Distinct().ToList();
     var on = known.On(question.Payments.Select(payment => payment.AccountId));

@@ -100,7 +100,7 @@ else
     {
         var question = approval.Question;
         var latest = question.Latest.Transaction;
-        var read = Model.Words.Read(latest);
+        var read = Model.Words.Naming.Of(question);
         var several = question.Payments.Count > 1;
         var amounts = question.Payments.Select(payment => payment.Transaction.Amount).OrderBy(Math.Abs).ToList();
 <li class="pair" id="q@(item.Key)" tabindex="-1">

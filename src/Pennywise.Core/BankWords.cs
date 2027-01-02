@@ -49,6 +49,15 @@ public sealed record Naming(IReadOnlyList<string> Household)
             };
     }
 
+    public Readable Of(Question question)
+    {
+        var latest = question.Latest.Transaction;
+        var read = Of(latest);
+        var fits = read.Account.Length == 0 || question.Payments.All(payment =>
+            Of(payment.Transaction).Title.Equals(read.Title, StringComparison.OrdinalIgnoreCase));
+        return fits ? read : read with { Title = BankWords.Towards(latest.Amount, read.Account), Line = "", Due = "" };
+    }
+
     private static Readable? Asked(BankTransaction payment)
     {
         if (PaymentRequests.Of(payment) is not { } request)
@@ -69,7 +78,7 @@ public sealed record Naming(IReadOnlyList<string> Household)
     {
         var fromBank = BankWords.IsBank(payment.CounterName)
             || (payment.CounterName.Trim().Length == 0 && payment.CounterAccount.Trim().Length == 0);
-        if (!fromBank || !string.IsNullOrWhiteSpace(payment.CreditorId) || !BankWords.SaysInterest(payment))
+        if (!fromBank || !string.IsNullOrWhiteSpace(payment.CreditorId) || !BankWords.OnlyInterest(payment))
             return null;
 
         var paidFrom = Account.Normalize(payment.Account);
@@ -124,6 +133,8 @@ public static partial class BankWords
         return new Readable(shown, Short(rest, due), payment.Description) { Due = due };
     }
 
+    public static string Towards(decimal amount, string other) => $"{(amount < 0 ? "To" : "From")} {other}";
+
     public static Readable Between(BankTransaction payment, string other, bool familiar)
     {
         var (words, due) = Read(payment);
@@ -131,14 +142,18 @@ public static partial class BankWords
         var said = SameHolder(words, holder) || (familiar && words.Equals(holder, StringComparison.OrdinalIgnoreCase))
             ? ""
             : words;
-        var title = said.Length > 0 ? Cut(said, LongestTitle) : $"{(payment.Amount < 0 ? "To" : "From")} {other}";
+        var title = said.Length > 0 ? Cut(said, LongestTitle) : Towards(payment.Amount, other);
         var rest = said.Length > title.Length && title.Length > 0 ? said[title.Length..].Trim(Edges.ToCharArray()) : "";
         return new Readable(title, Short(rest, due), payment.Description) { Due = due };
     }
 
     public static bool IsBank(string name) => Bank().IsMatch(name);
 
-    public static bool SaysInterest(BankTransaction payment) => InterestWord().IsMatch(Read(payment).Words);
+    public static bool OnlyInterest(BankTransaction payment)
+    {
+        var words = Read(payment).Words;
+        return InterestWord().IsMatch(words) && InterestAndPeriod().IsMatch(words);
+    }
 
     public static bool IsMember(string name, string member)
     {
@@ -369,15 +384,23 @@ public static partial class BankWords
     private static partial Regex Spaces();
 
     [GeneratedRegex(
-        @"^\s*(?:Stichting\s+(?:Derdengelden\s+)?)?(?:AAB\s+INZ\s+)?" +
+        @"^\s*(?:Stichting\s+(?:Derdengelden\s+)?)?(?:AAB\s+(?:\p{L}+\s+)*INZ\s+)?" +
         @"(?:(?-i:ING)|ING(?=\s+Bank\b)|Rabo(?:bank)?|Knab|bunq|SNS|ASN|ABN\s+AMRO|Triodos|RegioBank|(?:de\s+)?Volksbank|" +
         @"Voorbeeldbank|Testbank|Tikkie|Mollie|Adyen|Buckaroo|PayPal|Betaalverzoek)" +
-        @"(?:\s+(?:Bank|Payments|Betaalverzoek|Tikkie|Nederland|\(?Europe\)?|N\.?V\.?|B\.?V\.?|S\.?\s?[aà]\s?r\.?l\.?|et\s+Cie|S\.?C\.?A\.?))*\s*$",
+        @"(?:[\s,.]+(?:Bank|Payments|Betaalverzoek|Tikkie|Nederland|\(?Europe\)?|N\.?V\.?|B\.?V\.?|S\.?\s?[aà]\.?\s?r\.?\s?l\.?|et\s+Cie|S\.?C\.?A\.?))*[\s,.]*$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Bank();
 
     [GeneratedRegex(@"\b(?:rente|creditrente|debetrente|spaarrente|interest)\b", RegexOptions.IgnoreCase)]
     private static partial Regex InterestWord();
+
+    [GeneratedRegex(
+        @"^(?:(?:rente|creditrente|debetrente|spaarrente|interest|spaarrekening|savings|periode|period|kwartaal|quarter|" +
+        @"maand|month|jaar|year|januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december|" +
+        @"january|february|march|may|june|july|august|october|jan|feb|mrt|mar|apr|jun|jul|aug|sept?|okt|oct|nov|dec|" +
+        @"over|van|per|tm|t/m|tot|de|het|uw|ontvangen|bijgeschreven|for|of|the|on|your)(?![\p{L}\p{Nd}])[^\p{L}]*)+$",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex InterestAndPeriod();
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex NamePart();
