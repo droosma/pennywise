@@ -12,7 +12,7 @@ public sealed partial class HouseholdPagesTests
     private static string PathOf(string address) => Ids().Replace(address.Split('?', '#')[0], "{id}");
 
     private static readonly string[] OpenedFromTheRowOfOneItem =
-        ["/budget/regel/{id}/berekening", "/transacties/rekening/{id}"];
+        ["/budget/regel/{id}/berekening", "/transacties/gebeurtenis/{id}", "/transacties/rekening/{id}"];
 
     private async Task<Tab> Signed(int width)
     {
@@ -47,6 +47,14 @@ public sealed partial class HouseholdPagesTests
             inClosedParts.UnionWith((await Links(browser, ".page details a")).Select(PathOf));
         }
 
+        for (var list = "/transacties"; list.Length > 0;)
+        {
+            await browser.Open(Address + list);
+            inClosedParts.UnionWith((await Links(browser, ".page details a")).Select(PathOf));
+            list = await browser.Text(
+                "[...document.querySelectorAll('nav[aria-label=Pages] a')].find(a => a.textContent === 'Show earlier')?.getAttribute('href') ?? ''");
+        }
+
         var pages = Demo.Pages.Of(household.Host.Folder).Except(WithoutMenu).ToList();
         var further = pages.Select(PathOf).Where(page => !reached.Contains(page)).Distinct().Order().ToList();
         Assert.Equal(OpenedFromTheRowOfOneItem, further);
@@ -78,6 +86,7 @@ public sealed partial class HouseholdPagesTests
     [InlineData("/transacties/voorstellen")]
     [InlineData("/transacties/samen")]
     [InlineData("/transacties/rekeningen")]
+    [InlineData("/transacties/gebeurtenis/1")]
     [InlineData("/rekeningen")]
     [InlineData("/scenarios")]
     [InlineData("/instellingen/toegang")]
@@ -97,7 +106,7 @@ public sealed partial class HouseholdPagesTests
               const lists = 'main :is(.ledger, .tl, .tx, table, .card, .rows, .meters, .rules, .hist, .bals, .pairs, .mqs, .duegroups, .for, .side)';
               const found = [...document.querySelectorAll(lists)]
                 .filter(e => e.checkVisibility() && !e.closest('.why, .news:not(.orders)'));
-              const columns = [...document.querySelectorAll('.pot > div, main > .news.move')];
+              const columns = [...document.querySelectorAll('.pot > div, main > .news.move, .event .cols > .box')];
               const boxes = found
                 .filter(e => !found.some(other => other !== e && e.contains(other)))
                 .map(e => {
