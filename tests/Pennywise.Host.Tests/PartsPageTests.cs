@@ -65,6 +65,26 @@ public sealed class PartsPageTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null, null, "Back to the payment")]
+    [InlineData("/transacties/anders/1", "/transacties/anders/1", "Back to the payment")]
+    [InlineData("/transacties/regels", "/transacties/regels", "Back to the rules")]
+    [InlineData("/transacties/vragen", "/transacties/vragen", "Back to the questions")]
+    [InlineData("/transacties/tijdlijn", "/transacties/tijdlijn", "Back to the timeline")]
+    [InlineData("/transacties", "/transacties", "Back to the list")]
+    [InlineData("/budget/regel/1", "/budget/regel/1", "Back to the budget line")]
+    public async Task The_link_back_names_the_page_it_goes_to(string? back, string? address, string name)
+    {
+        var browser = await SignedIn();
+        AddPackage();
+        await ImportMonths(browser, 1, 1, "117,00");
+        var query = back is null ? "" : $"?terug={Uri.EscapeDataString(back)}";
+
+        var opened = await Read(await browser.GetAsync(Page(Latest()) + query));
+
+        Assert.Contains($"<a href=\"{address ?? $"/transacties/anders/{Latest()}"}\">{name}</a>", opened);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task The_message_counts_each_other_bill_of_the_company_once(bool onOneLineBefore)

@@ -16,6 +16,7 @@
   set(kept());
   document.addEventListener('DOMContentLoaded', () => set(kept()));
   addEventListener('pageshow', e => { if (e.persisted) set(kept()); });
+  matchMedia('(min-width: 820px)').addEventListener('change', e => { if (e.matches) document.querySelector('.menu:popover-open')?.hidePopover(); });
   document.addEventListener('click', e => { if (e.target.closest('.menu .fold')) turn(); });
   document.addEventListener('keydown', e => {
     if (e.key !== '[' || e.repeat || e.metaKey || ((e.ctrlKey || e.altKey) && !e.getModifierState('AltGraph'))) return;

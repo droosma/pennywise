@@ -11,6 +11,7 @@
         : Model.Back.StartsWith("/transacties/vragen", StringComparison.Ordinal) ? "Back to the questions"
         : Model.Back.StartsWith(PaymentReturn.Timeline, StringComparison.Ordinal) ? "Back to the timeline"
         : Model.Back.Length == 0 || Model.Back.StartsWith("/transacties/anders/", StringComparison.Ordinal) ? "Back to the payment"
+        : Model.Back.StartsWith("/budget/regel/", StringComparison.Ordinal) ? "Back to the budget line"
         : "Back to the list";
 }
 <div class="sheet narrow">
