@@ -115,7 +115,8 @@ public sealed class AccessTests : IDisposable
 
         var page = await owner.GetStringAsync(Page);
 
-        Assert.Equal("<script src=\"/drop.js\"", Assert.Single(Regex.Matches(page, "<script[^>]*?(?= defer>)|<script")).Value);
+        Assert.Equal(["<script src=\"/menu.js\"", "<script src=\"/drop.js\""],
+            Regex.Matches(page, "<script[^>]*?(?=(?: defer)?></script>)|<script").Select(match => match.Value));
         Assert.Contains("&lt;script&gt;", page);
     }
 

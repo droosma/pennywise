@@ -30,7 +30,8 @@ public sealed class FileDropTests : IDisposable
         Assert.Contains(help, area);
         Assert.Contains($"{chosen} chosen", area);
         Assert.Contains($"<input type=\"file\" name=\"{field}\" accept=\"{accept}\"{multiple} required>", area);
-        Assert.Equal("<script src=\"/drop.js\"", Assert.Single(Regex.Matches(page, "<script[^>]*?(?= defer>)|<script")).Value);
+        Assert.Equal(["<script src=\"/menu.js\"", "<script src=\"/drop.js\""],
+            Regex.Matches(page, "<script[^>]*?(?=(?: defer)?></script>)|<script").Select(match => match.Value));
         Assert.Contains(".drop:has(input:valid) .drop-chosen { visibility: visible; }", styles);
     }
 }
