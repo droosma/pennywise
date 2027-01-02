@@ -94,6 +94,18 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [b
 13. **The timeline shows where money goes.** Example: [timeline.html](timeline.html). Time runs down, the newest at the top; each account is a vertical line. A payment is a dot on its account, with the budget line behind the colour of its group; a move between own accounts is one curved line. A payment without an answer stands out in the colour for attention, and is answered in place. A colour never stands without its name, and the list has the same payments.
 14. **A name says who or what it was,** not which bank or account holder. Example: [names.html](names.html). A payment to a familiar account has its description as the name and the account as a small label with an arrow. A payment request has the name of the other person. One shop has one name, whatever its branch or terminal. A name that the model made says so. The text of the bank is always one click away.
 
+## Rules for the layout of every page
+
+Examples: [shell-overview.html](shell-overview.html), [shell-todo.html](shell-todo.html), [shell-budget.html](shell-budget.html), [shell-accounts.html](shell-accounts.html). Look at them at 1920, 1280 and 390 pixels. They go before older examples where these show the menu at the top.
+
+1. **The menu is at the left** and can be made small: then only the signs stay. The choice is remembered. Below 820 pixels it is a bar at the bottom with the four places that are used most, and `More`.
+2. **Every page is in the menu, or one click away from a page in the menu.** A page that is only found from a message does not exist for the user. One subject has one page: not two pages about accounts, not two lists of what is to do.
+3. **The width is used.** A page is as wide as the window, up to 1680 pixels. More width gives more information, not longer lines: first more columns, then the details beside the list, then more blocks next to each other. A sentence stays at most 44rem wide.
+4. **Details open at the side** from 1400 pixels, and below the row on a smaller screen. The list stays where it is. The address holds which row is open.
+5. **The title is at the left, what you can do is at the right of it,** with one filled button for what is done most.
+6. **Each form has one filled button that says what it does:** `Save`, `Add`, `Import`. It is in sight without scrolling. A choice has a visible tick or ring, also before it is chosen. A step that shows what would change is extra, never in the way.
+7. **Where am I?** The menu marks the page, and a page below it has a link back with the name of the page above it.
+
 ## Rules for messages
 
 Example: [saved.html](saved.html). The first version of the message after saving had five sentences and nine amounts for a change of € 1,25.
