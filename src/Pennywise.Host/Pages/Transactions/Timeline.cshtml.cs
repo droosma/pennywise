@@ -71,7 +71,7 @@ public sealed class TimelineModel(
         var stored = Transactions.Payments();
         var payments = Filter.LineId is null && Filter.LineIds is null ? stored : counted.Read();
         Empty = payments.Count == 0;
-        var list = PaymentList.Of(payments, Filter, Words.Naming, AllLines);
+        var list = PaymentList.Of(payments, Filter, Words.Naming, AllLines, Transactions.Accounts());
         _listed = list.Rows.ToDictionary(row => row.Payment.Id);
         _colours = GroupColours.Of(AllLines, today);
         Hidden = Transactions.HiddenOnTimeline(CurrentUser.From(User)!.Id);
@@ -118,7 +118,8 @@ public sealed class TimelineModel(
                 .ToList());
         });
 
-        var unknown = PaymentList.Of(payments, Filter with { Kind = PaymentKind.ToDo }, Words.Naming, AllLines).Rows
+        var unknown = PaymentList.Of(
+            payments, Filter with { Kind = PaymentKind.ToDo }, Words.Naming, AllLines, Transactions.Accounts()).Rows
             .Count(row => !Hidden.Contains(row.Payment.AccountId));
         Chips = ChipsFor(unknown);
     }

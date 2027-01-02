@@ -1202,9 +1202,9 @@ form.who .error { flex: 1 0 100%; margin: 0 0 12px; font-weight: 600; color: var
 .allticks { margin: 0 0 4px; color: var(--muted); font-size: .9375rem; } .allticks label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-left: 6px; margin: 0; cursor: pointer; }
 .duegroups { border-top: 2px solid var(--rule-strong); margin-bottom: 24px; }
 .duerow { border-bottom: 1px solid var(--rule); scroll-margin: 10rem 0 16rem; } .duerow > .tickbox { min-height: 46px; }
-.duegroup > summary { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 8rem; gap: 0 16px; align-items: center; min-height: 46px; padding: 4px 12px; cursor: pointer; list-style: none; } .duegroup > summary::-webkit-details-marker { display: none; } .duegroup > summary:hover, .duegroup[open] > summary { background: var(--band); }
+.duegroup > summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 13rem) 7.5rem 8rem; gap: 0 16px; align-items: center; min-height: 46px; padding: 4px 12px; cursor: pointer; list-style: none; } .duegroup > summary::-webkit-details-marker { display: none; } .duegroup > summary:hover, .duegroup[open] > summary { background: var(--band); }
 .duegroup .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .duegroup .nm small { margin-left: 8px; font-weight: 400; font-size: .8125rem; color: var(--muted); }
-.duegroup > summary .cnt { color: var(--muted); font-size: .9375rem; } .duegroup > summary .n { text-align: right; font-variant-numeric: tabular-nums; }
+.duegroup > summary .cnt, .duegroup > summary .on { color: var(--muted); font-size: .9375rem; } .duegroup > summary .on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .paidfor > .from { grid-column: 1 / -1; margin-top: 6px; } .duegroup > summary .n { text-align: right; font-variant-numeric: tabular-nums; }
 .inside-due { padding: 0 0 10px; } .inside-due .tickrow:last-of-type > .tx { border-bottom: 0; } .inside-due .tools { margin: 6px 12px 0; }
 .todochips { margin: 0 0 12px; } .todochips .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 99px; text-decoration: none; font-size: .9375rem; } .todochips .chip.on { background: var(--action); color: var(--on-action); border-color: var(--action); }
 .many .had { margin: 0; font-size: .9375rem; }
@@ -1212,7 +1212,7 @@ form.who .error { flex: 1 0 100%; margin: 0 0 12px; font-weight: 600; color: var
 .inside-due .tx > summary { grid-template-columns: 7rem minmax(0, 1.1fr) minmax(0, 1fr) 7.5rem; } .inside-due .tx .d { text-align: left; white-space: nowrap; }
 @media (max-width: 44rem) {
   .tickbox { min-width: 44px; min-height: 44px; } .tickrow, .monthhead, .duerow { grid-template-columns: 44px minmax(0, 1fr); }
-  .duegroup > summary { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 4px; gap: 0 10px; } .duegroup .nm { white-space: normal; } .duegroup .nm small { display: block; margin: 0; } .duegroup > summary .cnt { grid-column: 1; grid-row: 2; } .duegroup > summary .n { grid-column: 2; grid-row: 1; }
+  .duegroup > summary { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 4px; gap: 0 10px; } .duegroup .nm { white-space: normal; } .duegroup .nm small { display: block; margin: 0; } .duegroup > summary .cnt { grid-column: 2; grid-row: 2; text-align: right; } .duegroup > summary .on { grid-column: 1; grid-row: 2; } .duegroup > summary .n { grid-column: 2; grid-row: 1; }
   .todochips { flex-wrap: nowrap; overflow-x: auto; } .todochips .chip { min-height: 44px; white-space: nowrap; }
   .many .cancel { flex: 0 0 auto; }
   .monthhead h2 { font-size: 1rem; white-space: nowrap; }

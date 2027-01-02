@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.WebUtilities;
 using Pennywise.Core;
 using Pennywise.Data;
 
@@ -15,6 +16,7 @@ public sealed class QuestionsModel(
     TogetherVisits visits, AnswerUndo undo)
     : AnswerPageModel(store, budget, rules, users, importer, names, deposits)
 {
+    private readonly TransactionStore _store = store;
     private readonly RuleStore _rules = rules;
     private readonly Users _users = users;
     private readonly DepositReader _deposits = deposits;
@@ -177,7 +179,29 @@ public sealed class QuestionsModel(
 
     private static bool Holds(Question question, long id) => question.Payments.Any(payment => payment.Id == id);
 
-    private Question? Next() => Questions.OrderBy(question => _later.FindLastIndex(id => Holds(question, id))).FirstOrDefault();
+    private Question? Next()
+    {
+        var first = InList();
+        return Questions
+            .OrderBy(question => !question.Payments.Any(payment => first(payment.AccountId)))
+            .ThenBy(question => _later.FindLastIndex(id => Holds(question, id)))
+            .FirstOrDefault();
+    }
+
+    private Func<long, bool> InList()
+    {
+        var asked = QueryHelpers.ParseQuery(_list?[_list.IndexOf('?')..]);
+        string? owner = asked.TryGetValue("wie", out var person) ? person.ToString() : null;
+        long? only = long.TryParse(asked.GetValueOrDefault("rekening").ToString(), out var number) ? number : null;
+        if (owner is null && only is null)
+            return _ => true;
+
+        var accounts = _store.Accounts()
+            .Where(account => (owner is null || account.Owner == owner) && (only is null || account.Id == only))
+            .Select(account => account.Id)
+            .ToHashSet();
+        return accounts.Contains;
+    }
 
     private void ReadLater(string? later) => _later = (later ?? "")
         .Split(',')

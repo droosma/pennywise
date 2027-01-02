@@ -134,7 +134,7 @@ var words = Model.PairWords;
         ? $"/transacties/rekening/{latest.Id}?terug={Uri.EscapeDataString(from)}"
         : null;
     var callBack = $"/transacties/vragen?{here}{(Model.Later is null ? "" : $"&later={Model.Later}")}{Model.Carried}{(Model.ReturnTo is null ? "" : $"&terug={Uri.EscapeDataString(Model.ReturnTo)}")}";
-    await Html.RenderPartialAsync("_PaidFor", (Model.Words.Naming, active.Question, (string?)callBack, bill));
+    await Html.RenderPartialAsync("_PaidFor", (Model.Words, active.Question, (string?)callBack, bill));
 }
 @if (!active.Unsaved && active.Change is null && Model.Thought(active.Question) is { } thought)
 {

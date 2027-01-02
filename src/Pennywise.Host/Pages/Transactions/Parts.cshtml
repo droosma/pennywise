@@ -19,7 +19,7 @@
 {
 <p class="notice" role="status">@done</p>
 }
-<partial name="_PaidFor" model="(Model.Words.Naming, Model.Question, (string?)null, (string?)null)" />
+<partial name="_PaidFor" model="(Model.Words, Model.Question, (string?)null, (string?)null)" />
 @if (Model.Impossible is { } impossible)
 {
 <p role="alert">@impossible</p>
