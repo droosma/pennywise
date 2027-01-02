@@ -130,6 +130,67 @@ public class NamingTests
         Assert.Equal("Mw A de Jong", Names(rows).Of(rows[0]).Title);
     }
 
+    [Theory]
+    [InlineData("Bakkerij Voorbeeld via Mollie")]
+    [InlineData("Stichting Voedselbank Voorbeeld")]
+    [InlineData("P. van der Bank")]
+    [InlineData("Webshop Voorbeeld via PayPal")]
+    public void A_name_that_only_holds_a_bank_word_stays_the_title(string name)
+    {
+        var row = Row(name, "Bestelling", counter: Stranger);
+
+        var read = Names([row]).Of(row);
+
+        Assert.Equal((name, "Bestelling"), (read.Title, read.Line));
+    }
+
+    [Theory]
+    [InlineData("VOORBEELDBANK")]
+    [InlineData("ING Bank N.V.")]
+    [InlineData("Ing Bank")]
+    [InlineData("ABN AMRO Bank NV")]
+    [InlineData("Rabo Betaalverzoek")]
+    [InlineData("AAB INZ TIKKIE")]
+    [InlineData("Stichting Mollie Payments")]
+    [InlineData("PayPal (Europe) S.a r.l. et Cie S.C.A.")]
+    public void The_whole_name_of_a_bank_or_a_payment_service_is_a_bank(string name) =>
+        Assert.True(BankWords.IsBank(name));
+
+    [Fact]
+    public void A_person_with_the_surname_Bank_can_be_recognised_and_named()
+    {
+        var rows = Enumerable.Range(0, 3).Select(_ => Row("P. van der Bank", "", counter: Stranger)).ToList();
+
+        var unknown = Names(rows);
+
+        Assert.Equal(new UnknownAccount(Stranger, "P. van der Bank", 3), Assert.Single(unknown.Familiar.Unknown));
+        Assert.True(FamiliarAccounts.CanBeNamed(rows[0], Own));
+        Assert.Equal("To Piet", Names(rows, (Stranger, "Piet")).Of(rows[0]).Title);
+    }
+
+    [Fact]
+    public void A_name_of_the_user_for_an_own_account_with_a_balance_is_not_used()
+    {
+        var row = Row("Somebody", "", counter: Savings);
+
+        var naming = Names([row], (Savings, "Old label"));
+
+        Assert.Equal("Savings for bills", naming.Of(row).Account);
+        Assert.Null(naming.Familiar.Of(Savings));
+        Assert.Empty(naming.Familiar.All);
+    }
+
+    [Fact]
+    public void A_name_of_the_user_does_not_make_the_same_holder_on_another_account_the_household()
+    {
+        var named = Row("Mw A de Jong", "", counter: Stranger);
+        var other = Row("A. de Jong", "Piano lesson", counter: "NL00TEST0000000777");
+
+        var read = Names([named, other], (Stranger, "Anne")).Of(other);
+
+        Assert.Equal(("A. de Jong", "Piano lesson", ""), (read.Title, read.Line, read.Account));
+    }
+
     [Fact]
     public void A_number_with_the_name_of_somebody_of_the_household_is_familiar()
     {

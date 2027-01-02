@@ -15,14 +15,15 @@ public sealed partial class FamiliarAccounts
 
     private readonly IReadOnlyDictionary<string, Familiar> _known;
 
-    private FamiliarAccounts(IReadOnlyDictionary<string, Familiar> known, IReadOnlyList<UnknownAccount> unknown)
+    private FamiliarAccounts(
+        IReadOnlyDictionary<string, Familiar> known, IReadOnlyList<UnknownAccount> unknown, IReadOnlyList<string> bankNames)
     {
         _known = known;
         Unknown = unknown;
-        BankNames = known.Values.SelectMany(account => account.BankNames).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        BankNames = bankNames;
     }
 
-    public static FamiliarAccounts None { get; } = new(new Dictionary<string, Familiar>(), []);
+    public static FamiliarAccounts None { get; } = new(new Dictionary<string, Familiar>(), [], []);
 
     public IReadOnlyList<Familiar> All => _known.Values
         .Where(account => account.Payments > 0 || account.From == FamiliarFrom.User)
@@ -77,7 +78,8 @@ public sealed partial class FamiliarAccounts
                 Add(counter.Key, member, member, FamiliarFrom.Household);
         }
 
-        foreach (var (number, name) in given)
+        var ofHousehold = known.Keys.ToList();
+        foreach (var (number, name) in given.Where(one => !balances.Contains(one.Key)))
         {
             known[number] = known.TryGetValue(number, out var found)
                 ? (name, found.Person, FamiliarFrom.User)
@@ -96,7 +98,11 @@ public sealed partial class FamiliarAccounts
             .OrderByDescending(account => account.Payments)
             .ThenBy(account => account.Number, StringComparer.Ordinal)
             .ToList();
-        return new FamiliarAccounts(familiar, unknown);
+        var bankNames = ofHousehold
+            .SelectMany(number => familiar[number].BankNames)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return new FamiliarAccounts(familiar, unknown, bankNames);
     }
 
     private static List<string> Holders(IEnumerable<BankTransaction> rows) =>

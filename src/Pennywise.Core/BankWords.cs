@@ -368,7 +368,11 @@ public static partial class BankWords
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"\w+bank\b|\bbank\b|\b(?:(?-i:ING)|Knab|bunq|SNS|ASN|ABN AMRO|Triodos|Tikkie|Rabo|Mollie|Adyen|Buckaroo|PayPal|Betaalverzoek)\b",
+    [GeneratedRegex(
+        @"^\s*(?:Stichting\s+(?:Derdengelden\s+)?)?(?:AAB\s+INZ\s+)?" +
+        @"(?:(?-i:ING)|ING(?=\s+Bank\b)|Rabo(?:bank)?|Knab|bunq|SNS|ASN|ABN\s+AMRO|Triodos|RegioBank|(?:de\s+)?Volksbank|" +
+        @"Voorbeeldbank|Testbank|Tikkie|Mollie|Adyen|Buckaroo|PayPal|Betaalverzoek)" +
+        @"(?:\s+(?:Bank|Payments|Betaalverzoek|Tikkie|Nederland|\(?Europe\)?|N\.?V\.?|B\.?V\.?|S\.?\s?[aà]\s?r\.?l\.?|et\s+Cie|S\.?C\.?A\.?))*\s*$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Bank();
 

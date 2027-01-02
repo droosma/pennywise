@@ -55,6 +55,29 @@ public sealed partial class BankWordsPageTests
     }
 
     [Fact]
+    public async Task Taking_away_the_name_of_an_account_of_the_household_says_what_it_is_still_called()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Transfer("R1", "Hr S Voorbeeld", "Piano lesson"));
+
+        await NameAccount(browser, Person, "Anne");
+        var forgotten = await NameAccount(browser, Person, "");
+
+        Assert.Contains("Saved: your name is taken away. The account is still called Sam Voorbeeld.", forgotten);
+    }
+
+    [Fact]
+    public async Task Saving_no_name_where_there_was_none_says_that_nothing_changed()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Transfer("R1", "Mw A de Jong", "Piano lesson"));
+
+        var page = await NameAccount(browser, Person, " ");
+
+        Assert.Contains("Nothing changed: there was no name here to take away.", page);
+    }
+
+    [Fact]
     public async Task An_account_that_is_not_in_a_payment_cannot_get_a_name()
     {
         var browser = await SignedIn();
