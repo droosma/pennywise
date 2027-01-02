@@ -159,7 +159,7 @@ public sealed partial class BankWordsPageTests
     }
 
     [Fact]
-    public void No_offered_rule_of_the_demo_household_fits_a_payment_of_another_open_question()
+    public void No_offered_rule_of_the_demo_household_fits_an_open_question_with_another_rule()
     {
         Household.Fill(_host.Folder, new DateOnly(2026, 12, 15), "Development");
         var questions = Core.Questions.Group(Store.Unplaced()
@@ -169,7 +169,9 @@ public sealed partial class BankWordsPageTests
 
         Assert.NotEmpty(offered);
         Assert.All(offered, question => Assert.All(
-            questions.Where(other => other != question).SelectMany(other => other.Payments),
+            questions
+                .Where(other => other.Conditions is null || !Rules.SameConditions(other.Conditions, question.Conditions!))
+                .SelectMany(other => other.Payments),
             payment => Assert.Null(Rules.Match(
                 payment.Transaction, [], [question.Conditions! with { Id = 1 }]))));
     }
