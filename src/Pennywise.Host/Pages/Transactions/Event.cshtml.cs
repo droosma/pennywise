@@ -233,7 +233,7 @@ public sealed class EventModel(
 
         var chosenMembers = members.Where(one => ticked?.Contains(one.Id) ?? true).ToList();
         Sums = EventSums.Of(chosenMembers);
-        var household = Core.Events.Household(input.Accounts);
+        var household = Core.Events.Household(input);
         PutIns = chosenMembers.Where(one => one.Transaction.Amount > 0)
             .GroupBy(one => Core.Events.From(one, household, input) ?? naming.Of(one.Transaction).Title)
             .Select(one => new PutIn(one.Key, one.Sum(payment => payment.Transaction.Amount)))

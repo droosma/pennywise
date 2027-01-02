@@ -106,6 +106,63 @@ public sealed class EventsTests
     }
 
     [Fact]
+    public void A_trip_in_a_statement_of_Knab_has_its_terminals_that_are_called_online_and_no_web_shop()
+    {
+        Payment[] payments =
+        [
+            Knab(1, "Web shop", "bestel. DK", "Online betaling"), Knab(1, "Market at home", "ZALTSTAD", "Betaalautomaat"),
+            Knab(2, "Park cafe", "Seedorf DE", "Online betaling"), Knab(2, "Burger bar", "Seedorf DE", "Betaalautomaat"),
+            Knab(3, "Supermarket", "BERGSTADT DE", "Betaalautomaat"), Knab(5, "Park restaurant", "Seedorf DE", "Betaalautomaat"),
+            Knab(6, "Park cafe", "Seedorf DE", "Online betaling"), Knab(7, "Friterie", "Ville-sur-Lac BE", "Betaalautomaat"),
+            Knab(8, "Museum", "MAASSTAD NL", "Betaalautomaat"), Pay(8, 150m, "Sam Voorbeeld"),
+        ];
+
+        var guess = Assert.Single(Events.Propose(Input(payments)));
+
+        Assert.Equal("6 card payments abroad on following days.", guess.Why);
+        Assert.Equal(
+            ["Park cafe", "Burger bar", "Supermarket", "Park restaurant", "Park cafe", "Friterie", "Sam Voorbeeld"],
+            guess.Payments.Select(one => one.Transaction.CounterName));
+    }
+
+    [Fact]
+    public void Money_counts_from_a_person_without_an_account_here_and_only_on_an_account_that_paid()
+    {
+        var mine = Pay(2, 80m, "Alex Voorbeeld");
+        var elsewhere = Pay(2, 62m, "Sam Voorbeeld", account: Food);
+        Payment[] payments =
+            [Abroad(3, "Beach cafe"), Abroad(3, "Sea market"), Abroad(4, "Theme park"), Abroad(5, "Fuel station"), mine, elsewhere];
+
+        var guess = Assert.Single(Events.Propose(Input(payments) with { Persons = ["Alex"] }));
+
+        Assert.Equal([mine.Id], guess.Payments.Where(one => one.Transaction.Amount > 0).Select(one => one.Id));
+    }
+
+    [Fact]
+    public void Web_shops_abroad_alone_are_not_a_trip()
+    {
+        var payments = Enumerable.Range(1, 6).Select(day => Knab(day, $"Web shop {(char)('A' + day)}", "bestel. IE", "Online betaling"));
+
+        Assert.Empty(Events.Propose(Input([.. payments])));
+    }
+
+    [Fact]
+    public void A_later_terminal_that_is_called_online_is_proposed_for_the_event_in_the_same_country()
+    {
+        Payment[] trip = [Knab(3, "Burger bar", "Seedorf DE", "Betaalautomaat"), Knab(4, "Supermarket", "Seedorf DE", "Betaalautomaat")];
+        var later = Knab(5, "Park cafe", "Seedorf DE", "Online betaling");
+        var shop = Knab(5, "Web shop", "bestel. IE", "Online betaling");
+        var held = Event(false, trip);
+        var payments = Events.Counted([.. trip, later, shop], [held]);
+
+        var guess = Assert.Single(Events.Propose(Input(payments, events: [held])));
+        var near = Events.Near(Input(payments, events: [held]), trip, held.Id);
+
+        Assert.Equal(later.Id, Assert.Single(guess.Payments).Id);
+        Assert.Equal([(later.Id, true), (shop.Id, false)], near.Select(one => (one.Payment.Id, one.Likely)));
+    }
+
+    [Fact]
     public void A_supermarket_just_over_the_border_every_week_is_not_a_trip()
     {
         var payments = Enumerable.Range(0, 5).SelectMany(week => new[]
@@ -194,6 +251,15 @@ public sealed class EventsTests
 
     private static BudgetLine Budget(long id) =>
         new(id, "joint", "Saving", "Holiday", null, LineKind.Saving, [new AmountVersion(100m, Rhythm.Monthly, null)], null);
+
+    private Payment Knab(int day, string name, string place, string method) =>
+        Pay(day, -25m, name) with
+        {
+            Transaction = Pay(day, -25m, name).Transaction with
+            {
+                Method = method, Description = $"{place} {day:00}-10-2026 12:30 Pas: 1234",
+            },
+        };
 
     private Payment Abroad(int day, string name) =>
         Pay(day, -25m, name) with

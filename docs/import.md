@@ -223,9 +223,9 @@ A weekend away is often paid from the account for groceries, and the persons of 
 - **Take it apart:** each payment then has what it had before. `Undo` is offered after each change.
 - A monthly deposit, a repayment of a card, money moved to your own account and a payment that belongs together with another one cannot be in an event. The page says why.
 
-Pennywise proposes an event on `Do these belong together?`, and never makes one by itself. It proposes a trip after at least four card payments abroad on following days, with at most 3 days between two, or for a word such as `weekend`, `vakantie` or `hotel` with money from a person of the household near it. A shop abroad that you pay in three weeks or more is not a trip. A later payment near an event is proposed for that event. `No` is kept.
+Pennywise proposes an event on `Do these belong together?`, and never makes one by itself. It proposes a trip after at least four card payments abroad on following days, with at most 3 days between two, or for a word such as `weekend`, `vakantie` or `hotel` with money from a person of the household near it. Money counts as put in when it came to an account that paid for the trip, from a person with a budget, an income or an account here. A shop abroad that you pay in three weeks or more is not a trip. A later payment near an event is proposed for that event. `No` is kept.
 
-A card payment abroad is known by the country code in the text of the bank. For ING, Pennywise keeps that code from this version on. Payments that were imported before do not have it.
+A card payment abroad is known by the country code in the text of the bank. Knab writes two letters before the date, such as `DE 28-09-2026 17:32`. It calls some terminals abroad `Online betaling`: such a payment is part of a trip only when other card payments in the same country are, because a web shop abroad looks the same. For ING, Pennywise keeps that code from this version on. Payments that were imported before do not have it.
 
 The page of the budget line shows one row for the event, which opens to its payments. `More filters` can show the payments of one event.
 
