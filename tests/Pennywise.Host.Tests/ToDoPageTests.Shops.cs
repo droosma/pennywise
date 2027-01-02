@@ -38,6 +38,21 @@ public sealed partial class ToDoPageTests
     }
 
     [Fact]
+    public async Task A_shop_whose_plain_name_is_only_on_placed_payments_is_one_row_and_its_rule_fits_the_shop()
+    {
+        var food = AddLine("Household", "Food");
+        var browser = await SignedIn();
+        PlacedBefore(food, "Greenmarket", 2);
+        Import([Card("PAY*GREENMARKET Smit", "11,00"), Card("Greenmarket Station Amersf", "90,00")]);
+
+        var shown = await Get(browser, Page);
+        await Save(browser, Page, $"{food}", Values(shown), ("always", "true"));
+
+        Assert.Equal(["Greenmarket"], Titles(shown));
+        Assert.Equal("greenmarket", Assert.Single(Rules.All()).Shop);
+    }
+
+    [Fact]
     public async Task Accepting_shows_what_goes_where_and_places_only_what_keeps_its_tick()
     {
         var food = AddLine("Household", "Food");

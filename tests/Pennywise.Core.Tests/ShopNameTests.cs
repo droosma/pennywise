@@ -63,14 +63,38 @@ public sealed class ShopNameTests
     }
 
     [Fact]
-    public void A_new_rule_for_the_shop_takes_the_place_of_the_rule_for_its_branch_only()
+    public void A_new_rule_for_the_shop_takes_the_place_of_the_rule_for_the_answered_branch_only()
     {
         var shop = Rules.Suggest(Payment(1, "GREENMARKET 330 13", -10m).Transaction, new RuleTarget.Outside("shop"));
         var branch = new Rule(2, null, null, null, "GREENMARKET 330 01", false, new RuleTarget.Outside("branch"));
 
-        Assert.True(Rules.SameConditions(branch, shop));
-        Assert.False(Rules.SameConditions(branch with { TextContains = "Greenmarket Smit" }, shop));
+        Assert.True(Rules.Replaces(shop, branch, [Payment(3, "GREENMARKET 330 01", -10m).Transaction]));
+        Assert.False(Rules.Replaces(shop, branch, [Payment(4, "GREENMARKET 330 13", -10m).Transaction]));
+        Assert.False(Rules.Replaces(shop, branch with { TextContains = "Greenmarket Smit" },
+            [Payment(5, "Greenmarket Smit", -10m).Transaction]));
+        Assert.False(Rules.Replaces(shop, branch with { MoneyIn = true },
+            [Payment(6, "GREENMARKET 330 01", -10m).Transaction]));
+        Assert.Equal(new RuleTarget.Outside("branch"),
+            Rules.Match(Payment(7, "GREENMARKET 330 01", -5m).Transaction, [], [shop, branch]));
     }
+
+    [Fact]
+    public void The_plain_name_of_a_placed_payment_makes_the_open_branches_one_shop()
+    {
+        var question = Assert.Single(Questions.Group(
+            Payments("PAY*GREENMARKET Smit", "Greenmarket Station Amersf"),
+            [Payment(9, "GREENMARKET 330 01", -10m).Transaction]));
+
+        Assert.Equal("greenmarket", question.Conditions!.Shop);
+    }
+
+    [Theory]
+    [InlineData("Voorbeeld Coffee 1", "Voorbeeld Coffee 2", 2)]
+    [InlineData("GREENMARKET 330 01", "CCV*GREENMARKET 330 13", 1)]
+    [InlineData("CCV*Greenmarket", "SumUp *Greenmarket", 1)]
+    [InlineData("Greenmarket 01", "Greenmarket 02", 2)]
+    public void Terminals_and_payment_services_do_not_count_as_branches(string one, string other, int branches) =>
+        Assert.Equal(branches, Assert.Single(Questions.Group(Payments(one, other))).Branches);
 
     private static List<OpenPayment> Payments(params string[] names) =>
         names.Select((name, index) => Payment(index + 1, name, -10m - index * 20m)).ToList();

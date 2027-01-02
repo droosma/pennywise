@@ -8,7 +8,7 @@ namespace Pennywise.Host.Pages.Transactions;
 [ExpiredForm]
 public sealed class PlaceModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    BankNames names, DepositReader deposits, PlacedAnswers placed)
+    BankNames names, DepositReader deposits, PlacedAnswers placed, OpenQuestions open)
     : AnswerPageModel(store, budget, rules, users, importer, names, deposits)
 {
     private const string Changed =
@@ -272,7 +272,7 @@ public sealed class PlaceModel(
             return false;
 
         _payment = payment;
-        var question = Core.Questions.Group([new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)])[0];
+        var question = open.Group([new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)])[0];
         _ownAccount = Core.Rules.Match(payment.Transaction, Words.Accounts, []) is RuleTarget.Transfer;
         Question = _ownAccount ? question with { Conditions = null } : question;
         return true;

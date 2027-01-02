@@ -47,12 +47,19 @@ public sealed class Suggestions
         if (latest.Amount > 0)
             return null;
 
-        var account = _accounts[(question.Latest.AccountId, false)].ToList();
-        return Top(account) is { } usual && Clear(usual.Times, account.Count, FewestOfAccount)
-            && party.All(placed => placed.LineIds.SequenceEqual(usual.LineIds))
-            && Running(usual.LineIds, lines, latest.Date)
-                ? new Suggestion(usual.LineIds, Account)
+        var usual = question.Payments.Select(payment => payment.AccountId).Distinct().Select(UsualOf).ToList();
+        return usual[0] is { } lineIds
+            && usual.All(other => other is not null && other.SequenceEqual(lineIds))
+            && party.All(placed => placed.LineIds.SequenceEqual(lineIds))
+            && Running(lineIds, lines, latest.Date)
+                ? new Suggestion(lineIds, Account)
                 : null;
+    }
+
+    private IReadOnlyList<long>? UsualOf(long accountId)
+    {
+        var account = _accounts[(accountId, false)].ToList();
+        return Top(account) is { } usual && Clear(usual.Times, account.Count, FewestOfAccount) ? usual.LineIds : null;
     }
 
     public IReadOnlyList<Suggestion> UsedBy(Question question)

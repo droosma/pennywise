@@ -35,6 +35,13 @@ public static partial class ShopName
             : null;
     }
 
+    public static string Branch(string name)
+    {
+        var words = Said(name);
+        var number = BranchAt(words);
+        return string.Join(' ', (number > 0 ? words.Take(number + 1) : words).Select(Plain));
+    }
+
     public static bool Covers(string shop, string name) =>
         name == shop
         || (name.Length > shop.Length && name.StartsWith(shop, StringComparison.Ordinal) && name[shop.Length] == ' '
@@ -42,22 +49,25 @@ public static partial class ShopName
 
     public static bool Same(string one, string other) => Covers(one, other) || Covers(other, one);
 
-    public static IReadOnlyDictionary<long, string> Group(IEnumerable<(long Id, BankTransaction Payment)> payments)
+    public static IReadOnlyDictionary<long, string> Group(
+        IEnumerable<(long Id, BankTransaction Payment)> payments, IEnumerable<BankTransaction>? known = null)
     {
         var named = payments
-            .Select(payment => (payment.Id, Name: Of(payment.Payment), In: payment.Payment.Amount > 0))
+            .Select(payment => (payment.Id, Name: Of(payment.Payment)))
             .Where(payment => payment.Name is not null)
             .ToList();
-        var shortest = named
-            .Select(payment => (payment.In, Name: payment.Name!))
+        var roots = (known ?? []).Select(Of).OfType<string>()
+            .Concat(named.Select(payment => payment.Name!))
             .Distinct()
-            .GroupBy(shop => (shop.In, First: First(shop.Name)))
-            .SelectMany(alike => alike.Select(shop => (Shop: shop, Root: alike
-                .Where(other => Covers(other.Name, shop.Name))
-                .MinBy(other => other.Name.Length).Name)))
-            .ToDictionary(found => found.Shop, found => found.Root);
+            .ToLookup(First);
+        var shortest = named
+            .Select(payment => payment.Name!)
+            .Distinct()
+            .ToDictionary(shop => shop, shop => roots[First(shop)]
+                .Where(other => Covers(other, shop))
+                .MinBy(other => other.Length)!);
 
-        return named.ToDictionary(payment => payment.Id, payment => shortest[(payment.In, payment.Name!)]);
+        return named.ToDictionary(payment => payment.Id, payment => shortest[payment.Name!]);
     }
 
     public static string First(string shop) => shop.IndexOf(' ') is var space and > 0 ? shop[..space] : shop;
@@ -72,6 +82,21 @@ public static partial class ShopName
 
     private static List<string> Words(string name)
     {
+        var words = Said(name);
+        var branch = BranchAt(words);
+        if (branch > 0)
+            words.RemoveRange(branch, words.Count - branch);
+        while (words.Count > 1 && words[^1] is [var digit] && char.IsAsciiDigit(digit))
+            words.RemoveAt(words.Count - 1);
+
+        return words;
+    }
+
+    private static int BranchAt(List<string> words) =>
+        words.Skip(1).ToList().FindIndex(word => IsNumber(word) && word.Count(char.IsDigit) > 1) + 1;
+
+    private static List<string> Said(string name)
+    {
         var said = Service().Replace(name.Trim(), "");
         var apart = said.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (apart is [.., var last] && apart.Length > 2 && Countries.Contains(last))
@@ -80,10 +105,6 @@ public static partial class ShopName
         var words = said.Split(Separators, StringSplitOptions.RemoveEmptyEntries).ToList();
         if (words.Count > 1 && Countries.Contains(words[^1]))
             words.RemoveAt(words.Count - 1);
-
-        var branch = words.Skip(1).ToList().FindIndex(word => IsNumber(word) && word.Count(char.IsDigit) > 1) + 1;
-        if (branch > 0)
-            words.RemoveRange(branch, words.Count - branch);
 
         return words;
     }

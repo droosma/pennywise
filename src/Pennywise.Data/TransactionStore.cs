@@ -378,7 +378,9 @@ public sealed partial class TransactionStore(Database database)
                 foreach (var (transactionId, placement) in answers)
                     Place(connection, transaction, transactionId, placement, new PlacedBy.Person(userId));
 
-                made.Add(rule is null ? null : Replace(connection, transaction, rule, userId));
+                made.Add(rule is null
+                    ? null
+                    : Replace(connection, transaction, rule, userId, answers.Select(answer => answer.TransactionId)));
             }
 
             return made;
@@ -411,7 +413,7 @@ public sealed partial class TransactionStore(Database database)
             }
 
             var made = rules.Where(rule => rule.Ids.Any(placed.Contains))
-                .Select(rule => Replace(connection, transaction, rule.Rule, userId))
+                .Select(rule => Replace(connection, transaction, rule.Rule, userId, rule.Ids.Where(placed.Contains)))
                 .ToList();
             return new Ticked(changed, [], made);
         }, _ => placed);
@@ -480,7 +482,7 @@ public sealed partial class TransactionStore(Database database)
                     ("$id", id), ("$transfer", transfer.Id), ("$account", account), ("$user", userId),
                     ("$was", was[transfer.Id]));
 
-            var made = rule is null ? null : Replace(connection, transaction, rule, userId);
+            var made = rule is null ? null : Replace(connection, transaction, rule, userId, [id]);
             return new SaidFor(id, ids
                 .Select(one => new ChangedParts(one, before[one], Parts(connection, transaction, one)[one].ToList()))
                 .ToList(), made);
@@ -660,7 +662,7 @@ public sealed partial class TransactionStore(Database database)
 
             return from is null
                 ? null
-                : Replace(connection, transaction, Rules.Suggest(payment, new RuleTarget.Bill(party!)), userId);
+                : Replace(connection, transaction, Rules.Suggest(payment, new RuleTarget.Bill(party!)), userId, [transactionId]);
         });
 
     public int DivideAgain(string partyKey, IReadOnlyList<BudgetLine> lines, string userId) => Write((connection, transaction) =>
@@ -892,7 +894,7 @@ public sealed partial class TransactionStore(Database database)
             var placedBy = RulesOf(connection, transaction, seen);
             var accounts = Numbers(ReadAccounts(connection, transaction));
             Place(connection, transaction, seen.Id, placement, new PlacedBy.Person(userId));
-            var made = rule is null ? null : Replace(connection, transaction, rule, userId);
+            var made = rule is null ? null : Replace(connection, transaction, rule, userId, [seen.Id]);
             return new Correction(made, reversible, placedBy, []) { Accounts = accounts };
         }, result => result is null ? null : new HashSet<long> { seen.Id });
 
@@ -993,11 +995,17 @@ public sealed partial class TransactionStore(Database database)
         return parts.ToLookup(part => part.Transaction, part => part.Part);
     }
 
-    private static MadeRule Replace(SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId)
+    private static MadeRule Replace(
+        SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId, IEnumerable<long> answeredIds)
     {
+        var ids = answeredIds.ToHashSet();
+        var answered = Transactions(connection, transaction, "")
+            .Where(stored => ids.Contains(stored.Id))
+            .Select(stored => stored.Transaction)
+            .ToList();
         var replaced = new List<ReplacedRule>();
         var accounts = Numbers(ReadAccounts(connection, transaction));
-        foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.SameConditions(old, rule)))
+        foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.Replaces(rule, old, answered)))
         {
             replaced.Add(RuleStore.Keep(connection, transaction, old) with
             {

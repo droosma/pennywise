@@ -101,6 +101,28 @@ public sealed class SuggestionsTests
         Assert.Null(Suggest(Open("Greenmarket 02", account: 3)));
     }
 
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(10, Suggestions.Account)]
+    public void A_question_of_two_accounts_needs_the_same_clear_line_on_each(int ofOther, string? why)
+    {
+        Placed(Food, "Voorbeeld Baker", 10, account: 3);
+        Placed(Food, "Voorbeeld Butcher", ofOther, account: 4);
+        var question = Assert.Single(Questions.Group(
+            [new OpenPayment(1, 3, Transaction(1, "Voorbeeld Cheese")), new OpenPayment(2, 4, Transaction(2, "Voorbeeld Cheese"))]));
+
+        Assert.Equal(why, Suggest(question)?.Why);
+    }
+
+    [Fact]
+    public void Money_received_does_not_get_the_line_of_the_account()
+    {
+        Placed(Food, "Voorbeeld Baker", 10, account: 3);
+        var received = Transaction(1, "Voorbeeld Cheese") with { Amount = 10m };
+
+        Assert.Null(Suggest(Assert.Single(Questions.Group([new OpenPayment(1, 3, received)]))));
+    }
+
     private Suggestion? Suggest(Question question) => Suggestions.Of(_placed).For(question, _lines);
 
     private static BudgetLine Line(long id, string name) => new(

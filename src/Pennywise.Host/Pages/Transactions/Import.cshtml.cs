@@ -196,7 +196,7 @@ public sealed partial class ImportModel(
             return;
 
         var groups = together.Read();
-        var ready = proposed.For(Questions.Group(open.Payments())).Values.Count(proposed.Ready);
+        var ready = proposed.For(open.Group(open.Payments())).Values.Count(proposed.Ready);
         Next = new NextSteps(guesses.Read().Guesses.Count, groups.Count, proposed.ModelName is null ? null : ready,
             open.Questions().Count);
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());

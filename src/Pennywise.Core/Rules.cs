@@ -131,12 +131,15 @@ public static partial class Rules
         && Same(AccountNumber(one.CounterAccount ?? ""), AccountNumber(other.CounterAccount ?? ""))
         && Same(one.CreditorId ?? "", other.CreditorId)
         && Same(one.Mandate ?? "", other.Mandate)
-        && ((Same(one.TextContains ?? "", other.TextContains ?? "") && one.Shop == other.Shop)
-            || NamesShop(one, other) || NamesShop(other, one))
+        && Same(one.TextContains ?? "", other.TextContains ?? "")
+        && one.Shop == other.Shop
         && one.Amounts == other.Amounts;
 
-    private static bool NamesShop(Rule shop, Rule text) =>
-        shop.Shop is not null && text.Shop is null && text.TextContains is { } words && ShopName.Of(words) == shop.Shop;
+    public static bool Replaces(Rule made, Rule old, IEnumerable<BankTransaction> answered) =>
+        SameConditions(made, old)
+        || (made.Shop is { } shop && old.Shop is null && old.TextContains is { } words && ShopName.Of(words) == shop
+            && SameConditions(made, old with { TextContains = null, Shop = shop })
+            && answered.Any(payment => Fits(old, payment)));
 
     private static bool Fits(Rule rule, BankTransaction transaction) =>
         Identifiers(rule) > 0

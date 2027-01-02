@@ -276,7 +276,8 @@ public abstract class AnswerPageModel(
     protected (Rule? Rule, bool Replaces) NewRule(Question question, RuleTarget target, bool always)
     {
         var rule = always && question.Conditions is { } conditions ? conditions with { Target = target } : null;
-        var replaces = rule is not null && rules.All().Any(old => Core.Rules.SameConditions(old, rule) && old.Target != target);
+        var replaces = rule is not null && rules.All().Any(old => old.Target != target
+            && Core.Rules.Replaces(rule, old, question.Payments.Select(payment => payment.Transaction)));
         return (rule, replaces);
     }
 

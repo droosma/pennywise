@@ -245,16 +245,16 @@ A press on a budget line saves at once and places all payments of the question. 
 
 ### The same shop
 
-A card payment has the number of the branch and the terminal in the name of the shop. For a payment without an account number of the other party, Pennywise reads the shop: the name without the prefix of a payment service (such as `CCV*`, `SumUp *` or `Zettle_*`), without those numbers, without a country code, and without the place when a country code or a branch number shows which words are the place. Two names are also the same shop when one is the start of the other at a whole word, unless that word is ordinary, such as `restaurant` or `bakery`. When in doubt, they are different shops.
+A card payment has the number of the branch and the terminal in the name of the shop. For a payment without an account number of the other party, Pennywise reads the shop: the name without the prefix of a payment service (such as `CCV*`, `SumUp *` or `Zettle_*`), without those numbers (also a single digit at the end of the name), without a country code, and without the place when a country code or a branch number shows which words are the place. Two names are also the same shop when one is the start of the other at a whole word, unless that word is ordinary, such as `restaurant` or `bakery`. When in doubt, they are different shops.
 
-All open payments of a shop are one question and one row, such as `Greenmarket, 5 payments, 3 branches`. A rule from the answer fits each branch. A rule that you have for one branch goes first. A new rule for the shop replaces the rule for the branch that you answer.
+All open payments of a shop are one question and one row, such as `Greenmarket, 5 payments, 3 branches`. A rule from the answer fits each branch. A rule that you have for one branch goes first. A new rule for the shop replaces the rule for the branch that you answer. A rule for another branch stays. The number of branches does not count terminals or payment services.
 
 ### Suggestions
 
 A row of `To do` can have a button with a budget line, and the reason:
 
 - `49 of 49 times`: the same shop, or the same other party, was on that line at least two times and at least 80% of the times.
-- `almost everything of this account`: at least ten payments, and at least 80% of the placed payments of that account, are on that line. This is only for money that you pay.
+- `almost everything of this account`: at least ten payments, and at least 80% of the placed payments of that account, are on that line. This is only for money that you pay. When the payments of a row are from more accounts, each account must have the same line.
 
 One press places the payments of the row on the line. It makes no rule. `Accept suggestions`, above the list, first shows what goes where. Remove the tick from what you do not want, then select `Accept these`. `Undo` takes all of them back. Nothing is placed without a press. A payment with such a suggestion is not in the proposals of the model.
 

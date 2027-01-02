@@ -67,12 +67,12 @@ public sealed class Ticking(
             .ToList();
 
         var ids = shown.Select(payment => payment.Id).ToHashSet();
-        var groups = Core.Questions.Group(open.Payments())
+        var groups = open.Group(open.Payments())
             .Where(question => question.Payments.Any(payment => ids.Contains(payment.Id)))
             .Select(question => (Question: question, Size: question.Payments.Count))
             .ToList();
         var grouped = groups.SelectMany(group => group.Question.Payments).Select(payment => payment.Id).ToHashSet();
-        groups.AddRange(Core.Questions
+        groups.AddRange(open
             .Group(shown.Where(payment => !grouped.Contains(payment.Id))
                 .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
             .Select(question => (question, 0)));
@@ -156,7 +156,7 @@ public sealed class Ticking(
             (Ticking.Stamp(payment) == stamp ? seen : moved).Add(payment);
         }
 
-        var questions = Core.Questions.Group(open.Payments());
+        var questions = open.Group(open.Payments());
         foreach (var group in groups)
         {
             var ids = group[0].Split(',').Select(value => Parse(value).Id).ToHashSet();
@@ -186,7 +186,7 @@ public sealed class Ticking(
         var answers = new List<ManyAnswer>();
         var grouped = Ticks.Groups(
             taken.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)).ToList(),
-            questions, always && every);
+            questions, always && every, payments.Values.Select(payment => payment.Transaction));
         foreach (var question in grouped)
         {
             if (line == Ticking.Outside)
@@ -277,7 +277,7 @@ public sealed class Ticking(
         var naming = names.Read();
         var payments = store.Payments().ToDictionary(payment => payment.Id);
         var lines = budget.Lines();
-        var questions = Core.Questions.Group(open.Payments());
+        var questions = open.Group(open.Payments());
         var answers = new List<ManyAnswer>();
         var done = new List<string>();
         var left = new List<string>();
@@ -369,7 +369,7 @@ public sealed class Ticking(
             .ToList();
         var first = order.FindIndex(id => before.Any(question => question.Latest.Id == id
             && question.Payments.Any(payment => ticked.Contains(payment.Id))));
-        var left = Core.Questions.Group(open.Payments()).Select(question => question.Latest.Id).ToHashSet();
+        var left = open.Group(open.Payments()).Select(question => question.Latest.Id).ToHashSet();
         var next = first <= 0 ? 0 : order.Skip(first).FirstOrDefault(left.Contains) is var after and > 0
             ? after
             : order.Take(first).LastOrDefault(left.Contains);
