@@ -17,8 +17,6 @@ public sealed record LoanLink(long LoanId, long TransactionId, string Role, deci
 
 public sealed record LoanBook(IReadOnlyList<Loan> Loans, IReadOnlyList<LoanLink> Links, IReadOnlySet<string> Declined)
 {
-    public static LoanBook Empty { get; } = new([], [], new HashSet<string>());
-
     public long? LoanOf(long costId) =>
         Links.FirstOrDefault(link => link.TransactionId == costId && link.Role == LoanRole.Cost)?.LoanId;
 }
@@ -55,20 +53,14 @@ public sealed record Lent(
         && (Loan.AskedOn is { } asked ? asked.AddMonths(MonthsBeforeAskingAgain) : Since.AddMonths(MonthsBeforeAsking)) <= today;
 }
 
-public sealed record RepaymentGuess(MovedMoney Transfer, IReadOnlyList<Lent> Loans)
-{
-    public string Key => Core.Loans.TransferKey(Transfer.Row.Id);
-}
+public sealed record RepaymentGuess(MovedMoney Transfer, IReadOnlyList<Lent> Loans);
 
 public sealed record EarlierLoan(Payment Payment, MovedMoney Transfer)
 {
     public string Key => Core.Loans.PairKey(Payment.Id, Transfer.Row.Id);
 }
 
-public sealed record TransferLoanGuess(MovedMoney Transfer, IReadOnlyList<Payment> Costs, string Why)
-{
-    public string Key => Core.Loans.LentKey(Transfer.Row.Id);
-}
+public sealed record TransferLoanGuess(MovedMoney Transfer, IReadOnlyList<Payment> Costs, string Why);
 
 public static partial class Loans
 {

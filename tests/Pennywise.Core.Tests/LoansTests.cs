@@ -147,6 +147,16 @@ public class LoansTests
     }
 
     [Fact]
+    public void A_payment_in_an_event_stays_borrowed()
+    {
+        var cost = Add(Bills, Day(5, 1), -80m, "", "Tickets",
+            new PlacedPart(-80m, null, null, null, null, null, Event: new InEvent(1, "Trip")));
+        Borrow(cost);
+
+        Assert.Equal(80m, Assert.Single(Lent()).Open);
+    }
+
+    [Fact]
     public void The_question_comes_after_two_months_and_again_three_months_after_yes_later()
     {
         Borrow(Bought(Bills, Day(5, 1), 80m));
