@@ -998,9 +998,8 @@ public sealed partial class TransactionStore(Database database)
     private static MadeRule Replace(
         SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId, IEnumerable<long> answeredIds)
     {
-        var ids = answeredIds.ToHashSet();
-        var answered = Transactions(connection, transaction, "")
-            .Where(stored => ids.Contains(stored.Id))
+        var answered = Transactions(connection, transaction,
+                $"WHERE t.id IN ({string.Join(',', answeredIds.Select(id => id.ToString(CultureInfo.InvariantCulture)))}) ")
             .Select(stored => stored.Transaction)
             .ToList();
         var replaced = new List<ReplacedRule>();
