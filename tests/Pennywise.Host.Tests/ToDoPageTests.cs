@@ -395,8 +395,10 @@ public sealed partial class ToDoPageTests : IDisposable
         var shown = await Get(browser, search);
         var one = await Get(browser, $"/transacties/vragen?lijst={Uri.EscapeDataString(search)}");
 
-        Assert.Matches("<a href=\"/transacties\\?toon=te-doen\" aria-current=\"page\">Transactions \\(4\\)</a>", shown);
-        Assert.DoesNotContain(">Questions", Regex.Match(shown, "<nav aria-label=\"Menu\">.*?</nav>", RegexOptions.Singleline).Value);
+        Assert.Matches(
+            "<a class=\"place\" href=\"/transacties\\?toon=te-doen\" title=\"To do\" aria-current=\"page\">(?:(?!</a>).)*<span class=\"count\">4</span></a>",
+            shown);
+        Assert.DoesNotContain(">Questions", Regex.Match(shown, "<nav class=\"menu\".*?</nav>", RegexOptions.Singleline).Value);
         Assert.Contains($"href=\"/transacties/vragen?lijst={Uri.EscapeDataString(search)}\">One at a time</a>", shown);
         var latest = Store.Unplaced().Last(payment => payment.Transaction.CounterName == "Voorbeeld Bakker").Id;
         Assert.Contains($"href=\"{search}#g{latest}\">All in a list</a>", one);
@@ -779,7 +781,7 @@ public sealed partial class ToDoPageTests : IDisposable
         var list = await Get(browser, Page);
         var start = await Get(browser, "/");
 
-        Assert.Contains(">Transactions (4)</a>", list);
+        Assert.Contains(">To do</span> <span class=\"count\">4</span></a>", list);
         Assert.Contains("To do <b>4</b></a>", list);
         Assert.Contains($"href=\"/transacties/rekeningen#held-{pot}\">Groceries account <b>1</b></a>", list);
         Assert.Contains("4 payments are still to do.", start);

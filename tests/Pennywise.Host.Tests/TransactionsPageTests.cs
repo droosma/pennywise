@@ -617,7 +617,7 @@ public sealed partial class TransactionsPageTests : IDisposable
 
         var page = await Get(browser, $"{Page}?toon=te-doen");
 
-        Assert.Contains("Transactions (2)</a>", page);
+        Assert.Contains("To do</span> <span class=\"count\">2</span></a>", page);
         Assert.Contains("To do <b>2</b></a>", page);
         Assert.Equal(2, Row().Count(page));
         Assert.Contains(">What was this for?</a>", page);

@@ -9,7 +9,6 @@
     var today = BudgetForms.Input(Model.TodayDate);
 }
 <div class="sheet wide">
-<p class="links"><a href="/budget">Back to the budget</a></p>
 @await Html.PartialAsync("_Notice", Model.Notice)
 @if (Model.UndoKey is { } undoKey)
 {

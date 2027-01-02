@@ -53,7 +53,7 @@ public sealed class ModelAsidePageTests : IDisposable
 
         Assert.Contains("Hanna: 3 deposits", await Read(browser, Together));
         Assert.Empty(Open.Questions());
-        Assert.Contains("Transactions (3)</a>", await Read(browser, Questions));
+        Assert.Contains("To do</span> <span class=\"count\">3</span></a>", await Read(browser, Questions));
     }
 
     [Theory]
@@ -149,7 +149,7 @@ public sealed class ModelAsidePageTests : IDisposable
         var asked = Open.Questions().SelectMany(question => question.Payments).Select(payment => payment.Id).ToList();
 
         Assert.Equal((2, 1, 2), (together, proposed, asked.Count));
-        Assert.Contains("Transactions (5)</a>", await Read(browser, Questions));
+        Assert.Contains("To do</span> <span class=\"count\">5</span></a>", await Read(browser, Questions));
 
         var account = Store.AddAccount("NL00TEST0000000099", "Bills", AccountKind.Bills, "joint");
         _host.Services.GetRequiredService<BalanceStore>().Add(new Balance(account, new DateOnly(2026, 12, 30), 500m, "aad:test:sam"));

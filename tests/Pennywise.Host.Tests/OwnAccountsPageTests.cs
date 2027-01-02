@@ -80,7 +80,7 @@ public sealed class OwnAccountsPageTests : IDisposable
 
         Assert.Contains("Saved: 3 own accounts. 4 payments placed as transfer.", saved);
         Assert.Equal(["T5"], Store.Unplaced().Select(row => row.Transaction.Reference));
-        Assert.Contains("Transactions (1)</a>", saved);
+        Assert.Contains("To do</span> <span class=\"count\">1</span></a>", saved);
         Assert.Contains("No account is waiting to be confirmed.", saved);
     }
 

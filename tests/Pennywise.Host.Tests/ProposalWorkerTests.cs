@@ -401,7 +401,7 @@ public sealed class ProposalWorkerTests : IDisposable
         var page = await browser.GetStringAsync("/transacties/vragen");
 
         Assert.True(imported.IsSuccessStatusCode);
-        Assert.Contains("Transactions (1)</a>", page);
+        Assert.Contains("To do</span> <span class=\"count\">1</span></a>", page);
         var proposals = host.Services.GetRequiredService<ProposalStore>();
         var store = host.Services.GetRequiredService<TransactionStore>();
         var key = Questions.Key(Assert.Single(Questions.Group(host.Services.GetRequiredService<OpenQuestions>().Payments())));

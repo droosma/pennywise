@@ -14,7 +14,7 @@ namespace Pennywise.Demo
               tidy                               remove the temporary folders of runs that are over
             """;
 
-        private static readonly int[] Widths = [1280, 390];
+        private static readonly int[] Widths = [1920, 1280, 390];
 
         public static async Task<int> Run(string[] args, string? environment, TextWriter output, TextWriter error,
             TimeSpan? patience = null, Browser? browser = null)

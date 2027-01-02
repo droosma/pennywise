@@ -42,7 +42,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("<span class=\"n\">€ 240<small>,00</small></span>", asked);
         Assert.Contains("12 payments of € 20,00", asked);
         Assert.Contains("<summary>Show the 12 payments</summary>", asked);
-        Assert.Contains("Transactions (12)</a>", asked);
+        Assert.Contains("To do</span> <span class=\"count\">12</span></a>", asked);
         Assert.Contains($"From now on: money you pay to account {Water}", asked);
 
         var saved = await Answer(browser, Ids(), ("Lines", $"{line}"), ("Always", "true"));
@@ -50,7 +50,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         Assert.Contains("Saved: Voorbeeld Water, 12 payments on Wonen · Water", saved);
         Assert.Contains("goes to Wonen · Water.", saved);
         Assert.Contains("There are no open questions.", saved);
-        Assert.Contains("Transactions</a>", saved);
+        Assert.Contains("To do</span></a>", saved);
         Assert.Empty(Store.Unplaced());
 
         await Import(browser, Row("W13", "01-01-2027", "20,00", Water));
@@ -68,12 +68,12 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, water, ("Lines", $"{line}"));
 
-        Assert.Contains("Transactions (1)</a>", saved);
+        Assert.Contains("To do</span> <span class=\"count\">1</span></a>", saved);
         Assert.Empty(RuleStore.All());
 
         await Import(browser, Row("W2", "01-12-2026", "20,00", Water));
 
-        Assert.Contains("Transactions (2)</a>", await Read(await browser.GetAsync(Page)));
+        Assert.Contains("To do</span> <span class=\"count\">2</span></a>", await Read(await browser.GetAsync(Page)));
     }
 
     [Fact]
@@ -438,7 +438,7 @@ public sealed partial class QuestionsPageTests : IDisposable
         var browser = await SignedIn();
         var line = AddLine("Water", 20m);
         await Import(browser, Row("W1", "01-11-2026", "20,00", Water), Row("W2", "01-12-2026", "20,00", Water, "NL00ZZZ000000000000"));
-        Assert.Contains("Transactions (2)</a>", await Read(await browser.GetAsync(Page)));
+        Assert.Contains("To do</span> <span class=\"count\">2</span></a>", await Read(await browser.GetAsync(Page)));
         var first = Store.Unplaced().Where(row => row.Transaction.Reference == "W1").Select(row => row.Id).ToList();
 
         var saved = await Answer(browser, first, ("Lines", $"{line}"), ("Always", "true"));
@@ -450,7 +450,7 @@ public sealed partial class QuestionsPageTests : IDisposable
             $"<p class=\"muted\">From now on: money you pay to account {Water}[^<]*goes to Wonen · Water\\.</p>\\s*</details>\\s*" +
             "<p class=\"muted\">Also placed at once from other open questions: 1 payment\\.</p>", saved);
         Assert.Contains("There are no open questions.", saved);
-        Assert.Contains("Transactions</a>", saved);
+        Assert.Contains("To do</span></a>", saved);
         Assert.Empty(Store.Unplaced());
     }
 

@@ -9,6 +9,7 @@
         || Model.Shown is not null || Model.Held.Count > 0;
 }
 <div class="sheet">
+<p class="links"><a href="/rekeningen">Back to the accounts</a></p>
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Message is { } message)
 {

@@ -36,7 +36,8 @@ public sealed class BudgetPageTests : IDisposable
         Assert.Contains("<span class=\"how\">every 4 weeks</span>", page);
         Assert.Contains("<span class=\"how\">every month</span>", page);
         Assert.Contains("<span class=\"how\"><span class=\"ask1\"><label>in which month?", page);
-        Assert.Contains("aria-current=\"page\">Budget</a>", page);
+        Assert.Matches("aria-current=\"true\">(?:(?!</a>).)*>Budget</span></a>", page);
+        Assert.Matches("aria-current=\"page\">(?:(?!</a>).)*>Lines</span></a>", page);
         Assert.Contains("3 lines, as of today.", page);
         Assert.DoesNotContain("not that of today", page);
         Assert.DoesNotContain("Rounding difference", page);

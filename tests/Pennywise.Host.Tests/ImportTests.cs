@@ -146,7 +146,7 @@ public sealed partial class ImportTests : IDisposable
         var list = await Read(await browser.GetAsync("/transacties"));
         Assert.Contains("Unknown, not divided yet", list);
         Assert.DoesNotContain("Outside the budget:", list);
-        Assert.Contains("Transactions (1)", list);
+        Assert.Contains("To do</span> <span class=\"count\">1</span></a>", list);
         Assert.Contains("is divided by what is in the bill.", Text(await Read(await browser.GetAsync("/transacties/regels"))));
     }
 

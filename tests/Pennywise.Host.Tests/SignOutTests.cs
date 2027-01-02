@@ -143,7 +143,7 @@ public sealed class SignOutTests : IDisposable
         Assert.Contains("method=\"post\"", form);
         Assert.Contains("name=\"__RequestVerificationToken\"", form);
         Assert.Contains("Sam Voorbeeld</bdi>", form);
-        Assert.Contains(">Sign out</button>", form);
+        Assert.Matches(">Sign out(</span>)?</button>", form);
     }
 
     private static string Cookie(HttpResponseMessage response) => response.Headers.GetValues("Set-Cookie")

@@ -1,7 +1,13 @@
 @inject Pennywise.Host.OpenQuestions OpenQuestions
 @{
     var page = ViewContext.RouteData.Values["page"]?.ToString();
-    var toDo = User.Identity?.IsAuthenticated == true && page != "/Error" ? OpenQuestions.ToDo() : 0;
+    if (page == "/Transactions/Index" && Context.Request.Query["toon"] == "te-doen")
+    {
+        page = Pennywise.Host.Menu.ToDoList;
+    }
+    var user = User.Identity?.IsAuthenticated == true ? Pennywise.Host.CurrentUser.From(User) : null;
+    var menu = user is not null && page != "/Error";
+    var toDo = menu ? OpenQuestions.ToDo() : 0;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -12,27 +18,32 @@
 <title>@ViewData["Title"] - Pennywise</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
+@if (menu)
+{
+<script src="/menu.js"></script>
+}
 <script src="/drop.js" defer></script>
 </head>
-<body>
+<body class="@(menu ? "with-menu" : null)">
+@if (!menu)
+{
 <header class="top"><div class="wrap">
 <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Pennywise</a>
-<nav aria-label="Menu">
-<a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overview</a>
-<a href="/budget" aria-current="@(page?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
-<a href="@(toDo > 0 ? "/transacties?toon=te-doen" : "/transacties")" aria-current="@(page?.StartsWith("/Transactions/", StringComparison.Ordinal) == true ? "page" : null)">Transactions@(toDo > 0 ? $" ({toDo})" : "")</a>
-<a href="/rekeningen" aria-current="@(page?.StartsWith("/Accounts/", StringComparison.Ordinal) == true ? "page" : null)">Accounts</a>
-<a href="/scenarios" aria-current="@(page?.StartsWith("/Scenarios/", StringComparison.Ordinal) == true ? "page" : null)">Scenarios</a>
-</nav>
-@if (Pennywise.Host.CurrentUser.From(User) is { } user)
+@if (user is not null)
 {
 <form class="who" method="post" action="/afmelden">
 @Html.AntiForgeryToken()
-<a href="/instellingen/toegang" title="Access" aria-current="@(page == "/Settings/Access" ? "page" : null)"><bdi>@Pennywise.Host.Pages.Settings.AccessModel.Name(user.Name)</bdi></a>
+<bdi>@Pennywise.Host.Pages.Settings.AccessModel.Name(user.Name)</bdi>
 <button>Sign out</button>
 </form>
 }
 </div></header>
+}
+else
+{
+await Html.RenderPartialAsync("_Menu", (page, toDo, Pennywise.Host.Pages.Settings.AccessModel.Name(user!.Name)));
+}
+<div class="page">
 <main class="wrap">
 @if (ViewData["OwnHead"] is not true)
 {
@@ -41,5 +52,10 @@
 @RenderBody()
 </main>
 @await RenderSectionAsync("Savebar", required: false)
+</div>
+@if (menu)
+{
+await Html.RenderPartialAsync("_MenuBar", (page, toDo));
+}
 </body>
 </html>

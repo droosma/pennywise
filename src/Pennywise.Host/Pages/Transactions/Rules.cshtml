@@ -5,7 +5,6 @@
     ViewData["Title"] = "Rules";
 }
 <div class="sheet wide">
-<p class="links"><a href="/transacties">Back to the transactions</a></p>
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
 @if (Model.Rules.Count == 0)
 {

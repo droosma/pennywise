@@ -30,7 +30,7 @@ public sealed class ScenarioPageTests : IDisposable
             ("name", "Job loss"), ("start", "2027-01"));
         var page = await Read(await browser.GetAsync(made.Headers.Location));
 
-        Assert.Contains("aria-current=\"page\">Scenarios</a>", page);
+        Assert.Matches("aria-current=\"page\">(?:(?!</a>).)*>Scenarios</span></a>", page);
         Assert.Contains("Income of <bdi>Kim</bdi>", page);
         Assert.Contains("Income of <bdi>Sam</bdi>", page);
         Assert.Contains("name=\"Incomes[0].Amount\" value=\"2000,00\"", page);
