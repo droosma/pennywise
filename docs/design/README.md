@@ -95,6 +95,7 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [b
 14. **A name says who or what it was,** not which bank or account holder. Example: [names.html](names.html). A payment to a familiar account has its description as the name and the account as a small label with an arrow. A payment request has the name of the other person. One shop has one name, whatever its branch or terminal. A name that the model made says so. The text of the bank is always one click away.
 15. **What belongs together counts once.** Example: [event.html](event.html). Costs at the left, what came in for them beside it, and the rest with where it goes.
 16. **What is saved shows three things:** what it costs per month now, what is there, and what it is for. Example: [saved-for.html](saved-for.html). Full and extra are good news, in words and not only in a colour.
+17. **A tag says what was bought, a budget line says who pays for it.** Examples: [tags.html](tags.html), [tag-give.html](tag-give.html). A tag is never asked for. What has no tag is fine, and is no task.
 
 ## Rules for the layout of every page
 
