@@ -29,13 +29,21 @@ public static class ExtraMoves
         foreach (var same in moves
             .Where(move => move is { FromAccountId: not null, ToAccountId: not null })
             .GroupBy(move => (move.Step, From: move.FromAccountId!.Value, To: move.ToAccountId!.Value))
-            .OrderBy(group => group.First().Date)
+            .OrderBy(group => group.All(move => move.UndoneOn is not null))
+            .ThenBy(group => group.First().Date)
             .ThenBy(group => group.Key.Step))
         {
             var (step, from, to) = same.Key;
             var amount = same.Sum(move => move.Amount);
             var date = same.Min(move => move.Date);
             var waits = same.Max(move => move.WaitsFrom);
+            var undone = same.All(move => move.UndoneOn is not null);
+            var last = waits.AddDays(WaitDays);
+            if (undone && same.Max(move => move.UndoneOn!.Value) is var undoneOn && undoneOn < last)
+            {
+                last = undoneOn;
+            }
+
             var found = new List<Payment>();
             foreach (var (account, other, signed) in new[] { (from, to, -amount), (to, from, amount) })
             {
@@ -43,7 +51,7 @@ public static class ExtraMoves
                     .Where(payment => payment.AccountId == account
                         && payment.Transaction.Amount == signed
                         && payment.Transaction.Date >= date
-                        && payment.Transaction.Date <= waits.AddDays(WaitDays)
+                        && payment.Transaction.Date <= last
                         && !claimed.Contains(payment.Id)
                         && Between(payment, other, numbers.GetValueOrDefault(other)))
                     .OrderBy(payment => payment.Transaction.Date)
@@ -59,10 +67,10 @@ public static class ExtraMoves
             transfers.Add(new ExtraTransfer(step, from, to, amount, date, waits,
                 same.Select(move => move.Id).ToList(), found.Select(payment => payment.Id).ToList(),
                 found.Count == 0 ? null : found.Min(payment => payment.Transaction.Date),
-                same.All(move => move.Done), same.All(move => move.UndoneOn is not null)));
+                same.All(move => move.Done), undone));
         }
 
-        return transfers;
+        return transfers.OrderBy(transfer => transfer.Date).ThenBy(transfer => transfer.Step).ToList();
     }
 
     public static IReadOnlySet<long> Claimed(IReadOnlyList<ExtraMove> moves, IReadOnlyList<Payment> payments,

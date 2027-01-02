@@ -192,6 +192,62 @@ public sealed class ExtraPageTests : IDisposable
     }
 
     [Theory]
+    [InlineData("done", "Saved: € 48,00 from Sam's account to Savings is made.", false)]
+    [InlineData("undo", "Undone: € 48,00 is back on the lines.", true)]
+    public async Task The_question_about_a_late_transfer_can_be_answered_with_made_or_undone(
+        string answer, string said, bool undone)
+    {
+        var browser = await SignedIn();
+        var (coat, _, _) = Three();
+        await Use(browser, (coat, "48,00", $"account:{_savings}"));
+        Later(15);
+        var id = Extra.All().Single().Id;
+
+        var saved = await TemporaryHost.Submit(browser, "/rekeningen", "/rekeningen?handler=Expected",
+            ("move", $"{id}"), ("answer", answer));
+        var accounts = await Page(browser, saved.Headers.Location!.OriginalString);
+        var line = await Page(browser, $"/budget/regel/{coat}");
+
+        Assert.Contains(said, accounts);
+        Assert.DoesNotContain("still coming?", accounts);
+        Assert.DoesNotContain("€ 48,00 from Sam's account to Savings is expected.", accounts);
+        Assert.Equal(!undone, Extra.All().Single().Done);
+        Assert.Equal(undone, Extra.All().Single().UndoneOn is not null);
+        Assert.Equal(undone, line.Contains("<h2>€ 48,00 extra</h2>"));
+    }
+
+    [Fact]
+    public async Task The_account_of_the_money_stays_chosen_after_a_refused_save_and_is_used()
+    {
+        var browser = await SignedIn();
+        var (coat, _, _) = Three();
+        var other = Transactions.AddAccount("NL00TEST0123456781", "Sam's second account", AccountKind.Personal, "Sam");
+        Balances.SetSavedIn("Sam", null);
+
+        var refused = await Read(await UseFrom(browser, other, coat, "much"));
+        var saved = await UseFrom(browser, other, coat, "48,00");
+
+        Assert.Contains($"<option value=\"{other}\" selected=\"selected\">Sam's second account</option>", refused);
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(other, Extra.All().Single().FromAccountId);
+        Assert.Equal(other, Balances.SavedIn("Sam"));
+    }
+
+    [Fact]
+    public async Task What_is_there_typed_on_the_day_of_a_move_into_the_line_is_what_the_line_shows()
+    {
+        var browser = await SignedIn();
+        var (coat, shoes, _) = Three();
+        await Use(browser, (coat, "48,00", $"line:{shoes}"));
+        var line = Budget.Lines().Single(line => line.Id == shoes);
+
+        var book = _host.Services.GetRequiredService<ReserveReader>().Read();
+        There(shoes, book.StartFor(line, 155m, Today));
+
+        Assert.Equal(155m, _host.Services.GetRequiredService<ReserveReader>().Read().StateOf(line, Today).Balance);
+    }
+
+    [Theory]
     [InlineData(false, "Do not move it to Savings.")]
     [InlineData(true, "The money is in Savings")]
     public async Task Undo_brings_the_money_back_to_the_line_and_keeps_the_history(bool transferred, string said)
@@ -286,6 +342,11 @@ public sealed class ExtraPageTests : IDisposable
                 ($"rows[{index}].There", shown[index]),
             }), ("seen", seen)]);
     }
+
+    private Task<HttpResponseMessage> UseFrom(HttpClient browser, long account, long line, string amount) =>
+        TemporaryHost.Submit(browser, "/budget/extra?van=Sam", "/budget/extra?van=Sam", ("moneyIn", $"{account}"),
+            ("rows[0].Line", $"{line}"), ("rows[0].Amount", amount), ("rows[0].To", $"account:{_savings}"),
+            ("rows[0].There", "408,00"), ("seen", "0"));
 
     private static async Task<string> Page(HttpClient browser, string path) => await Read(await browser.GetAsync(path));
 

@@ -104,7 +104,7 @@ Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 1
 - **To an account:** the lines go down at once and the app says what to do at the bank. A transfer between the same accounts with the same amount, at most 14 days later, belongs to this step and is no question. Until then the money still counts as what should be on the account, the accounts page says that it is expected, and after 14 days it asks whether it is still coming (`Yes, still coming`, `It is made`, which is for an account without a statement, or `No, undo`).
 - **To another line:** only the two lines change. A line below zero can be filled up from the line with the most extra with one button.
 - What was moved is in the history of the line, with who, when and why. `Undo` adds the reverse on the day of the undo and removes nothing.
-- For a line of every month that keeps saving, with 12 months of payments, the page also says behind a click what it was never below in the last 12 months.
+- For a line of every month that keeps saving, with 12 months of payments, the page also says behind a click what it was never below in the last 12 months. It counts this back from the amount of today with the payments, moves and monthly amounts, not with amounts that were typed, and the text says so.
 
 A new monthly deposit counts from the day the next [month of the household](#the-month-of-the-household) starts (2027-01-01). The app says when it changes and why.
 

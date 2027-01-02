@@ -48,6 +48,33 @@ public sealed class ExtraMovesTests
         Assert.Equal([2, 0], transfers.Select(transfer => transfer.PaymentIds.Count));
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 2)]
+    [InlineData(1, 3)]
+    public void A_transfer_after_move_undo_and_move_again_belongs_to_the_second_move(int undoAfter, int paidAfter)
+    {
+        var undone = Start.AddDays(undoAfter);
+        var payment = Paid(1, Own, Start.AddDays(paidAfter), -48m, Savings.Number);
+
+        var transfers = ExtraMoves.Transfers(
+            [Move(1, Start, 1, null, 48m, undone), Move(2, undone, 1, null, 48m)], [payment], [Own, Savings]);
+
+        Assert.Equal([0, 1], transfers.Select(transfer => transfer.PaymentIds.Count));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void An_undone_move_takes_only_a_transfer_from_before_the_undo(int paidAfter, bool taken)
+    {
+        var payment = Paid(1, Own, Start.AddDays(paidAfter), -48m, Savings.Number);
+
+        var claimed = ExtraMoves.Claimed([Move(1, Start, 1, null, 48m, Start.AddDays(2))], [payment], [Own, Savings]);
+
+        Assert.Equal(taken, claimed.Contains(payment.Id));
+    }
+
     [Fact]
     public void A_transfer_that_does_not_come_is_asked_about_after_14_days()
     {

@@ -22,7 +22,7 @@
 }
 @if (Model.NeverBelow is { } never)
 {
-<details class="quiet block"><summary>What was never needed</summary><p>In the last 12 months it was never below @Dutch.Euro(never).</p></details>
+<details class="quiet block"><summary>What was never needed</summary><p>Counted back from today with the payments, moves and monthly amounts of the last 12 months, it was never below @Dutch.Euro(never). An amount that you typed is not counted back.</p></details>
 }
 @if (Model.Moved.Count > 0)
 {

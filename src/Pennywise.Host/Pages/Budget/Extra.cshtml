@@ -29,7 +29,7 @@ else
 <select name="moneyIn">
 @foreach (var account in Model.MoneyIn)
 {
-<option value="@account.Value">@account.Label</option>
+<option value="@account.Value" selected="@(Model.ChosenMoneyIn == account.Value)">@account.Label</option>
 }
 </select></label>
 }
@@ -69,7 +69,7 @@ var line = Model.Rows[index];
 }
 @if (line.NeverBelow is { } never)
 {
-<details class="never"><summary>What was never needed</summary><p>In the last 12 months it was never below @Dutch.Euro(never).</p></details>
+<details class="never"><summary>What was never needed</summary><p>Counted back from today with the payments, moves and monthly amounts of the last 12 months, it was never below @Dutch.Euro(never). An amount that you typed is not counted back.</p></details>
 }
 </div>
 }

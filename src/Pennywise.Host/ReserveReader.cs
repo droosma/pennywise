@@ -68,8 +68,8 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
         SpentOn(line, day).Where(payment => payment.Date == day).Sum(payment => payment.Amount);
 
     public decimal StartFor(BudgetLine line, decimal there, DateOnly today) =>
-        Reserves.StartFor(line, there,
-            PaidOn(line, today) - MovedOn(line, today).Where(move => move.Date == today).Sum(move => move.Amount), today);
+        Reserves.StartFor(line, there - MovedOn(line, today).Where(move => move.Date == today).Sum(move => move.Amount),
+            PaidOn(line, today), today);
 
     public decimal ThereAfter(BudgetLine line, ReserveStart start) =>
         Reserves.On(line, start.Date, start.Amount, SpentOn(line, start.Date), start.Date, months,

@@ -35,6 +35,7 @@ public sealed class ExtraModel(
     public string Owner { get; private set; } = BudgetView.Joint;
     public IReadOnlyList<UseLine> Rows { get; private set; } = [];
     public IReadOnlyList<UseChoice> MoneyIn { get; private set; } = [];
+    public string? ChosenMoneyIn { get; private set; }
     public string? NoAccount { get; private set; }
     public long Seen { get; private set; }
     public long? Only { get; private set; }
@@ -56,6 +57,7 @@ public sealed class ExtraModel(
     {
         Load(van);
         Only = regel;
+        ChosenMoneyIn = moneyIn?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (Owner != van || rows.Select(row => row.Line).Distinct().Count() != rows.Count)
             return BadRequest();
 
