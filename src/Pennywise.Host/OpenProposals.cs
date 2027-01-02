@@ -39,6 +39,7 @@ public sealed class OpenProposals(
         var stored = proposals.Stored(questions.Select(Questions.Key).ToList());
         return Askable(questions)
             .Select(question => (Question: question, Key: Questions.Key(question)))
+            .DistinctBy(item => item.Key)
             .Where(item => stored.TryGetValue(item.Key, out var found)
                 && found.Model == model.Name && found.Language == PaymentPrompt.Language && !found.Declined
                 && Approval.Fits(found.Proposal, item.Question, lines, today))

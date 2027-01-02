@@ -79,12 +79,15 @@ public sealed class Ticking(
 
         var earlier = Core.Questions.Examples(payments, naming);
         var thoughts = proposed.For(groups.Select(group => group.Question).ToList());
+        var hints = open.Hints();
         var byId = shown.ToDictionary(payment => payment.Id);
         var rows = new Dictionary<long, TickRow>();
         foreach (var (question, size) in groups)
         {
-            var fits = Fits.For(
-                    question, lines, earlier, thoughts.GetValueOrDefault(Core.Questions.Key(question)), naming, accounts)
+            var paired = question.Payments.Any(payment => hints.IsPaired(payment.Id));
+            var thought = question.Payments.Select(payment => hints.Ready.GetValueOrDefault(payment.Id)).FirstOrDefault(one => one is not null)
+                ?? (paired ? null : thoughts.GetValueOrDefault(Core.Questions.Key(question)));
+            var fits = Fits.For(question, lines, earlier, thought, naming, accounts)
                 .Select(fit => choices.FirstOrDefault(choice => fit.LineIds.All(choice.LineIds.Contains)))
                 .OfType<LineChoice>()
                 .Select(choice => Ids(choice.LineIds))
@@ -98,7 +101,7 @@ public sealed class Ticking(
                 var cents = (long)(payment.Transaction.Amount * 100);
                 var kept = Ticks.Keeps(payment);
                 rows[payment.Id] = new TickRow(Value(payment), Math.Max(-cents, 0), Math.Max(cents, 0), fits,
-                    question.Latest.Id, size, size > 0 && ManyAnswers.Repeats(question), question.Conditions is not null,
+                    question.Latest.Id, size, size > 0 && !paired && ManyAnswers.Repeats(question), question.Conditions is not null,
                     kept, !kept && payment.Parts.Any(part => part.LineId is not null))
                 {
                     Checked = draft?.Ticked.Contains(payment.Id) == true,

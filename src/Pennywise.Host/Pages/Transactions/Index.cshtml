@@ -19,7 +19,7 @@
 </nav>
 }
 <div class="head"><div><h1>Transactions</h1></div>
-@if (Model.ToDo is { } answering && answering.Groups.Count + answering.Differences.Count > 0)
+@if (Model.ToDo is { Asks: true })
 {
 <p class="tools"><a class="button plain" href="/transacties/vragen?lijst=@Uri.EscapeDataString(Model.ListUrl(1))">One at a time</a></p>
 }
