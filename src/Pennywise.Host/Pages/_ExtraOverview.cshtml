@@ -10,7 +10,7 @@
 @foreach (var owner in Model)
 {
 <dt><a href="/budget?van=@Uri.EscapeDataString(owner.Owner)#savedfor">@Pennywise.Host.Pages.Budget.IndexModel.Label(owner.Owner)</a><br><span class="muted">@string.Join(", ", owner.Lines.Select(line => line.Name))</span></dt>
-<dd class="n">@Dutch.Amount(owner.Lines.Sum(line => line.Extra))</dd>
+<dd class="n"><a href="/budget/extra?van=@Uri.EscapeDataString(owner.Owner)">@Dutch.Amount(owner.Lines.Sum(line => line.Extra))</a></dd>
 }
 </dl>
 </section>
