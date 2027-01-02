@@ -62,6 +62,19 @@ public sealed class SuggestionsTests
     }
 
     [Fact]
+    public void A_payment_that_is_partly_outside_the_budget_is_on_no_clear_line()
+    {
+        Placed(Food, "Greenmarket 01", 2);
+        for (var at = 0; at < _placed.Count; at++)
+            _placed[at] = _placed[at] with
+            {
+                Parts = [.. _placed[at].Parts, _placed[at].Parts[0] with { LineId = null, Reason = "gift" }],
+            };
+
+        Assert.Null(Suggest(Open("Greenmarket 02")));
+    }
+
+    [Fact]
     public void A_line_that_has_stopped_is_not_suggested()
     {
         Placed(Food, "Greenmarket 01", 5);

@@ -273,18 +273,18 @@ public abstract class AnswerPageModel(
         return (new RuleTarget.Outside(reason), Same(question, new Placement.Outside(reason)));
     }
 
-    protected (Rule? Rule, bool Replaces) NewRule(Question question, RuleTarget target, bool always)
-    {
-        var rule = always && question.Conditions is { } conditions ? conditions with { Target = target } : null;
-        var replaces = rule is not null && rules.All().Any(old => old.Target != target
-            && Core.Rules.Replaces(rule, old, question.Payments.Select(payment => payment.Transaction)));
-        return (rule, replaces);
-    }
+    protected static Rule? NewRule(Question question, RuleTarget target, bool always) =>
+        always && question.Conditions is { } conditions ? conditions with { Target = target } : null;
 
-    protected IReadOnlyList<string> Followed(Question question, RuleTarget target, bool replaces)
+    protected static bool ReplacesEarlier(MadeRule? made, RuleTarget target) =>
+        made is not null && made.Replaced.Any(old => old.Rule.Target != target);
+
+    protected IReadOnlyList<string> Followed(Question question, RuleTarget target, MadeRule? made)
     {
-        var done = new List<string> { RuleSentence(question, target) };
-        if (replaces)
+        var done = rules.All().Where(rule => made is not null && made.Ids.Contains(rule.Id))
+            .Select(rule => RuleSentence(question with { Conditions = rule }, target))
+            .ToList();
+        if (ReplacesEarlier(made, target))
             done.Add("This replaces an earlier rule for the same payments.");
 
         var (others, contradicted) = PlaceOthers(question, target);

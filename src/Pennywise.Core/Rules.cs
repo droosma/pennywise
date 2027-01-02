@@ -3,9 +3,11 @@ using System.Text.RegularExpressions;
 namespace Pennywise.Core;
 
 public sealed record Rule(long Id, string? CounterAccount, string? CreditorId, string? Mandate, string? TextContains, bool? MoneyIn, RuleTarget Target,
-    AmountRange? Amounts = null, string? Shop = null);
+    AmountRange? Amounts = null, string? Shop = null, bool Exact = false);
 
 public sealed record AmountRange(decimal Lowest, decimal Highest);
+
+public sealed record Learned(IReadOnlyList<Rule> Made, IReadOnlyList<Rule> Replaced);
 
 public abstract record RuleTarget
 {
@@ -95,9 +97,9 @@ public static partial class Rules
         var targets = best.Select(rule => rule.Target).Distinct().ToList();
         return targets.Count == 1 ? (targets[0], best.Min(rule => rule.Id)) : null;
 
-        IGrouping<(int, bool, int), Rule>? Best(BankTransaction asked) => rules
+        IGrouping<(long, int, bool, int), Rule>? Best(BankTransaction asked) => rules
             .Where(rule => Fits(rule, asked) && Possible(rule.Target, self, asked))
-            .GroupBy(rule => (Fields(rule), rule.Shop is null, rule.Shop?.Length ?? 0))
+            .GroupBy(rule => (rule.Exact ? rule.Id : 0, Fields(rule), rule.Shop is null, rule.Shop?.Length ?? 0))
             .MaxBy(group => group.Key);
     }
 
@@ -133,15 +135,51 @@ public static partial class Rules
         && Same(one.Mandate ?? "", other.Mandate)
         && Same(one.TextContains ?? "", other.TextContains ?? "")
         && one.Shop == other.Shop
+        && one.Exact == other.Exact
         && one.Amounts == other.Amounts;
 
-    public static bool Replaces(Rule made, Rule old, IEnumerable<BankTransaction> answered) =>
-        SameConditions(made, old)
-        || (made.Shop is { } shop && ShopOf(old) is { } earlier && ShopName.Covers(shop, earlier)
-            && SameConditions(made, old with { TextContains = old.Shop is null ? null : old.TextContains, Shop = shop })
-            && answered.Any(payment => Fits(old, payment)));
+    public static Learned Learn(
+        Rule made, IReadOnlyList<Rule> rules, IReadOnlyList<(long Id, BankTransaction Payment)> history,
+        IReadOnlySet<long> answered, IReadOnlyList<Account> own, IReadOnlyList<BudgetLine> lines)
+    {
+        var now = history.Where(one => answered.Contains(one.Id)).Select(one => one.Payment).ToList();
+        var outside = history.Where(one => !answered.Contains(one.Id)).Select(one => one.Payment).ToList();
+        var replaced = rules
+            .Where(old => SameConditions(made, old)
+                ? made.Shop is null || old.Target == made.Target || Stopped(old, lines, now)
+                : old.Target != made.Target && now.Any(payment => Reaches(old, payment))
+                    && !outside.Any(payment => Reaches(old, payment)))
+            .ToList();
+        var after = rules.Except(replaced).Append(made with { Id = long.MaxValue }).ToList();
+        var texts = now.Select(Text).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var holds = now.All(payment => Match(payment, own, after) == made.Target)
+            && (made.Shop is null || outside
+                .Where(payment => !texts.Contains(Text(payment)))
+                .All(payment => Match(payment, own, rules) is not { } earlier || Match(payment, own, after) == earlier));
+        if (holds)
+            return new Learned([made], replaced);
 
-    private static string? ShopOf(Rule rule) => rule.Shop ?? (rule.TextContains is { } words ? ShopName.Of(words) : null);
+        var exact = texts
+            .Where(text => text.Length > 0)
+            .Select(text => made with { Shop = null, TextContains = text, Exact = true })
+            .ToList();
+        return exact.Count == 0
+            ? new Learned([made], replaced)
+            : new Learned(exact, rules
+                .Where(old => exact.Any(rule => SameConditions(rule, old))
+                    || (replaced.Contains(old) && !outside.Any(payment => Reaches(old, payment))))
+                .ToList());
+    }
+
+    private static bool Stopped(Rule rule, IReadOnlyList<BudgetLine> lines, IReadOnlyList<BankTransaction> payments) =>
+        rule.Target is RuleTarget.Lines named && payments.Any(payment => Running(named.Ids, lines, payment.Date) is null);
+
+    private static bool Reaches(Rule rule, BankTransaction payment) =>
+        Fits(rule, payment)
+        || (IngCardCsv.Kind(payment) == CardRow.Refund && Fits(rule, payment with { Amount = -payment.Amount }));
+
+    private static string Text(BankTransaction payment) =>
+        Stable(payment.CounterName) is { Length: > 0 } name ? name : Stable(payment.Description);
 
     private static bool Fits(Rule rule, BankTransaction transaction) =>
         Identifiers(rule) > 0
@@ -152,7 +190,10 @@ public static partial class Rules
             || Same(AccountNumber(counter), AccountNumber(transaction.CounterAccount)))
         && (Optional(rule.CreditorId) is not { } creditor || Same(creditor, transaction.CreditorId))
         && (Optional(rule.Mandate) is not { } mandate || Same(mandate, transaction.Mandate))
-        && (Optional(rule.TextContains) is not { } text || Contains(transaction, Stable(text)))
+        && (Optional(rule.TextContains) is not { } text
+            || (rule.Exact
+                ? string.Equals(Text(transaction), Stable(text), StringComparison.OrdinalIgnoreCase)
+                : Contains(transaction, Stable(text))))
         && (rule.Shop is not { } shop || (ShopName.Of(transaction) is { } name && ShopName.Covers(shop, name)));
 
     private static bool Contains(BankTransaction transaction, string text) =>

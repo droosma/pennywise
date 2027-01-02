@@ -10,9 +10,9 @@ public static partial class ShopName
     [
         "apotheek", "bakery", "bakker", "bakkerij", "bar", "brasserie", "butcher", "bv", "cafe", "cafetaria", "center",
         "centre", "centrum", "city", "de", "den", "der", "drogist", "een", "eetcafe", "en", "garage", "garden", "het",
-        "hotel", "il", "kiosk", "la", "le", "market", "markt", "new", "parkeren", "parking", "pharmacy", "pizzeria",
+        "hotel", "ijssalon", "il", "kapper", "kapsalon", "kiosk", "la", "le", "lunchroom", "museum", "market", "markt", "new", "parkeren", "parking", "pharmacy", "pizzeria",
         "restaurant", "shop", "sint", "slager", "slagerij", "slijterij", "snackbar", "st", "station", "store",
-        "supermarket", "supermarkt", "t", "tankstation", "the", "van", "winkel",
+        "supermarket", "supermarkt", "t", "tankstation", "taxi", "the", "van", "winkel",
     ];
 
     private static readonly string[] Countries = ["NL", "NLD", "BEL", "DEU", "FRA"];
@@ -76,7 +76,12 @@ public static partial class ShopName
 
     public static string Shown(string name, string shop)
     {
-        var words = string.Join(' ', Words(name).Take(shop.Split(' ').Length));
+        var said = Service().Replace(name.Trim(), "");
+        var end = 0;
+        foreach (var word in Words(name).Take(shop.Split(' ').Length))
+            end = said.IndexOf(word, end, StringComparison.Ordinal) is var at and >= 0 ? at + word.Length : end;
+
+        var words = Spaces().Replace(said[..end], " ");
         return words.Any(char.IsLower) ? words : Titled(words.ToLowerInvariant());
     }
 
@@ -126,4 +131,7 @@ public static partial class ShopName
     [GeneratedRegex(@"^(?:(?:CCV|BCK|PAY(?:\.NL)?|SUMUP|ZETTLE|IZETTLE|IZ|SQ|MOLLIE)[ _]*\*|ZETTLE_|CCV\s|BCK\s|SUMUP\s)\s*\*?\s*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Service();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 }

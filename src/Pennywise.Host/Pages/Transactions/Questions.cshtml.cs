@@ -290,7 +290,7 @@ public sealed class QuestionsModel(
         if (Read(question, answer) is not var (target, placements))
             return null;
 
-        var (rule, replaces) = NewRule(question, target, answer.Always);
+        var rule = NewRule(question, target, answer.Always);
         if (Store.Answer(placements, rule, UserId) is not { } answered)
         {
             Message = AlreadyAnswered;
@@ -300,13 +300,13 @@ public sealed class QuestionsModel(
         proposals.Forget(Core.Questions.Key(question));
         var ids = placements.Select(placement => placement.Id).ToList();
         var said = SaidOfCard(answered.Paired);
-        List<string> done = rule is null ? [] : [.. Followed(question, target, replaces)];
+        List<string> done = rule is null ? [] : [.. Followed(question, target, answered.Rule)];
         if (said is not null)
             done.Add(said);
-        var made = answered.Rule?.Id;
+        var made = answered.Rule?.Ids ?? [];
         var asSaved = Store.Payments()
             .Where(payment => ids.Contains(payment.Id)
-                || (made is not null && payment.Parts.Any(part => part.RuleId == made)))
+                || payment.Parts.Any(part => part.RuleId is { } id && made.Contains(id)))
             .ToList();
         return ToSaved(answers.Add(
             new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done) { Paired = answered.Paired }));
@@ -379,9 +379,6 @@ public sealed class QuestionsModel(
                 Amounts = new AmountRange(Math.Floor(amounts.Min() * 90) / 100, Math.Ceiling(amounts.Max() * 110) / 100),
             }
             : null;
-        var replaces = rule is not null
-            && _rules.All().Any(old => old.Target != rule.Target
-                && Core.Rules.Replaces(rule, old, question.Payments.Select(payment => payment.Transaction)));
         if (Store.Answer(placements, rule, UserId) is not { } answered)
         {
             Message = AlreadyAnswered;
@@ -399,12 +396,12 @@ public sealed class QuestionsModel(
         }
 
         proposals.Forget(Core.Questions.Key(question));
-        var done = rule is null ? [] : Followed(question with { Conditions = rule }, rule.Target, replaces);
+        var done = rule is null ? [] : Followed(question, rule.Target, answered.Rule);
         var ids = placements.Select(placement => placement.Id).ToList();
-        var made = answered.Rule?.Id;
+        var made = answered.Rule?.Ids ?? [];
         var asSaved = Store.Payments()
             .Where(payment => ids.Contains(payment.Id)
-                || (made is not null && payment.Parts.Any(part => part.RuleId == made)))
+                || payment.Parts.Any(part => part.RuleId is { } id && made.Contains(id)))
             .ToList();
         return ToSaved(answers.Add(new SavedAnswer(Core.Questions.Key(question), ids, asSaved, answered.Rule, done)
         {

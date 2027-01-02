@@ -247,7 +247,14 @@ A press on a budget line saves at once and places all payments of the question. 
 
 A card payment has the number of the branch and the terminal in the name of the shop. For a payment without an account number of the other party, Pennywise reads the shop: the name without the prefix of a payment service (such as `CCV*`, `SumUp *` or `Zettle_*`), without those numbers (also a single digit at the end of the name), without a country code, and without the place when a country code or a branch number shows which words are the place. Two names are also the same shop when one is the start of the other at a whole word, unless that word is ordinary, such as `restaurant` or `bakery`. When in doubt, they are different shops.
 
-All open payments of a shop are one question and one row, such as `Greenmarket, 5 payments, 3 branches`. A rule from the answer fits each branch. A rule that you have for one branch goes first. A new rule for the shop replaces the rule for the branch that you answer. A rule for another branch stays. The number of branches does not count terminals or payment services.
+All open payments of a shop are one question and one row, such as `Greenmarket, 5 payments, 3 branches`. A rule from the answer fits each branch. A rule that you have for one branch goes first. The number of branches does not count terminals or payment services.
+
+When you answer with `Do this by itself next time` and another rule would place an answered payment somewhere else:
+
+- A rule that fits only the payments of your answer is replaced by the new rule.
+- A rule that also fits other payments stays. The new rule then fits only the exact name (or, without a name, the description) that you answered, and goes before the other rules. So other branches go where they went before.
+
+`Undo` brings a replaced rule back.
 
 ### Suggestions
 
@@ -336,7 +343,7 @@ For each payment, Pennywise follows this order:
 3. When two such rules say different things, it is a question.
 4. When no rule matches, it is a question.
 
-A rule that you make from a question does not look at the amount. It applies to all amounts of that party, also to those of another question with other amounts. A later rule with the same conditions replaces it.
+A rule that you make from a question does not look at the amount. It applies to all amounts of that party, also to those of another question with other amounts. A later rule with the same conditions replaces it. For a rule of a shop this is different, see [The same shop](#the-same-shop).
 
 A rule that puts a payment on more than one line always divides it by the budgeted amounts. Changed parts apply only to the answer that you give now.
 

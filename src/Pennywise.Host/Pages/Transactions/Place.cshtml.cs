@@ -98,7 +98,7 @@ public sealed class PlaceModel(
         if (Read(Question, answer) is not var (target, placements))
             return Page();
 
-        var (rule, replaces) = NewRule(Question, target, answer.Always);
+        var rule = NewRule(Question, target, answer.Always);
         var previous = _payment.Parts.Select(part => part.RuleId).FirstOrDefault(ruleId => ruleId is not null);
         if (Store.CorrectAndKeep(_payment, placements[0].Placement, rule, UserId) is not { } correction)
         {
@@ -106,7 +106,7 @@ public sealed class PlaceModel(
             return Stale(id);
         }
 
-        return Saved(id, target, rule, replaces, previous, correction);
+        return Saved(id, target, previous, correction);
     }
 
     public IActionResult OnPostUndo(long id, string? key, string? terug)
@@ -178,7 +178,7 @@ public sealed class PlaceModel(
     }
 
     private RedirectResult Saved(
-        long id, RuleTarget target, Rule? rule, bool replaces, long? previous, Correction correction)
+        long id, RuleTarget target, long? previous, Correction correction)
     {
         var asSaved = Store.Payments().Single(payment => payment.Id == id);
         var parts = asSaved.Parts;
@@ -193,11 +193,11 @@ public sealed class PlaceModel(
         var then = new List<string>();
         if (SaidOfCard(correction.Paired) is { } said)
             then.Add(said);
-        if (rule is not null)
+        if (correction.Rule is not null)
         {
             var (others, contradicted) = PlaceOthers(Question, target);
             then.Add(contradicted ? "Another rule says something else, so this is asked again."
-                : replaces ? "This replaces an earlier rule for new payments."
+                : ReplacesEarlier(correction.Rule, target) ? "This replaces an earlier rule for new payments."
                 : "New payments like this go there too.");
             if (others > 0)
                 then.Add($"Also placed now: {Count(others)}.");

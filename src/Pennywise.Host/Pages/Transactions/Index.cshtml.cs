@@ -342,7 +342,9 @@ public sealed class IndexModel(
                 group.Rows.Sum(row => row.Amount),
                 group.Rows.Min(row => row.Payment.Transaction.Date), group.Rows.Max(row => row.Payment.Transaction.Date),
                 group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction),
-                group.Question.Shop is null ? 1 : group.Question.Branches,
+                group.Question.Shop is null
+                    ? 1
+                    : group.Rows.Select(row => ShopName.Branch(row.Payment.Transaction.CounterName)).Distinct().Count(),
                 SuggestedLine.For(group.Question, known, AllLines, owner => AccountForm.Label(owners, owner))))
             .ToList();
         groups = (newest

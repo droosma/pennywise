@@ -31,7 +31,12 @@ public sealed record ReplacedRule(Rule Rule, string UserId, string CreatedAt)
     public string? AccountNumber { get; init; }
 }
 
-public sealed record MadeRule(long Id, IReadOnlyList<ReplacedRule> Replaced);
+public sealed record MadeRule(long Id, IReadOnlyList<ReplacedRule> Replaced)
+{
+    public IReadOnlyList<long> More { get; init; } = [];
+
+    public IReadOnlyList<long> Ids => [Id, .. More];
+}
 
 public sealed record Answered(MadeRule? Rule, IReadOnlyList<ChangedParts> Paired);
 
@@ -722,15 +727,24 @@ public sealed partial class TransactionStore(Database database)
 
     private static int TakeBack(SqliteConnection connection, SqliteTransaction transaction, MadeRule made)
     {
-        using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", made.Id));
-        if (delete.ExecuteNonQuery() == 0)
+        var others = 0;
+        var removed = false;
+        foreach (var id in made.Ids)
+        {
+            using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", id));
+            if (delete.ExecuteNonQuery() == 0)
+                continue;
+
+            removed = true;
+            using var count = Command(connection, transaction,
+                "SELECT count(DISTINCT transaction_id) FROM allocation WHERE placed_by_rule = $rule", ("$rule", id));
+            others += Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture);
+
+            UnplaceRule(connection, transaction, id);
+        }
+
+        if (!removed)
             return 0;
-
-        using var count = Command(connection, transaction,
-            "SELECT count(DISTINCT transaction_id) FROM allocation WHERE placed_by_rule = $rule", ("$rule", made.Id));
-        var others = Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture);
-
-        UnplaceRule(connection, transaction, made.Id);
 
         var current = RuleStore.All(connection, transaction);
         var accounts = Numbers(ReadAccounts(connection, transaction));
@@ -998,23 +1012,24 @@ public sealed partial class TransactionStore(Database database)
     private static MadeRule Replace(
         SqliteConnection connection, SqliteTransaction transaction, Rule rule, string userId, IEnumerable<long> answeredIds)
     {
-        var answered = Transactions(connection, transaction,
-                $"WHERE t.id IN ({string.Join(',', answeredIds.Select(id => id.ToString(CultureInfo.InvariantCulture)))}) ")
-            .Select(stored => stored.Transaction)
-            .ToList();
+        var accounts = ReadAccounts(connection, transaction);
+        var learned = Rules.Learn(rule, RuleStore.All(connection, transaction),
+            Transactions(connection, transaction, "").Select(stored => (stored.Id, stored.Transaction)).ToList(),
+            answeredIds.ToHashSet(), accounts, BudgetStore.ReadLines(connection, transaction));
+        var numbers = Numbers(accounts);
         var replaced = new List<ReplacedRule>();
-        var accounts = Numbers(ReadAccounts(connection, transaction));
-        foreach (var old in RuleStore.All(connection, transaction).Where(old => Rules.Replaces(rule, old, answered)))
+        foreach (var old in learned.Replaced)
         {
             replaced.Add(RuleStore.Keep(connection, transaction, old) with
             {
-                AccountNumber = old.Target is RuleTarget.Transfer to ? accounts[to.AccountId] : null,
+                AccountNumber = old.Target is RuleTarget.Transfer to ? numbers[to.AccountId] : null,
             });
             using var delete = Command(connection, transaction, "DELETE FROM rule WHERE id = $id", ("$id", old.Id));
             delete.ExecuteNonQuery();
         }
 
-        return new MadeRule(RuleStore.Add(connection, transaction, rule, userId), replaced);
+        var ids = learned.Made.Select(made => RuleStore.Add(connection, transaction, made, userId)).ToList();
+        return new MadeRule(ids[0], replaced) { More = ids.Skip(1).ToList() };
     }
 
     private static long Add(SqliteConnection connection, SqliteTransaction transaction,

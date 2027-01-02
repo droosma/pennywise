@@ -14,7 +14,7 @@ public sealed record WhatFor(
 public sealed class TogetherModel(
     TogetherProposals proposals, SettlementStore settlements, TransactionStore store, OpenQuestions open,
     ProposalStore thoughts, TogetherVisits visits, SavedNotices notices,
-    BankNames names, BudgetStore budget, RuleStore rules, Users users, DepositReader deposits,
+    BankNames names, BudgetStore budget, Users users, DepositReader deposits,
     Importer importer) : PageModel
 {
     private const string SamenPage = "/transacties/samen";
@@ -301,7 +301,7 @@ public sealed class TogetherModel(
         if (rule is not null)
         {
             importer.PlaceUnplaced();
-            meaning += rules.All().Any(known => Rules.SameConditions(known, rule))
+            meaning += said.Rule is not null
                 ? ". From now on this is done by itself"
                 : "";
         }

@@ -157,7 +157,7 @@ public sealed partial class TransactionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_rule_that_another_rule_contradicts_says_so_before_it_says_what_it_replaces()
+    public async Task An_answer_goes_before_a_stronger_rule_that_also_places_another_payment_and_undo_keeps_it()
     {
         var browser = await SignedIn();
         var water = AddLine("Water");
@@ -166,15 +166,23 @@ public sealed partial class TransactionsPageTests : IDisposable
         var stronger = Rules.Add(new Rule(0, Shop, null, null, "Termijn", false, new RuleTarget.Lines([water])), User);
         var payment = Add("2026-03-01", -30m, "Gemeente Voorbeeld");
         Store.Place(payment, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(stronger));
+        var other = Add("2026-02-01", -30m, "Voorbeeld Riool");
+        Store.Place(other, new Placement.OnLines([(water, -30m)]), new PlacedBy.Rule(stronger));
 
         var saved = await Place(browser, $"/transacties/anders/{payment}", ("Lines", $"{sewer}"), ("Always", "true"));
 
         var after = await Get(browser, saved.Headers.Location!.ToString());
         Assert.Contains(
-            "<p>Another rule says something else, so this is asked again. " +
-            "The rule that placed this payment before still exists.</p>", after);
+            "<p>New payments like this go there too. The rule that placed this payment before still exists.</p>", after);
         Assert.DoesNotContain("This replaces an earlier rule", after);
-        Assert.DoesNotContain("New payments like this go there too.", after);
+        var made = Assert.Single(Rules.All(), rule => rule.Exact);
+        Assert.Equal("Gemeente Voorbeeld", made.TextContains);
+        var next = Add("2026-04-01", -30m, "Gemeente Voorbeeld");
+        var elsewhere = Add("2026-04-02", -30m, "Voorbeeld Riool");
+        var own = Store.Accounts();
+        var all = Store.Payments().ToDictionary(one => one.Id);
+        Assert.Equal(new RuleTarget.Lines([sewer]), Core.Rules.Match(all[next].Transaction, own, Rules.All()));
+        Assert.Equal(new RuleTarget.Lines([water]), Core.Rules.Match(all[elsewhere].Transaction, own, Rules.All()));
     }
 
     [Fact]

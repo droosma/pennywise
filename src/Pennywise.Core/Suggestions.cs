@@ -23,7 +23,8 @@ public sealed class Suggestions
 
     public static Suggestions Of(IReadOnlyList<Payment> payments) => new(payments
         .Where(payment => payment.Parts.Count > 0 && payment.Parts.All(part =>
-            !part.Unknown && part.OtherAccountId is null && part.SettlementId is null && part.DepositPerson is null))
+            !part.Unknown && part.OtherAccountId is null && part.SettlementId is null && part.DepositPerson is null)
+            && (payment.Parts.All(part => part.LineId is null) || payment.Parts.All(part => part.LineId is not null)))
         .Select(payment =>
         {
             var ids = payment.Parts.Select(part => part.LineId).OfType<long>().Distinct().Order().ToList();

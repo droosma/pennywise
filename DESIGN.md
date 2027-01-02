@@ -240,7 +240,7 @@ One payment can cover several budget lines: a yearly tax bill, or one insurance 
 **Decided by the owner (2027-01-02).** A card payment has the number of the branch in the name of the shop, so each branch looked like another party.
 
 - The shop of a payment without an account number of the other party is its name without the prefix of a payment service, without numbers of branches and terminals, without a country code, and without the place when the place is known. Two names are the same shop when this is the same, or when one is the start of the other at a whole word and that word is not ordinary, such as `restaurant` or `the`. When in doubt they are different shops.
-- All open payments of a shop are one question, whatever their amounts. A rule from its answer fits the shop, not the branch. Rules that exist keep fitting what they fitted.
+- All open payments of a shop are one question, whatever their amounts. A rule from its answer fits the shop, not the branch. Rules that exist keep fitting what they fitted. A new answer replaces only a rule that fits nothing but the answered payments; else that rule stays, and the new one fits the exact text of the answer and goes before it.
 - A question gets a suggestion: the line of the same shop or party, when at least two times and at least 80% were on it; else the line of at least 80% and at least ten of the placed payments of that account that paid money out. It goes before the guess of the model. Nothing is placed without a click: one press at the row, or `Accept suggestions`, which first shows what goes where. Here the ticks are on, and the user takes away what is not wanted.
 
 ### Deposits

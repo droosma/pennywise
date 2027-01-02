@@ -25,6 +25,8 @@ public sealed class ShopNameTests
     [InlineData("Restaurant", "Restaurant Oost")]
     [InlineData("Restaurant 12", "Restaurant 14")]
     [InlineData("De", "De Linde")]
+    [InlineData("Taxi 1234", "Taxi Jansen")]
+    [InlineData("Kapsalon 12", "Kapsalon Oost")]
     public void In_doubt_they_are_different_shops(string one, string other) =>
         Assert.Equal(2, Questions.Group(Payments(one, other)).Count);
 
@@ -63,33 +65,91 @@ public sealed class ShopNameTests
     }
 
     [Fact]
-    public void A_new_rule_for_the_shop_takes_the_place_of_the_rule_for_the_answered_branch_only()
+    public void A_name_with_punctuation_is_shown_as_the_bank_writes_it()
     {
-        var shop = Rules.Suggest(Payment(1, "GREENMARKET 330 13", -10m).Transaction, new RuleTarget.Outside("shop"));
-        var branch = new Rule(2, null, null, null, "GREENMARKET 330 01", false, new RuleTarget.Outside("branch"));
+        var question = Assert.Single(Questions.Group(Payments("Voorbeeld's Pizza 12", "Voorbeeld's Pizza 14")));
 
-        Assert.True(Rules.Replaces(shop, branch, [Payment(3, "GREENMARKET 330 01", -10m).Transaction]));
-        Assert.False(Rules.Replaces(shop, branch, [Payment(4, "GREENMARKET 330 13", -10m).Transaction]));
-        Assert.False(Rules.Replaces(shop, branch with { TextContains = "Greenmarketing Smit" },
-            [Payment(5, "Greenmarketing Smit", -10m).Transaction]));
-        Assert.False(Rules.Replaces(shop, branch with { MoneyIn = true },
-            [Payment(6, "GREENMARKET 330 01", -10m).Transaction]));
-        Assert.Equal(new RuleTarget.Outside("branch"),
-            Rules.Match(Payment(7, "GREENMARKET 330 01", -5m).Transaction, [], [shop, branch]));
+        Assert.Equal("Voorbeeld's Pizza", question.Title(Naming.None));
     }
 
     [Theory]
-    [InlineData("PAY*GREENMARKET Smit", null)]
-    [InlineData(null, "greenmarket smit")]
-    public void The_next_payment_of_a_corrected_branch_with_a_longer_name_goes_to_the_new_line(string? text, string? earlier)
+    [InlineData("GREENMARKET 330 01", "GREENMARKET 330 01", null, "GREENMARKET 330 13")]
+    [InlineData("PAY*GREENMARKET Smit", "PAY*GREENMARKET Smit", null, "Greenmarket")]
+    [InlineData("PAY*GREENMARKET Smit", null, "greenmarket smit", "Greenmarket")]
+    [InlineData("VOORBEELD SUPERMARKT 1234 UTRECHT", "VOORBEELD SUPERMARKT UTRECHT", null, "VOORBEELD SUPERMARKT 99")]
+    public void A_rule_that_fits_only_the_answered_payment_is_replaced_by_the_rule_of_the_answer(
+        string answered, string? text, string? shop, string conditions)
     {
-        var old = new Rule(1, null, null, null, text, false, new RuleTarget.Outside("old"), Shop: earlier);
-        var payment = Payment(2, "PAY*GREENMARKET Smit", -10m).Transaction;
-        var made = Rules.Suggest(Payment(3, "Greenmarket", -10m).Transaction, new RuleTarget.Outside("new")) with { Id = 2 };
+        var old = new Rule(1, null, null, null, text, false, new RuleTarget.Outside("old"), Shop: shop);
+        var payment = Payment(2, answered, -10m).Transaction;
+        var made = Rules.Suggest(Payment(3, conditions, -10m).Transaction, new RuleTarget.Outside("new"));
 
-        List<Rule> rules = Rules.Replaces(made, old, [payment]) ? [made] : [old, made];
+        var learned = Rules.Learn(made, [old], [(2, payment)], new HashSet<long> { 2 }, [], []);
 
+        Assert.Equal([old], learned.Replaced);
+        Assert.Equal(new RuleTarget.Outside("new"), Rules.Match(payment, [], learned.Made));
+    }
+
+    [Fact]
+    public void A_rule_that_also_places_another_payment_stays_and_the_answered_text_gets_its_own_rule()
+    {
+        var old = new Rule(1, null, null, null, null, false, new RuleTarget.Outside("old"), Shop: "greenmarket");
+        var other = Payment(2, "GREENMARKET 330 13", -10m).Transaction;
+        var payment = Payment(3, "GREENMARKET 330 1", -10m).Transaction;
+        var made = Rules.Suggest(payment, new RuleTarget.Outside("new"));
+
+        var learned = Rules.Learn(made, [old], [(2, other), (3, payment)], new HashSet<long> { 3 }, [], []);
+        List<Rule> rules = [old, learned.Made.Single() with { Id = 2 }];
+
+        Assert.Empty(learned.Replaced);
         Assert.Equal(new RuleTarget.Outside("new"), Rules.Match(payment with { Amount = -5m }, [], rules));
+        Assert.Equal(new RuleTarget.Outside("old"), Rules.Match(other, [], rules));
+    }
+
+    [Fact]
+    public void After_each_answer_the_same_text_goes_to_it_and_the_other_payments_stay_where_they_were()
+    {
+        string[] names =
+        [
+            "GREENMARKET 330 1", "GREENMARKET 330 13", "PAY*GREENMARKET Smit", "Greenmarket",
+            "VOORBEELD SUPERMARKT 1234 UTRECHT", "VOORBEELD SUPERMARKT 99", "Voorbeeld Bakker Oost", "Taxi Jansen",
+        ];
+        var random = new Random(293);
+        for (var run = 0; run < 500; run++)
+        {
+            var history = Enumerable.Range(1, 12)
+                .Select(id => (Id: (long)id, Payment: Payment(id, names[random.Next(names.Length)], -10m).Transaction))
+                .ToList();
+            List<Rule> rules = [];
+            long next = 1;
+            for (var old = random.Next(4); old > 0; old--)
+            {
+                var from = history[random.Next(history.Count)].Payment;
+                var made = Rules.Suggest(from, new RuleTarget.Outside($"{random.Next(3)}"));
+                rules.Add(random.Next(2) == 0
+                    ? made with { Id = next++ }
+                    : made with { Id = next++, Shop = null, TextContains = from.CounterName });
+            }
+
+            for (var answer = 0; answer < 4; answer++)
+            {
+                var (id, payment) = history[random.Next(history.Count)];
+                var target = new RuleTarget.Outside($"{random.Next(3)}");
+                var before = history.Select(one => Rules.Match(one.Payment, [], rules)).ToList();
+
+                var learned = Rules.Learn(
+                    Rules.Suggest(payment, target), rules, history, new HashSet<long> { id }, [], []);
+                rules = [.. rules.Except(learned.Replaced), .. learned.Made.Select(made => made with { Id = next++ })];
+
+                var at = $"run {run}, answer {answer}, {payment.CounterName}";
+                Assert.True(Rules.Match(payment with { Amount = -5m }, [], rules) == target, at);
+                foreach (var (one, earlier) in history.Zip(before))
+                    Assert.True(
+                        earlier is null || one.Payment.CounterName == payment.CounterName
+                            || Rules.Match(one.Payment, [], rules) == earlier,
+                        $"{at} moved {one.Payment.CounterName}");
+            }
+        }
     }
 
     [Fact]

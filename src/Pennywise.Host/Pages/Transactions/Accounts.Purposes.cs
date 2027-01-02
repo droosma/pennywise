@@ -189,9 +189,9 @@ public sealed partial class AccountsModel
         var answers = groups.Zip(answered, (group, result) =>
         {
             var ids = group.Answers.Select(answer => answer.TransactionId).ToHashSet();
-            var made = result.Rule?.Id;
+            var made = result.Rule?.Ids ?? [];
             return (AsSaved: saved
-                .Where(one => ids.Contains(one.Id) || (made is not null && one.Parts.Any(part => part.RuleId == made)))
+                .Where(one => ids.Contains(one.Id) || one.Parts.Any(part => part.RuleId is { } id && made.Contains(id)))
                 .ToList(), result.Rule);
         }).ToList();
         var count = groups.Sum(group => group.Answers.Count);

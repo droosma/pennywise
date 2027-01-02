@@ -38,6 +38,20 @@ public sealed partial class ToDoPageTests
     }
 
     [Fact]
+    public async Task A_search_counts_only_the_branches_of_the_payments_that_it_shows()
+    {
+        var browser = await SignedIn();
+        AddLine("Household", "Food");
+        Import([Card("GREENMARKET 330 13", "11,00"), Card("PAY*GREENMARKET Smit", "90,00")]);
+
+        var shown = await Get(browser, $"{Page}&zoek=smit");
+
+        Assert.Equal(["Greenmarket"], Titles(shown));
+        Assert.Contains("1 payment<", shown);
+        Assert.DoesNotContain("branches · ", shown);
+    }
+
+    [Fact]
     public async Task A_shop_whose_plain_name_is_only_on_placed_payments_is_one_row_and_its_rule_fits_the_shop()
     {
         var food = AddLine("Household", "Food");

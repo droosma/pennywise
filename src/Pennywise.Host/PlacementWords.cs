@@ -125,8 +125,10 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         {
             var words = Words(rule, example, text);
             var number = words.Count(char.IsLetterOrDigit) < text.Count(char.IsLetterOrDigit) ? " and a number" : "";
+            var only = rule.Exact ? "exactly " : "";
+            var where = rule.Exact ? "as the name or description" : "in the name or description";
             conditions.Add(words.Length > 0
-                ? $"with ‘{words}’{number} in the name or description"
+                ? $"with {only}‘{words}’{number} {where}"
                 : "with the same text in the name or description");
         }
 
