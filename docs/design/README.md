@@ -93,6 +93,8 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [b
 12. **A history answers "what did it do to the total?"** Example: [history.html](history.html). First the difference in the year, then one row for each change: from when, which line, was, is, and the difference per month. Who typed it and the note are behind a click. What does not change an amount is behind one link, and the first import is not a change.
 13. **The timeline shows where money goes.** Example: [timeline.html](timeline.html). Time runs down, the newest at the top; each account is a vertical line. A payment is a dot on its account, with the budget line behind the colour of its group; a move between own accounts is one curved line. A payment without an answer stands out in the colour for attention, and is answered in place. A colour never stands without its name, and the list has the same payments.
 14. **A name says who or what it was,** not which bank or account holder. Example: [names.html](names.html). A payment to a familiar account has its description as the name and the account as a small label with an arrow. A payment request has the name of the other person. One shop has one name, whatever its branch or terminal. A name that the model made says so. The text of the bank is always one click away.
+15. **What belongs together counts once.** Example: [event.html](event.html). Costs at the left, what came in for them beside it, and the rest with where it goes.
+16. **What is saved shows three things:** what it costs per month now, what is there, and what it is for. Example: [saved-for.html](saved-for.html). Full and extra are good news, in words and not only in a colour.
 
 ## Rules for the layout of every page
 
