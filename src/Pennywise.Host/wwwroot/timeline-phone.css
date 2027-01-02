@@ -14,7 +14,7 @@
 .tl .tlrow .cell { width: auto; } .tl .tlrow .cell.none { display: none; }
 .tl .tlrow .cell:has(.mv) { order: -1; }
 .tlrow > .dt { order: -2; }
-.tl .tlrow .ev, .tl .tlrow .end { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 0 8px; height: 46px; margin: 0; padding: 3px 4px 0 6px; font-size: .9375rem; text-align: left; }
+.tl .tlrow .ev, .tl .tlrow .end { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 0 8px; height: 45px; margin: 0; padding: 3px 4px 0 6px; font-size: .9375rem; text-align: left; }
 .tl .tlrow .said { position: static; width: auto; height: auto; clip-path: none; overflow: hidden; text-overflow: ellipsis; }
 .tl .tlrow .mv b .ttl { display: none; }
 .tl .tlrow .mv b { white-space: normal; line-height: 1.2; }

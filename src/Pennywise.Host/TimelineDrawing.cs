@@ -19,6 +19,8 @@ public sealed record TimelineText(string Class, string Title, decimal Amount, st
 
     public string? Ask { get; init; }
 
+    public string? Suggested { get; init; }
+
     public string? Tag { get; init; }
 
     public string TagClass { get; init; } = "";
@@ -47,7 +49,7 @@ public sealed class TimelineDrawing
     public const int PhoneLane = 18;
     private const int PhoneBreakpoint = 800;
     private const int PageMargins = 40;
-    public const int RowHeight = 46;
+    public const int RowHeight = 45;
     private const int DateLine = 22;
     private const int Top = 13;
     private const int Bend = 10;

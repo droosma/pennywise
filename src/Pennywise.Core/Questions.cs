@@ -11,6 +11,19 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
 
     public decimal Total => Payments.Sum(payment => payment.Transaction.Amount);
 
+    public string? Shop { get; init; }
+
+    public int Branches => Payments
+        .Select(payment => ShopName.Branch(payment.Transaction.CounterName))
+        .Distinct()
+        .Count();
+
+    public string Title(Naming naming) => Shop is { } shop
+        && Payments.Select(payment => payment.Transaction.CounterName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1
+        ? ShopName.Shown(
+            Payments.Select(payment => payment.Transaction.CounterName).MinBy(name => ShopName.Of(name)?.Length)!, shop)
+        : naming.Of(Latest.Transaction).Title;
+
     public PaymentGroup ForModel(Naming naming) => new(
         Holder(naming),
         Latest.Transaction.Amount > 0,
@@ -30,20 +43,36 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
 
 public static class Questions
 {
-    public static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open) =>
-        open
-            .GroupBy(Alike)
-            .SelectMany(party => ByAmount(party).Select(group => new Question(
-                group.OrderByDescending(payment => payment.Transaction.Date).ThenByDescending(payment => payment.Id).ToList(),
-                party.Key.Alone == 0 ? Rules.Suggest(group[0].Transaction, new RuleTarget.Outside("")) : null)))
+    public static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open, IEnumerable<BankTransaction>? known = null)
+    {
+        var all = open.ToList();
+        var shops = ShopName.Group(all.Select(payment => (payment.Id, payment.Transaction)), known);
+        return all
+            .GroupBy(payment => shops.TryGetValue(payment.Id, out var shop)
+                ? (Alike: ("", "", "", "", payment.Transaction.Amount > 0, 0L), Shop: shop)
+                : (Alike: Alike(payment), Shop: (string?)null))
+            .SelectMany(party => party.Key.Shop is { } shop
+                ? [Asked(party, new Rule(0, null, null, null, null, party.Key.Alike.Item5, new RuleTarget.Outside(""), Shop: shop))]
+                : ByAmount(party).Select(group => Asked(group,
+                    party.Key.Alike.Item6 == 0 ? Rules.Suggest(group[0].Transaction, new RuleTarget.Outside("")) : null)))
             .OrderByDescending(question => Math.Abs(question.Total))
             .ThenByDescending(question => question.Latest.Transaction.Date)
             .ThenBy(question => question.Latest.Id)
             .ToList();
 
+        static Question Asked(IEnumerable<OpenPayment> payments, Rule? conditions) => new(
+            payments.OrderByDescending(payment => payment.Transaction.Date).ThenByDescending(payment => payment.Id).ToList(),
+            conditions)
+        {
+            Shop = conditions?.Shop,
+        };
+    }
+
     public static string Key(Question question) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            Alike(question.Latest).ToString() + (DirectDebit(question.Latest) ? "" : question.Payments[^1].Id))));
+            (question.Shop is { } shop
+                ? $"shop:{shop}:{question.Latest.Transaction.Amount > 0}"
+                : Alike(question.Latest).ToString()) + (DirectDebit(question.Latest) ? "" : question.Payments[^1].Id))));
 
     internal static bool AmountsAlike(decimal amount, decimal middle) =>
         Math.Abs(Math.Abs(amount) - Math.Abs(middle)) <= Math.Abs(middle) * 0.25m;
@@ -79,7 +108,9 @@ public static class Questions
             .Where(payment => payment.Parts.Any(part => part.UserId is not null && part.OtherAccountId is null
                 && part.SettlementId is null && part.DepositPerson is null))
             .ToDictionary(payment => payment.Id);
-        return Group(byUser.Values.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
+        return Group(
+                byUser.Values.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)),
+                payments.Select(payment => payment.Transaction))
             .OrderByDescending(question => question.Latest.Transaction.Date)
             .ThenByDescending(question => question.Latest.Id)
             .Select(question =>

@@ -67,24 +67,25 @@ public sealed class Ticking(
             .ToList();
 
         var ids = shown.Select(payment => payment.Id).ToHashSet();
-        var groups = Core.Questions.Group(open.Payments())
+        var groups = open.Group(open.Payments())
             .Where(question => question.Payments.Any(payment => ids.Contains(payment.Id)))
             .Select(question => (Question: question, Size: question.Payments.Count))
             .ToList();
         var grouped = groups.SelectMany(group => group.Question.Payments).Select(payment => payment.Id).ToHashSet();
-        groups.AddRange(Core.Questions
+        groups.AddRange(open
             .Group(shown.Where(payment => !grouped.Contains(payment.Id))
                 .Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)))
             .Select(question => (question, 0)));
 
         var earlier = Core.Questions.Examples(payments, naming);
+        var known = Suggestions.Of(payments);
         var thoughts = proposed.For(groups.Select(group => group.Question).ToList());
         var byId = shown.ToDictionary(payment => payment.Id);
         var rows = new Dictionary<long, TickRow>();
         foreach (var (question, size) in groups)
         {
             var fits = Fits.For(
-                    question, lines, earlier, thoughts.GetValueOrDefault(Core.Questions.Key(question)), naming, accounts)
+                    question, lines, earlier, thoughts.GetValueOrDefault(Core.Questions.Key(question)), naming, accounts, known)
                 .Select(fit => choices.FirstOrDefault(choice => fit.LineIds.All(choice.LineIds.Contains)))
                 .OfType<LineChoice>()
                 .Select(choice => Ids(choice.LineIds))
@@ -155,7 +156,7 @@ public sealed class Ticking(
             (Ticking.Stamp(payment) == stamp ? seen : moved).Add(payment);
         }
 
-        var questions = Core.Questions.Group(open.Payments());
+        var questions = open.Group(open.Payments());
         foreach (var group in groups)
         {
             var ids = group[0].Split(',').Select(value => Parse(value).Id).ToHashSet();
@@ -185,7 +186,7 @@ public sealed class Ticking(
         var answers = new List<ManyAnswer>();
         var grouped = Ticks.Groups(
             taken.Select(payment => new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)).ToList(),
-            questions, always && every);
+            questions, always && every, payments.Values.Select(payment => payment.Transaction));
         foreach (var question in grouped)
         {
             if (line == Ticking.Outside)
@@ -256,6 +257,100 @@ public sealed class Ticking(
         return $"{With(back, melding)}{Anchor(back, form["rij"].ToString(), ticked, questions)}";
     }
 
+    public string Accept(IFormCollection form, string userId)
+    {
+        var back = Local(form["terug"].ToString());
+        var chosen = form["Accept"].OfType<string>()
+            .Select(value => value.Split('|'))
+            .Where(value => value.Length == 3)
+            .Select(value => (
+                Payments: value[0].Split(',').Select(Parse).ToList(),
+                Size: int.TryParse(value[1], out var size) ? size : 0,
+                Lines: value[2].Split(',').Select(id => long.TryParse(id, out var number) ? number : 0).ToList()))
+            .ToList();
+
+        string Refuse(string message) => With(back, notices.Add(Notice.Refused([message]) with { Stays = true }));
+
+        if (chosen.Count == 0)
+            return Refuse("Tick at least one suggestion. Nothing is saved.");
+
+        var naming = names.Read();
+        var payments = store.Payments().ToDictionary(payment => payment.Id);
+        var lines = budget.Lines();
+        var questions = open.Group(open.Payments());
+        var answers = new List<ManyAnswer>();
+        var done = new List<string>();
+        var left = new List<string>();
+        foreach (var (submitted, size, lineIds) in chosen)
+        {
+            var known = submitted.Where(one => payments.ContainsKey(one.Id)).Select(one => payments[one.Id]).ToList();
+            if (known.Count == 0)
+                continue;
+
+            var ids = known.Select(payment => payment.Id).ToHashSet();
+            var now = questions.FirstOrDefault(question => question.Payments.Any(payment => ids.Contains(payment.Id)));
+            var latest = known[0].Transaction;
+            var title = now?.Title(naming)
+                ?? (ShopName.Of(latest) is { } shop ? ShopName.Shown(latest.CounterName, shop) : naming.Of(latest).Title);
+            if (known.Count != submitted.Count || submitted.Any(one => Stamp(payments[one.Id]) != one.Stamp))
+            {
+                left.Add($"{title}: already answered in another window, left out.");
+                continue;
+            }
+
+            if (now is null || now.Payments.Count > size)
+            {
+                left.Add($"{title}: changed since this page was opened, left out.");
+                continue;
+            }
+
+            var question = now with
+            {
+                Payments = now.Payments.Where(payment => ids.Contains(payment.Id)).ToList(),
+                Conditions = null,
+            };
+            if (question.Payments.Count == 0 || ManyAnswers.OnLines(question, lineIds, lines) is not { } answer)
+            {
+                left.Add($"{title}: this budget line cannot take it, left out.");
+                continue;
+            }
+
+            answers.Add(answer);
+            done.Add($"{title}: {AnswerPageModel.Count(answer.Placements.Count)} on {Choice(lines, lineIds, [answer])}.");
+        }
+
+        if (answers.Count == 0)
+            return Refuse($"{string.Join(' ', left)} Nothing is saved.".TrimStart());
+
+        var result = store.PlaceTicked(
+            answers.SelectMany(answer => answer.Placements)
+                .Select(placement => (payments[placement.TransactionId], placement.Placement))
+                .ToList(),
+            [], userId);
+        if (result.Changed.Count == 0)
+            return Refuse("Each of these payments changed in another window. Nothing is saved.");
+
+        foreach (var answer in answers)
+            proposals.Forget(Core.Questions.Key(answer.Question));
+
+        var placed = result.Changed.Count;
+        var said = done.Count > MostNamed
+            ? [$"{AnswerPageModel.Count(placed)} placed from {done.Count} suggestions."]
+            : done;
+        said.AddRange(left);
+        var current = store.Payments().ToDictionary(payment => payment.Id);
+        var key = batches.Add(new SavedBatch(
+            result.Changed.Select(one => one with { After = current[one.Id].Parts }).Concat(result.Paired).ToList(),
+            [], result.Rules));
+        var melding = notices.Add(new Notice(said)
+        {
+            Stays = true,
+            Undo = new PostedUndo(UndoUrl, new Dictionary<string, string> { ["key"] = key, ["terug"] = back }),
+        });
+
+        return $"{With(back, melding)}#saved";
+    }
+
     public string Undo(string? key, string back)
     {
         var (done, text) = batches.Find(key) is { } saved
@@ -274,7 +369,7 @@ public sealed class Ticking(
             .ToList();
         var first = order.FindIndex(id => before.Any(question => question.Latest.Id == id
             && question.Payments.Any(payment => ticked.Contains(payment.Id))));
-        var left = Core.Questions.Group(open.Payments()).Select(question => question.Latest.Id).ToHashSet();
+        var left = open.Group(open.Payments()).Select(question => question.Latest.Id).ToHashSet();
         var next = first <= 0 ? 0 : order.Skip(first).FirstOrDefault(left.Contains) is var after and > 0
             ? after
             : order.Take(first).LastOrDefault(left.Contains);

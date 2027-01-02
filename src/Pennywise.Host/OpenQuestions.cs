@@ -13,6 +13,9 @@ public sealed class OpenQuestions(
             .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction))
             .ToList();
 
+    public IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open) =>
+        Core.Questions.Group(open, transactions.Payments().Select(payment => payment.Transaction));
+
     public IReadOnlyList<OpenPayment> Payments()
     {
         var elsewhere = together.Read().Payments.ToHashSet();
@@ -36,17 +39,17 @@ public sealed class OpenQuestions(
 
     public IReadOnlyList<Question> Questions()
     {
-        var groups = Core.Questions.Group(Payments());
-        var ready = proposed.For(groups).Where(found => proposed.Ready(found.Value)).Select(found => found.Key).ToHashSet();
-        return groups.Where(question => !ready.Contains(Core.Questions.Key(question))).ToList();
+        var groups = Group(Payments());
+        var ready = proposed.ReadyFor(groups);
+        return groups.Where(question => !ready.ContainsKey(Core.Questions.Key(question))).ToList();
     }
 
-    public int Ready() => proposed.For(Core.Questions.Group(Payments())).Values.Count(proposed.Ready);
+    public int Ready() => proposed.ReadyFor(Group(Payments())).Count;
 
     public IReadOnlyList<Question> ForModel()
     {
         var quiet = WithoutModel();
-        return proposed.Askable(Core.Questions.Group(Payments()))
+        return proposed.Askable(Group(Payments()))
             .Where(question => !question.Payments.Any(payment => quiet.Contains(payment.AccountId))
                 && !IngCardCsv.IsRepayment(question.Latest.Transaction))
             .ToList();

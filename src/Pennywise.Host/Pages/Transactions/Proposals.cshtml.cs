@@ -197,7 +197,7 @@ public sealed class ProposalsModel(
     private void Look()
     {
         Words = new PlacementWords(budget.Lines(), store.Accounts(), AccountForm.Owners(users), names.Read());
-        current = proposed.Approvals(Questions.Group(open.Payments()))
+        current = proposed.Approvals(open.Group(open.Payments()))
             .ToDictionary(approval => Questions.Key(approval.Question));
         placed = store.Payments().Where(payment => payment.Parts.Count > 0).Select(payment => payment.Id).ToHashSet();
     }

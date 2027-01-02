@@ -188,8 +188,10 @@ public abstract class AnswerPageModel(
             return [];
 
         var asked = question.Payments.Select(payment => payment.Id).ToHashSet();
-        var earlier = Core.Questions.Examples(store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList(), Words.Naming);
-        return Fits.For(question, Words.Lines, earlier, Thought(question), Words.Naming, store.Accounts());
+        var placed = store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList();
+        var earlier = Core.Questions.Examples(placed, Words.Naming);
+        return Fits.For(
+            question, Words.Lines, earlier, Thought(question), Words.Naming, store.Accounts(), Suggestions.Of(placed));
     }
 
     protected static bool ByItself(Question question) => ManyAnswers.Repeats(question);
@@ -271,17 +273,18 @@ public abstract class AnswerPageModel(
         return (new RuleTarget.Outside(reason), Same(question, new Placement.Outside(reason)));
     }
 
-    protected (Rule? Rule, bool Replaces) NewRule(Question question, RuleTarget target, bool always)
-    {
-        var rule = always && question.Conditions is { } conditions ? conditions with { Target = target } : null;
-        var replaces = rule is not null && rules.All().Any(old => Core.Rules.SameConditions(old, rule) && old.Target != target);
-        return (rule, replaces);
-    }
+    protected static Rule? NewRule(Question question, RuleTarget target, bool always) =>
+        always && question.Conditions is { } conditions ? conditions with { Target = target } : null;
 
-    protected IReadOnlyList<string> Followed(Question question, RuleTarget target, bool replaces)
+    protected static bool ReplacesEarlier(MadeRule? made, RuleTarget target) =>
+        made is not null && made.Replaced.Any(old => old.Rule.Target != target);
+
+    protected IReadOnlyList<string> Followed(Question question, RuleTarget target, MadeRule? made)
     {
-        var done = new List<string> { RuleSentence(question, target) };
-        if (replaces)
+        var done = rules.All().Where(rule => made is not null && made.Ids.Contains(rule.Id))
+            .Select(rule => RuleSentence(question with { Conditions = rule }, target))
+            .ToList();
+        if (ReplacesEarlier(made, target))
             done.Add("This replaces an earlier rule for the same payments.");
 
         var (others, contradicted) = PlaceOthers(question, target);

@@ -47,6 +47,25 @@ public sealed partial class ProposalsPageTests : IDisposable
     private IReadOnlyList<Rule> Rules => _host.Services.GetRequiredService<RuleStore>().All();
 
     [Fact]
+    public async Task What_the_app_knows_from_earlier_payments_goes_before_a_sure_proposal_of_the_model()
+    {
+        var browser = await SignedIn();
+        var water = AddLine("Water", 240m);
+        var power = AddLine("Power", 240m);
+        await Import(browser, Row("W1", "01-10-2026", "20,00", 1), Row("W2", "01-11-2026", "20,00", 1));
+        foreach (var payment in Store.Unplaced())
+            Store.Place(payment.Id, new Placement.OnLines([(water, -20m)]), new PlacedBy.Person(User));
+        await Import(browser, Row("W3", "01-12-2026", "20,00", 1));
+        Propose(1, 95, power);
+
+        var listed = await Read(await browser.GetAsync(Page));
+        var todo = await Read(await browser.GetAsync("/transacties?toon=te-doen"));
+
+        Assert.Empty(Asks(listed));
+        Assert.Matches(">Water</button>\\s*<small class=\"muted\">2 of 2 times</small>", todo);
+    }
+
+    [Fact]
     public async Task Nothing_is_chosen_when_the_page_opens_and_nothing_changes_when_the_user_leaves()
     {
         var browser = await SignedIn();
@@ -523,6 +542,23 @@ public sealed partial class ProposalsPageTests : IDisposable
 
         Assert.Contains("First your own accounts, then the rest", imported);
         Assert.DoesNotContain("Proposals to approve", imported);
+        Assert.Contains("Other questions: 1", imported);
+    }
+
+    [Fact]
+    public async Task After_an_import_a_question_with_a_suggestion_is_not_counted_as_a_proposal_too()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-10-2026", "20,00", 1), Row("W2", "02-10-2026", "20,00", 1));
+        foreach (var payment in Store.Unplaced())
+            Store.Place(payment.Id, new Placement.OnLines([(line, payment.Transaction.Amount)]), new PlacedBy.Person(User));
+        Propose(Key(1), 95, "made up", line);
+
+        var imported = await Read(await TemporaryHost.Upload(browser, ImportPage,
+            string.Join('\n', Header, Row("W3", "01-11-2026", "20,00", 1))));
+
+        Assert.Contains("Proposals to approve: 0", imported);
         Assert.Contains("Other questions: 1", imported);
     }
 

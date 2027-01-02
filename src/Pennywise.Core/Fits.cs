@@ -105,7 +105,7 @@ public static class Fits
 
     public static IReadOnlyList<Fit> For(
         Question question, IReadOnlyList<BudgetLine> lines, IReadOnlyList<PlacedExample> earlier, Proposal? proposal,
-        Naming naming, IReadOnlyList<Account>? own = null)
+        Naming naming, IReadOnlyList<Account>? own = null, Suggestions? known = null)
     {
         var latest = question.Latest.Transaction;
         var asked = question.ForModel(naming);
@@ -114,6 +114,12 @@ public static class Fits
         var person = own?.FirstOrDefault(account => account.Id == question.Latest.AccountId
             && (DepositFind.OfPerson(account) || account.Kind == AccountKind.CreditCard && account.Owner != BudgetView.Joint))?.Owner;
         var theirs = lines.Where(line => line.Owner == person).Select(line => line.Id).ToHashSet();
+
+        if (known?.For(question, lines) is { } suggested)
+            Add(found, choices, suggested.LineIds, suggested.Why, 0);
+
+        foreach (var used in known?.UsedBy(question) ?? [])
+            Add(found, choices, used.LineIds, used.Why, 1);
 
         if (earlier.FirstOrDefault(example => SameParty(latest, asked.Holder, example)) is { Kind: ProposalKind.Lines } last)
             Add(found, choices, last.LineIds, LastTime, 1);
@@ -134,7 +140,11 @@ public static class Fits
         foreach (var choice in named)
             Add(found, choices, choice.LineIds, NameFits, 4);
 
-        return found.OrderByDescending(fit => fit.LineIds.All(theirs.Contains)).Take(Most).ToList();
+        return found
+            .OrderByDescending(fit => fit.Order == 0)
+            .ThenByDescending(fit => fit.LineIds.All(theirs.Contains))
+            .Take(Most)
+            .ToList();
     }
 
     public static IReadOnlyList<Fit> Shown(IReadOnlyList<Fit> fits, int room)

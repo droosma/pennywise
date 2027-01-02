@@ -414,7 +414,7 @@ public sealed partial class QuestionsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_rule_that_another_rule_contradicts_warns_that_the_payment_will_be_asked_again()
+    public async Task An_answer_replaces_a_stopped_rule_that_fits_only_the_answered_payment()
     {
         var browser = await SignedIn();
         var old = AddLine("Oud water", 20m);
@@ -425,11 +425,12 @@ public sealed partial class QuestionsPageTests : IDisposable
 
         var saved = await Answer(browser, Ids(), ("Lines", $"{current}"), ("Always", "true"));
 
-        Assert.Contains("Note: another rule says something else. Pennywise asks this again next time.", saved);
+        Assert.Contains("This replaces an earlier rule for the same payments.", saved);
+        Assert.DoesNotContain("another rule says something else", saved);
 
         await Import(browser, Row("W2", "02-12-2026", "20,00", Water));
 
-        Assert.Single(Store.Unplaced());
+        Assert.Empty(Store.Unplaced());
     }
 
     [Fact]

@@ -436,6 +436,35 @@ public sealed class TransactionStoreTests : IDisposable
         Bills, reference, new DateOnly(2026, 12, 1), amount, "NL00TEST0000000002", "Voorbeeld Water", "Incasso",
         "Termijn december", null, null);
 
+    [Fact]
+    public void An_answer_with_a_rule_for_each_text_is_undone_as_a_whole()
+    {
+        var water = AddLine("Water");
+        var power = AddLine("Power");
+        var rules = new RuleStore(_database);
+        _store.Import(
+        [
+            Payment("T1", -10m) with { CounterName = "Voorbeeld Noord" },
+            Payment("T2", -10m) with { CounterName = "Voorbeeld Zuid" },
+            Payment("T3", -10m) with { CounterName = "Voorbeeld West" },
+        ], "one.csv", Sam);
+        var payments = _store.Unplaced();
+        var target = new RuleTarget.Lines([power]);
+        var conditions = Rules.Suggest(payments[0].Transaction, target) with { Shop = null, TextContains = null };
+        var old = rules.Add(conditions with { Target = new RuleTarget.Lines([water]), TextContains = "Voorbeeld" }, Sam);
+
+        var answered = _store.Answer(
+            payments.Take(2).Select(payment => (payment.Id, (Placement)new Placement.OnLines([(power, -10m)]))).ToList(),
+            conditions, Sam)!;
+
+        Assert.Equal(2, answered.Rule!.Ids.Count);
+        Assert.Equal(3, rules.All().Count);
+        var ids = payments.Select(payment => payment.Id).ToHashSet();
+        var asSaved = _store.Payments().Where(payment => ids.Contains(payment.Id)).Take(2).ToList();
+        _store.Undo(asSaved, answered.Rule, answered.Paired);
+        Assert.Equal(old, Assert.Single(rules.All()).Id);
+    }
+
     private long Imported(decimal amount)
     {
         _store.Import([Payment("T1", amount)], "one.csv", Sam);

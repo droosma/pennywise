@@ -427,7 +427,7 @@ public sealed class ProposalWorkerTests : IDisposable
         var deposits = new DepositReader(_budget, new ReserveReader(balances, new LinePayments(_transactions, _budget, balances), _budget), _transactions, users);
         return new OpenQuestions(_transactions,
             new TogetherProposals(_transactions, Settlement(), balances, deposits, new Users(_database!)),
-            new OpenProposals(_proposals, _budget, _time, deposits), balances);
+            new OpenProposals(_proposals, _budget, _transactions, _time, deposits), balances);
     }
 
     private BankNames Names() => new(_transactions, new Users(_database!));

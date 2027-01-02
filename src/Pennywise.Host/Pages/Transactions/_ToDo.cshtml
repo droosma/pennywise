@@ -6,6 +6,29 @@
     var (view, rows, all, here) = Model;
     var ticks = view.Groups.Sum(group => group.Rows.Count);
 }
+@if (view.Accepting)
+{
+<section class="accept">
+<h2>What goes where</h2>
+<p class="muted">Take the tick away from what you do not want. Nothing is placed before you press the button.</p>
+<form method="post" action="/transacties?handler=Accept">
+@Html.AntiForgeryToken()
+<input type="hidden" name="terug" value="@here">
+<ul class="rows">
+@foreach (var group in view.Suggested)
+{
+    var suggested = group.Suggested!;
+<li><label><input type="checkbox" name="Accept" value="@group.Value|@suggested.Key" checked autocomplete="off"><span class="nm"><strong>@group.Title</strong><small>@AnswerPageModel.Count(group.Rows.Count) · @(group.Total < 0 ? "−" : "+") @Dutch.Amount(Math.Abs(group.Total))</small></span><span class="goes">→ @if (suggested.Person is { } person)
+{
+<b class="person">@person</b>}@suggested.Name<small>@suggested.Why</small></span></label></li>
+}
+</ul>
+<p class="tools"><button>Accept these</button><a class="button plain" href="@here">Cancel</a></p>
+</form>
+</section>
+}
+else
+{
 <partial name="_OwnAccountsFirst" model="view.Guessed" />
 <partial name="_ModelState" />
 @if (view.Differences.Count > 0)
@@ -40,8 +63,12 @@
 }
 else
 {
+@if (view.Suggested.Count > 0)
+{
+<p class="tools accepts"><a class="button plain" href="@(here + (here.Contains('?') ? "&" : "?"))accept=true">Accept @(view.Suggested.Count == 1 ? "1 suggestion" : $"{view.Suggested.Count} suggestions")</a></p>
+}
 <p class="allticks"><label class="allbelow" hidden><input type="checkbox" data-all="all" autocomplete="off"> Tick all @ticks</label></p>
-<div class="duegroups">
+<div class="duegroups@(view.Suggested.Count > 0 ? " suggesting" : "")">
 @foreach (var group in view.Groups)
 {
     var dates = group.First == group.Last ? Dutch.Date(group.Last)
@@ -50,7 +77,7 @@ else
 <div class="duerow" id="g@(group.Id)">
 <label class="tickbox"><input type="checkbox" form="many" name="Group" value="@group.Value" autocomplete="off" data-all=".duerow" aria-label="Tick @group.Title"></label>
 <details class="duegroup" open="@opened">
-<summary><span class="nm">@group.Title<small>@dates@(group.Repayment ? " · Is this a repayment of the card?" : "")</small></span><span class="on">@await Html.PartialAsync("/Pages/Shared/_OnAccount.cshtml", rows.Words.On(group.Rows.Select(row => row.Payment.AccountId)))</span><span class="cnt">@AnswerPageModel.Count(group.Rows.Count)</span><span class="n">@(group.Total < 0 ? "−" : "+") @Dutch.Amount(Math.Abs(group.Total))</span></summary>
+<summary><span class="nm">@group.Title<small>@(group.Branches > 1 ? $"{group.Branches} branches · " : "")@dates@(group.Repayment ? " · Is this a repayment of the card?" : "")</small></span><span class="on">@await Html.PartialAsync("/Pages/Shared/_OnAccount.cshtml", rows.Words.On(group.Rows.Select(row => row.Payment.AccountId)))</span><span class="cnt">@AnswerPageModel.Count(group.Rows.Count)</span><span class="n">@(group.Total < 0 ? "−" : "+") @Dutch.Amount(Math.Abs(group.Total))</span></summary>
 <div class="inside-due">
 @foreach (var row in group.Rows)
 {
@@ -59,7 +86,19 @@ else
 <p class="tools"><a class="button plain open1" href="/transacties/vragen?vraag=@group.Id&lijst=@Uri.EscapeDataString(here)" aria-label="Open @group.Title">Open</a></p>
 </div>
 </details>
+@if (group.Suggested is { } suggestion)
+{
+<form class="suggested" method="post" action="/transacties?handler=Accept">
+@Html.AntiForgeryToken()
+<input type="hidden" name="terug" value="@here">
+<button class="plain" name="Accept" value="@group.Value|@suggestion.Key" aria-label="Put @group.Title on @suggestion.Name">@if (suggestion.Person is { } whose)
+{
+<b class="person">@whose</b>}@suggestion.Name</button>
+<small class="muted">@suggestion.Why</small>
+</form>
+}
 </div>
 }
 </div>
+}
 }

@@ -3,9 +3,11 @@ using System.Text.RegularExpressions;
 namespace Pennywise.Core;
 
 public sealed record Rule(long Id, string? CounterAccount, string? CreditorId, string? Mandate, string? TextContains, bool? MoneyIn, RuleTarget Target,
-    AmountRange? Amounts = null);
+    AmountRange? Amounts = null, string? Shop = null, bool Exact = false);
 
 public sealed record AmountRange(decimal Lowest, decimal Highest);
+
+public sealed record Learned(IReadOnlyList<Rule> Made, IReadOnlyList<Rule> Replaced);
 
 public abstract record RuleTarget
 {
@@ -95,9 +97,9 @@ public static partial class Rules
         var targets = best.Select(rule => rule.Target).Distinct().ToList();
         return targets.Count == 1 ? (targets[0], best.Min(rule => rule.Id)) : null;
 
-        IGrouping<int, Rule>? Best(BankTransaction asked) => rules
+        IGrouping<(long, int, bool, int), Rule>? Best(BankTransaction asked) => rules
             .Where(rule => Fits(rule, asked) && Possible(rule.Target, self, asked))
-            .GroupBy(Fields)
+            .GroupBy(rule => (rule.Exact ? rule.Id : 0, Fields(rule), rule.Shop is null, rule.Shop?.Length ?? 0))
             .MaxBy(group => group.Key);
     }
 
@@ -117,10 +119,11 @@ public static partial class Rules
         var counter = Optional(AccountNumber(transaction.CounterAccount));
         var creditor = Optional(transaction.CreditorId);
         var mandate = Optional(transaction.Mandate);
-        var text = counter is null && creditor is null && mandate is null
+        var shop = ShopName.Of(transaction);
+        var text = counter is null && creditor is null && mandate is null && shop is null
             ? Optional(Stable(transaction.CounterName)) ?? Optional(Stable(transaction.Description))
             : null;
-        return new Rule(0, counter, creditor, mandate, text, transaction.Amount > 0, target);
+        return new Rule(0, counter, creditor, mandate, text, transaction.Amount > 0, target, Shop: shop);
     }
 
     public static bool Identifies(Rule rule) => Identifiers(rule) > 0;
@@ -131,7 +134,52 @@ public static partial class Rules
         && Same(one.CreditorId ?? "", other.CreditorId)
         && Same(one.Mandate ?? "", other.Mandate)
         && Same(one.TextContains ?? "", other.TextContains ?? "")
+        && one.Shop == other.Shop
+        && one.Exact == other.Exact
         && one.Amounts == other.Amounts;
+
+    public static Learned Learn(
+        Rule made, IReadOnlyList<Rule> rules, IReadOnlyList<(long Id, BankTransaction Payment)> history,
+        IReadOnlySet<long> answered, IReadOnlyList<Account> own, IReadOnlyList<BudgetLine> lines)
+    {
+        var now = history.Where(one => answered.Contains(one.Id)).Select(one => one.Payment).ToList();
+        var outside = history.Where(one => !answered.Contains(one.Id)).Select(one => one.Payment).ToList();
+        var replaced = rules
+            .Where(old => SameConditions(made, old)
+                ? made.Shop is null || old.Target == made.Target || Stopped(old, lines, now)
+                : old.Target != made.Target && now.Any(payment => Reaches(old, payment))
+                    && !outside.Any(payment => Reaches(old, payment)))
+            .ToList();
+        var after = rules.Except(replaced).Append(made with { Id = long.MaxValue }).ToList();
+        var texts = now.Select(Text).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var holds = now.All(payment => Match(payment, own, after) == made.Target)
+            && (made.Shop is null || outside
+                .Where(payment => !texts.Contains(Text(payment)))
+                .All(payment => Match(payment, own, rules) is not { } earlier || Match(payment, own, after) == earlier));
+        if (holds)
+            return new Learned([made], replaced);
+
+        var exact = texts
+            .Where(text => text.Length > 0)
+            .Select(text => made with { Shop = null, TextContains = text, Exact = true })
+            .ToList();
+        return exact.Count == 0
+            ? new Learned([made], replaced)
+            : new Learned(exact, rules
+                .Where(old => exact.Any(rule => SameConditions(rule, old))
+                    || (replaced.Contains(old) && !outside.Any(payment => Reaches(old, payment))))
+                .ToList());
+    }
+
+    private static bool Stopped(Rule rule, IReadOnlyList<BudgetLine> lines, IReadOnlyList<BankTransaction> payments) =>
+        rule.Target is RuleTarget.Lines named && payments.Any(payment => Running(named.Ids, lines, payment.Date) is null);
+
+    private static bool Reaches(Rule rule, BankTransaction payment) =>
+        Fits(rule, payment)
+        || (IngCardCsv.Kind(payment) == CardRow.Refund && Fits(rule, payment with { Amount = -payment.Amount }));
+
+    private static string Text(BankTransaction payment) =>
+        Stable(payment.CounterName) is { Length: > 0 } name ? name : Stable(payment.Description);
 
     private static bool Fits(Rule rule, BankTransaction transaction) =>
         Identifiers(rule) > 0
@@ -142,7 +190,11 @@ public static partial class Rules
             || Same(AccountNumber(counter), AccountNumber(transaction.CounterAccount)))
         && (Optional(rule.CreditorId) is not { } creditor || Same(creditor, transaction.CreditorId))
         && (Optional(rule.Mandate) is not { } mandate || Same(mandate, transaction.Mandate))
-        && (Optional(rule.TextContains) is not { } text || Contains(transaction, Stable(text)));
+        && (Optional(rule.TextContains) is not { } text
+            || (rule.Exact
+                ? string.Equals(Text(transaction), Stable(text), StringComparison.OrdinalIgnoreCase)
+                : Contains(transaction, Stable(text))))
+        && (rule.Shop is not { } shop || (ShopName.Of(transaction) is { } name && ShopName.Covers(shop, name)));
 
     private static bool Contains(BankTransaction transaction, string text) =>
         text.Length > 0
@@ -150,7 +202,7 @@ public static partial class Rules
             || Stable(transaction.Description).Contains(text, StringComparison.OrdinalIgnoreCase));
 
     private static int Identifiers(Rule rule) =>
-        new[] { rule.CounterAccount, rule.CreditorId, rule.Mandate, rule.TextContains }.Count(field => Optional(field) is not null);
+        new[] { rule.CounterAccount, rule.CreditorId, rule.Mandate, rule.TextContains, rule.Shop }.Count(field => Optional(field) is not null);
 
     private static int Fields(Rule rule) => Identifiers(rule) + (rule.MoneyIn is null ? 0 : 1) + (rule.Amounts is null ? 0 : 1);
 
