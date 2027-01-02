@@ -368,7 +368,7 @@ public sealed class IndexModel(
         var paired = ids.Count(hints.IsPaired);
         var some = paired < ids.Count ? $"{paired} of {ids.Count} " : "";
         if (ids.Where(hints.With.ContainsKey).Select(id => hints.With[id]).FirstOrDefault() is { } with)
-            return ($"{some}with {Words.Naming.Of(with.Transaction).Title}?", "/transacties/samen");
+            return ($"{some}with {Words.Naming.OtherSide(with.Transaction)}?", "/transacties/samen");
         if (ids.Where(hints.Deposits.ContainsKey).Select(id => hints.Deposits[id]).FirstOrDefault() is { } person)
             return ($"{some}deposit of {person}?", "/transacties/samen");
         if (ids.Where(hints.Ready.ContainsKey).Select(id => hints.Ready[id]).FirstOrDefault() is { } thought)

@@ -376,6 +376,18 @@ public class NamingTests
         Assert.Equal(("K. Voorbeeld", "", ""), (read.Title, read.Account, read.Arrow));
     }
 
+    [Theory]
+    [InlineData("", "", "K. Voorbeeld - de Boer")]
+    [InlineData("", "Partner", "Partner")]
+    [InlineData("Lamp for the hall", "", "Lamp for the hall")]
+    public void The_other_side_of_a_payment_is_never_named_with_to_or_from(string description, string given, string other)
+    {
+        var row = Row("K. Voorbeeld - de Boer", description);
+        var names = given.Length > 0 ? Names([row], (Kim, given)) : Names([row]);
+
+        Assert.Equal(other, names.OtherSide(row));
+    }
+
     [Fact]
     public void A_name_that_the_user_gave_goes_before_the_description()
     {

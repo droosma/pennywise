@@ -50,6 +50,18 @@ public sealed record Naming(IReadOnlyList<string> Household)
             };
     }
 
+    public string OtherSide(BankTransaction payment)
+    {
+        var read = Of(payment);
+        if (read.Account.Length == 0 || read.Title != BankWords.Towards(payment.Amount, read.Account))
+            return read.Title;
+
+        var holder = BankWords.Spaced(payment.CounterName);
+        return holder.Length > 0 && Familiar.Of(payment.CounterAccount) is { From: not FamiliarFrom.User }
+            ? BankWords.Cut(holder, BankWords.LongestTitle)
+            : read.Account;
+    }
+
     public Readable Of(Question question)
     {
         var latest = question.Latest.Transaction;
