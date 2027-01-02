@@ -58,7 +58,7 @@ public sealed class OpenQuestions(
         return proposed.Sendable(transactions.Payments().Where(payment => !quiet.Contains(payment.AccountId)).ToList());
     }
 
-    public int Count() => Questions().Count + Held().Count + Bills.Differences(transactions.Payments()).Count;
+    public int ToDo() => transactions.Payments().Count(payment => payment.ToDo);
 
     private HashSet<long> WithoutModel()
     {

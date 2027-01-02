@@ -3,35 +3,25 @@
 @model PaymentRows
 @{
     var months = Model.Months;
+    var ticks = Model.Ticks;
+}
+@if (ticks is not null)
+{
+<p class="allticks"><label class="allbelow" hidden><input type="checkbox" data-all="all" autocomplete="off"> Tick all @Model.Shown.Count</label></p>
 }
 @foreach (var month in Model.Shown.GroupBy(row => Model.Household.Of(row.Payment.Transaction.Date)))
 {
 <section class="txm">
+<div class="@(ticks is null ? null : "monthhead")">
+@if (ticks is not null)
+{
+<label class="tickbox allbelow" hidden><input type="checkbox" data-all=".txm" autocomplete="off" aria-label="Tick @Dutch.Period(month.Key, Model.Household)"></label>
+}
 <h2>@Dutch.Period(month.Key, Model.Household)<span class="n">@Dutch.Signed(months[month.Key].Out)</span><span class="n in">@Dutch.Signed(months[month.Key].In)</span></h2>
+</div>
 @foreach (var row in month)
 {
-    var payment = row.Payment.Transaction;
-    var id = row.Payment.Id;
-    var read = Model.Words.Read(payment);
-    var shown = Model.Show(row, read);
-    var open = id != 0 && id == Model.Open;
-    if (open && Model.Notice is { } notice)
-    {
-<div id="saved">@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", notice)</div>
-    }
-<details class="tx @shown.Class" id="@(id == 0 ? null : $"r{id}")" open="@open">
-<summary autofocus="@open"><span class="d">@payment.Date.Day</span><span class="nm"><strong>@read.Title</strong><small>@shown.Note</small></span><span class="to">@if (shown.Class == "todo" && row.Parts.Count == 0 && id != 0)
-{
-<a class="ask" href="/transacties/anders/@id?terug=@Uri.EscapeDataString(Model.Back)">What was this for?</a>
-}
-else
-{
-@if (shown.Person is { } person)
-{
-<b class="person">@person</b>}<span>@shown.Label</span><small>@shown.Group</small>
-}</span><span class="n amount">@Dutch.Signed(row.Amount)</span></summary>
-@{ await Html.RenderPartialAsync("/Pages/Shared/_PaymentDetails.cshtml", (Model, row, read)); }
-</details>
+    await Html.RenderPartialAsync("/Pages/Shared/_PaymentRow.cshtml", (Model, row));
 }
 </section>
 }

@@ -22,12 +22,9 @@ public sealed record SavedAnswer(
 public sealed class SavedAnswers : Kept<SavedAnswer>;
 
 public sealed record SavedBatch(
-    IReadOnlyList<long> Answered,
+    IReadOnlyList<ChangedParts> Changed,
     IReadOnlyList<Payment> AsSaved,
-    IReadOnlyList<MadeRule> Rules,
-    int Questions,
-    LineChoice? Line,
-    IReadOnlyList<string> Done);
+    IReadOnlyList<MadeRule> Rules);
 
 public sealed class SavedBatches : Kept<SavedBatch>;
 

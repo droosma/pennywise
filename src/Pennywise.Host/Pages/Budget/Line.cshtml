@@ -189,6 +189,12 @@ else
 {
 <script src="/edit.js" defer></script>
 }
+@if (Model.Rows is { Shown.Count: > 0, Ticks: { } ticks })
+{
+@section Savebar {
+@await Html.PartialAsync("/Pages/Shared/_TickBar.cshtml", (ticks, ""))
+}
+}
 
 @functions {
     string Back() => Model.Line is null && Model.Form.Back is not null && Model.Form.Group is { } group

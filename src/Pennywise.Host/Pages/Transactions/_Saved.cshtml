@@ -1,9 +1,10 @@
 @using Pennywise.Core
 @using Pennywise.Host
 @using Pennywise.Host.Pages.Transactions
-@model (PlacementWords Words, SavedAnswer Saved, string Key, string? Later)
+@model (PlacementWords Words, SavedAnswer Saved, string Key, string? Later, string? ListAt)
 @{
-    var (words, saved, key, later) = Model;
+    var (words, saved, key, later, list) = Model;
+    var carry = $"{(later is null ? "" : $"&later={later}")}{(list is null ? "" : $"&lijst={Uri.EscapeDataString(list)}")}";
     var parts = saved.Latest.Parts;
     var where = parts[0].LineId is not null
         ? $"on {(parts.Count == 1 ? words.Line(parts[0].LineId!.Value) : $"{parts.Count} lines")}"
@@ -40,7 +41,7 @@ else
 @if (parts.Count > 1)
 {
     await Html.RenderPartialAsync("_Split", new SplitShown(
-        parts.Select(part => (words.Belongs(part), part.Amount)).ToList(), $"/transacties/vragen?split={key}#split"));
+        parts.Select(part => (words.Belongs(part), part.Amount)).ToList(), $"/transacties/vragen?split={key}{carry}#split"));
     if (saved.Answered.Count > 1)
     {
 <p class="muted">The split shown is that of the latest payment.</p>
@@ -52,9 +53,13 @@ else
 {
 <input type="hidden" name="later" value="@later">
 }
+@if (list is not null)
+{
+<input type="hidden" name="lijst" value="@list">
+}
 @if (parts.Count > 1)
 {
-<a href="/transacties/vragen?split=@(key)@(later is null ? "" : $"&later={later}")#split">Change the split</a>
+<a href="/transacties/vragen?split=@(key)@(carry)#split">Change the split</a>
 }
 <button class="linkbutton">Undo</button>
 </form>

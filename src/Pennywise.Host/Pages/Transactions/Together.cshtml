@@ -62,7 +62,7 @@
 @if (questions == 0)
 {
 <section class="card">
-<p>@(visit.Guesses.Count == 0 ? "There is nothing to put together." : "Nothing is left to answer here.") <a href="/transacties/vragen">Go to the questions</a></p>
+<p>@(visit.Guesses.Count == 0 ? "There is nothing to put together." : "Nothing is left to answer here.") <a href="/transacties?toon=te-doen">See what is to do</a></p>
 </section>
 }
 @if (visit.Bills.Count > 0)

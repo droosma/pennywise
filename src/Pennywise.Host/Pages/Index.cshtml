@@ -247,7 +247,7 @@ else
 <text>@ready.Count @(ready.Count == 1 ? "proposal waits" : "proposals wait") for your answer. <a href="/transacties/voorstellen">Check @(ready.Count == 1 ? "it" : "them")</a></text>
         break;
     case Doubt.OpenQuestions open:
-<text>@open.Count @(open.Count == 1 ? "question about payments is" : "questions about payments are") open. <a href="/transacties/vragen">Answer @(open.Count == 1 ? "it" : "them")</a></text>
+<text>@open.Count @(open.Count == 1 ? "payment is" : "payments are") still to do. <a href="/transacties?toon=te-doen">See @(open.Count == 1 ? "it" : "them")</a></text>
         break;
     case Doubt.Late late:
 <text><a href="/transacties?regel=@late.Bill.LineId">@late.Bill.Name</a> is late: it was expected around @Dutch.Date(late.Bill.Next!.Value). It counts in full.</text>

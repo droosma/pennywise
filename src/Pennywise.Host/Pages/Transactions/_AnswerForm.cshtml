@@ -37,6 +37,10 @@
 {
 <input type="hidden" name="later" value="@later">
 }
+@if (host.ListAt is { } list)
+{
+<input type="hidden" name="lijst" value="@list">
+}
 <input type="hidden" name="ids" value="@string.Join(',', question.Payments.Select(payment => payment.Id))">
 @if (splitting)
 {

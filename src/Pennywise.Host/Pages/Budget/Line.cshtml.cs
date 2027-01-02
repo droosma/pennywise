@@ -32,13 +32,14 @@ public sealed class LineForm
 [ExpiredForm]
 public sealed class LineModel(
     BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices,
-    TransactionStore transactions, RuleStore rules, BankNames names, BalanceStore balances, TimeProvider time) : PageModel
+    TransactionStore transactions, RuleStore rules, BankNames names, BalanceStore balances, TimeProvider time, Ticking ticking) : PageModel
 {
     private const int Newest = 20;
 
     private PaymentRows? _rows;
     private long? _open;
     private Notice? _paymentNotice;
+    private string? _melding;
     private ReserveBook? _book;
     private IReadOnlyList<BudgetLine> _lines = [];
 
@@ -80,8 +81,9 @@ public sealed class LineModel(
             return Missing();
 
         Notice = fout == "verlopen" ? Host.Notice.Expired : (object?)notices.FindChange(melding) ?? notices.Find(melding);
-        _open = rij;
+        (_open, _melding) = (rij, melding);
         _paymentNotice = rij is null ? null : notices.Find(melding);
+        Notice = Rows?.Ticks?.Draft?.Notice ?? Notice;
         Form = Stored(DateOnly.TryParseExact(vanaf, DateFormat, out var at) ? at : null);
         if (Line is not null && Dutch.TryAmount(bedrag ?? "", out var amount))
             Form.Amount = Input(amount);
@@ -106,6 +108,7 @@ public sealed class LineModel(
             HiddenLine = lineId,
             Open = _open,
             Notice = _paymentNotice,
+            Ticks = ticking.Bar(shown.Select(row => row.Payment).ToList(), $"/budget/regel/{lineId}", _melding),
         };
     }
 

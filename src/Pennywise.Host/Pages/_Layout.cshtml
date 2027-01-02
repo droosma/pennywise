@@ -1,7 +1,7 @@
 @inject Pennywise.Host.OpenQuestions OpenQuestions
 @{
     var page = ViewContext.RouteData.Values["page"]?.ToString();
-    var questions = User.Identity?.IsAuthenticated == true && page != "/Error" ? OpenQuestions.Count() : (int?)null;
+    var toDo = User.Identity?.IsAuthenticated == true && page != "/Error" ? OpenQuestions.ToDo() : 0;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -20,8 +20,7 @@
 <nav aria-label="Menu">
 <a href="/" aria-current="@(ViewContext.RouteData.Values["page"] is "/Index" ? "page" : null)">Overview</a>
 <a href="/budget" aria-current="@(page?.StartsWith("/Budget/", StringComparison.Ordinal) == true ? "page" : null)">Budget</a>
-<a href="/transacties" aria-current="@(page?.StartsWith("/Transactions/") == true && page is not ("/Transactions/Questions" or "/Transactions/QuestionList" or "/Transactions/Proposals" or "/Transactions/Together") ? "page" : null)">Transactions</a>
-<a href="@(questions > 10 ? "/transacties/vragen/lijst" : "/transacties/vragen")" aria-current="@(page is "/Transactions/Questions" or "/Transactions/QuestionList" or "/Transactions/Proposals" or "/Transactions/Together" ? "page" : null)">Questions@(questions is { } count ? $" ({count})" : "")</a>
+<a href="@(toDo > 0 ? "/transacties?toon=te-doen" : "/transacties")" aria-current="@(page?.StartsWith("/Transactions/", StringComparison.Ordinal) == true ? "page" : null)">Transactions@(toDo > 0 ? $" ({toDo})" : "")</a>
 <a href="/rekeningen" aria-current="@(page?.StartsWith("/Accounts/", StringComparison.Ordinal) == true ? "page" : null)">Accounts</a>
 <a href="/scenarios" aria-current="@(page?.StartsWith("/Scenarios/", StringComparison.Ordinal) == true ? "page" : null)">Scenarios</a>
 </nav>

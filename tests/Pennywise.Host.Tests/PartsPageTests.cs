@@ -147,7 +147,7 @@ public sealed class PartsPageTests : IDisposable
         Assert.Single(Regex.Matches(asked, "Which part is it\\?"));
         Assert.Contains("This bill is € 2,10 higher since 1 March 2026. Which part is it?", asked);
         Assert.Contains("It is a new part", asked);
-        Assert.Contains("Questions (1)</a>", asked);
+        Assert.Contains("Transactions (3)</a>", asked);
         Assert.DoesNotContain("There are no open questions.", asked);
         var first = Store.Payments().Single(payment => payment.Transaction.Date == new DateOnly(2026, 3, 1));
         var seen = string.Join(';', first.Parts);
@@ -157,7 +157,7 @@ public sealed class PartsPageTests : IDisposable
 
         Assert.Contains("Also divided now: 2 payments.", answered);
         Assert.DoesNotContain("Which part is it?", answered);
-        Assert.Contains("Questions (0)</a>", answered);
+        Assert.Contains("Transactions</a>", answered);
         Assert.All(Store.Payments(), payment => Assert.DoesNotContain(payment.Parts, part => part.Unknown));
         Assert.Equal(
             [-41.20m, -41.20m, -43.30m, -43.30m, -43.30m],
@@ -446,16 +446,16 @@ public sealed class PartsPageTests : IDisposable
     }
 
     [Fact]
-    public async Task The_list_of_all_questions_shows_a_changed_bill_with_its_difference()
+    public async Task What_is_to_do_shows_a_changed_bill_with_its_difference()
     {
         var browser = await SignedIn();
         await ChangedBill(browser, "119,10");
 
-        var list = await Read(await browser.GetAsync($"{QuestionsPage}/lijst"));
+        var list = await Read(await browser.GetAsync("/transacties?toon=te-doen"));
 
-        Assert.Contains($"href=\"/transacties/rekening/{Latest()}?terug=%2Ftransacties%2Fvragen\"", list);
+        Assert.Contains($"href=\"/transacties/rekening/{Latest()}?terug=%2Ftransacties%3Ftoon%3Dte-doen\"", list);
         Assert.Contains("<span class=\"n\">€ 2<small>,10</small></span>", list);
-        Assert.DoesNotContain("There are no open questions.", list);
+        Assert.DoesNotContain("Nothing is left to do.", list);
     }
 
     [Fact]

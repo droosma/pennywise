@@ -883,18 +883,18 @@ public sealed class IngCardImportTests : IDisposable
     [Fact]
     public async Task Undo_of_a_batch_says_that_a_payment_is_now_a_transfer_to_the_card()
     {
-        const string List = "/transacties/vragen/lijst";
+        const string List = "/transacties?toon=te-doen";
         var browser = await SignedIn();
         var line = AddLine("Household costs");
         await Upload(browser, AccountFile(Paid("20261221", "50,00", "Move", "")), "account.csv");
         var shown = WebUtility.HtmlDecode(await browser.GetStringAsync(List));
-        var answered = await TemporaryHost.Submit(browser, List, List,
-            ("Chosen", Found(shown, "name=\"Chosen\" value=\"([^\"]+)\"")), ("line", $"{line}"));
+        var answered = await TemporaryHost.Submit(browser, List, "/transacties?handler=Tick",
+            ("Chosen", Found(shown, "name=\"Chosen\" value=\"([^\"]+)\"")), ("line", $"{line}"), ("terug", List));
         var saved = answered.Headers.Location!.ToString();
         var key = Found(await browser.GetStringAsync(saved), "name=\"key\" value=\"([^\"]+)\"");
         await Upload(browser, CardFile(Repaid("2026-12-20", "50.00")), fields: NewCard(key: ""));
 
-        var undone = await TemporaryHost.Submit(browser, List, $"{List}?handler=Undo", ("key", key));
+        var undone = await TemporaryHost.Submit(browser, List, "/transacties?handler=Undo", ("key", key), ("terug", List));
 
         var said = WebUtility.HtmlDecode(await browser.GetStringAsync(undone.Headers.Location!.ToString()));
         Assert.Contains("Undone: 1 payment is a transfer to the card.", said);

@@ -29,6 +29,7 @@ builder.Services.AddHostedService(services => services.GetRequiredService<ExcelF
 builder.Services.AddSingleton<SavedNotices>();
 builder.Services.AddSingleton<SavedAnswers>();
 builder.Services.AddSingleton<SavedBatches>();
+builder.Services.AddSingleton<TickDrafts>();
 builder.Services.AddSingleton<PlacedAnswers>();
 builder.Services.AddSingleton<AnswerUndo>();
 builder.Services.AddSingleton<ProposalVisits>();
@@ -43,6 +44,7 @@ builder.Services.AddSingleton<BalanceStore>();
 builder.Services.AddSingleton<AccountBalances>();
 builder.Services.AddSingleton<Importer>();
 builder.Services.AddSingleton<OpenQuestions>();
+builder.Services.AddSingleton<Ticking>();
 builder.Services.AddSingleton<ReserveReader>();
 builder.Services.AddSingleton<LinePayments>();
 builder.Services.AddSingleton<AccountUndos>();
@@ -115,6 +117,8 @@ app.MapSignIn();
 app.MapRazorPages();
 app.MapGet("/health", () => Results.Text("ok")).AllowAnonymous();
 app.MapGet("/instellingen", () => Results.Redirect("/budget"));
+app.MapGet("/transacties/vragen/lijst", (HttpRequest request) =>
+    Results.Redirect($"/transacties?toon=te-doen{request.QueryString.Value?.Replace('?', '&')}"));
 
 app.Run();
 

@@ -116,6 +116,8 @@ public abstract class AnswerPageModel(
 
     public virtual string? Later => null;
 
+    public virtual string? ListAt => null;
+
     public virtual string SaveLabel => "Save";
 
     public virtual Proposal? Thought(Question question) => null;

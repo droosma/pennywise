@@ -174,10 +174,10 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         await using var browser = await shared.Browser.NewTab();
         await browser.SignIn(address);
         await browser.Look(390, dark: false);
-        await browser.Open(address + "/transacties/vragen/lijst");
+        await browser.Open(address + "/transacties?toon=te-doen");
 
         var found = await browser.Evaluate(
-            "(() => { for (const box of [...document.querySelectorAll('#many .mq input')].slice(0, 3)) box.click(); " +
+            "(() => { for (const box of [...document.querySelectorAll('.duerow > .tickbox input')].slice(0, 3)) box.click(); " +
             "const buttons = [...document.querySelectorAll('.many .best button')]; " +
             "return { count: buttons.length, tops: new Set(buttons.map(b => b.offsetTop)).size, " +
             "width: document.documentElement.scrollWidth }; })()");
@@ -386,7 +386,7 @@ public sealed partial class HouseholdPagesTests(MeasuredHousehold household, Sha
         Assert.Equal(14, lines.Select(line => (line.Owner, line.Group)).Distinct().Count());
         Assert.Equal(6, transactions.Accounts().Count);
         Assert.Equal(472, transactions.Payments().Count);
-        Assert.Equal(21, services.GetRequiredService<OpenQuestions>().Count());
+        Assert.Equal(117, services.GetRequiredService<OpenQuestions>().ToDo());
         Assert.Equal(12, services.GetRequiredService<TogetherProposals>().Read().Count);
         Assert.Equal(6, services.GetRequiredService<OpenQuestions>().Ready());
         Assert.Equal(24, transactions.Payments().Count(payment => payment.Parts is [{ DepositPerson: not null }]));

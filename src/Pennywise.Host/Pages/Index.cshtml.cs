@@ -103,7 +103,7 @@ public sealed class IndexModel(
             return;
 
         var input = new PotInput(account, counted.On(account, transactions.Payments(), BudgetForms.Today(time)), balances.Buffer, lines, Book.Payments,
-            balances.DueMonths(), Book.Starts, questions.Count(), proposals.Read().Count, questions.Ready(), Book.Months);
+            balances.DueMonths(), Book.Starts, questions.ToDo(), proposals.Read().Count, questions.Ready(), Book.Months);
         AccountId = account.Id;
         var today = BudgetForms.Today(time);
         Pot = Pots.Contents(input, today);

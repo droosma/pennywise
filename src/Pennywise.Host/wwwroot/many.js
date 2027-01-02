@@ -5,22 +5,24 @@
   if (form && bar) {
     const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const words = text => plain(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    const rows = [...form.querySelectorAll('.mq')];
-    const box = row => row.querySelector('input');
+    const items = [...document.querySelectorAll('input[data-tick]')];
+    const alls = [...document.querySelectorAll('input[data-all]')];
+    const scope = box => box.dataset.all === 'all' ? document : box.closest(box.dataset.all);
+    const members = box => [...scope(box).querySelectorAll('input[data-tick]')];
+    const shops = items.some(box => box.dataset.count);
     const select = bar.querySelector('select');
     const lines = [...select.querySelectorAll('option[data-name]')].map(option => ({ key: option.value, ...option.dataset }));
     const used = lines.filter(line => line.used).sort((a, b) => a.used - b.used);
     const find = bar.querySelector('.find'), search = find.querySelector('input'), hits = find.querySelector('.hits');
-    const best = bar.querySelector('.best'), sum = bar.querySelector('.sum');
+    const best = bar.querySelector('.best'), sum = bar.querySelector('.sum'), had = bar.querySelector('.had');
     const always = bar.querySelector('input[name=always]'), every = bar.querySelector('input[name=every]');
     const rules = bar.querySelector('.rules');
+    const cancel = bar.querySelector('.cancel');
     const field = form.dataset.field || 'Line';
-    const all = document.querySelector('.allbelow');
 
     select.remove();
     bar.querySelector('.save').remove();
-    for (const part of [find, best, bar.querySelector('.outside'), all]) part.hidden = false;
-
+    for (const part of [find, best, cancel, bar.querySelector('.outside'), ...document.querySelectorAll('.allbelow')]) part.hidden = false;
     const money = cents => {
       const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+$)/g, '.');
       return `€ ${whole},${String(cents % 100).padStart(2, '0')}`;
@@ -44,26 +46,44 @@
 
     let touched = !!always && (!always.defaultChecked || !every.disabled);
     const update = () => {
-      const chosen = rows.filter(row => box(row).checked);
+      const chosen = items.filter(box => box.checked);
       bar.hidden = chosen.length === 0;
-      all.querySelector('input').checked = chosen.length === rows.length;
-      const total = name => chosen.reduce((done, row) => done + Number(row.dataset[name]), 0);
-      const out = total('out'), came = total('in'), count = total('count');
-      sum.hidden = false;
-      sum.querySelector('strong').textContent = `${chosen.length} chosen`;
+      for (const box of alls) {
+        const inside = members(box), ticked = inside.filter(member => member.checked).length;
+        box.checked = inside.length > 0 && ticked === inside.length;
+        box.indeterminate = ticked > 0 && ticked < inside.length;
+      }
+      const total = name => chosen.reduce((done, box) => done + Number(box.dataset[name] || 0), 0);
+      const out = total('out'), came = total('in'), count = shops ? total('count') : chosen.length;
+      const payments = count === 1 ? '1 payment' : `${count} payments`;
       const amounts = out && came ? `out ${money(out)}, in ${money(came)}` : money(out || came);
-      sum.querySelector('span').textContent = `${count === 1 ? '1 payment' : `${count} payments`}, ${amounts}`;
+      sum.hidden = false;
+      sum.querySelector('strong').textContent = shops ? `${chosen.length} chosen` : `${payments}, ${amounts}`;
+      sum.querySelector('span').textContent = shops ? `${payments}, ${amounts}` : '';
+
+      const distinct = (boxes, name) => new Set(boxes.map(box => box.dataset[name])).size;
+      if (had) {
+        const on = chosen.filter(box => box.dataset.on).length, kept = chosen.filter(box => box.dataset.kept).length;
+        const said = [];
+        if (on) said.push(`${on} of them ${on === 1 ? 'is' : 'are'} on another line now`);
+        if (kept) said.push(`${kept} ${kept === 1 ? 'is left out: it keeps what it has' : 'are left out: they keep what they have'}`);
+        had.textContent = said.join('. ');
+        had.hidden = said.length === 0;
+      }
 
       if (always) {
-        const repeating = chosen.filter(row => row.dataset.repeats).length;
+        const whole = chosen.filter(box => box.dataset.repeats
+          && chosen.filter(other => other.dataset.group === box.dataset.group).length === Number(box.dataset.size));
+        const repeating = distinct(whole, 'group');
         if (!touched) always.checked = repeating > 0;
-        const made = !always.checked ? 0 : touched ? chosen.filter(row => row.dataset.rule).length : repeating;
+        const made = !always.checked ? 0
+          : touched ? distinct(chosen.filter(box => box.dataset.rule && !box.dataset.kept), 'group') : repeating;
         rules.textContent = made === 1 ? '1 rule' : `${made} rules`;
       }
 
       const score = new Map();
-      for (const row of chosen) {
-        (row.dataset.fits || '').split('|').filter(Boolean)
+      for (const box of new Map(chosen.map(box => [box.dataset.group || box.value, box])).values()) {
+        (box.dataset.fits || '').split('|').filter(Boolean)
           .forEach((key, rank) => score.set(key, (score.get(key) || 0) + 4 - rank));
       }
       const fitting = [...score].sort((a, b) => b[1] - a[1]).map(([key]) => lines.find(line => line.key === key));
@@ -127,27 +147,36 @@
     find.addEventListener('focusout', e => { if (!find.contains(e.relatedTarget)) close(); });
 
     let last = null;
-    form.addEventListener('click', e => {
-      const row = e.target.closest('.mq');
-      if (!row || e.target.closest('a')) return;
-      if (e.target !== box(row)) {
-        e.preventDefault();
-        box(row).checked = !box(row).checked;
-        box(row).focus({ preventScroll: true });
+    const groups = alls.filter(box => box.dataset.all === '.duerow');
+    const tick = (box, on) => {
+      box.checked = on;
+      if (box.dataset.all) for (const member of members(box)) member.checked = on;
+    };
+    document.addEventListener('click', e => {
+      const box = e.target.closest('input[data-tick], input[data-all]');
+      if (!box) return;
+      const on = box.checked;
+      const list = box.dataset.all ? groups : items;
+      tick(box, on);
+      if (e.shiftKey && last && list.includes(box) && list.includes(last)) {
+        const [from, to] = [list.indexOf(last), list.indexOf(box)].sort((a, b) => a - b);
+        for (const other of list.slice(from, to + 1)) tick(other, on);
       }
-      if (e.shiftKey && last) {
-        const [from, to] = [rows.indexOf(last), rows.indexOf(row)].sort((a, b) => a - b);
-        for (const other of rows.slice(from, to + 1)) box(other).checked = box(row).checked;
-      }
-      last = row;
+      last = box;
       update();
     });
-    form.addEventListener('change', update);
-    for (const part of [form, bar]) {
-      part.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.type === 'checkbox') e.preventDefault(); });
-    }
-    all.querySelector('input').addEventListener('change', e => {
-      for (const row of rows) box(row).checked = e.target.checked;
+    const row = e => e.target.matches('summary') ? e.target.closest('.tickrow, .duerow')?.querySelector(':scope > .tickbox input') : null;
+    document.addEventListener('keydown', e => {
+      if (e.key === ' ' && row(e)) {
+        e.preventDefault();
+        row(e).click();
+      } else if (e.key === 'Enter' && e.target.matches('input[data-tick], input[data-all], input[name=always]')) {
+        e.preventDefault();
+      }
+    });
+    document.addEventListener('keyup', e => { if (e.key === ' ' && row(e)) e.preventDefault(); });
+    cancel?.addEventListener('click', () => {
+      for (const box of items) box.checked = false;
       update();
     });
     always?.addEventListener('change', () => {

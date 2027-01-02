@@ -8,7 +8,7 @@
 <section id="shops">
 <h2>Payments of @held.Account.Name by shop</h2>
 <p class="links"><a href="/transacties/rekeningen">Back to the accounts</a></p>
-<div class="mqh"><label class="allbelow" hidden><input type="checkbox" autocomplete="off"> All @Model.Shops.Count below</label><span>The largest total first</span></div>
+<div class="mqh"><label class="allbelow" hidden><input type="checkbox" data-all="#shops" autocomplete="off"> All @Model.Shops.Count below</label><span>The largest total first</span></div>
 <form id="many" class="mqs" method="post" action="/transacties/rekeningen?handler=Shop" autocomplete="off" data-field="choice">
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@held.Account.Id">
@@ -16,7 +16,7 @@
 {
     var total = row.Shop.Total;
     var count = row.Shop.Payments.Count;
-<label class="mq" data-count="@count" data-out="@((long)(row.Shop.Payments.Sum(payment => Math.Max(-payment.Transaction.Amount, 0)) * 100))" data-in="@((long)(row.Shop.Payments.Sum(payment => Math.Max(payment.Transaction.Amount, 0)) * 100))" data-fits="@string.Join('|', held.LineIds.Select(line => $"line:{line}"))"><input type="checkbox" name="payment" value="@row.Shop.Latest.Id"><span class="nm"><bdi>@row.Name</bdi></span><span class="cnt">@OwnAccountsModel.Count(count, "payment")</span><span class="n">@(total > 0 ? $"{Dutch.Euro(total)} came back" : Dutch.Euro(-total))</span><a class="open1" href="/transacties?rekening=@held.Account.Id&amp;winkel=@row.Shop.Latest.Id" aria-label="Open the payments of @row.Name">Open</a></label>
+<label class="mq"><input type="checkbox" name="payment" value="@row.Shop.Latest.Id" data-tick data-count="@count" data-out="@((long)(row.Shop.Payments.Sum(payment => Math.Max(-payment.Transaction.Amount, 0)) * 100))" data-in="@((long)(row.Shop.Payments.Sum(payment => Math.Max(payment.Transaction.Amount, 0)) * 100))" data-fits="@string.Join('|', held.LineIds.Select(line => $"line:{line}"))"><span class="nm"><bdi>@row.Name</bdi></span><span class="cnt">@OwnAccountsModel.Count(count, "payment")</span><span class="n">@(total > 0 ? $"{Dutch.Euro(total)} came back" : Dutch.Euro(-total))</span><a class="open1" href="/transacties?rekening=@held.Account.Id&amp;winkel=@row.Shop.Latest.Id" aria-label="Open the payments of @row.Name">Open</a></label>
 }
 </form>
 @if (held.LineIds.Count == 1)

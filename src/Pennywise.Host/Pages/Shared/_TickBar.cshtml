@@ -1,0 +1,41 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@model (TickBar Bar, string Rows)
+@{
+    var (bar, order) = Model;
+    var draft = bar.Draft;
+    var chosen = draft?.Line;
+}
+<div class="savebar many"><div class="wrap">
+<p class="sum" hidden><strong></strong> <span class="muted"></span></p>
+<p class="had muted" hidden></p>
+<div class="put">
+<span>Put on…</span>
+<select name="line" form="many" aria-label="Budget line">
+<option value="">Choose a budget line</option>
+@foreach (var owner in bar.Lines.GroupBy(line => line.Choice.Owner))
+{
+<optgroup label="@bar.OwnerLabel(owner.Key)">
+@foreach (var line in owner)
+{
+<option value="@line.Key" selected="@(line.Key == chosen)" data-name="@line.Choice.Name" data-group="@line.Choice.Group" data-person="@line.Person" data-words="@($"{line.Choice.Words} {line.Choice.Name} {line.Choice.Group} {line.Person ?? "Joint"}")" data-used="@line.Used">@line.Choice.Group · @line.Choice.Name</option>
+}
+</optgroup>
+}
+<option value="@Ticking.Outside" selected="@(chosen == Ticking.Outside)">Not in the budget</option>
+</select>
+<div class="find" hidden><div class="hits" id="hits" role="listbox" aria-label="Budget lines" hidden></div><input type="search" placeholder="Type a budget line" aria-label="Find a budget line" aria-controls="hits" autocomplete="off"></div>
+<div class="best" hidden></div>
+<button class="plain outside" name="line" value="@Ticking.Outside" form="many" hidden>Not in the budget</button>
+<button class="save" form="many">Save</button>
+<button type="button" class="plain cancel" hidden>Cancel</button>
+</div>
+<label class="also"><input type="checkbox" name="always" value="true" form="many" checked="@(draft?.Always ?? true)" autocomplete="off"> Do this by itself next time <small class="muted rules"></small></label>
+<input type="hidden" name="every" value="true" form="many" disabled="@(draft?.Every != true)">
+</div></div>
+<form id="many" method="post" action="@Ticking.SaveUrl" autocomplete="off" data-field="line">
+@Html.AntiForgeryToken()
+<input type="hidden" name="terug" value="@bar.Back">
+<input type="hidden" name="rij" value="@order">
+</form>
+<script src="/many.js"></script>

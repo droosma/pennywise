@@ -11,12 +11,15 @@ public sealed class AnswerUndo(
         var current = rules.All().Select(rule => rule.Id).ToHashSet();
         var ruled = saved.Rules.Any(made => current.Contains(made.Id));
         var before = store.Payments();
-        if (store.UndoAll(saved.AsSaved, saved.Rules) is not { } undone)
+        if (store.UndoAll(saved.AsSaved, saved.Rules, saved.Changed) is null)
             return (false, ["Not undone: somebody changed a payment of this answer after it. Nothing is changed."]);
 
         batches.Remove(key);
         var now = store.Payments();
-        var text = Now(Affected(PlacedNow.Changed(before, now), saved.AsSaved, now), undone);
+        var ids = saved.Changed.Select(one => one.Id).Concat(saved.AsSaved.Select(payment => payment.Id)).ToHashSet();
+        var affected = PlacedNow.Changed(before, now).Concat(now.Where(payment => ids.Contains(payment.Id)))
+            .DistinctBy(payment => payment.Id).ToList();
+        var text = Now(affected, affected.Count);
         if (ruled)
             text[^1] += saved.Rules.Any(EarlierIsBack)
                 ? " The earlier rules are back."

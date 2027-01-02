@@ -272,7 +272,7 @@ public sealed partial class PotPageTests : IDisposable
         var page = await Get(browser);
 
         Assert.Contains("The balance is 15 days old.", page);
-        Assert.Contains("3 questions about payments are open.", page);
+        Assert.Contains("3 payments are still to do.", page);
     }
 
     [Fact]
