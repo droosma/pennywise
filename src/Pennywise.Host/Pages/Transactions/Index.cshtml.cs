@@ -9,9 +9,11 @@ namespace Pennywise.Host.Pages.Transactions;
 public sealed record Chip(string Label, string Url, bool On, int? Count);
 
 public sealed record ToDoGroup(
-    long Id, string Title, IReadOnlyList<ListedPayment> Rows, decimal Total, DateOnly First, DateOnly Last, int Size,
+    long Id, Readable Read, IReadOnlyList<ListedPayment> Rows, decimal Total, DateOnly First, DateOnly Last, int Size,
     bool Repayment, string? Hint, string? HintUrl)
 {
+    public string Title => Read.Title;
+
     public string Value => $"{string.Join(',', Rows.Select(row => Ticking.Value(row.Payment)))}|{Size}";
 }
 
@@ -308,7 +310,7 @@ public sealed class IndexModel(
             .Where(group => group.Rows.Count > 0)
             .Select(group => (group.Question, group.Rows, Hint: HintFor(group.Rows, hints)))
             .Select(group => new ToDoGroup(
-                group.Question.Latest.Id, Words.Naming.Of(group.Question.Latest.Transaction).Title, group.Rows,
+                group.Question.Latest.Id, Words.Naming.Of(group.Question.Latest.Transaction), group.Rows,
                 group.Rows.Sum(row => row.Amount),
                 group.Rows.Min(row => row.Payment.Transaction.Date), group.Rows.Max(row => row.Payment.Transaction.Date),
                 group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction),
@@ -379,8 +381,11 @@ public sealed class IndexModel(
         return (null, null);
     }
 
-    private IEnumerable<string> Texts(BankTransaction row) =>
-        [row.CounterName, row.Description, Dutch.Euro(Math.Abs(row.Amount)), Words.Naming.Of(row).Title];
+    private IEnumerable<string> Texts(BankTransaction row)
+    {
+        var read = Words.Naming.Of(row);
+        return [read.Title, read.Account, read.Person, row.CounterName, row.Description, Dutch.Euro(Math.Abs(row.Amount))];
+    }
 
     public IActionResult OnPostTick() => Redirect(ticking.Save(Request.Form, CurrentUser.From(User)!.Id));
 

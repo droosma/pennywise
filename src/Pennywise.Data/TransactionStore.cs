@@ -218,6 +218,30 @@ public sealed partial class TransactionStore(Database database)
         return command.ExecuteNonQuery();
     });
 
+    public IReadOnlyDictionary<string, string> FamiliarNames()
+    {
+        using var connection = database.Open();
+        using var command = Command(connection, null, "SELECT number, name FROM familiar_account");
+        using var reader = command.ExecuteReader();
+        var names = new Dictionary<string, string>();
+        while (reader.Read())
+            names.Add(reader.GetString(0), reader.GetString(1));
+
+        return names;
+    }
+
+    public void NameFamiliarAccount(string number, string name, string userId) => WriteBesideParts((connection, transaction) =>
+    {
+        using var command = Command(connection, transaction,
+            name.Length == 0
+                ? "DELETE FROM familiar_account WHERE number = $number"
+                : "INSERT INTO familiar_account(number, name, user_id, named_at) " +
+                  "VALUES ($number, $name, $user, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) " +
+                  "ON CONFLICT(number) DO UPDATE SET name = $name, user_id = $user, named_at = excluded.named_at",
+            ("$number", Account.Normalize(number)), ("$name", name), ("$user", userId));
+        return command.ExecuteNonQuery();
+    });
+
     public IReadOnlyList<long> ConfirmOwnAccounts(
         IReadOnlyList<(string Number, string Name, AccountKind Kind, string Owner)> own, IReadOnlyList<string> notOwn,
         string userId) => WriteBesideParts((connection, transaction) =>

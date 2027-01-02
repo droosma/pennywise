@@ -1342,3 +1342,10 @@ html:not(.scripted) .menu .fold { display: none; }
 .form input:not([type="checkbox"], [type="radio"]), .form select, .form textarea { max-width: 28rem; }
 @media (min-width: 820px) { .head > .tools { margin-left: auto; justify-content: flex-end; } }
 .ledger.effects .r > .n:last-child { white-space: normal; }
+
+.fam { display: inline-flex; flex: none; align-items: center; gap: 5px; max-width: 12rem; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--band); color: var(--ink); font-size: .8125rem; font-weight: 400; white-space: nowrap; vertical-align: middle; } .fam::before { content: attr(data-d); color: var(--muted); } .fam bdi { overflow: hidden; text-overflow: ellipsis; }
+.tx .nm:has(.fam) { display: flex; align-items: center; min-width: 0; } .tx .nm:has(.fam) strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tl .ev .fam { margin: 0 4px 0 0; max-width: 100%; padding: 0 6px; font-size: .6875rem; line-height: 1.35; vertical-align: top; }
+.ledger.accounts.familiar { --cols: minmax(0, 1fr) minmax(0, 14rem) 7rem 14rem; } .familiar .who-is { font-weight: 650; }
+@media (max-width: 44rem) { .ledger.accounts.familiar { --cols: minmax(0, 1fr) auto; } .ledger.accounts.familiar .r > :nth-child(2), .ledger.accounts.familiar .r > :nth-child(3) { display: none; } }
+@media (max-width: 44rem) { .tx .nm small.said { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; } .tx .nm:has(.fam) { flex-wrap: wrap; } .tx .nm:has(.fam) strong { max-width: 100%; } }

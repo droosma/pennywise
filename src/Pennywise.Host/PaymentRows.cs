@@ -55,7 +55,7 @@ public sealed record PaymentRows(
     {
         var parts = row.Parts;
         var payment = row.Payment.Transaction;
-        var note = row.Amount != payment.Amount ? $"Part of {Dutch.Euro(payment.Amount)}" : read.Due;
+        var note = row.Amount != payment.Amount ? $"Part of {Dutch.Euro(payment.Amount)}" : read.Below;
 
         if (row.Payment.Id == 0)
             return new RowShown("", note, null, "", "");

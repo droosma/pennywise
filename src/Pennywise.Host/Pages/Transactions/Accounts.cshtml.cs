@@ -129,6 +129,14 @@ public sealed partial class AccountsModel(
         return Saved(before, text);
     }
 
+    public IActionResult OnPostFamiliar(string? number, string? name)
+    {
+        var (saved, message) = names.NameAccount(number, name, CurrentUser.From(User)!.Id);
+        return saved
+            ? RedirectToPage(new { melding = notices.Add(new Notice([message])) })
+            : Refuse(message, "familiar");
+    }
+
     public IActionResult OnPostBills(long? bills, bool confirmed)
     {
         if (store.Accounts().FirstOrDefault(account => account.Id == bills && account.Kind != AccountKind.CreditCard)

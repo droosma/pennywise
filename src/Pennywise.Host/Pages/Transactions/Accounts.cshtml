@@ -234,6 +234,53 @@ else if (!Model.CanHaveLine(account) && Model.PurposeOf(account) is not null)
 </details>
 }
 </div>
+@if (Model.Naming.Familiar.All.Count > 0 || Model.Naming.Familiar.Unknown.Count > 0)
+{
+<section id="familiar">
+<h2>Familiar accounts</h2>
+<div class="ledger accounts familiar">
+<div class="r cap"><span>Account</span><span>Name at the bank</span><span>Seen</span><span></span></div>
+@foreach (var familiar in Model.Naming.Familiar.All)
+{
+    var bank = familiar.BankNames.FirstOrDefault() ?? "";
+<details class="edit">
+<summary class="r"><span class="name"><bdi>@familiar.Name</bdi> <span class="muted">…@OwnAccounts.LastFour(familiar.Number)</span></span><span class="muted"><bdi>@bank</bdi></span><span class="muted">@OwnAccountsModel.Count(familiar.Payments, "payment")</span><span>@(familiar.From switch
+{
+    FamiliarFrom.Deposits => "Known from the deposits",
+    FamiliarFrom.OwnAccount => "Personal account",
+    FamiliarFrom.Household => "Name of the household",
+    _ => "Named by you",
+})</span></summary>
+<div class="open">
+<p class="muted">Number @familiar.Number@(bank.Length > 0 ? $" · {bank}" : "") · @OwnAccountsModel.Count(familiar.Payments, "payment")</p>
+<form class="form" method="post" action="/transacties/rekeningen?handler=Familiar">
+@Html.AntiForgeryToken()
+<input type="hidden" name="number" value="@familiar.Number">
+<label>Call this account <input type="text" name="name" maxlength="@BankWords.LongestTitle" value="@(familiar.From == FamiliarFrom.User ? familiar.Name : "")" placeholder="@familiar.Name"></label>
+<p class="hint">Leave it empty to take away the name given here.</p>
+<p><button class="plain">Save name</button></p>
+</form>
+</div>
+</details>
+}
+@foreach (var unknown in Model.Naming.Familiar.Unknown)
+{
+<details class="edit">
+<summary class="r"><span class="name">…@OwnAccounts.LastFour(unknown.Number)</span><span class="muted"><bdi>@unknown.Holder</bdi></span><span class="muted">@OwnAccountsModel.Count(unknown.Payments, "payment")</span><span class="who-is">Who is this?</span></summary>
+<div class="open">
+<p class="muted">Number @unknown.Number · @unknown.Holder · @OwnAccountsModel.Count(unknown.Payments, "payment")</p>
+<form class="form" method="post" action="/transacties/rekeningen?handler=Familiar">
+@Html.AntiForgeryToken()
+<input type="hidden" name="number" value="@unknown.Number">
+<label>Who is this? <input type="text" name="name" maxlength="@BankWords.LongestTitle" required></label>
+<p><button class="plain">Save name</button></p>
+</form>
+</div>
+</details>
+}
+</div>
+</section>
+}
 <section class="card" id="bills">
 <h2>Where does the money for bills wait?</h2>
 <p>The savings account that holds the money for bills that do not come every month. The joint account pays them.</p>

@@ -1,0 +1,5 @@
+@model Pennywise.Core.Readable
+@if (Model.Account.Length > 0)
+{
+<span class="fam" data-d="@Model.Arrow"><span class="unseen">@(Model.Arrow == "→" ? "to" : "from") </span><bdi>@Model.Account</bdi></span>
+}

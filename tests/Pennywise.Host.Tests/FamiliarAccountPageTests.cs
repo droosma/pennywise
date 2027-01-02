@@ -1,0 +1,99 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Pennywise.Core;
+using Pennywise.Demo;
+
+namespace Pennywise.Host.Tests;
+
+public sealed partial class BankWordsPageTests
+{
+    private const string Person = "NL00TEST0000000233";
+
+    private static string Transfer(string reference, string name, string text) =>
+        $"{Bills};01-12-2026;EUR;Afschrijvingen;25,00;{Person};{name};Overschrijving;{text};;;{reference}";
+
+    [Fact]
+    public async Task An_account_that_is_seen_often_can_be_named_renamed_and_forgotten()
+    {
+        var browser = await SignedIn();
+        await Import(browser,
+            Transfer("R1", "Mw A de Jong", "Piano lesson"), Transfer("R2", "Mw A de Jong", ""),
+            Transfer("R3", "Mw A de Jong", ""));
+
+        var asked = await Get(browser, "/transacties/rekeningen");
+        var named = await NameAccount(browser, Person, "Anne");
+        var list = WebUtility.HtmlDecode(await Get(browser, "/transacties"));
+        var renamed = await NameAccount(browser, Person, "Anne de Jong");
+        var forgotten = await NameAccount(browser, Person, " ");
+        var after = WebUtility.HtmlDecode(await Get(browser, "/transacties"));
+
+        Assert.Contains("Who is this?", asked);
+        Assert.Contains("Saved: the account is now called Anne.", named);
+        Assert.Contains("<strong>To Anne</strong>", list);
+        Assert.Matches("<strong>Piano lesson</strong>\\s*<span class=\"fam\" data-d=\"→\"><span class=\"unseen\">to </span><bdi>Anne</bdi>", list);
+        Assert.Contains("What the bank says", list);
+        Assert.Contains("Saved: the account is now called Anne de Jong.", renamed);
+        Assert.Contains("Saved: your name is taken away.", forgotten);
+        Assert.Contains("<strong>Mw A de Jong</strong>", after);
+        Assert.DoesNotContain("data-d=\"→\"", after);
+    }
+
+    [Fact]
+    public async Task An_account_can_be_named_from_an_opened_payment()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Transfer("R1", "Mw A de Jong", "Piano lesson"));
+
+        var opened = await Get(browser, "/transacties");
+        var response = await TemporaryHost.Submit(browser, "/transacties", "/transacties/naam?handler=Account",
+            ("id", $"{FirstId()}"), ("name", "Anne"), ("back", "/transacties"));
+        var list = WebUtility.HtmlDecode(await Get(browser, response.Headers.Location!.OriginalString));
+
+        Assert.Contains("Name the account", opened);
+        Assert.Contains("Saved: the account is now called Anne.", list);
+        Assert.Contains("<bdi>Anne</bdi>", list);
+    }
+
+    [Fact]
+    public async Task An_account_that_is_not_in_a_payment_cannot_get_a_name()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Transfer("R1", "Mw A de Jong", "Piano lesson"));
+
+        var response = await TemporaryHost.Submit(browser, "/transacties/rekeningen",
+            "/transacties/rekeningen?handler=Familiar", ("number", "NL00TEST0000000999"), ("name", "Anne"));
+        var page = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.Contains("This account cannot get a name. Nothing is saved.", page);
+        Assert.Empty(Store.FamiliarNames());
+    }
+
+    [Fact]
+    public void Every_payment_of_the_demo_household_with_a_description_is_named_after_more_than_a_bank_or_the_household()
+    {
+        Household.Fill(_host.Folder, new DateOnly(2026, 12, 15), "Development");
+        var naming = _host.Services.GetRequiredService<BankNames>().Read();
+
+        var wrong = Store.Payments()
+            .Select(payment => payment.Transaction)
+            .Where(row => BankWords.Words(row).Length > 0
+                && (BankWords.IsBank(row.CounterName)
+                    || naming.Household.Contains(row.CounterName, StringComparer.OrdinalIgnoreCase)
+                    || naming.Familiar.Of(row.CounterAccount) is not null))
+            .Where(row => naming.Of(row).Title.Equals(row.CounterName, StringComparison.OrdinalIgnoreCase))
+            .Select(row => $"{row.CounterName}: {row.Description}");
+
+        Assert.Empty(wrong);
+        Assert.Contains(Store.Payments(), payment => naming.Of(payment.Transaction).Title == "R. de Vries");
+        Assert.Contains(Store.Payments(), payment => naming.Of(payment.Transaction).Title == "Interest");
+        Assert.Contains(naming.Familiar.Unknown, unknown => unknown.Holder == "Mw A de Jong");
+    }
+
+    private async Task<string> NameAccount(HttpClient browser, string number, string name)
+    {
+        var response = await TemporaryHost.Submit(browser, "/transacties/rekeningen",
+            "/transacties/rekeningen?handler=Familiar", ("number", number), ("name", name));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return WebUtility.HtmlDecode(await Get(browser, response.Headers.Location!.OriginalString));
+    }
+}

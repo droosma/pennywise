@@ -106,7 +106,7 @@ else
 <li class="pair" id="q@(item.Key)" tabindex="-1">
 <div class="pays">
 @{ Problem(item); }
-<div class="r"><span class="name"><bdi>@read.Title</bdi> <span class="when@(several ? null : " date")">@(several ? $"{question.Payments.Count} payments" : Dutch.Date(latest.Date))</span></span><span class="n">@if (amounts[0] != amounts[^1]) {<text>@Signed(amounts[0]) to @Signed(amounts[^1])</text>} else {@Signed(amounts[0])@(several ? " each" : "")}</span></div>
+<div class="r"><span class="name"><bdi>@read.Title</bdi><partial name="/Pages/Shared/_Family.cshtml" model="read" /> <span class="when@(several ? null : " date")">@(several ? $"{question.Payments.Count} payments" : Dutch.Date(latest.Date))</span></span><span class="n">@if (amounts[0] != amounts[^1]) {<text>@Signed(amounts[0]) to @Signed(amounts[^1])</text>} else {@Signed(amounts[0])@(several ? " each" : "")}</span></div>
 @if (approval.Proposal.Kind == ProposalKind.Lines && approval.Split is [var single])
 {
     var line = Model.Words.Find(single.LineId);

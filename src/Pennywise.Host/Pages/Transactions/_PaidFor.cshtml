@@ -12,14 +12,14 @@
     var moved = latest.Amount > 0 ? "received" : "paid";
 }
 <div class="paidfor">
-<strong>@read.Title</strong><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span>
+<strong>@read.Title<partial name="/Pages/Shared/_Family.cshtml" model="read" /></strong><span class="n">@Dutch.Amount(Math.Abs(question.Total))</span>
 @if (count == 1)
 {
 <span class="muted">@read.Line</span><span class="n muted from">@Dutch.Date(latest.Date), @(on.Count == 0 ? moved : latest.Amount > 0 ? "on" : "from") <partial name="/Pages/Shared/_OnAccount.cshtml" model="on" /></span>
 }
 else
 {
-<span class="muted">@(amounts.Count == 1 ? $"{count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{count} payments")</span><span class="n muted from">last @Dutch.Date(latest.Date), @(on.Count == 0 ? moved : latest.Amount > 0 ? "on" : "from") <partial name="/Pages/Shared/_OnAccount.cshtml" model="on" /></span>
+<span class="muted">@(read.ShowsLine ? $"{read.Line} · " : "")@(amounts.Count == 1 ? $"{count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{count} payments")</span><span class="n muted from">last @Dutch.Date(latest.Date), @(on.Count == 0 ? moved : latest.Amount > 0 ? "on" : "from") <partial name="/Pages/Shared/_OnAccount.cshtml" model="on" /></span>
 }
 <div class="paidmore">
 @if (count == 1)

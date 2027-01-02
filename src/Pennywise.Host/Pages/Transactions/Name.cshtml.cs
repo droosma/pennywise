@@ -18,6 +18,14 @@ public sealed class NameModel(TransactionStore store, BankNames names, SavedNoti
         return Redirect(PaymentReturn.To(target, notices.Add(new Notice([Save(id, name)])), id, "#saved"));
     }
 
+    public IActionResult OnPostAccount(long id, string? name, string? back)
+    {
+        var target = Url.IsLocalUrl(back) && PaymentReturn.Allowed(back) ? back : "/transacties";
+        var number = store.Payments().SingleOrDefault(payment => payment.Id == id)?.Transaction.CounterAccount;
+        var message = names.NameAccount(number, name, CurrentUser.From(User)!.Id).Message;
+        return Redirect(PaymentReturn.To(target, notices.Add(new Notice([message])), id, "#saved"));
+    }
+
     private string Save(long id, string? name)
     {
         if (store.Payments().SingleOrDefault(payment => payment.Id == id)?.Transaction is not { } payment

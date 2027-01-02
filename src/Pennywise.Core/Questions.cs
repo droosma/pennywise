@@ -35,7 +35,7 @@ public static class Questions
             .GroupBy(Alike)
             .SelectMany(party => ByAmount(party).Select(group => new Question(
                 group.OrderByDescending(payment => payment.Transaction.Date).ThenByDescending(payment => payment.Id).ToList(),
-                party.Key.Alone == 0 ? Rules.Suggest(group[0].Transaction, new RuleTarget.Outside("")) : null)))
+                party.Key.Alone == 0 && PaymentRequests.Of(group[0].Transaction) is null ? Rules.Suggest(group[0].Transaction, new RuleTarget.Outside("")) : null)))
             .OrderByDescending(question => Math.Abs(question.Total))
             .ThenByDescending(question => question.Latest.Transaction.Date)
             .ThenBy(question => question.Latest.Id)
@@ -96,7 +96,8 @@ public static class Questions
     {
         var rule = Rules.Suggest(payment.Transaction, new RuleTarget.Outside(""));
         var alone = Rules.Identifies(rule) && !IngCardCsv.IsRepayment(payment.Transaction) ? 0 : payment.Id;
-        return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains),
+        var asked = PaymentRequests.Of(payment.Transaction) is { } request ? $"|{request.Person}" : "";
+        return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains + asked),
             rule.MoneyIn == true, alone);
     }
 

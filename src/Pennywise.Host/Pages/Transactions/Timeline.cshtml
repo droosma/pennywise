@@ -163,11 +163,11 @@ if (once)
     }
     else if (text.Ask is { } ask)
     {
-<a class="ev ask" id="r@(anchor)" href="@ask" data-ask title="What was this for?" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><u>@(once ? "?" : "What was this for?")</u></a>
+<a class="ev ask" id="r@(anchor)" href="@ask" data-ask title="What was this for?" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><u>@if (text.Family is { } asked) {<partial name="/Pages/Shared/_Family.cshtml" model="asked" />}@(once ? "?" : "What was this for?")</u></a>
     }
     else
     {
-<a class="ev" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><i class="tag @text.TagClass">@if (text.Person is { } person)
+<a class="ev" id="r@(anchor)" href="@Model.Details(text.PaymentId)" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><i class="tag @text.TagClass">@if (text.Family is { } family) {<partial name="/Pages/Shared/_Family.cshtml" model="family" />}@if (text.Person is { } person)
 {
 <b class="person">@person</b>}@text.Tag</i></a>
     }
@@ -181,7 +181,7 @@ if (once)
 @foreach (var listed in opened)
 {
     var read = Model.Words.Read(listed.Payment.Transaction);
-<h3>@read.Title <span class="muted">@Dutch.Date(listed.Payment.Transaction.Date) · @Model.Words.Account(listed.Payment.AccountId) · @Dutch.Signed(listed.Amount)</span></h3>
+<h3>@read.Title<partial name="/Pages/Shared/_Family.cshtml" model="read" /> <span class="muted">@Dutch.Date(listed.Payment.Transaction.Date) · @Model.Words.Account(listed.Payment.AccountId) · @Dutch.Signed(listed.Amount)</span></h3>
     await Html.RenderPartialAsync("/Pages/Shared/_PaymentDetails.cshtml", (Model.Rows, listed, read));
 }
 <p class="links"><a class="close" href="@Model.Here()#r@(Model.Open)">Close</a></p>
