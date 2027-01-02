@@ -39,7 +39,7 @@ else
 {
     var row = payment.Transaction;
     var words = BankWords.ShortWords(row);
-<tr><td class="what">@Dutch.Date(row.Date)@if (words.Length > 0) {<small>@words</small>}<partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(Math.Abs(row.Amount))</td></tr>
+<tr><td class="what">@Dutch.Date(row.Date)@if (words.Length > 0) {<small>@words</small>}@if (on.Count > 1) {<small><partial name="/Pages/Shared/_OnAccount.cshtml" model="known.On([payment.AccountId])" /></small>}<partial name="_BankSays" model="row" /></td><td class="n amount">@Dutch.Amount(Math.Abs(row.Amount))</td></tr>
 }
 </tbody></table>
 </details>

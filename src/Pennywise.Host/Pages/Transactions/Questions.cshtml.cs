@@ -183,7 +183,8 @@ public sealed class QuestionsModel(
     {
         var first = InList();
         return Questions
-            .OrderBy(question => !question.Payments.Any(payment => first(payment.AccountId)))
+            .OrderBy(question => _later.Any(id => Holds(question, id)))
+            .ThenBy(question => !question.Payments.Any(payment => first(payment.AccountId)))
             .ThenBy(question => _later.FindLastIndex(id => Holds(question, id)))
             .FirstOrDefault();
     }

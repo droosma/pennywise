@@ -338,6 +338,41 @@ public sealed partial class ToDoPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Skip_goes_on_after_the_last_question_of_the_chosen_person()
+    {
+        Import([.. Shop("Voorbeeld Supermarkt", 1, 5), .. Shop("Voorbeeld Bakker", 2, 2)]);
+        ImportFrom("NL00TEST0000000077", "Sam's account", "Sam", Shop("Voorbeeld Kiosk", 4, 1));
+        var browser = await SignedIn();
+        var list = $"lijst={Uri.EscapeDataString($"{Page}&wie=Sam")}";
+        var first = await Get(browser, $"/transacties/vragen?{list}");
+
+        var skip = Regex.Match(first, "href=\"([^\"]*later=[^\"]*)\">Skip</a>").Groups[1].Value;
+        var next = await Get(browser, skip);
+
+        Assert.Contains("Voorbeeld Kiosk", first);
+        Assert.DoesNotContain("Voorbeeld Kiosk", next);
+        Assert.Contains("Voorbeeld Supermarkt", next);
+    }
+
+    [Fact]
+    public async Task A_question_over_two_accounts_names_both_and_the_account_of_each_payment()
+    {
+        AddLine("Free time", "Sport", "Sam");
+        Import(Shop("Voorbeeld Kiosk", 4, 2));
+        ImportFrom("NL00TEST0000000077", "Sam's account", "Sam", Shop("Voorbeeld Kiosk", 4, 1));
+        var browser = await SignedIn();
+
+        var shown = await Get(browser, Page);
+        var one = await Get(browser, "/transacties/vragen");
+
+        Assert.Equal(["Voorbeeld Kiosk"], Titles(shown));
+        Assert.Matches("Joint <b>2</b>", shown);
+        Assert.Matches("Sam <b>1</b>", shown);
+        Assert.Equal(2, Regex.Count(one, "<span>Sam's account</span>"));
+        Assert.Equal(3, Regex.Count(one, "<span>Lasten</span>"));
+    }
+
+    [Fact]
     public async Task A_question_that_may_belong_together_with_another_payment_is_not_in_the_list()
     {
         Import([Row("01-12-2026", "45,00", Counter(8), "Parking Voorbeeldstad"),
