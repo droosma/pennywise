@@ -11,6 +11,9 @@ public sealed partial class HouseholdPagesTests
 
     private static string PathOf(string address) => Ids().Replace(address.Split('?', '#')[0], "{id}");
 
+    private static readonly string[] OpenedFromTheRowOfOneItem =
+        ["/budget/regel/{id}", "/budget/regel/{id}/berekening", "/transacties/rekening/{id}"];
+
     private async Task<Tab> Signed(int width)
     {
         var tab = await shared.Browser.NewTab();
@@ -29,21 +32,25 @@ public sealed partial class HouseholdPagesTests
         .AsArray().Select(href => href!.GetValue<string>()).Where(href => href.StartsWith('/')).ToList();
 
     [Fact]
-    public async Task Every_page_is_at_most_two_clicks_from_the_menu_and_marks_its_place()
+    public async Task Every_page_but_those_of_one_item_is_at_most_two_clicks_from_the_menu_and_marks_its_place()
     {
         await using var browser = await Signed(1280);
         await browser.Open(Address + "/");
         var first = await ShownLinks(browser, ".menu a");
         var reached = first.Select(PathOf).ToHashSet();
+        var inClosedParts = new HashSet<string>();
         foreach (var page in first.Distinct())
         {
             await browser.Open(Address + page);
             reached.UnionWith((await ShownLinks(browser, ".menu a")).Select(PathOf));
-            reached.UnionWith((await Links(browser, ".page a")).Select(PathOf));
+            reached.UnionWith((await ShownLinks(browser, ".page a")).Select(PathOf));
+            inClosedParts.UnionWith((await Links(browser, ".page details a")).Select(PathOf));
         }
 
         var pages = Demo.Pages.Of(household.Host.Folder).Except(WithoutMenu).ToList();
-        Assert.Empty(pages.Select(PathOf).Where(page => !reached.Contains(page)).Distinct());
+        var further = pages.Select(PathOf).Where(page => !reached.Contains(page)).Distinct().Order().ToList();
+        Assert.Equal(OpenedFromTheRowOfOneItem, further);
+        Assert.Subset(inClosedParts, further.ToHashSet());
 
         var unmarked = new List<string>();
         foreach (var page in pages)
@@ -84,21 +91,64 @@ public sealed partial class HouseholdPagesTests
 
     private static async Task AssertListsUseTheRoom(Tab tab, string page)
     {
-        var share = await tab.Evaluate("""
+        var shares = await tab.Evaluate("""
             (() => {
               const room = document.documentElement.clientWidth - document.querySelector('.menu').offsetWidth;
               const lists = 'main :is(.ledger, .tl, .tx, table, .card, .rows, .meters, .rules, .hist, .bals, .pairs, .mqs, .duegroups, .for, .side)';
               const found = [...document.querySelectorAll(lists)]
-                .filter(e => e.checkVisibility())
-                .map(e => e.getBoundingClientRect())
-                .filter(r => r.width > 0 && r.left >= 0 && r.right <= innerWidth);
-              return found.length === 0 ? 0
-                : (Math.max(...found.map(r => r.right)) - Math.min(...found.map(r => r.left))) / room;
+                .filter(e => e.checkVisibility() && !e.closest('.why, .news:not(.orders)'));
+              const columns = [...document.querySelectorAll('.pot > div, main > .news.move')];
+              const boxes = found
+                .filter(e => !found.some(other => other !== e && e.contains(other)))
+                .map(e => {
+                  const own = e.getBoundingClientRect();
+                  const beside = columns.filter(c => !c.contains(e)).map(c => c.getBoundingClientRect())
+                    .filter(c => c.top < own.bottom && c.bottom > own.top);
+                  return {
+                    width: own.width, top: own.top, bottom: own.bottom,
+                    left: Math.min(own.left, ...beside.map(c => c.left)),
+                    right: Math.max(own.right, ...beside.map(c => c.right))
+                  };
+                })
+                .filter(r => r.width > 0 && r.left >= 0 && r.right <= innerWidth)
+                .sort((a, b) => a.top - b.top);
+              const rows = [];
+              for (const box of boxes) {
+                const row = rows.at(-1);
+                if (row && box.top < row.bottom) {
+                  row.left = Math.min(row.left, box.left);
+                  row.right = Math.max(row.right, box.right);
+                  row.bottom = Math.max(row.bottom, box.bottom);
+                } else
+                  rows.push({ left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+              }
+              return rows.map(row => ({ share: (row.right - row.left) / room, top: Math.round(row.top + scrollY) }));
             })()
             """);
 
-        var used = share.GetValue<double>();
-        Assert.True(used is >= 0.75 and <= 1, $"{page} uses {used:P0} of the room");
+        Assert.NotEmpty(shares.AsArray());
+        var narrow = shares.AsArray()
+            .Where(row => row!["share"]!.GetValue<double>() is < 0.75 or > 1)
+            .Select(row => $"{row!["share"]!.GetValue<double>():P0} at {row["top"]}");
+        var wrong = string.Join(", ", narrow);
+        Assert.True(wrong.Length == 0, $"{page} uses of the room: {wrong}");
+    }
+
+    [Fact]
+    public async Task The_standing_orders_without_a_move_use_the_whole_width_of_a_wide_screen()
+    {
+        await using var browser = await Signed(1920);
+        await browser.Open(Address + "/");
+
+        var share = await browser.Evaluate("""
+            (() => {
+              document.querySelector('main > .news.move').remove();
+              const room = document.documentElement.clientWidth - document.querySelector('.menu').offsetWidth;
+              return document.querySelector('main > .news.orders .ledger').getBoundingClientRect().width / room;
+            })()
+            """);
+
+        Assert.InRange(share.GetValue<double>(), 0.75, 1);
     }
 
     [Theory]

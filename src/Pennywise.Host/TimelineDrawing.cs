@@ -53,7 +53,8 @@ public sealed class TimelineDrawing
     public const int PhoneLane = 18;
     private const int PhoneBreakpoint = 819;
     private const int PageMargins = 236 + 72;
-    private const int NarrowestLane = 150;
+    private const int NarrowestWideLane = 150;
+    private const int NarrowestNarrowLane = 44;
     public const int RowHeight = 46;
     private const int DateLine = 22;
     private const int Top = 13;
@@ -82,8 +83,11 @@ public sealed class TimelineDrawing
 
     public int Width { get; }
 
-    public int PhoneUpTo => Math.Max(PhoneBreakpoint,
-        DateColumn + Lanes.Sum(lane => lane.Wide ? NarrowestLane : Narrow) + PageMargins - 1);
+    public int PhoneUpTo => Math.Max(PhoneBreakpoint, (int)Math.Ceiling(Width * SmallestScale) + PageMargins - 1);
+
+    private decimal SmallestScale => Math.Max(
+        Lanes.Any(lane => lane.Wide) ? (decimal)NarrowestWideLane / WideWidth : 0m,
+        (decimal)NarrowestNarrowLane / Narrow);
 
     public int PhoneWidth => Lanes.Count * PhoneLane;
 

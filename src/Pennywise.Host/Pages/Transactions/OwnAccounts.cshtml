@@ -16,14 +16,16 @@
 @if (Model.Lines.Count == 0)
 {
 <section class="card">
+<p class="links"><a href="/rekeningen">Back to the accounts</a></p>
 <p>No account is waiting to be confirmed. <a href="/transacties?toon=te-doen">See what is to do</a></p>
-<p class="links"><a href="/rekeningen">Back to the accounts</a> <a href="/transacties/rekeningen">Add an account by hand</a></p>
+<p class="links"><a href="/transacties/rekeningen">Add an account by hand</a></p>
 </section>
 }
 else
 {
 <form method="post" class="sheet" action="/transacties/eigen-rekeningen@(Model.Number is { } asked ? $"?number={asked}" : "")">
 @Html.AntiForgeryToken()
+<p class="links"><a href="/rekeningen">Back to the accounts</a></p>
 <p><span class="state">Not saved yet</span></p>
 <p class="muted">These look like accounts of your own. Untick what is not yours. Money to and from a ticked account counts as a transfer, not as spending.</p>
 <table class="pick">
