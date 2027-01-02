@@ -165,7 +165,8 @@ public static class PaymentPrompt
     {
         LineKind.Bill => "Rekening",
         LineKind.Reserve => "Reservering",
-        LineKind.Saving or LineKind.Keep => "Sparen",
+        LineKind.Saving => "Sparen",
+        LineKind.Keep => "Doorsparen",
         LineKind.Refund => "Teruggave",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };

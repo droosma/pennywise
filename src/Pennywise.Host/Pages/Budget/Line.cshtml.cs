@@ -27,6 +27,7 @@ public sealed class LineForm
     public string? Back { get; set; }
     public string? Month { get; set; }
     public string? There { get; set; }
+    public string? Carried { get; set; }
     public long Seen { get; set; }
 }
 
@@ -248,6 +249,8 @@ public sealed class LineModel(
         Form.Owner = form.Owner;
         Form.NewOwner = form.NewOwner;
         Form.CorrectNote = form.CorrectNote;
+        var typed = Request.Form.ContainsKey("There") && Clean(form.There) != Clean(form.Carried);
+        Form.Carried = form.Carried;
         Form.There = Request.Form.ContainsKey("There") ? form.There ?? "" : Form.There;
         var kind = ReadKind(form.Kind);
         var owner = ReadOwner(form);
@@ -260,11 +263,17 @@ public sealed class LineModel(
                 Taken = Refuse(Errors, "Owner", taken, BudgetForms.Named(taken), "Choose another owner.");
         }
 
-        var there = Errors.ContainsKey("Kind") || kind == line.Kind
+        var there = Errors.ContainsKey("Kind") || (kind == line.Kind && !typed)
             ? null
             : There(line with { Kind = kind }, CarriedOver(line), Form.There);
         if (Errors.Count > 0)
             return Page();
+
+        if (kind == line.Kind && owner == line.Owner && there is { } corrected)
+        {
+            var refused = SaveThere(line.Id, corrected, balances.Revision);
+            return Redirected(line.Id, new Notice([refused.Length > 0 ? refused : "Saved."]));
+        }
 
         if (kind == line.Kind && owner == line.Owner)
         {
@@ -726,6 +735,7 @@ public sealed class LineModel(
         return new LineForm
         {
             There = CarriedOver(Line) is { } there ? Input(there) : "",
+            Carried = CarriedOver(Line) is { } carried ? Input(carried) : "",
             Amount = Input(version.Amount), Every = every, Unit = unit, Group = Line.Group, Name = Line.Name,
             Part = Line.Part, Kind = Line.Kind.ToString(), Owner = Line.Owner, ThroughJoint = Line.ThroughJoint, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
         };

@@ -373,6 +373,21 @@ public class DepositTests
         Assert.Equal(40m, reason.PerMonth);
     }
 
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(590, 10)]
+    [InlineData(595, 5)]
+    [InlineData(600, 0)]
+    public void A_reserve_of_some_years_adds_a_share_each_month_until_it_is_full(int there, int added)
+    {
+        var line = Line(2, "Washing machine", LineKind.Reserve, 600, Rhythm.EveryMonths(60));
+        var reserves = new Dictionary<long, ReserveState> { [2] = new(there, 600, 0, null, 0) };
+
+        var month = Deposits.For(new DateOnly(2027, 1, 1), [line], reserves, Incomes);
+
+        Assert.Equal(added, month.Total);
+    }
+
     private static BudgetLine Part(long id, string part, decimal? from, decimal to) =>
         Own(id, "joint", "Health insurance", from, to, new DateOnly(2027, 1, 1)) with { Part = part };
 

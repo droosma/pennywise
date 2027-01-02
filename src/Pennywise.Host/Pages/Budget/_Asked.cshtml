@@ -16,7 +16,9 @@ var line = Model.Lines[index];
 <input type="hidden" name="Answers[@index].Line" value="@line.Id">
 <label>Answer
 <select name="Answers[@index].Kind">
-@foreach (var kind in new[] { LineKind.Keep, LineKind.Reserve, LineKind.Bill })
+@foreach (var kind in line.Saving
+    ? new[] { LineKind.Keep, LineKind.Reserve, LineKind.Bill, LineKind.Saving }
+    : [LineKind.Keep, LineKind.Reserve, LineKind.Bill])
 {
 <option value="@kind" selected="@(line.Kind == kind.ToString())">@LineModel.KindLabel(kind)</option>
 }

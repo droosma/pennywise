@@ -56,6 +56,25 @@ public class ForecastTests
     }
 
     [Fact]
+    public void A_line_that_keeps_saving_is_paid_in_each_month_until_it_stops()
+    {
+        var input = Sample() with
+        {
+            Lines =
+            [
+                Line(1, "Fuel", 30, Rhythm.Monthly) with { Kind = LineKind.Keep, StoppedFrom = new DateOnly(2027, 4, 1) },
+            ],
+            ReserveStarts = new Dictionary<long, ReserveStart> { [1] = new(Today, 50) },
+        };
+
+        var months = Forecast(input, Today).Take(6).ToList();
+
+        Assert.Equal([0m, 30m, 30m, 30m, 0m, 0m], months.Select(month => month.In));
+        Assert.Equal([300m, 330m, 360m, 390m, 250m, 250m], months.Select(month => month.MustStay));
+        Assert.Equal([1000m, 1030m, 1060m, 1090m, 1090m, 1090m], months.Select(month => month.Balance));
+    }
+
+    [Fact]
     public void Two_yearly_bills_in_one_month_are_both_named()
     {
         var input = Sample() with
