@@ -195,7 +195,7 @@ public sealed partial class HouseholdPagesTests
 
         var found = await browser.Evaluate("""
             (() => {
-              document.querySelector('.menu .me bdi').textContent = 'Maximiliaan-Alexander Voorbeeld-van den Testenbroek';
+              document.querySelector('.menu .account bdi').textContent = 'Maximiliaan-Alexander Voorbeeld-van den Testenbroek';
               for (const count of document.querySelectorAll('.count')) count.textContent = '999';
               const field = document.querySelector('input.n');
               field.value = '123,00';

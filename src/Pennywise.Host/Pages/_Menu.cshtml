@@ -21,7 +21,7 @@
 <a class="import" href="@Menu.Import.Address" title="@Menu.Import.Name" aria-current="@(Menu.Import.Holds(page) ? "page" : null)"><svg aria-hidden="true"><use href="/signs.svg#@Menu.Import.Sign"/></svg><span class="t">@Menu.Import.Name</span></a>
 <form class="account" method="post" action="/afmelden">
 @Html.AntiForgeryToken()
-<a class="me" href="@Menu.Access.Address" title="@name: @Menu.Access.Name" aria-current="@(Menu.Access.Holds(page) ? "page" : null)"><svg aria-hidden="true"><use href="/signs.svg#@Menu.Access.Sign"/></svg><span class="t"><bdi>@name</bdi></span></a>
+<a href="@Menu.Access.Address" title="@Menu.Access.Name" aria-current="@(Menu.Access.Holds(page) ? "page" : null)"><svg aria-hidden="true"><use href="/signs.svg#@Menu.Access.Sign"/></svg><span class="t"><bdi>@name</bdi></span></a>
 <button title="Sign out"><svg aria-hidden="true"><use href="/signs.svg#signout"/></svg><span class="t">Sign out</span></button>
 </form>
 <button type="button" class="fold" title="Smaller menu" aria-pressed="false" aria-keyshortcuts="["><svg aria-hidden="true"><use href="/signs.svg#fold"/></svg><span class="t">Smaller menu</span></button>

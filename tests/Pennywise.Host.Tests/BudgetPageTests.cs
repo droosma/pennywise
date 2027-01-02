@@ -101,8 +101,8 @@ public sealed class BudgetPageTests : IDisposable
 
         var page = await browser.GetStringAsync("/budget?van=%3Cscript%3Eo%3C%2Fscript%3E&datum=%3Cscript%3E");
 
-        Assert.Equal(["<script src=\"/drop.js\"", "<script src=\"/edit.js\""],
-            Regex.Matches(page, "<script[^>]*?(?= defer>)|<script").Select(match => match.Value));
+        Assert.Equal(["<script src=\"/menu.js\"", "<script src=\"/drop.js\"", "<script src=\"/edit.js\""],
+            Regex.Matches(page, "<script[^>]*?(?=(?: defer)?></script>)|<script").Select(match => match.Value));
         Assert.Contains("&lt;script&gt;g&lt;/script&gt;", page);
         Assert.Contains("&lt;script&gt;n&lt;/script&gt;", page);
         Assert.Contains("&lt;script&gt;o&lt;/script&gt;", page);

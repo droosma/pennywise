@@ -32,7 +32,7 @@ public sealed class StartPageTests : IDisposable
         Assert.Contains("<span class=\"state\">Not saved yet</span>", check);
         Assert.Contains("<strong><bdi>start.xlsx</bdi></strong>", check);
         Assert.Contains("Save as my budget</button>", check);
-        Assert.Matches("<form class=\"savebar\"[^>]*>(?s).*</form>\\s*</body>", check);
+        Assert.Matches("<form class=\"savebar\"[^>]*>(?s).*</form>\\s*</div>\\s*<nav class=\"menubar\"", check);
         Assert.DoesNotContain("<details open", check);
         Assert.Empty(Store.Lines());
 

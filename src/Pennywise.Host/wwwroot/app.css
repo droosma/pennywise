@@ -1279,7 +1279,7 @@ body.with-menu { display: grid; grid-template-columns: 236px minmax(0, 1fr); ali
 .menu .count { margin-left: auto; padding: 1px 9px; border-radius: 999px; font-size: .8125rem; font-weight: 650; color: var(--trouble); background: var(--trouble-bg); }
 .menu .import { margin: 12px 0; border: 1px solid rgb(255 255 255 / .18); }
 .menu .account { display: flex; flex-direction: column; gap: 2px; margin: auto 0 0; }
-.menu .me .t { overflow: hidden; text-overflow: ellipsis; }
+.menu .account a .t { overflow: hidden; text-overflow: ellipsis; }
 html:not(.scripted) .menu .fold { display: none; }
 .menu .fold svg { transition: transform .15s; }
 .menubar { display: none; }
