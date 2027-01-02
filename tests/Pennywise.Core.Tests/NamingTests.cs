@@ -205,6 +205,7 @@ public class NamingTests
     [InlineData("Stichting Voedselbank Voorbeeld")]
     [InlineData("P. van der Bank")]
     [InlineData("Webshop Voorbeeld via PayPal")]
+    [InlineData("Voorbeeldbank Bakery")]
     public void A_name_that_only_holds_a_bank_word_stays_the_title(string name)
     {
         var row = Row(name, "Bestelling", counter: Stranger);
@@ -226,6 +227,12 @@ public class NamingTests
     [InlineData("PayPal (Europe) S.à r.l. et Cie, S.C.A.")]
     [InlineData("PayPal (Europe) S.a.r.l. et Cie, S.C.A.")]
     [InlineData("AAB RETAIL INZ TIKKIE")]
+    [InlineData("PayPal Europe S a r l et Cie SCA")]
+    [InlineData("PayPal (Europe) Sàrl")]
+    [InlineData("Mollie B.V.")]
+    [InlineData("Adyen N V")]
+    [InlineData("Buckaroo, [BV]")]
+    [InlineData("PayPal Ltd.")]
     public void The_whole_name_of_a_bank_or_a_payment_service_is_a_bank(string name) =>
         Assert.True(BankWords.IsBank(name));
 

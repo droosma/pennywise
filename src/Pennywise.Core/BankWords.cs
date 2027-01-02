@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Pennywise.Core;
@@ -147,7 +148,15 @@ public static partial class BankWords
         return new Readable(title, Short(rest, due), payment.Description) { Due = due };
     }
 
-    public static bool IsBank(string name) => Bank().IsMatch(name);
+    public static bool IsBank(string name) => Bank().IsMatch(WithoutSigns(name));
+
+    private static string WithoutSigns(string name)
+    {
+        var letters = name.Normalize(NormalizationForm.FormD)
+            .Where(sign => CharUnicodeInfo.GetUnicodeCategory(sign) != UnicodeCategory.NonSpacingMark);
+        var plain = Spaced(NameSigns().Replace(string.Concat(letters), " "));
+        return Spaced(CompanyKind().Replace(plain, " "));
+    }
 
     public static bool OnlyInterest(BankTransaction payment)
     {
@@ -383,11 +392,17 @@ public static partial class BankWords
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
+    [GeneratedRegex(@"[.,()\[\]]")]
+    private static partial Regex NameSigns();
+
+    [GeneratedRegex(@"\b(?:s ?a ?r ?l|s ?c ?a|et cie|b ?v|n ?v|europe|ltd)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex CompanyKind();
+
     [GeneratedRegex(
-        @"^\s*(?:Stichting\s+(?:Derdengelden\s+)?)?(?:AAB\s+(?:\p{L}+\s+)*INZ\s+)?" +
-        @"(?:(?-i:ING)|ING(?=\s+Bank\b)|Rabo(?:bank)?|Knab|bunq|SNS|ASN|ABN\s+AMRO|Triodos|RegioBank|(?:de\s+)?Volksbank|" +
+        @"^(?:Stichting (?:Derdengelden )?)?(?:AAB (?:\p{L}+ )*INZ )?" +
+        @"(?:(?-i:ING)|ING(?= Bank\b)|Rabo(?:bank)?|Knab|bunq|SNS|ASN|ABN AMRO|Triodos|RegioBank|(?:de )?Volksbank|" +
         @"Voorbeeldbank|Testbank|Tikkie|Mollie|Adyen|Buckaroo|PayPal|Betaalverzoek)" +
-        @"(?:[\s,.]+(?:Bank|Payments|Betaalverzoek|Tikkie|Nederland|\(?Europe\)?|N\.?V\.?|B\.?V\.?|S\.?\s?[aà]\.?\s?r\.?\s?l\.?|et\s+Cie|S\.?C\.?A\.?))*[\s,.]*$",
+        @"(?: (?:Bank|Payments|Betaalverzoek|Tikkie|Nederland))*$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Bank();
 
