@@ -546,6 +546,23 @@ public sealed partial class ProposalsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task After_an_import_a_question_with_a_suggestion_is_not_counted_as_a_proposal_too()
+    {
+        var browser = await SignedIn();
+        var line = AddLine("Water", 240m);
+        await Import(browser, Row("W1", "01-10-2026", "20,00", 1), Row("W2", "02-10-2026", "20,00", 1));
+        foreach (var payment in Store.Unplaced())
+            Store.Place(payment.Id, new Placement.OnLines([(line, payment.Transaction.Amount)]), new PlacedBy.Person(User));
+        Propose(Key(1), 95, "made up", line);
+
+        var imported = await Read(await TemporaryHost.Upload(browser, ImportPage,
+            string.Join('\n', Header, Row("W3", "01-11-2026", "20,00", 1))));
+
+        Assert.Contains("Proposals to approve: 0", imported);
+        Assert.Contains("Other questions: 1", imported);
+    }
+
+    [Fact]
     public async Task The_questions_page_offers_a_proposal_below_the_limit_and_saves_nothing()
     {
         var browser = await SignedIn();

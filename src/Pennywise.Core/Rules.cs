@@ -137,9 +137,11 @@ public static partial class Rules
 
     public static bool Replaces(Rule made, Rule old, IEnumerable<BankTransaction> answered) =>
         SameConditions(made, old)
-        || (made.Shop is { } shop && old.Shop is null && old.TextContains is { } words && ShopName.Of(words) == shop
-            && SameConditions(made, old with { TextContains = null, Shop = shop })
+        || (made.Shop is { } shop && ShopOf(old) is { } earlier && ShopName.Covers(shop, earlier)
+            && SameConditions(made, old with { TextContains = old.Shop is null ? null : old.TextContains, Shop = shop })
             && answered.Any(payment => Fits(old, payment)));
+
+    private static string? ShopOf(Rule rule) => rule.Shop ?? (rule.TextContains is { } words ? ShopName.Of(words) : null);
 
     private static bool Fits(Rule rule, BankTransaction transaction) =>
         Identifiers(rule) > 0

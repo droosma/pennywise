@@ -70,12 +70,26 @@ public sealed class ShopNameTests
 
         Assert.True(Rules.Replaces(shop, branch, [Payment(3, "GREENMARKET 330 01", -10m).Transaction]));
         Assert.False(Rules.Replaces(shop, branch, [Payment(4, "GREENMARKET 330 13", -10m).Transaction]));
-        Assert.False(Rules.Replaces(shop, branch with { TextContains = "Greenmarket Smit" },
-            [Payment(5, "Greenmarket Smit", -10m).Transaction]));
+        Assert.False(Rules.Replaces(shop, branch with { TextContains = "Greenmarketing Smit" },
+            [Payment(5, "Greenmarketing Smit", -10m).Transaction]));
         Assert.False(Rules.Replaces(shop, branch with { MoneyIn = true },
             [Payment(6, "GREENMARKET 330 01", -10m).Transaction]));
         Assert.Equal(new RuleTarget.Outside("branch"),
             Rules.Match(Payment(7, "GREENMARKET 330 01", -5m).Transaction, [], [shop, branch]));
+    }
+
+    [Theory]
+    [InlineData("PAY*GREENMARKET Smit", null)]
+    [InlineData(null, "greenmarket smit")]
+    public void The_next_payment_of_a_corrected_branch_with_a_longer_name_goes_to_the_new_line(string? text, string? earlier)
+    {
+        var old = new Rule(1, null, null, null, text, false, new RuleTarget.Outside("old"), Shop: earlier);
+        var payment = Payment(2, "PAY*GREENMARKET Smit", -10m).Transaction;
+        var made = Rules.Suggest(Payment(3, "Greenmarket", -10m).Transaction, new RuleTarget.Outside("new")) with { Id = 2 };
+
+        List<Rule> rules = Rules.Replaces(made, old, [payment]) ? [made] : [old, made];
+
+        Assert.Equal(new RuleTarget.Outside("new"), Rules.Match(payment with { Amount = -5m }, [], rules));
     }
 
     [Fact]
