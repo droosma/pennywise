@@ -126,6 +126,33 @@ public sealed class SavedForTests
         Assert.Empty(Deposits.Own(Start, [personal], with));
     }
 
+    [Theory]
+    [InlineData(100, 7, 0)]
+    [InlineData(70, 0, 6)]
+    public void A_full_goal_that_is_not_whole_cents_has_nothing_extra(int amount, int months, int weeks)
+    {
+        var rhythm = weeks > 0 ? Rhythm.EveryWeeks(weeks) : Rhythm.EveryMonths(months);
+        var line = new BudgetLine(1, "joint", "Home", "Filters", null, LineKind.Reserve,
+            [new AmountVersion(amount, rhythm, null)], null);
+
+        var state = On(line, Math.Floor(line.Goal(Start) * 100) / 100, Start);
+
+        Assert.Equal((state.Target, 0m), (state.Balance, state.Extra));
+    }
+
+    [Fact]
+    public void A_line_below_zero_does_not_lower_what_must_stay()
+    {
+        var line = Line(LineKind.Keep, 45, 1);
+        var starts = new Dictionary<long, ReserveStart> { [1] = new(Start, -32.40m) };
+
+        var pot = Pots.Contents(new PotInput(new Account(1, "NL00TEST0123456789", "Bills account", AccountKind.Bills, "joint"),
+            CountedBalance.Typed(new Balance(1, Start, 100, "Sam")), 0, [line], [], new Dictionary<long, int>(), starts, 0), Start);
+
+        Assert.Equal((0m, 0m, 100m), (pot.ReservesHeld, pot.MustStay, pot.NoPurpose));
+        Assert.Equal(-32.40m, Assert.Single(pot.ReserveLines).Held);
+    }
+
     [Fact]
     public void Extra_is_a_part_of_its_own_in_the_pot()
     {

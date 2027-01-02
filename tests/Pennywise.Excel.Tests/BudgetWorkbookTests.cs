@@ -228,6 +228,28 @@ public sealed class BudgetWorkbookTests
         Assert.Equal(0m, Cents(Row(workbook.Worksheet(BudgetWorkbook.BudgetSheet), 1, "Totaal Gezamenlijk").Cell(10)));
     }
 
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(590, 10)]
+    [InlineData(595, 5)]
+    [InlineData(600, 0)]
+    public void The_formula_of_a_reserve_of_some_years_gives_the_amount_of_the_app(int there, int added)
+    {
+        BudgetLine[] lines =
+        [
+            Line(1, "joint", "Wonen", "Wasmachine", null, 600m, Rhythm.EveryMonths(60), LineKind.Reserve),
+        ];
+        var reserves = new Dictionary<long, ReserveHolding> { [1] = new(there, there) };
+        using var workbook = Written(new BudgetSnapshot(Day, lines, Incomes, [], reserves));
+        workbook.RecalculateAllFormulas();
+
+        var row = Row(workbook.Worksheet(BudgetWorkbook.BudgetSheet), 3, "Wasmachine");
+
+        Assert.Equal(added, Cents(row.Cell(9)));
+        Assert.Equal(Deposits.Added(lines, new Dictionary<long, ReserveState> { [1] = new(there, 600, 0, null, 0) }, Day)[1],
+            Cents(row.Cell(9)));
+    }
+
     private static BudgetLine Line(long id, string owner, string group, string name, string? part, decimal amount,
         Rhythm rhythm, LineKind kind = LineKind.Bill) =>
         new(id, owner, group, name, part, kind, [new AmountVersion(amount, rhythm, null)], null);

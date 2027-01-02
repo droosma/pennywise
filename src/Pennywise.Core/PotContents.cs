@@ -94,7 +94,7 @@ public static class Pots
 
         var billsTotal = bills.Sum(bill => bill.MustStay);
         var extra = reserves.Sum(reserve => reserve.Extra);
-        var held = reserves.Sum(reserve => reserve.Held) - extra;
+        var held = reserves.Sum(reserve => Math.Max(0m, reserve.Held)) - extra;
         var balance = input.Balance?.Amount;
         return new PotContents(input.Account.Name, balance, input.Balance?.From.Date, billsTotal, held, input.Buffer,
             balance - billsTotal - held - extra - input.Buffer, bills, reserves,

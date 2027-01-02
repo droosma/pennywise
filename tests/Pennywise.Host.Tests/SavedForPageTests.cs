@@ -166,6 +166,88 @@ public sealed class SavedForPageTests : IDisposable
         Assert.Equal(there, Balances.ReserveStarts()[line].Amount);
     }
 
+    [Fact]
+    public async Task A_reserve_that_was_used_this_month_is_not_said_to_have_enough()
+    {
+        var browser = await SignedIn();
+        var line = Add("Shoes", LineKind.Reserve, 120m, 12);
+        Balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart> { [line] = new(new(2026, 11, 15), 120m) },
+            new Dictionary<long, int?>()), Balances.Revision);
+        Pay(line, -50m);
+
+        var page = await Page(browser, "/budget?van=Sam");
+
+        Assert.DoesNotContain("less per month now", page);
+    }
+
+    [Theory]
+    [InlineData("Sam", "250,00", 250)]
+    [InlineData("Robin", "0", 0)]
+    [InlineData("Robin", "250,00", 250)]
+    public async Task Another_amount_on_the_page_of_a_line_is_saved_when_the_answer_stays(
+        string owner, string typed, int there)
+    {
+        var browser = await SignedIn();
+        var line = Add("Coat", LineKind.Reserve, 360m, 48);
+        There(line, 210m);
+
+        var saved = await Correct(browser, line, owner, typed);
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(there, Balances.ReserveStarts()[line].Amount);
+        Assert.Equal(owner, Budget.Lines().Single().Owner);
+    }
+
+    [Fact]
+    public async Task A_wrong_amount_on_the_page_of_a_line_is_said_when_the_answer_stays()
+    {
+        var browser = await SignedIn();
+        var line = Add("Coat", LineKind.Reserve, 360m, 48);
+        There(line, 210m);
+
+        var page = await Read(await Correct(browser, line, "Sam", "much"));
+
+        Assert.Contains("This is not an amount.", page);
+        Assert.Equal(210m, Balances.ReserveStarts()[line].Amount);
+    }
+
+    [Fact]
+    public async Task The_list_asked_once_shows_the_known_amount_and_a_line_can_stay_saving()
+    {
+        var browser = await SignedIn();
+        var coat = Add("Coat", LineKind.Reserve, 360m, 48);
+        var holiday = Add("Holiday", LineKind.Saving, 50m, 1);
+        There(coat, 210m);
+        Pay(coat, -10m);
+        Waits(coat, holiday);
+        var asked = await Page(browser, "/budget?van=Sam");
+
+        var saved = await Answer(browser, (coat, "Reserve", "200,00"), (holiday, "Saving", ""));
+
+        Assert.Contains("name=\"Answers[0].There\" value=\"200,00\"", asked);
+        Assert.Single(Regex.Matches(asked, "<option value=\"Saving\""));
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal([LineKind.Reserve, LineKind.Saving], Budget.Lines().Select(line => line.Kind));
+        Assert.Contains("value=\"200,00\"", await Page(browser, $"/budget/regel/{coat}"));
+    }
+
+    private void Pay(long line, decimal amount)
+    {
+        Transactions.AddAccount("NL00TEST0123456789", "Sam's account", AccountKind.Personal, "Sam");
+        var payment = Transactions.Import([new BankTransaction("NL00TEST0123456789", "1", Today, amount, "", "Shop", "", "",
+            null, null)], "sam.csv", User).Added.Single();
+        Transactions.Place(payment.Id, new Placement.OnLines([(line, amount)]), new PlacedBy.Person(User));
+    }
+
+    private async Task<HttpResponseMessage> Correct(HttpClient browser, long line, string owner, string there)
+    {
+        var shown = Regex.Match(await Page(browser, $"/budget/regel/{line}"), "name=\"Carried\" value=\"([^\"]*)\"")
+            .Groups[1].Value;
+        return await TemporaryHost.Submit(browser, $"/budget/regel/{line}", $"/budget/regel/{line}?handler=Correct",
+            ("Kind", "Reserve"), ("Owner", owner), ("There", there), ("Carried", shown),
+            ("Confirmed", owner), ("Seen", $"{Budget.Changes().Max(change => change.Id)}"));
+    }
+
     private long Add(string name, LineKind kind, decimal amount, int months) => Budget.AddLine(
         new NewLine("Sam", "Looks", name, null, kind, new AmountVersion(amount, Rhythm.EveryMonths(months), null)), User);
 

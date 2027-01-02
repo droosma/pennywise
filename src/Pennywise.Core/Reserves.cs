@@ -75,7 +75,9 @@ public static class Reserves
 
         var counts = household.Of(date) is var named && (named > date ? named : date) >= firstFrom;
         var perMonth = counts && (keeps || fullOn is null) ? yearly / 12 : 0m;
-        var extra = Math.Max(0m, Math.Round(balance, 2, MidpointRounding.AwayFromZero) - Math.Floor(target * 100) / 100);
+        var extra = balance <= target
+            ? 0m
+            : Math.Round(balance, 2, MidpointRounding.AwayFromZero) - Math.Round(target, 2, MidpointRounding.AwayFromZero);
         return new ReserveState(balance, target, perMonth, fullOn, shortage, extra);
     }
 

@@ -86,7 +86,7 @@ public static class Forecasts
             var spent = bills[index].Sum(bill => bill.Amount);
             balance += paidIn[index] - spent;
             forecast.Add(new ForecastMonth(month, paidIn[index], spent, balance,
-                pot.Buffer + held.Values.Sum() + unscheduled.Sum(bill => bill.Amount),
+                pot.Buffer + held.Values.Sum(amount => Math.Max(0m, amount)) + unscheduled.Sum(bill => bill.Amount),
                 bills[index].OrderByDescending(bill => bill.Amount).ThenBy(bill => bill.Name, StringComparer.Ordinal).ToList(),
                 unscheduled));
         }

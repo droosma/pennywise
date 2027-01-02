@@ -566,7 +566,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         FullSaid = SaidOfFull(added);
         var unanswered = AskedOfOwner();
         Asked = unanswered.Count == 0 ? null : new AskedLines(Owner, LastChange(),
-            unanswered.Select(line => new AskedLine(line.Id, line.Title, line.On(Date)!, nameof(LineKind.Keep), null, null)).ToList());
+            unanswered.Select(line => new AskedLine(line.Id, line.Title, line.On(Date)!, nameof(LineKind.Keep), Known(line), null,
+                line.Kind == LineKind.Saving)).ToList());
         Saved = SavedForOwner(unanswered.Select(line => line.Id).ToHashSet());
         Lines = _lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
         Waiting = _lines.Where(line => line.Owner == Owner && line.On(Date) is not null && Months.Of(line)?.Asks == true)
@@ -588,16 +589,26 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             .ToList();
     }
 
+    private string? Known(BudgetLine line)
+    {
+        if (!Book.Starts.TryGetValue(line.Id, out var known))
+            return null;
+
+        return Input(line.SavesUp ? Math.Floor(Book.StateOf(line, Today).Balance * 100) / 100 : known.Amount);
+    }
+
     private string? SaidOfFull(IReadOnlyDictionary<long, decimal> added)
     {
+        var states = Book.On(_lines, Date);
         var full = _lines
             .Where(line => line.Owner == Owner && line.Kind == LineKind.Reserve && line.On(Date) is not null
-                && added.TryGetValue(line.Id, out var counted) && counted < line.PerMonth(Date))
+                && added.TryGetValue(line.Id, out var counted) && counted == 0m && line.PerMonth(Date) > 0m
+                && states.TryGetValue(line.Id, out var state) && state.FullOn is not null)
             .ToList();
         if (full.Count == 0)
             return null;
 
-        var less = full.Sum(line => line.PerMonth(Date) - added[line.Id]);
+        var less = full.Sum(line => line.PerMonth(Date));
         var who = full.Count <= 2 ? And(full.Select(line => line.Title).ToList()) : $"{full.Count} lines";
         return $"{Dutch.Euro(less)} less per month now: {who} {(full.Count == 1 ? "has" : "have")} enough and {(full.Count == 1 ? "stops" : "stop")} saving.";
     }
@@ -620,9 +631,11 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
 
             string? error = null;
             ReserveStart? there = null;
-            if (!Enum.TryParse<LineKind>(answer.Kind, out var kind) || kind is not (LineKind.Keep or LineKind.Reserve or LineKind.Bill))
+            var saving = line.Kind == LineKind.Saving;
+            if (!Enum.TryParse<LineKind>(answer.Kind, out var kind)
+                || !(kind is LineKind.Keep or LineKind.Reserve or LineKind.Bill || (saving && kind == LineKind.Saving)))
                 error = "Choose an answer from the list.";
-            else if (kind != LineKind.Bill)
+            else if (kind is LineKind.Keep or LineKind.Reserve)
             {
                 var wrong = new Dictionary<string, string>();
                 var amount = Clean(answer.There) is null ? 0m : BudgetForms.Amount(answer.There, wrong, "There");
@@ -630,12 +643,14 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
                 if (kind == LineKind.Reserve && amount > goal)
                     wrong["There"] = PotFields.TooMuch(goal, BudgetLine.LongerThanAYear(line.On(Date)!.Rhythm));
                 error = wrong.GetValueOrDefault("There");
+                if (Clean(answer.There) is not null && Clean(answer.There) == Known(line))
+                    amount += Math.Max(0m, Book.PaidOn(line, Today));
                 there = new ReserveStart(Today, amount);
             }
 
             errors |= error is not null;
             given.Add(new LineAnswer(line.Id, kind, there));
-            shown.Add(new AskedLine(line.Id, line.Title, line.On(Date)!, answer.Kind ?? "", answer.There, error));
+            shown.Add(new AskedLine(line.Id, line.Title, line.On(Date)!, answer.Kind ?? "", answer.There, error, saving));
         }
 
         if (errors)

@@ -36,7 +36,8 @@ public sealed class AnswerForm
     public string? There { get; set; }
 }
 
-public sealed record AskedLine(long Id, string Name, AmountVersion Amount, string Kind, string? There, string? Error);
+public sealed record AskedLine(long Id, string Name, AmountVersion Amount, string Kind, string? There, string? Error,
+    bool Saving = false);
 
 public sealed record AskedLines(string Owner, long Seen, IReadOnlyList<AskedLine> Lines);
 
