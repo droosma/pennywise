@@ -147,6 +147,31 @@ public sealed class EventsTests
     }
 
     [Fact]
+    public void A_declined_trip_does_not_come_back_by_a_word_in_one_of_its_payments()
+    {
+        Payment[] payments =
+        [
+            Abroad(1, "Fuel station"), Abroad(1, "Beach cafe"), Abroad(2, "Museum"), Abroad(3, "Hotel Zeezicht"),
+            Pay(2, 100m, "Kim Voorbeeld"),
+        ];
+        var key = Assert.Single(Events.Propose(Input(payments))).Key;
+
+        Assert.Empty(Events.Propose(Input(payments, declined: [key])));
+        Assert.Empty(Events.Propose(Input(payments, declined: [.. payments.Select(one => Events.MoreKey(9, one.Id))])));
+    }
+
+    [Fact]
+    public void A_weekly_shop_over_the_border_is_not_a_later_payment_of_an_event()
+    {
+        Payment[] trip = [Abroad(3, "Beach cafe"), Abroad(4, "Theme park")];
+        Payment[] shopping = [Abroad(5, "Border market 12"), Abroad(12, "Border market 12"), Abroad(19, "Border market 14")];
+        var held = Event(false, trip);
+        var payments = Events.Counted([.. trip, .. shopping], [held]);
+
+        Assert.Empty(Events.Propose(Input(payments, events: [held])));
+    }
+
+    [Fact]
     public void Near_an_event_the_likely_payments_come_first()
     {
         Payment[] trip = [Abroad(10, "Beach cafe"), Abroad(11, "Theme park")];
