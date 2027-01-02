@@ -58,6 +58,7 @@ public sealed class OwnAccountsPageTests : IDisposable
         Assert.Contains("2 payments: <span class=\"n\">€ 0,00</span> in, <span class=\"n\">€ 20,00</span> out", page);
         Assert.Contains("1 December 2026", page);
         Assert.DoesNotContain(Water, page);
+        Assert.Matches("<form method=\"post\" class=\"sheet\"[^>]*>\\s*<input[^>]*>\\s*<p class=\"links\"><a href=\"/rekeningen\">Back to the accounts</a></p>", page);
     }
 
     private async Task<string> QuestionAbout(HttpClient browser, string counter)
