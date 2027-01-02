@@ -84,15 +84,17 @@ Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 1
 
 ### Reserves
 
-**Decided.** A reserve is money for something that may not happen. It always counts as money that must stay.
+**Decided by the owner (2027-01-02).** Every budget line, joint or personal, answers `When the money is there`. A fixed amount each month is the rule, stopping is the exception. Example: [docs/design/saved-for.html](docs/design/saved-for.html).
 
-- It builds up by 1/12 of the yearly amount each month.
-- When it holds a full year's amount it is **full**: it stays at that amount and drops out of the monthly deposit.
-- When something is paid from it, it builds up again from what is left, until it is full.
-- A higher yearly amount makes it build up again until the new amount. A lower one moves the rest to "no purpose yet".
-- When more is paid than it holds, it is empty and the shortage is shown.
-- At the start the user says how much is already set aside.
-- The start page names each reserve with its amount, under "reserved for emergencies". It is always visible, so nobody takes it for money that is left over.
+- `Keep saving`, the first choice for a line that is not a fixed bill, also for a line of every month: each month its amount is added and what is paid is taken off. What is above the goal is `extra`. It may go below zero: that `Comes from the next months`, without a warning. A season that builds up and goes down again is normal.
+- `Stop saving`: money for something that may not happen. It builds up by 1/12 of the yearly amount each month. When it holds the goal it is **full** and counts 0 until something is paid from it. When more is paid than it holds, it is empty and the shortage is shown.
+- `It is a bill`: it comes anyway, with a fixed amount. See the float above.
+- A line that saves for its own account (`saving`) stays as it is until the user chooses. A refund has no answer.
+- **The goal** is the amount of one round: `900 every 6 years` has the goal 900 and 12,50 per month. For a rhythm shorter than a year it is the amount of a year: `15 every 3 months` has the goal 60.
+- **There now** is the typed start, plus each month, less what was paid on the line. A change of the answer, the amount or the period keeps what is there: what is above a lower goal is extra. An empty start is 0. A joint reserve of an older version without a start counts as full, as before.
+- **Extra** has its own colour and amount at the line, the group and the total. In the pot of the joint budget it is a part of its own, not `No purpose yet`. What is done with it is not decided here.
+- The start page names each joint line with its amount, under "reserved for emergencies". It is always visible, so nobody takes it for money that is left over.
+- **Personal budgets** get the same. Their lines never go into the joint pot or the deposit, except lines that are paid through the joint account. A person can say in which own account the money is; the page compares it with what should be there. The personal lines of an older version are asked once, in one list, and count as before until then.
 
 A new monthly deposit counts from the day the next [month of the household](#the-month-of-the-household) starts (2027-01-01). The app says when it changes and why.
 
