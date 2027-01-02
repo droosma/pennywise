@@ -34,7 +34,7 @@ public sealed record Proposed(IReadOnlyList<Together> ToSettle, IReadOnlyList<To
 }
 
 public sealed class TogetherProposals(TransactionStore transactions, SettlementStore settlements, BalanceStore balances,
-    DepositReader deposits)
+    DepositReader deposits, Users users)
 {
     public Proposed Read()
     {
@@ -84,6 +84,9 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
     {
         var found = deposits.Find(all.Where(payment => payment.Parts.Count == 0).Select(payment => payment.Id));
         return new EventInput(all, accounts, transactions.Events(), transactions.PersonAccounts(), settlements.Members(),
-            found.Select(deposit => deposit.Payment.Id).ToHashSet(), declined);
+            found.Select(deposit => deposit.Payment.Id).ToHashSet(), declined)
+        {
+            Persons = users.Persons(),
+        };
     }
 }
