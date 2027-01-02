@@ -96,6 +96,7 @@ Examples: [transactions.html](transactions.html), [choose.html](choose.html), [b
 15. **What belongs together counts once.** Example: [event.html](event.html). Costs at the left, what came in for them beside it, and the rest with where it goes.
 16. **What is saved shows three things:** what it costs per month now, what is there, and what it is for. Example: [saved-for.html](saved-for.html). Full and extra are good news, in words and not only in a colour.
 17. **A tag says what was bought, a budget line says who pays for it.** Examples: [tags.html](tags.html), [tag-give.html](tag-give.html). A tag is never asked for. What has no tag is fine, and is no task.
+18. **What you paid for somebody else is a chain, and ends at your part.** Examples: [to-get-back.html](to-get-back.html), [shared-cost.html](shared-cost.html). A lane for each account and each other side, an arrow for each payment in the order of time, and below each own account what is left. The same numbers stand beside it as text.
 
 ## Rules for the layout of every page
 
