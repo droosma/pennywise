@@ -138,8 +138,7 @@ public static class Household
             Line(Sam, "Looks", "Winter coat", 360m, Rhythm.EveryMonths(48), LineKind.Reserve);
             Line(Sam, "Looks", "Shoes", 120m, Rhythm.Yearly, LineKind.Reserve);
             Line(Sam, "Looks", "Shirts", 15m, Rhythm.EveryMonths(3), LineKind.Keep);
-            Line(Sam, "Looks", "Running shoes", 96m, Rhythm.Yearly, LineKind.Reserve);
-            Line(Sam, "Looks", "Presents", 20m, kind: LineKind.Keep);
+            Line(Sam, "Looks", "Running shoes", 96m, Rhythm.Yearly, LineKind.Keep);
 
             Line(Noor, "Phone and apps", "Mobile subscription", 18m);
             Line(Noor, "Phone and apps", "App subscriptions", 4.99m);
@@ -156,8 +155,7 @@ public static class Household
 
         private void AddSavedFor()
         {
-            var there = new[] { ("Bicycle", 520m), ("Winter coat", 408m), ("Shoes", 155m), ("Shirts", 82.50m), ("Running shoes", 40m),
-                ("Presents", -32.40m) };
+            var there = new[] { ("Bicycle", 520m), ("Winter coat", 408m), ("Shoes", 155m), ("Shirts", 82.50m), ("Running shoes", -32.40m) };
             _balances.Save(new PotSettings(null,
                 there.ToDictionary(line => Id(line.Item1, Sam), line => new ReserveStart(today, line.Item2)),
                 new Dictionary<long, int?>()), _balances.Revision);
