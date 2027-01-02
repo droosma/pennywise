@@ -101,7 +101,8 @@ public sealed partial class TransactionStore(Database database)
         var account = ReadAccounts(connection, transaction).SingleOrDefault(account => account.Id == id);
         using var history = Command(connection, transaction,
             "SELECT EXISTS (SELECT 1 FROM bank_transaction WHERE account_id = $id) " +
-            "OR EXISTS (SELECT 1 FROM balance WHERE account_id = $id)", ("$id", id));
+            "OR EXISTS (SELECT 1 FROM balance WHERE account_id = $id) " +
+            "OR EXISTS (SELECT 1 FROM extra_move WHERE from_account_id = $id OR to_account_id = $id)", ("$id", id));
         if (account is null || (long)history.ExecuteScalar()! != 0)
             return false;
 

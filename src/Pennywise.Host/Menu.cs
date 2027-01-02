@@ -32,7 +32,8 @@ public static class Menu
     public static readonly MenuPlace Budget = new(
         new MenuPage("Budget", "/budget", "budget"),
         new MenuPage("Lines", "/budget", "lines",
-            "/Budget/Index", "/Budget/Line", "/Budget/Calculation", "/Budget/Update", "/Budget/Start"),
+            "/Budget/Index", "/Budget/Line", "/Budget/Calculation", "/Budget/Update", "/Budget/Start",
+            "/Budget/Extra"),
         new MenuPage("Income and deposit", "/budget/inkomen", "income", "/Budget/Incomes", "/Budget/Deposit"),
         new MenuPage("Meters", "/budget/meters", "meters", "/Budget/Meters"),
         new MenuPage("What changed", "/budget/geschiedenis", "changes", "/Budget/History"));

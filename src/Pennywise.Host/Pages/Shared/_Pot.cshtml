@@ -4,7 +4,7 @@
 @model PotContents
 @{
     const int Open = 5;
-    var segments = new[] { ("bill", Model.Bills), ("reserve", Model.ReservesHeld), ("extra", Model.Extra), ("buffer", Model.Buffer), ("rest", Math.Max(0m, Model.NoPurpose ?? 0m)) };
+    var segments = new[] { ("bill", Model.Bills), ("reserve", Model.ReservesHeld), ("extra", Model.Extra), ("tomove", Model.ToMove), ("buffer", Model.Buffer), ("rest", Math.Max(0m, Model.NoPurpose ?? 0m)) };
     var whole = segments.Sum(segment => Math.Max(0m, segment.Item2));
     var largest = Model.BillLines.Take(Open).ToList();
     var others = Model.BillLines.Skip(Open).ToList();
@@ -83,6 +83,10 @@ var fraction = reserve.Target > 0 ? Math.Clamp(reserve.Held / reserve.Target, 0m
 {
 <h2 class="kind extra"><span>Extra</span><span class="n">@Dutch.Amount(Model.Extra)</span></h2>
 <p class="muted only">Saved above what these lines need.</p>
+}
+@foreach (var leaving in Model.Leaving ?? [])
+{
+<h2 class="kind tomove only"><span><a href="/rekeningen#expected">To move to @leaving.To</a></span><span class="n">@Dutch.Amount(leaving.Amount)</span></h2>
 }
 <h2 class="kind buffer only"><span><a href="/transacties/rekeningen?stays=true#stays">Buffer</a></span><span class="n">@Dutch.Amount(Model.Buffer)</span></h2>
 @if (Model.NoPurpose is { } rest)

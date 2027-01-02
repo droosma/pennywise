@@ -8,7 +8,7 @@ public static class Reserves
     private const decimal DivisionError = 0.000001m;
 
     public static ReserveState On(BudgetLine line, DateOnly start, decimal startBalance, IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly date,
-        HouseholdMonths? months = null)
+        HouseholdMonths? months = null, IEnumerable<(DateOnly Date, decimal Amount)>? moved = null)
     {
         var household = months ?? HouseholdMonths.Calendar;
         if (!line.SavesUp)
@@ -19,6 +19,7 @@ public static class Reserves
         var keeps = line.Kind == LineKind.Keep;
         var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);
         var paidOn = spent.GroupBy(payment => payment.Date).ToDictionary(day => day.Key, day => day.Sum(payment => payment.Amount));
+        var movedOn = (moved ?? []).GroupBy(move => move.Date).ToDictionary(day => day.Key, day => day.Sum(move => move.Amount));
         var balance = startBalance;
         var target = 0m;
         var yearly = 0m;
@@ -56,16 +57,22 @@ public static class Reserves
             {
                 if (paid > 0 && !keeps)
                 {
-                    shortage = paid - balance > DivisionError ? paid - balance : 0m;
+                    var held = Math.Max(0m, balance);
+                    shortage = paid - held > DivisionError ? paid - held : 0m;
                 }
 
                 var left = balance - paid;
                 if (!keeps)
                 {
-                    left = Math.Max(0m, left);
+                    left = Math.Max(Math.Min(0m, balance), left);
                 }
 
                 balance = !keeps && left > balance ? Math.Max(balance, UpTo(target, left)) : Near(target, left);
+            }
+
+            if (movedOn.TryGetValue(day, out var shifted))
+            {
+                balance = Near(target, balance + shifted);
             }
 
             fullOn = target > 0 && balance >= target ? fullOn ?? day : null;
@@ -138,7 +145,7 @@ public static class Reserves
 
     public static IReadOnlyDictionary<long, ReserveState> States(IReadOnlyList<BudgetLine> lines, IReadOnlyList<Payment> payments,
         ILookup<long, ReserveStart> starts, bool unsaidIsFull, DateOnly date,
-        HouseholdMonths? months = null)
+        HouseholdMonths? months = null, ILookup<long, (DateOnly Date, decimal Amount)>? moved = null)
     {
         var paid = payments.SpentPerLine(date);
         var states = new Dictionary<long, ReserveState>();
@@ -152,8 +159,9 @@ public static class Reserves
             }
 
             var spent = paid[line.Id].ToList();
-            var start = StartOf(line, known, spent, date, months);
-            states.Add(line.Id, On(line, start.Date, start.Amount, spent, date, months));
+            var shifts = moved?[line.Id].Where(move => move.Date <= date).ToList() ?? [];
+            var start = StartOf(line, known, [.. spent, .. shifts], date, months);
+            states.Add(line.Id, On(line, start.Date, start.Amount, spent, date, months, shifts));
         }
 
         return states;
@@ -161,6 +169,34 @@ public static class Reserves
 
     public static decimal StartFor(BudgetLine line, decimal there, decimal paidThatDay, DateOnly date) =>
         paidThatDay < 0 && line.Kind != LineKind.Keep && there > FullYear(line, date) ? there : there + paidThatDay;
+
+    public static decimal? NeverBelow(BudgetLine line, decimal there, IReadOnlyList<(DateOnly Date, decimal Amount)> spent,
+        IEnumerable<(DateOnly Date, decimal Amount)> moved, DateOnly today, HouseholdMonths? months = null)
+    {
+        var since = today.AddMonths(-12);
+        if (line.Kind != LineKind.Keep || line.On(today)?.Rhythm.Months != 1 || !spent.Any(payment => payment.Date <= since))
+        {
+            return null;
+        }
+
+        var household = months ?? HouseholdMonths.Calendar;
+        var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);
+        var changes = moved.Concat(spent.Select(payment => (payment.Date, Amount: -payment.Amount)))
+            .GroupBy(change => change.Date)
+            .ToDictionary(day => day.Key, day => day.Sum(change => change.Amount));
+        var balance = there;
+        var lowest = there;
+        for (var day = today; day > since; day = day.AddDays(-1))
+        {
+            var month = household.Of(day);
+            var added = day == household.StartOf(month) ? line.PerYear(month >= firstFrom ? month : firstFrom) / 12 : 0m;
+            balance -= added + changes.GetValueOrDefault(day);
+            lowest = Math.Min(lowest, balance);
+        }
+
+        lowest = Math.Floor(lowest * 100) / 100;
+        return lowest > 0 ? lowest : null;
+    }
 
     public static decimal FullYear(BudgetLine line, DateOnly today)
     {

@@ -316,6 +316,26 @@ public sealed class AccountsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task An_account_to_which_extra_was_moved_cannot_be_removed()
+    {
+        var browser = await SignedIn();
+        var bills = Store.AddAccount(Household, "Vast", AccountKind.Bills, "joint");
+        var savings = Store.AddAccount(Savings, "Sparen", AccountKind.Pot, "joint");
+        var line = _host.Services.GetRequiredService<BudgetStore>().AddLine(new NewLine("joint", "Home", "Repairs", null,
+            LineKind.Reserve, new AmountVersion(120m, Rhythm.Yearly, null)), User);
+        _host.Services.GetRequiredService<ExtraStore>()
+            .Add([new NewExtraMove(line, null, bills, savings, 30m)], new DateOnly(2026, 12, 1), User, "", 0);
+
+        var page = await Read(await browser.GetAsync($"{Page}?remove={savings}"));
+        var refused = await Send(browser, "Remove", ("id", $"{savings}"));
+
+        Assert.Contains("Extra of a budget line was moved from or to it, so it cannot be removed.", page);
+        Assert.DoesNotContain("Yes, remove it", page);
+        Assert.Contains("This account cannot be removed. Nothing is saved.", refused);
+        Assert.Equal(2, Store.Accounts().Count);
+    }
+
+    [Fact]
     public async Task The_bills_account_is_removed_after_the_question_and_there_is_none_then()
     {
         var browser = await SignedIn();

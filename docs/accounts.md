@@ -2,6 +2,10 @@
 
 The page `Accounts` in the menu lists each own account with the balance on 1 January, the balance now and the difference. An account without a balance shows `Type a balance` and is not in the sum. When there is more than one year, you can choose the year.
 
+## Expected transfers
+
+After you move [extra of a budget line](budget.md#use-the-extra) to an account, the page `Accounts` shows that the transfer is expected. Pennywise recognises it in a bank file when it is between the same accounts, has the same amount and is at most 14 days later. It is then no question. After 14 days the page asks whether it is still coming: `Yes, still coming` waits 14 days more, `It is made` is for a transfer that no bank file shows, and `No, undo` puts the money back on the lines.
+
 ## Which accounts are in the year
 
 An account has a year only when its payments are known from 1 January until the date of its newest balance. This is so in one of these cases:

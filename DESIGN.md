@@ -92,9 +92,19 @@ Example: insurance of €600 a year, last paid 9 months and 2 weeks ago: 10 of 1
 - A line that saves for its own account (`saving`) stays as it is until the user chooses. A refund has no answer.
 - **The goal** is the amount of one round: `900 every 6 years` has the goal 900 and 12,50 per month. For a rhythm shorter than a year it is the amount of a year: `15 every 3 months` has the goal 60.
 - **There now** is the typed start, plus each month, less what was paid on the line. A change of the answer, the amount or the period keeps what is there: what is above a lower goal is extra. An empty start is 0. A joint reserve of an older version without a start counts as full, as before.
-- **Extra** has its own colour and amount at the line, the group and the total. In the pot of the joint budget it is a part of its own, not `No purpose yet`. What is done with it is not decided here.
+- **Extra** has its own colour and amount at the line, the group and the total. In the pot of the joint budget it is a part of its own, not `No purpose yet`. What is done with it: see [Using the extra](#using-the-extra).
 - The start page names each joint line with its amount, under "reserved for emergencies". It is always visible, so nobody takes it for money that is left over.
 - **Personal budgets** get the same. Their lines never go into the joint pot or the deposit, except lines that are paid through the joint account. A person can say in which own account the money is; the page compares it with what should be there. The personal lines of an older version are asked once, in one list, and count as before until then.
+
+#### Using the extra
+
+**Decided by the owner (2027-01-02, issue #308).** Using the extra is a choice, never a task: nothing in `To do`, no number in the menu. The app never moves real money.
+
+- `Use the extra` lists each line with its extra. Each has an amount, filled in with all of it, and where it goes: an own account, or another line of the same money. One `Save`. More than the extra can be used, up to what is there.
+- **To an account:** the lines go down at once and the app says what to do at the bank. A transfer between the same accounts with the same amount, at most 14 days later, belongs to this step and is no question. Until then the money still counts as what should be on the account, the accounts page says that it is expected, and after 14 days it asks whether it is still coming (`Yes, still coming`, `It is made`, which is for an account without a statement, or `No, undo`).
+- **To another line:** only the two lines change. A line below zero can be filled up from the line with the most extra with one button.
+- What was moved is in the history of the line, with who, when and why. `Undo` adds the reverse on the day of the undo and removes nothing.
+- For a line of every month that keeps saving, with 12 months of payments, the page also says behind a click what it was never below in the last 12 months. It counts this back from the amount of today with the payments, moves and monthly amounts, not with amounts that were typed, and the text says so.
 
 A new monthly deposit counts from the day the next [month of the household](#the-month-of-the-household) starts (2027-01-01). The app says when it changes and why.
 

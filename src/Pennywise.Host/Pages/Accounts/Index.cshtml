@@ -20,6 +20,40 @@
 <div class="head"><div><h1>Accounts</h1></div>
 <p class="tools">@if (Model.Rows.Count > 0)
 {<a class="button" href="/rekeningen/saldi">Type balances</a>}<a class="button plain" href="/transacties/inlezen">Import</a><a class="button plain" href="/transacties/rekeningen#account">Add an account</a></p></div>
+@if (Model.Expected.Count > 0)
+{
+<section class="expected" id="expected">
+<h2>Expected</h2>
+@foreach (var expected in Model.Expected)
+{
+var late = expected.Transfer.Late(Model.Today);
+<div class="transfer">
+@if (late)
+{
+<p><strong>Is @expected.What still coming?</strong></p>
+}
+else
+{
+<p>@expected.What is expected.</p>
+}
+@if (late)
+{
+<form method="post" action="/rekeningen?handler=Expected">
+@Html.AntiForgeryToken()
+@foreach (var id in expected.Transfer.MoveIds)
+{
+<input type="hidden" name="move" value="@id">
+}
+<input type="hidden" name="jaar" value="@overview.Year">
+<button class="plain" name="answer" value="coming">Yes, still coming</button>
+<button class="plain" name="answer" value="done">It is made</button>
+<button class="plain" name="answer" value="undo">No, undo</button>
+</form>
+}
+</div>
+}
+</section>
+}
 @if (overview.Years.Count > 1)
 {
 <nav class="chips years" aria-label="Year">

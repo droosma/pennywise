@@ -1,0 +1,84 @@
+@page "/budget/extra"
+@using Pennywise.Core
+@using Pennywise.Host
+@using Pennywise.Host.Pages.Budget
+@model ExtraModel
+@{
+    ViewData["Title"] = "Use the extra";
+    ViewData["OwnHead"] = true;
+    var back = $"/budget?van={Uri.EscapeDataString(Model.Owner)}";
+    var action = $"/budget/extra?van={Uri.EscapeDataString(Model.Owner)}{(Model.Only is { } only ? $"&regel={only}" : "")}";
+}
+<div class="sheet">
+<p class="links"><a href="@back">Back to the budget</a></p>
+@await Html.PartialAsync("_Notice", Model.Notice)
+<div class="head"><div><h1>Use the extra</h1>
+<p class="muted">@IndexModel.Label(Model.Owner). Nothing here moves money at your bank. An empty amount leaves it where it is.</p></div></div>
+@if (Model.Rows.Count == 0)
+{
+<p>There is nothing extra to use now.</p>
+}
+else
+{
+<form class="use" method="post" action="@action">
+@Html.AntiForgeryToken()
+<input type="hidden" name="seen" value="@Model.Seen">
+@if (Model.MoneyIn.Count > 0)
+{
+<label class="from">The money is in
+<select name="moneyIn">
+@foreach (var account in Model.MoneyIn)
+{
+<option value="@account.Value" selected="@(Model.ChosenMoneyIn == account.Value)">@account.Label</option>
+}
+</select></label>
+}
+@for (var index = 0; index < Model.Rows.Count; index++)
+{
+var line = Model.Rows[index];
+<div class="use-line">
+<span class="name"><a href="/budget/regel/@line.Id">@line.Name</a>
+<small>@Dutch.There(line.There) there, <span class="extra">@Dutch.Euro(line.Extra) extra</span>@(line.From is null ? "" : $", in {line.From}")</small></span>
+<input type="hidden" name="rows[@index].Line" value="@line.Id">
+<input type="hidden" name="rows[@index].There" value="@BudgetForms.Input(line.There)">
+<label>How much <input class="n" type="text" inputmode="decimal" autocomplete="off" name="rows[@index].Amount" value="@line.Amount" aria-invalid="@(line.Error is null ? null : "true")"></label>
+<label>Where to
+<select name="rows[@index].To">
+@if (line.Accounts.Count > 0)
+{
+<optgroup label="Savings account">
+@foreach (var choice in line.Accounts)
+{
+<option value="@choice.Value" selected="@(line.To == choice.Value)">@choice.Label</option>
+}
+</optgroup>
+}
+@if (line.Lines.Count > 0)
+{
+<optgroup label="Another line">
+@foreach (var choice in line.Lines)
+{
+<option value="@choice.Value" selected="@(line.To == choice.Value)">@choice.Label</option>
+}
+</optgroup>
+}
+</select></label>
+@if (line.Error is { } error)
+{
+<p class="error">@error</p>
+}
+@if (line.NeverBelow is { } never)
+{
+<details class="never"><summary>What was never needed</summary><p>Counted back from today with the payments, moves and monthly amounts of the last 12 months, it was never below @Dutch.Euro(never). An amount that you typed is not counted back.</p></details>
+}
+</div>
+}
+@if (Model.NoAccount is { } none)
+{
+<p class="muted">@none</p>
+}
+<label class="why">Why (can be empty) <input type="text" name="note" value="@Model.Note"></label>
+<p class="tools"><button>Save</button> <a class="button plain" href="@back">Cancel</a></p>
+</form>
+}
+</div>

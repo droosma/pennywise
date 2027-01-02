@@ -8,6 +8,8 @@ The balance is counted from a balance that you type once at the account. See [ac
 
 The four parts add up to the balance. They include only the lines of the joint budget.
 
+While [extra](budget.md#use-the-extra) of a joint line waits for its transfer, the page also shows `To move to` with the account. The amount is not in `No purpose yet`.
+
 | Part | What it holds |
 |---|---|
 | For bills that are coming | Each bill that does not come every month: what must be there now, the full amount and the month. The five largest bills are open. On a narrow screen, such as a phone, the month is on a second line, below the name |

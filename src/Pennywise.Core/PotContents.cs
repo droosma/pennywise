@@ -3,7 +3,10 @@ namespace Pennywise.Core;
 public sealed record PotInput(Account Account, CountedBalance? Balance, decimal Buffer, IReadOnlyList<BudgetLine> Lines,
     IReadOnlyList<Payment> Payments, IReadOnlyDictionary<long, int> DueMonths,
     IReadOnlyDictionary<long, ReserveStart> ReserveStarts, int OpenQuestions,
-    int Groups = 0, int Proposals = 0, HouseholdMonths? Months = null);
+    int Groups = 0, int Proposals = 0, HouseholdMonths? Months = null,
+    ILookup<long, (DateOnly Date, decimal Amount)>? Moved = null, IReadOnlyList<Leaving>? Leaving = null);
+
+public sealed record Leaving(string To, decimal Amount);
 
 public sealed record ReserveUse(DateOnly Date, decimal Amount);
 
@@ -36,13 +39,15 @@ public abstract record Doubt
 public sealed record PotContents(string Name, decimal? Balance, DateOnly? BalanceDate, decimal Bills, decimal ReservesHeld,
     decimal Buffer, decimal? NoPurpose, IReadOnlyList<FloatLine> BillLines, IReadOnlyList<ReserveLine> ReserveLines,
     IReadOnlyList<Doubt> Doubts, DateOnly Today,
-    HouseholdMonths? Months = null, decimal Extra = 0m)
+    HouseholdMonths? Months = null, decimal Extra = 0m, IReadOnlyList<Leaving>? Leaving = null)
 {
     internal const int FreshDays = 14;
 
     private const int ComingUpCount = 3;
 
-    public decimal MustStay => Bills + ReservesHeld + Extra + Buffer;
+    public decimal ToMove => Leaving?.Sum(leaving => leaving.Amount) ?? 0m;
+
+    public decimal MustStay => Bills + ReservesHeld + Extra + ToMove + Buffer;
 
     public IReadOnlyList<FloatLine> ComingUp => BillLines
         .Where(bill => bill.Next is not null && bill.Basis != FloatBasis.Overdue)
@@ -80,7 +85,8 @@ public static class Pots
         foreach (var line in lines.Where(line => line.SavesUp))
         {
             var known = input.ReserveStarts.GetValueOrDefault(line.Id);
-            var reserve = Reserve(line, known, paid[line.Id].ToList(), today, input.Months);
+            var moved = input.Moved?[line.Id].Where(move => move.Date <= today).ToList() ?? [];
+            var reserve = Reserve(line, known, paid[line.Id].ToList(), moved, today, input.Months);
             reserves.Add(reserve);
             if (known is null)
             {
@@ -96,9 +102,10 @@ public static class Pots
         var extra = reserves.Sum(reserve => reserve.Extra);
         var held = reserves.Sum(reserve => Math.Max(0m, reserve.Held)) - extra;
         var balance = input.Balance?.Amount;
+        var leaving = input.Leaving?.Sum(transfer => transfer.Amount) ?? 0m;
         return new PotContents(input.Account.Name, balance, input.Balance?.From.Date, billsTotal, held, input.Buffer,
-            balance - billsTotal - held - extra - input.Buffer, bills, reserves,
-            Doubts(input, bills, startUnknown, today), today, input.Months, extra);
+            balance - billsTotal - held - extra - leaving - input.Buffer, bills, reserves,
+            Doubts(input, bills, startUnknown, today), today, input.Months, extra, input.Leaving);
     }
 
     private static FloatLine? Bill(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today, HouseholdMonths? months)
@@ -109,10 +116,11 @@ public static class Pots
     }
 
     private static ReserveLine Reserve(BudgetLine line, ReserveStart? known,
-        IReadOnlyList<(DateOnly Date, decimal Amount)> spent, DateOnly today, HouseholdMonths? months)
+        IReadOnlyList<(DateOnly Date, decimal Amount)> spent, IReadOnlyList<(DateOnly Date, decimal Amount)> moved,
+        DateOnly today, HouseholdMonths? months)
     {
-        var start = Reserves.StartOf(line, known, spent, today, months);
-        var state = Reserves.On(line, start.Date, start.Amount, spent, today, months);
+        var start = Reserves.StartOf(line, known, [.. spent, .. moved], today, months);
+        var state = Reserves.On(line, start.Date, start.Amount, spent, today, months, moved);
         var use = spent
             .Where(payment => payment.Amount > 0 && payment.Date >= start.Date)
             .GroupBy(payment => payment.Date)

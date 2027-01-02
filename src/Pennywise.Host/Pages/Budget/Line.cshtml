@@ -107,6 +107,10 @@ else
 }
 </p>
 }
+@if (Model.Extra is { } moved)
+{
+<partial name="_LineExtra" model="moved" />
+}
 @if (Model.Costs is { } costs)
 {
 <h2>This year</h2>

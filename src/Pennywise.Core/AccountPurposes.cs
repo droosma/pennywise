@@ -63,7 +63,7 @@ public static class AccountPurposes
 
     public static IReadOnlyList<Payment> Counted(
         IReadOnlyList<Payment> payments, IReadOnlyList<Account> accounts, IReadOnlyList<AccountPurpose> purposes,
-        IReadOnlyList<BudgetLine> lines, long? billsAccount, IReadOnlyList<Linked> linked)
+        IReadOnlyList<BudgetLine> lines, long? billsAccount, IReadOnlyList<Linked> linked, IReadOnlySet<long>? apart = null)
     {
         var byId = payments.ToDictionary(payment => payment.Id);
         var changed = new Dictionary<long, Payment>();
@@ -76,7 +76,7 @@ public static class AccountPurposes
 
             var saving = chosen.Where(line => line.Kind == LineKind.Saving).Select(line => (long?)line.Id).ToHashSet();
             var unused = new Dictionary<long, decimal>();
-            foreach (var transfer in Counting(payments, accounts, account.Id))
+            foreach (var transfer in Counting(payments, accounts, account.Id).Where(payment => apart?.Contains(payment.Id) != true))
             {
                 var used = 0m;
                 foreach (var id in linked.Where(link => link.TransferId == transfer.Id).Select(link => link.PaymentId).Distinct())

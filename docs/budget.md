@@ -119,6 +119,19 @@ The last choice goes before this table. Lines that changed together are ticked, 
 
 `Undo` in the message takes the new amounts out again, so the budget is as before the save. An amount that you save later counts as if the undone save did not happen. The history keeps both changes. Pennywise refuses it when somebody changed one of these lines after your save. A new amount on the page of a line also has `Undo`. It takes back the amount and the rhythm, not a new name or group.
 
+## Use the extra
+
+When a line has more than its goal, the budget of that person or the joint budget shows a button such as `Use € 105,50 extra…`. The start page names the lines with extra. Nothing asks you to use it: leave it, and you can spend more one time.
+
+The page lists each line with extra. Per line, type how much (all of the extra is filled in, an empty field leaves it) and choose where it goes. Then select `Save` once. You can use more than the extra, up to what is there. The message then says what the line has left.
+
+- **To an account of yours:** the lines go down at once and Pennywise says which transfer to make at your bank. Pennywise never moves money. See [Expected transfers](accounts.md#expected-transfers).
+- **To another line:** only the two lines change. A line below zero has a button `Fill up from the extra of …`.
+
+The page of a line shows what was moved, with who, when and why. `Undo` puts it back from today. When the transfer was already seen, the message says that the money is in that account.
+
+For a line of every month that keeps saving, with 12 months of payments, the page also says what the line was never below in those months.
+
 ## Deposit
 
 `Deposit` (`/budget/inleg`) shows what goes into the joint account this month and next month, for each person and in total, and says in words why next month differs. When it differs, the start page says so too. The same change in two parts of a line, or for two persons, is one reason with the sum. A reason for the parts of one budget names the parts, or their number from three, and its name opens that budget at the line. A reason for two or more persons names the persons and not the parts. The name of each person opens the line of that person.

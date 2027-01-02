@@ -35,7 +35,8 @@ public sealed class LineForm
 [ExpiredForm]
 public sealed class LineModel(
     BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices,
-    TransactionStore transactions, RuleStore rules, BankNames names, BalanceStore balances, TimeProvider time, Ticking ticking) : PageModel
+    TransactionStore transactions, RuleStore rules, BankNames names, BalanceStore balances, TimeProvider time, Ticking ticking,
+    ExtraStore extra) : PageModel
 {
     private const int Newest = 20;
 
@@ -51,6 +52,7 @@ public sealed class LineModel(
     public BudgetLine? Line { get; private set; }
     public SetAside? Held { get; private set; }
     public ReserveState? Saved { get; private set; }
+    public LineExtra? Extra { get; private set; }
     public PaymentRows? Rows => Line is null ? null : _rows ??= PaymentsOf(Line.Id);
     public LineCosts? Costs { get; private set; }
     public PageMessage? PaidThrough { get; private set; }
@@ -781,8 +783,50 @@ public sealed class LineModel(
                 : null;
         }
 
+        Extra = Line is null ? null : ExtraOf(Line);
         PaidThrough = Line is null ? null : PaidThroughOf(Line);
         return id is null || Line is not null;
+    }
+
+    private LineExtra? ExtraOf(BudgetLine line)
+    {
+        var today = Today(time);
+        var lines = SavedFor.LinesOf(_lines, line.Owner, today, Book.On(_lines, today), Book.Added(_lines, today), Book.Months);
+        var asked = store.ToAsk();
+        var saved = asked.Contains(line.Id) ? null : lines.FirstOrDefault(other => other.Id == line.Id && other.State is not null);
+        var moved = MovedOf(line.Id);
+        if (saved is null && moved.Count == 0)
+            return null;
+
+        return new LineExtra(line.Id, line.Owner, saved,
+            saved is null ? null : ExtraReader.FillUpOf(line.Owner, saved, lines.Where(other => !asked.Contains(other.Id)).ToList()),
+            saved is null ? null : Book.NeverBelow(line, saved.There, today), extra.Revision, moved);
+    }
+
+    private List<MovedRow> MovedOf(long id)
+    {
+        var moves = extra.All();
+        var mine = moves.Where(move => move.LineId == id || move.ToLineId == id).ToList();
+        if (mine.Count == 0)
+            return [];
+
+        var who = users.All().ToDictionary(user => user.Id, user => user.Person ?? Settings.AccessModel.Name(user.Name));
+        var names = transactions.Accounts().ToDictionary(account => account.Id, account => account.Name);
+        string Name(string userId) => who.GetValueOrDefault(userId) is { Length: > 0 } name ? name : userId;
+        string Title(long other) => _lines.Single(line => line.Id == other).Title;
+        return mine
+            .OrderByDescending(move => move.Id)
+            .Select(move => new MovedRow(
+                move.Date,
+                Name(move.UserId),
+                move.ToAccountId is { } account ? $"{Dutch.Euro(move.Amount)} to {names[account]}"
+                    : move.LineId == id ? $"{Dutch.Euro(move.Amount)} to {Title(move.ToLineId!.Value)}"
+                    : $"{Dutch.Euro(move.Amount)} from the extra of {Title(move.LineId)}",
+                move.Note,
+                move.UndoneOn is { } on ? $"Undone on {Dutch.Date(on)} by {Name(move.UndoneBy!)}." : null,
+                moves.Where(other => other.Step == move.Step && other.UndoneOn is null).Select(other => other.Id).ToList(),
+                moves.Count(other => other.Step == move.Step && other.UndoneOn is null) - 1))
+            .ToList();
     }
 
     private LineCosts? CostsOf(BudgetLine line)

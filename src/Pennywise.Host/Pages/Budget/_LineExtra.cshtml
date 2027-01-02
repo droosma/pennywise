@@ -1,0 +1,55 @@
+@using Pennywise.Host
+@model LineExtra
+@{
+    var use = $"/budget/extra?van={Uri.EscapeDataString(Model.Owner)}&regel={Model.Id}";
+}
+@if (Model.Saved is { Extra: > 0 } saved)
+{
+<h2>@Dutch.Euro(saved.Extra) extra</h2>
+<p class="extra-actions"><a class="button plain" href="@use&amp;to=account">To savings…</a> <a class="button plain" href="@use&amp;to=line">To another line…</a></p>
+<p class="muted">Or leave it: then you can spend more one time.</p>
+}
+@if (Model.Fill is { } fill)
+{
+<form method="post" action="/budget/extra?van=@Uri.EscapeDataString(fill.Owner)&amp;handler=FillUp">
+@Html.AntiForgeryToken()
+<input type="hidden" name="from" value="@fill.From">
+<input type="hidden" name="to" value="@fill.To">
+<input type="hidden" name="amount" value="@BudgetForms.Input(fill.Amount)">
+<input type="hidden" name="seen" value="@Model.Seen">
+<button class="plain">Fill up from the extra of @fill.FromName</button>
+</form>
+}
+@if (Model.NeverBelow is { } never)
+{
+<details class="quiet block"><summary>What was never needed</summary><p>Counted back from today with the payments, moves and monthly amounts of the last 12 months, it was never below @Dutch.Euro(never). An amount that you typed is not counted back.</p></details>
+}
+@if (Model.Moved.Count > 0)
+{
+<section class="moved">
+<h2>Moved</h2>
+<ul class="history">
+@foreach (var row in Model.Moved)
+{
+<li>@Dutch.Date(row.Date), @row.Who: @row.What.@(row.Note.Length == 0 ? "" : $" Why: {row.Note}")
+@if (row.Undone is { } undone)
+{
+<span class="undone">@undone</span>
+}
+else
+{
+<form method="post" action="/budget/extra?van=@Uri.EscapeDataString(Model.Owner)&amp;handler=Undo">
+@Html.AntiForgeryToken()
+<input type="hidden" name="regel" value="@Model.Id">
+@foreach (var id in row.Ids)
+{
+<input type="hidden" name="move" value="@id">
+}
+<button class="plain">Undo@(row.Others > 0 ? $" all {row.Others + 1} moves of this save" : "")</button>
+</form>
+}
+</li>
+}
+</ul>
+</section>
+}

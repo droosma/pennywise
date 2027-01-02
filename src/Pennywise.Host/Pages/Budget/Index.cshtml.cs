@@ -9,7 +9,8 @@ namespace Pennywise.Host.Pages.Budget;
 
 [ExpiredForm]
 public sealed class IndexModel(BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices, TimeProvider time,
-    BalanceStore balances, PotUndos potUndos, TransactionStore transactions, AccountBalances counted) : PageModel
+    BalanceStore balances, PotUndos potUndos, TransactionStore transactions, AccountBalances counted,
+    ExtraStore extra, ExtraReader expected) : PageModel
 {
     public const string WithoutMonth = "month";
 
@@ -681,17 +682,24 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         var lines = SavedFor.LinesOf(_lines, Owner, Date, Book.On(_lines, Date), Book.Added(_lines, Date, _month), Book.Months)
             .Where(line => !asked.Contains(line.Id))
             .ToList();
-        return lines.Count == 0 ? null : new SavedFor(lines, Owner == BudgetView.Joint ? null : MoneyOf(Owner, lines));
+        return lines.Count == 0 ? null : new SavedFor(lines, Owner == BudgetView.Joint ? null : MoneyOf(Owner, lines))
+        {
+            Owner = Owner,
+            Seen = Date == Today ? extra.Revision : null,
+        };
     }
 
     private SavedMoney MoneyOf(string owner, IReadOnlyList<SavedLine> lines)
     {
         var own = transactions.Accounts().Where(account => account.Owner == owner).ToList();
         var chosen = own.SingleOrDefault(account => account.Id == balances.SavedIn(owner));
+        var leaving = expected.Transfers()
+            .Where(transfer => transfer.Transfer.Pending && transfer.Transfer.FromAccountId == chosen?.Id)
+            .ToList();
         return new SavedMoney(owner, own.Select(account => new SavedAccount(account.Id, account.Name)).ToList(),
             chosen is null ? null : new SavedAccount(chosen.Id, chosen.Name),
-            lines.Where(line => !line.ThroughJoint).Sum(line => line.There),
-            chosen is null ? null : counted.On(chosen, Book.Payments, Date)?.Amount);
+            lines.Where(line => !line.ThroughJoint).Sum(line => line.There) + leaving.Sum(transfer => transfer.Transfer.Amount),
+            chosen is null ? null : counted.On(chosen, Book.Payments, Date)?.Amount, leaving);
     }
 
     public IActionResult OnPostSavedIn(string? van, long? account)
