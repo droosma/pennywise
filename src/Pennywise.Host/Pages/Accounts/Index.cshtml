@@ -64,13 +64,15 @@ else
     var account = year.Account;
 if (year.End is not { } now)
 {
-<div class="bal none" id="account-@account.Id"><span class="nm">@account.Name<small>@row.Role</small></span><span class="type"><a href="/rekeningen/saldi?rekening=@account.Id">Type a balance</a></span></div>
+<div class="bal none" id="account-@account.Id"><span class="nm">@account.Name<small>@row.Role@if (IndexModel.AsksPurpose(row))
+{<a href="/transacties/rekeningen?change=@account.Id#for-@account.Id">What is it for?</a>}</small></span><span class="type"><a href="/rekeningen/saldi?rekening=@account.Id">Type a balance</a></span></div>
 }
 else
 {
 var note = string.Join(", ", BalanceWords.Row(year, before, overview.End));
 <details class="bal@(year.HasYear ? "" : " noyear")" id="account-@account.Id" open="@(Model.Open == account.Id)">
-<summary><span class="nm">@account.Name<small>@row.Role</small></span>@if (note.Length > 0)
+<summary><span class="nm">@account.Name<small>@row.Role@if (IndexModel.AsksPurpose(row))
+{<a href="/transacties/rekeningen?change=@account.Id#for-@account.Id">What is it for?</a>}</small></span>@if (note.Length > 0)
 {<small class="said">@note</small>}@if (year.HasYear)
 {<span class="n was">@Dutch.Balance(year.Start!.Amount)</span><span class="n now">@Dutch.Balance(now.Amount)</span><span class="n diff">@Dutch.Signed(year.Difference!.Value)</span>}
 else
@@ -112,7 +114,7 @@ else if (check.Counted is { } expected)
     var first = year.Payments.Min(movement => movement.Date);
     var last = year.Payments.Max(movement => movement.Date);
 <a class="button plain" href="/transacties?rekening=@account.Id&van=@BudgetForms.Input(first)&tot=@BudgetForms.Input(last)">@year.Payments.Count @(year.Payments.Count == 1 ? "payment" : "payments")</a>
-}<a class="button plain" href="/transacties/rekeningen#account-@account.Id">Change the account</a></p>
+}<a class="button plain" href="/transacties/rekeningen?change=@account.Id#account-@account.Id">Change the account</a></p>
 </div>
 </details>
 }

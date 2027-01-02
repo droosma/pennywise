@@ -4,7 +4,7 @@
 @Html.AntiForgeryToken()
 <input type="hidden" name="id" value="@Model.Account.Id">
 <fieldset>
-<legend>Budget lines that @Model.Account.Name pays</legend>
+<legend>Tick what @Model.Account.Name pays</legend>
 @foreach (var line in Model.Fitting)
 {
 <label class="option"><input type="checkbox" name="lines" value="@line.Id" checked="@line.Chosen"><span>@line.Name</span></label>
@@ -17,5 +17,5 @@
 }
 </details>
 </fieldset>
-<p class="tools"><button class="plain">Show what changes</button> <button class="plain" name="saving" value="true">Only for saving</button></p>
+<p class="tools"><button name="confirmed" value="true">Save</button> <button class="plain">What would change?</button> <button class="plain" name="saving" value="true">Only for saving</button></p>
 </form>
