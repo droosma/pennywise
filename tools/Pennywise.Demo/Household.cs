@@ -264,12 +264,12 @@ public static class Household
         {
             const string samsOther = "NL00TEST0200000001";
             const string noorsOther = "NL00TEST0200000002";
-            Pay(JointAccount, 11, 27, -43.10m, noorsOther, "N. Voorbeeld - de Boer", Transfer, "Supermarket");
+            Pay(JointAccount, 9, 27, -43.10m, noorsOther, "N. Voorbeeld - de Boer", Transfer, "Supermarket");
             Placed(Id("Groceries"), Pay(JointAccount, 11, 27, -25m, noorsOther, "N. Voorbeeld - de Boer", Transfer, ""));
             Placed(Id("Household goods"),
                 Pay(JointAccount, 11, 27, -34.95m, samsOther, "Hr S Voorbeeld", Transfer, "Lamp for the hall"));
-            Pay(JointAccount, 11, 17, 12.50m, Party(500), "VOORBEELDBANK", Transfer, "pizza van R. de Vries");
-            Pay(JointAccount, 11, 17, 18m, Party(500), "VOORBEELDBANK", Transfer, "cinema van J. Bakker");
+            Pay(JointAccount, 9, 17, 12.50m, Party(500), "VOORBEELDBANK", Transfer, "pizza van R. de Vries");
+            Pay(JointAccount, 9, 17, 18m, Party(500), "VOORBEELDBANK", Transfer, "cinema van J. Bakker");
             Placed(Id("Energy tax refund"), Pay(BillsAccount, 5, 27, 4.12m, "", "Voorbeeldbank", "Rente", "Rente"));
             for (var month = 1; month < 7; month++)
                 Placed(Id("Gifts"),
