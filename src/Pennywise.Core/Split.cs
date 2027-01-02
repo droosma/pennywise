@@ -24,7 +24,7 @@ public static class Split
 
     public static decimal? AboveLines(decimal amount, IReadOnlyList<BudgetLine> lines, DateOnly date)
     {
-        var versions = lines.Where(line => line.Kind is not (LineKind.Refund or LineKind.Reserve))
+        var versions = lines.Where(line => line.Kind is not (LineKind.Refund or LineKind.Reserve or LineKind.Keep))
             .Select(line => line.On(date))
             .OfType<AmountVersion>()
             .ToList();

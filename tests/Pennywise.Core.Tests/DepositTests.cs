@@ -225,7 +225,7 @@ public class DepositTests
     }
 
     [Fact]
-    public void A_lower_amount_adds_nothing_and_leaves_the_rest_without_a_purpose()
+    public void A_lower_amount_adds_nothing_and_the_rest_is_extra()
     {
         var line = Raised(2, "Pest control", 384, 360);
         var january = new DateOnly(2027, 1, 1);
@@ -235,7 +235,7 @@ public class DepositTests
             january);
 
         Assert.Equal(0m, Unsaid(1, line).Total);
-        Assert.Equal((360m, 24m), (pot.ReservesHeld, pot.NoPurpose));
+        Assert.Equal((360m, 24m, 0m), (pot.ReservesHeld, pot.Extra, pot.NoPurpose));
     }
 
     [Fact]

@@ -13,7 +13,8 @@ public sealed record DepositOutlook(DepositMonth Now, DepositMonth Next, DateOnl
             .SequenceEqual(Next.Own.Select(costs => (costs.Owner, costs.PerMonth)));
 }
 
-public sealed record SetAside(decimal Held, decimal FullYear, ReserveStart? Known);
+public sealed record SetAside(decimal Held, decimal FullYear, ReserveStart? Known, bool Unlimited = false,
+    bool LongRound = false, decimal Extra = 0m, DateOnly? EnoughOn = null);
 
 public sealed class ReserveReader(BalanceStore balances, LinePayments payments, BudgetStore budget)
 {
@@ -35,16 +36,30 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
     public SetAside SetAsideOf(BudgetLine line, DateOnly today)
     {
         var known = history[line.Id].LastOrDefault();
-        var spent = payments
-            .Where(payment => payment.Transaction.Date <= today)
-            .SelectMany(payment => payment.Parts
-                .Where(part => part.LineId == line.Id)
-                .Select(part => (payment.Transaction.Date, -part.Amount)))
-            .ToList();
-        var start = Reserves.StartOf(line, known, spent, today, months);
-        var balance = Reserves.On(line, start.Date, start.Amount, spent, today, months).Balance;
-        return new SetAside(known?.Amount ?? Math.Floor(balance * 100) / 100, Reserves.FullYear(line, today), known);
+        var state = StateOf(line, today);
+        var saving = known is not null || (unsaidIsFull && line.PaidFromJoint && line.Kind == LineKind.Reserve);
+        var rhythm = (line.On(today) ?? line.Versions[0]).Rhythm;
+        return new SetAside(known?.Amount ?? Math.Max(0m, Math.Floor(state.Balance * 100) / 100), Reserves.FullYear(line, today), known,
+            line.Kind == LineKind.Keep, BudgetLine.LongerThanAYear(rhythm), saving ? state.Extra : 0m,
+            saving ? Reserves.EnoughOn(line, state, today, months) : null);
     }
+
+    public ReserveState StateOf(BudgetLine line, DateOnly today)
+    {
+        var spent = SpentOn(line, today);
+        var start = Reserves.StartOf(line, history[line.Id].LastOrDefault(), spent, today, months);
+        return Reserves.On(line, start.Date, start.Amount, spent, today, months);
+    }
+
+    public decimal PaidOn(BudgetLine line, DateOnly day) =>
+        SpentOn(line, day).Where(payment => payment.Date == day).Sum(payment => payment.Amount);
+
+    private List<(DateOnly Date, decimal Amount)> SpentOn(BudgetLine line, DateOnly today) => payments
+        .Where(payment => payment.Transaction.Date <= today)
+        .SelectMany(payment => payment.Parts
+            .Where(part => part.LineId == line.Id)
+            .Select(part => (payment.Transaction.Date, -part.Amount)))
+        .ToList();
 
     public IReadOnlyDictionary<long, ReserveState> On(IReadOnlyList<BudgetLine> lines, DateOnly date) =>
         Reserves.States(lines, payments, history, unsaidIsFull, date, months);

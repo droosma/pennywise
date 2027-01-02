@@ -9,7 +9,7 @@ namespace Pennywise.Host.Pages.Budget;
 
 [ExpiredForm]
 public sealed class IndexModel(BudgetStore store, Users users, ReserveReader reserves, SavedNotices notices, TimeProvider time,
-    BalanceStore balances, PotUndos potUndos) : PageModel
+    BalanceStore balances, PotUndos potUndos, TransactionStore transactions, AccountBalances counted) : PageModel
 {
     public const string WithoutMonth = "month";
 
@@ -37,6 +37,9 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
     public string Owner { get; private set; } = BudgetView.Joint;
     public IReadOnlyList<string> Owners { get; private set; } = [];
     public BudgetView View { get; private set; } = null!;
+    public SavedFor? Saved { get; private set; }
+    public AskedLines? Asked { get; private set; }
+    public string? FullSaid { get; private set; }
     public List<string> Warnings { get; } = [];
     public object? Notice { get; private set; }
     public int Lines { get; private set; }
@@ -559,10 +562,135 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         var calculated = new HashSet<long>(store.CalculatedLines(Date));
         calculated.UnionWith(store.CalculatedLines(DateOnly.MaxValue));
         Calculated = calculated;
+        var added = Book.Added(_lines, Date, _month);
+        FullSaid = SaidOfFull(added);
+        var unanswered = AskedOfOwner();
+        Asked = unanswered.Count == 0 ? null : new AskedLines(Owner, LastChange(),
+            unanswered.Select(line => new AskedLine(line.Id, line.Title, line.On(Date)!, nameof(LineKind.Keep), null, null)).ToList());
+        Saved = SavedForOwner(unanswered.Select(line => line.Id).ToHashSet());
         Lines = _lines.Count(line => line.Owner == Owner && line.On(Date) is not null);
         Waiting = _lines.Where(line => line.Owner == Owner && line.On(Date) is not null && Months.Of(line)?.Asks == true)
             .Select(line => line.Id)
             .ToHashSet();
+    }
+
+    private List<BudgetLine> AskedOfOwner()
+    {
+        if (Owner == BudgetView.Joint)
+            return [];
+
+        var waiting = store.ToAsk();
+        return _lines
+            .Where(line => waiting.Contains(line.Id) && line.Owner == Owner && !line.ThroughJoint
+                && line.Kind != LineKind.Refund && line.On(Date) is not null)
+            .OrderBy(line => line.Group, StringComparer.Ordinal)
+            .ThenBy(line => line.Title, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private string? SaidOfFull(IReadOnlyDictionary<long, decimal> added)
+    {
+        var full = _lines
+            .Where(line => line.Owner == Owner && line.Kind == LineKind.Reserve && line.On(Date) is not null
+                && added.TryGetValue(line.Id, out var counted) && counted < line.PerMonth(Date))
+            .ToList();
+        if (full.Count == 0)
+            return null;
+
+        var less = full.Sum(line => line.PerMonth(Date) - added[line.Id]);
+        var who = full.Count <= 2 ? And(full.Select(line => line.Title).ToList()) : $"{full.Count} lines";
+        return $"{Dutch.Euro(less)} less per month now: {who} {(full.Count == 1 ? "has" : "have")} enough and {(full.Count == 1 ? "stops" : "stop")} saving.";
+    }
+
+    public IActionResult OnPostAnswers(string? van, List<AnswerForm> answers, long seen)
+    {
+        Load(null, van);
+        var waiting = AskedOfOwner();
+        if (Owner != van || waiting.Count == 0)
+            return BadRequest();
+
+        var errors = false;
+        var given = new List<LineAnswer>();
+        var shown = new List<AskedLine>();
+        foreach (var line in waiting)
+        {
+            var answer = answers.FirstOrDefault(answer => answer.Line == line.Id);
+            if (answer is null)
+                continue;
+
+            string? error = null;
+            ReserveStart? there = null;
+            if (!Enum.TryParse<LineKind>(answer.Kind, out var kind) || kind is not (LineKind.Keep or LineKind.Reserve or LineKind.Bill))
+                error = "Choose an answer from the list.";
+            else if (kind != LineKind.Bill)
+            {
+                var wrong = new Dictionary<string, string>();
+                var amount = Clean(answer.There) is null ? 0m : BudgetForms.Amount(answer.There, wrong, "There");
+                var goal = Reserves.FullYear(line, Today);
+                if (kind == LineKind.Reserve && amount > goal)
+                    wrong["There"] = PotFields.TooMuch(goal, BudgetLine.LongerThanAYear(line.On(Date)!.Rhythm));
+                error = wrong.GetValueOrDefault("There");
+                there = new ReserveStart(Today, amount);
+            }
+
+            errors |= error is not null;
+            given.Add(new LineAnswer(line.Id, kind, there));
+            shown.Add(new AskedLine(line.Id, line.Title, line.On(Date)!, answer.Kind ?? "", answer.There, error));
+        }
+
+        if (errors)
+        {
+            Asked = new AskedLines(Owner, seen, shown);
+            Notice = Host.Notice.Refused(["Nothing is saved. Look at the fields with a message."]);
+            return Page();
+        }
+
+        try
+        {
+            store.Answer(given, UserId, seen);
+        }
+        catch (ChangedMeanwhileException)
+        {
+            Notice = Host.Notice.Refused(["A line was changed while you were busy. Nothing is saved. Enter your answers again."]);
+            return Page();
+        }
+
+        var message = notices.Add(new Notice([$"Saved: {BudgetForms.Count(given.Count, "line")}."]));
+        return Redirect(Address(Owner, null, ("melding", message)));
+    }
+
+    private SavedFor? SavedForOwner(IReadOnlySet<long> asked)
+    {
+        var lines = SavedFor.LinesOf(_lines, Owner, Date, Book.On(_lines, Date), Book.Added(_lines, Date, _month), Book.Months)
+            .Where(line => !asked.Contains(line.Id))
+            .ToList();
+        return lines.Count == 0 ? null : new SavedFor(lines, Owner == BudgetView.Joint ? null : MoneyOf(Owner, lines));
+    }
+
+    private SavedMoney MoneyOf(string owner, IReadOnlyList<SavedLine> lines)
+    {
+        var own = transactions.Accounts().Where(account => account.Owner == owner).ToList();
+        var chosen = own.SingleOrDefault(account => account.Id == balances.SavedIn(owner));
+        return new SavedMoney(owner, own.Select(account => new SavedAccount(account.Id, account.Name)).ToList(),
+            chosen is null ? null : new SavedAccount(chosen.Id, chosen.Name),
+            lines.Where(line => !line.ThroughJoint).Sum(line => line.There),
+            chosen is null ? null : counted.On(chosen, Book.Payments, Date)?.Amount);
+    }
+
+    public IActionResult OnPostSavedIn(string? van, long? account)
+    {
+        Load(null, van);
+        if (Owner == BudgetView.Joint || Owner != van)
+            return BadRequest();
+
+        if (account is not null && !transactions.Accounts().Any(own => own.Id == account && own.Owner == Owner))
+        {
+            Notice = Host.Notice.Refused(["Choose an account from the list. Nothing is saved."]);
+            return Page();
+        }
+
+        balances.SetSavedIn(Owner, account);
+        return Redirect(Address(Owner, null) + "#savedfor");
     }
 
     private void Show(BudgetLine line, RowForm form, IReadOnlyDictionary<string, string> errors, IReadOnlyList<string> messages)

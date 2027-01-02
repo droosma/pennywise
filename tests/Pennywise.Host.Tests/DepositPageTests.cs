@@ -68,7 +68,7 @@ public sealed class DepositPageTests : IDisposable
         var start = await Get(browser, "/");
 
         Assert.Contains($"<summary class=\"r leaf full\">", budget);
-        Assert.Contains("€ 200,00 per year · reserve · full, does not count</span><span class=\"n\">€ 0<small>,00</small></span>", budget);
+        Assert.Contains("€ 200,00 per year · stop saving · full, does not count</span><span class=\"n\">€ 0<small>,00</small></span>", budget);
         Assert.Contains("datum=2026-12-30\">€ 900<small>,00</small></a>", deposit);
         Assert.Contains("€ 540<small>,00</small>", start);
 
@@ -441,7 +441,7 @@ public sealed class DepositPageTests : IDisposable
 
         var budget = await Get(browser, "/budget");
 
-        Assert.Contains("reserve · does not count this month", budget);
+        Assert.Contains("stop saving · does not count this month", budget);
         Assert.DoesNotContain("full, does not count", budget);
     }
 

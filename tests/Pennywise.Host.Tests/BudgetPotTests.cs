@@ -50,7 +50,7 @@ public sealed class BudgetPotTests : IDisposable
         Assert.Contains("<span class=\"how\">every year in April</span>", page);
         Assert.Contains("<span class=\"how\">every 3 months, next in February</span>", page);
         Assert.Contains("<span class=\"how\">every month</span>", page);
-        Assert.Contains("<span class=\"how\">every year, for emergencies</span>", page);
+        Assert.Contains("<span class=\"how\">every year · stop saving</span>", page);
         Assert.Contains($"aria-label=\"In which month does Insurance come?\"", page);
         Assert.Contains($"<form id=\"month-{unpaid}\" method=\"post\"", page);
         Assert.DoesNotContain($"<form id=\"month-{paid}\"", page);
@@ -169,7 +169,7 @@ public sealed class BudgetPotTests : IDisposable
     }
 
     [Fact]
-    public async Task Only_a_running_reserve_that_the_joint_account_pays_asks_what_is_set_aside()
+    public async Task Only_a_running_line_that_saves_asks_what_is_set_aside()
     {
         var browser = await SignedIn();
         var running = Add("Repairs", LineKind.Reserve, 200m, Rhythm.Yearly);
@@ -179,7 +179,7 @@ public sealed class BudgetPotTests : IDisposable
         Assert.Contains("name=\"SetAside\"", Block(await Page(browser, "/budget"), running));
         var sam = await Page(browser, "/budget?van=Sam");
         Assert.Contains("name=\"SetAside\"", Block(sam, marked));
-        Assert.DoesNotContain("name=\"SetAside\"", Block(sam, unmarked));
+        Assert.Contains("name=\"SetAside\"", Block(sam, unmarked));
 
         Budget.StopLine(running, Today, User);
 

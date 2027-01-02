@@ -30,9 +30,10 @@ public sealed class AddLinePageTests : IDisposable
 
         var order = new[]
         {
-            "What is it?", "For whom, or which part?", "Amount", "Every", "Counts from", "Bill: it always comes",
-            "Reserve: only when it is needed, stays at one year's amount", "Saving: goes to another account",
-            "<summary>More</summary>", "Refund: money that comes back", "In which group?", "Who pays?", "Note (can be empty)",
+            "What is it?", "For whom, or which part?", "Amount", "Every", "Counts from", "When the money is there",
+            "Keep saving: each month its amount is added, and what is paid is taken off",
+            "Stop saving: nothing per month until something is bought", "It is a bill: it comes anyway, with a fixed amount",
+            "<summary>More</summary>", "Saving: goes to another account", "Refund: money that comes back", "There now", "In which group?", "Who pays?", "Note (can be empty)",
         }.Select(text => page.IndexOf(text, StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(-1, order);
         Assert.Equal(order.Order(), order);

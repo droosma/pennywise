@@ -26,6 +26,7 @@ public sealed class LineForm
     public string? Confirmed { get; set; }
     public string? Back { get; set; }
     public string? Month { get; set; }
+    public string? There { get; set; }
     public long Seen { get; set; }
 }
 
@@ -46,6 +47,8 @@ public sealed class LineModel(
     private ReserveBook Book => _book ??= reserves.Read();
 
     public BudgetLine? Line { get; private set; }
+    public SetAside? Held { get; private set; }
+    public ReserveState? Saved { get; private set; }
     public PaymentRows? Rows => Line is null ? null : _rows ??= PaymentsOf(Line.Id);
     public LineCosts? Costs { get; private set; }
     public PageMessage? PaidThrough { get; private set; }
@@ -67,8 +70,9 @@ public sealed class LineModel(
 
     public static string KindLabel(LineKind kind) => kind switch
     {
-        LineKind.Bill => "Bill",
-        LineKind.Reserve => "Reserve",
+        LineKind.Bill => "It is a bill",
+        LineKind.Reserve => "Stop saving",
+        LineKind.Keep => "Keep saving",
         LineKind.Saving => "Saving",
         LineKind.Refund => "Refund",
         _ => kind.ToString(),
@@ -244,6 +248,7 @@ public sealed class LineModel(
         Form.Owner = form.Owner;
         Form.NewOwner = form.NewOwner;
         Form.CorrectNote = form.CorrectNote;
+        Form.There = Request.Form.ContainsKey("There") ? form.There ?? "" : Form.There;
         var kind = ReadKind(form.Kind);
         var owner = ReadOwner(form);
         Length(form.CorrectNote, "CorrectNote", NoteLength, Errors);
@@ -255,6 +260,9 @@ public sealed class LineModel(
                 Taken = Refuse(Errors, "Owner", taken, BudgetForms.Named(taken), "Choose another owner.");
         }
 
+        var there = Errors.ContainsKey("Kind") || kind == line.Kind
+            ? null
+            : There(line with { Kind = kind }, CarriedOver(line), Form.There);
         if (Errors.Count > 0)
             return Page();
 
@@ -277,6 +285,7 @@ public sealed class LineModel(
             }
         }
 
+        var potSeen = balances.Revision;
         try
         {
             store.CorrectLine(line.Id, owner, kind, UserId, Clean(form.CorrectNote), form.Seen, place);
@@ -287,10 +296,56 @@ public sealed class LineModel(
             return Conflict(form);
         }
 
-        return Corrected(line, owner, kind);
+        var missed = there is { } amount ? SaveThere(line.Id, amount, potSeen) : "";
+        return Corrected(line, owner, kind, missed);
     }
 
-    private IActionResult Corrected(BudgetLine before, string owner, LineKind kind)
+    private decimal? CarriedOver(BudgetLine line) =>
+        line.SavesUp ? Math.Floor(Book.StateOf(line, Today(time)).Balance * 100) / 100 : null;
+
+    private decimal? There(BudgetLine line, decimal? carried, string? typed)
+    {
+        if (!line.SavesUp)
+            return null;
+
+        var today = Today(time);
+        var amount = Clean(typed) is null ? 0m : BudgetForms.Amount(typed, Errors, "There", canBeBelowZero: true);
+        if (Errors.ContainsKey("There"))
+            return null;
+
+        if (amount == carried)
+            return Math.Max(0m, amount + Math.Max(0m, Book.PaidOn(line, today)));
+
+        if (amount < 0)
+        {
+            Errors["There"] = "An amount cannot be below zero.";
+            return null;
+        }
+
+        var goal = Reserves.FullYear(line, today);
+        if (line.Kind == LineKind.Reserve && amount > goal)
+            Errors["There"] = PotFields.TooMuch(goal, BudgetLine.LongerThanAYear(line.Versions[^1].Rhythm));
+
+        return amount;
+    }
+
+    private string SaveThere(long id, decimal amount, long potSeen, int? month = null)
+    {
+        var starts = new Dictionary<long, ReserveStart> { [id] = new(Today(time), amount) };
+        var months = month is null ? [] : new Dictionary<long, int?> { [id] = month };
+        try
+        {
+            balances.Save(new PotSettings(null, starts, months), potSeen);
+            _book = null;
+            return "";
+        }
+        catch (ChangedMeanwhileException)
+        {
+            return "What is there now is not saved: a month or a set aside amount was changed meanwhile. Enter it in the row.";
+        }
+    }
+
+    private IActionResult Corrected(BudgetLine before, string owner, LineKind kind, string missed)
     {
         var date = DefaultFrom(before);
         var after = store.Lines();
@@ -312,6 +367,8 @@ public sealed class LineModel(
             new ChangeValue(Owner: before.Owner, Kind: before.Kind),
             new ChangeValue(Owner: owner == before.Owner ? null : owner, Kind: kind == before.Kind ? null : kind));
         var text = new List<string> { "Saved.", $"{correction}, also for the past." };
+        if (missed.Length > 0)
+            text.Add(missed);
 
         return Redirected(before.Id, new Notice(text, new NoticeLink(
             $"See the budget on {Dutch.Date(date)}",
@@ -365,6 +422,10 @@ public sealed class LineModel(
         if (month is not null && !Errors.ContainsKey("Every") && (kind != LineKind.Bill || version.Rhythm.Months <= 1))
             Errors["Month"] = PotFields.MonthRefused;
 
+        var there = Errors.ContainsKey("Amount") || Errors.ContainsKey("Every") || Errors.ContainsKey("Kind")
+            ? null
+            : There(new BudgetLine(0, owner, group, name, part, kind, [version with { From = null }], null), null, Form.There);
+
         if (Errors.Count > 0)
             return Page();
 
@@ -374,7 +435,9 @@ public sealed class LineModel(
         var missed = "";
         try
         {
-            if (month is not null)
+            if (there is { } amount)
+                missed = SaveThere(id, amount, potSeen, month);
+            else if (month is not null)
                 balances.Save(new PotSettings(null, new Dictionary<long, ReserveStart>(), new Dictionary<long, int?> { [id] = month }),
                     potSeen);
         }
@@ -653,7 +716,7 @@ public sealed class LineModel(
         if (Line is null)
             return new LineForm
             {
-                Every = "1", Unit = Months, Kind = nameof(LineKind.Bill), Owner = BudgetView.Joint, From = Input(from),
+                Every = "1", Unit = Months, Kind = nameof(LineKind.Keep), There = "", Owner = BudgetView.Joint, From = Input(from),
                 Seen = _changes.Select(change => change.Id).DefaultIfEmpty().Max(),
             };
 
@@ -662,6 +725,7 @@ public sealed class LineModel(
         var (every, unit) = BudgetForms.Every(version.Rhythm);
         return new LineForm
         {
+            There = CarriedOver(Line) is { } there ? Input(there) : "",
             Amount = Input(version.Amount), Every = every, Unit = unit, Group = Line.Group, Name = Line.Name,
             Part = Line.Part, Kind = Line.Kind.ToString(), Owner = Line.Owner, ThroughJoint = Line.ThroughJoint, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
         };
@@ -685,6 +749,15 @@ public sealed class LineModel(
         History = BudgetForms.History(changes.Where(change => id is not null && change.LineId == id), users, time);
         _changes = changes;
         Costs = Line is null ? null : CostsOf(Line);
+        var today = Today(time);
+        if (Line is { SavesUp: true } saving && PotFields.TakesSetAside(saving, today))
+        {
+            Held = Book.SetAsideOf(saving, today);
+            Saved = Held.Known is not null || Book.UnsaidIsFull && saving.PaidFromJoint && saving.Kind == LineKind.Reserve
+                ? Book.StateOf(saving, today)
+                : null;
+        }
+
         PaidThrough = Line is null ? null : PaidThroughOf(Line);
         return id is null || Line is not null;
     }

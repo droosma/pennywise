@@ -4,8 +4,8 @@
 @model PotContents
 @{
     const int Open = 5;
-    var segments = new[] { ("bill", Model.Bills), ("reserve", Model.ReservesHeld), ("buffer", Model.Buffer), ("rest", Math.Max(0m, Model.NoPurpose ?? 0m)) };
-    var whole = segments.Sum(segment => segment.Item2);
+    var segments = new[] { ("bill", Model.Bills), ("reserve", Model.ReservesHeld), ("extra", Model.Extra), ("buffer", Model.Buffer), ("rest", Math.Max(0m, Model.NoPurpose ?? 0m)) };
+    var whole = segments.Sum(segment => Math.Max(0m, segment.Item2));
     var largest = Model.BillLines.Take(Open).ToList();
     var others = Model.BillLines.Skip(Open).ToList();
 }
@@ -57,12 +57,20 @@ else
 <ul class="for reserve">
 @foreach (var reserve in Model.ReserveLines)
 {
-var fraction = reserve.Target > 0 ? Math.Min(1m, reserve.Held / reserve.Target) : 0m;
+var fraction = reserve.Target > 0 ? Math.Clamp(reserve.Held / reserve.Target, 0m, 1m) : 0m;
 <li>
 <span><a href="/transacties?regel=@reserve.LineId">@reserve.Name</a></span>
 <svg class="meter" role="img" aria-label="@Percent(Math.Floor(fraction * 100)) there"><rect width="@Percent(fraction * 100)" height="100%" rx="3" /></svg>
-<span class="n">@Dutch.Amount(reserve.Held)</span>
-<span class="of">@(reserve.Full ? "full" : $"of {Short(reserve.Target)}")</span>
+<span class="n">@if (reserve.Held < 0) {@Dutch.There(reserve.Held)} else {@Dutch.Amount(reserve.Held)}</span>
+<span class="of">@(reserve.Full && reserve.Extra == 0 ? "full" : $"of {Short(reserve.Target)}")</span>
+@if (reserve.Held < 0)
+{
+<span class="note">Comes from the next months</span>
+}
+@if (reserve.Extra > 0)
+{
+<span class="note extra">@Dutch.Euro(reserve.Extra) extra</span>
+}
 @if (!reserve.Full && reserve.LastUse is { } use)
 {
 <span class="note">Used on @Dutch.Date(use.Date): @Dutch.Euro(use.Amount)@(reserve.Shortage > 0 ? $", {Dutch.Euro(reserve.Shortage)} more than was reserved" : "")</span>
@@ -70,6 +78,11 @@ var fraction = reserve.Target > 0 ? Math.Min(1m, reserve.Held / reserve.Target) 
 </li>
 }
 </ul>
+}
+@if (Model.Extra > 0)
+{
+<h2 class="kind extra"><span>Extra</span><span class="n">@Dutch.Amount(Model.Extra)</span></h2>
+<p class="muted only">Saved above what these lines need.</p>
 }
 <h2 class="kind buffer only"><span><a href="/transacties/rekeningen?stays=true#stays">Buffer</a></span><span class="n">@Dutch.Amount(Model.Buffer)</span></h2>
 @if (Model.NoPurpose is { } rest)

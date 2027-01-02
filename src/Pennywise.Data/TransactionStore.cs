@@ -116,6 +116,7 @@ public sealed partial class TransactionStore(Database database)
         Execute(connection, transaction,
             "UPDATE pot_setting SET bills_account_id = NULL WHERE bills_account_id = $id", ("$id", id));
         Execute(connection, transaction, "DELETE FROM card_number WHERE account_id = $id", ("$id", id));
+        Execute(connection, transaction, "DELETE FROM saved_in WHERE account_id = $id", ("$id", id));
         Execute(connection, transaction, "DELETE FROM account WHERE id = $id", ("$id", id));
         NotOwn(connection, transaction, account.Number, userId);
         return true;

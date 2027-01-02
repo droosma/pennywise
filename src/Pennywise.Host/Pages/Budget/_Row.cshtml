@@ -146,6 +146,14 @@ else if (others.Count > 0)
 }
 <label>Set aside now <input class="n" name="SetAside" inputmode="decimal" autocomplete="off" value="@Model.Form.SetAside" aria-invalid="@(wrong ? "true" : null)" autofocus="@(Model.Open && (wrong || Model.Focus == "setaside"))"></label>
 <span>of @Dutch.Euro(held.FullYear)</span>
+@if (held.Extra > 0)
+{
+<span class="extra">@Dutch.Euro(held.Extra) extra</span>
+}
+else if (held.EnoughOn is { } enough)
+{
+<span class="muted">Enough in @Dutch.MonthYear(enough)</span>
+}
 @if (held.Known is null)
 {
 <label class="tick"><input type="checkbox" name="Confirmed" value="true" checked="@Model.Form.Confirmed"> This is right</label>

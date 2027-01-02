@@ -8,7 +8,7 @@ public sealed record PotInput(Account Account, CountedBalance? Balance, decimal 
 public sealed record ReserveUse(DateOnly Date, decimal Amount);
 
 public sealed record ReserveLine(long LineId, string Name, decimal Held, decimal Target, bool Full, decimal Shortage,
-    ReserveUse? LastUse);
+    ReserveUse? LastUse, decimal Extra = 0m);
 
 public abstract record Doubt
 {
@@ -36,13 +36,13 @@ public abstract record Doubt
 public sealed record PotContents(string Name, decimal? Balance, DateOnly? BalanceDate, decimal Bills, decimal ReservesHeld,
     decimal Buffer, decimal? NoPurpose, IReadOnlyList<FloatLine> BillLines, IReadOnlyList<ReserveLine> ReserveLines,
     IReadOnlyList<Doubt> Doubts, DateOnly Today,
-    HouseholdMonths? Months = null)
+    HouseholdMonths? Months = null, decimal Extra = 0m)
 {
     internal const int FreshDays = 14;
 
     private const int ComingUpCount = 3;
 
-    public decimal MustStay => Bills + ReservesHeld + Buffer;
+    public decimal MustStay => Bills + ReservesHeld + Extra + Buffer;
 
     public IReadOnlyList<FloatLine> ComingUp => BillLines
         .Where(bill => bill.Next is not null && bill.Basis != FloatBasis.Overdue)
@@ -77,7 +77,7 @@ public static class Pots
 
         var startUnknown = new List<ReserveLine>();
         var reserves = new List<ReserveLine>();
-        foreach (var line in lines.Where(line => line.Kind == LineKind.Reserve))
+        foreach (var line in lines.Where(line => line.SavesUp))
         {
             var known = input.ReserveStarts.GetValueOrDefault(line.Id);
             var reserve = Reserve(line, known, paid[line.Id].ToList(), today, input.Months);
@@ -93,10 +93,12 @@ public static class Pots
             .ToList();
 
         var billsTotal = bills.Sum(bill => bill.MustStay);
-        var held = reserves.Sum(reserve => reserve.Held);
+        var extra = reserves.Sum(reserve => reserve.Extra);
+        var held = reserves.Sum(reserve => reserve.Held) - extra;
         var balance = input.Balance?.Amount;
         return new PotContents(input.Account.Name, balance, input.Balance?.From.Date, billsTotal, held, input.Buffer,
-            balance - billsTotal - held - input.Buffer, bills, reserves, Doubts(input, bills, startUnknown, today), today, input.Months);
+            balance - billsTotal - held - extra - input.Buffer, bills, reserves,
+            Doubts(input, bills, startUnknown, today), today, input.Months, extra);
     }
 
     private static FloatLine? Bill(BudgetLine line, DateOnly? lastPaid, int? dueMonth, DateOnly today, HouseholdMonths? months)
@@ -119,7 +121,7 @@ public static class Pots
             .LastOrDefault();
 
         return new ReserveLine(line.Id, line.Title, Cents(state.Balance), Cents(state.Target), state.FullOn is not null,
-            Cents(state.Shortage), use);
+            Cents(state.Shortage), use, state.Extra);
     }
 
     private static List<Doubt> Doubts(PotInput input, IReadOnlyList<FloatLine> bills,

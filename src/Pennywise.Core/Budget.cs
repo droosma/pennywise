@@ -1,6 +1,6 @@
 namespace Pennywise.Core;
 
-public enum LineKind { Bill, Reserve, Saving, Refund }
+public enum LineKind { Bill, Reserve, Keep, Saving, Refund }
 
 public sealed record AmountVersion(decimal Amount, Rhythm Rhythm, DateOnly? From);
 
@@ -16,6 +16,20 @@ public sealed record BudgetLine(long Id, string Owner, string Group, string Name
     public string Title => Part is null ? Name : $"{Name} ({Part})";
 
     public bool PaidFromJoint => Owner == BudgetView.Joint || ThroughJoint;
+
+    public bool SavesUp => Kind is LineKind.Reserve or LineKind.Keep;
+
+    public decimal Goal(DateOnly date)
+    {
+        if (On(date) is not { } version)
+        {
+            return 0m;
+        }
+
+        return LongerThanAYear(version.Rhythm) ? version.Amount : PerYear(Kind, version);
+    }
+
+    public static bool LongerThanAYear(Rhythm rhythm) => rhythm.Months > 12 || rhythm.Weeks > 52;
 
     public AmountVersion? On(DateOnly date) =>
         date >= StoppedFrom

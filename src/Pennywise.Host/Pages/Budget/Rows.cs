@@ -29,6 +29,17 @@ public sealed class RowForm
     public bool Dragged { get; set; }
 }
 
+public sealed class AnswerForm
+{
+    public long Line { get; set; }
+    public string? Kind { get; set; }
+    public string? There { get; set; }
+}
+
+public sealed record AskedLine(long Id, string Name, AmountVersion Amount, string Kind, string? There, string? Error);
+
+public sealed record AskedLines(string Owner, long Seen, IReadOnlyList<AskedLine> Lines);
+
 public sealed record Row(long Id, RowForm Form, IReadOnlyList<Offer> Offers, IReadOnlyDictionary<string, string> Errors,
     IReadOnlyList<string> Messages, bool Open, DateOnly Shown, bool Calculated = false, BillMonth? Bill = null,
     SetAside? Held = null, string? Focus = null)

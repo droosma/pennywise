@@ -439,7 +439,7 @@ public sealed class UpdatePageTests : IDisposable
         var saved = await Follow(browser, await Save(browser, ($"a{rent}", "910"), ($"a{pests}", "400")));
         var budget = await Page(browser, "/budget?datum=2027-01-01");
 
-        Assert.Contains("per year · reserve · full, does not count", page);
+        Assert.Contains("per year · stop saving · full, does not count", page);
         Assert.Equal("€ 900,00 per month", states[0].Totals[BudgetView.Joint]);
         Assert.Equal("€ 910,00 per month, € 10,00 more", states[1].Totals[BudgetView.Joint]);
         Assert.False(states[1].Check);

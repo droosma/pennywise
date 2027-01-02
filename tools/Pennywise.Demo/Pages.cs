@@ -30,6 +30,8 @@ public static class Pages
             "/",
             "/budget",
             "/budget?van=joint",
+            "/budget?van=Sam",
+            "/budget?van=Noor",
             "/budget/regel",
             $"/budget/regel/{line}",
             $"/budget/regel/{spending.LineIds[0]}",

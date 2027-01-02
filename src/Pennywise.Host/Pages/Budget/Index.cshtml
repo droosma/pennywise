@@ -87,6 +87,21 @@ ViewData["Rows"] = Model;
 @await Html.PartialAsync("_RowSums", RowSum.Of(Model.View.All).ToList())
 }
 @await Html.PartialAsync("_MonthForms", Model)
+@if (!Model.Filtered)
+{
+@if (Model.FullSaid is { } full)
+{
+<p class="fullsaid">@full</p>
+}
+@if (Model.Asked is { } asked)
+{
+<partial name="_Asked" model="asked" />
+}
+@if (Model.Saved is { } saved)
+{
+<partial name="_SavedFor" model="saved" />
+}
+}
 }
 }
 @if (Model.View.Members.Count > 0)

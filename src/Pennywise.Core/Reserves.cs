@@ -1,6 +1,7 @@
 namespace Pennywise.Core;
 
-public sealed record ReserveState(decimal Balance, decimal Target, decimal PerMonth, DateOnly? FullOn, decimal Shortage);
+public sealed record ReserveState(decimal Balance, decimal Target, decimal PerMonth, DateOnly? FullOn, decimal Shortage,
+    decimal Extra = 0m);
 
 public static class Reserves
 {
@@ -10,15 +11,17 @@ public static class Reserves
         HouseholdMonths? months = null)
     {
         var household = months ?? HouseholdMonths.Calendar;
-        if (line.Kind != LineKind.Reserve)
+        if (!line.SavesUp)
         {
             return new ReserveState(0m, 0m, 0m, null, 0m);
         }
 
+        var keeps = line.Kind == LineKind.Keep;
         var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);
         var paidOn = spent.GroupBy(payment => payment.Date).ToDictionary(day => day.Key, day => day.Sum(payment => payment.Amount));
         var balance = startBalance;
         var target = 0m;
+        var yearly = 0m;
         var shortage = 0m;
         DateOnly? fullOn = null;
         var day = start;
@@ -27,37 +30,71 @@ public static class Reserves
         {
             var month = household.Of(day);
             var ahead = month > day ? month : day;
-            target = line.PerYear(day >= firstFrom ? day : firstFrom);
+            var on = day >= firstFrom ? day : firstFrom;
+            (target, yearly) = (line.Goal(on), line.PerYear(on));
             if (ahead > day && ahead >= firstFrom)
             {
-                target = Math.Max(target, line.PerYear(ahead));
+                (target, yearly) = (Math.Max(target, line.Goal(ahead)), Math.Max(yearly, line.PerYear(ahead)));
             }
 
-            balance = UpTo(target, balance);
+            balance = day >= line.StoppedFrom && target == 0 ? 0m : Near(target, balance);
 
             if (ahead >= firstFrom && day > start && day == household.StartOf(month))
             {
-                balance = UpTo(target, balance + line.PerYear(month >= firstFrom ? month : day) / 12);
+                var added = line.PerYear(month >= firstFrom ? month : day) / 12;
+                if (keeps)
+                {
+                    balance = Near(target, balance + added);
+                }
+                else if (balance < target)
+                {
+                    balance = UpTo(target, balance + added);
+                }
             }
 
             if (paidOn.TryGetValue(day, out var paid))
             {
-                if (paid > 0)
+                if (paid > 0 && !keeps)
                 {
                     shortage = paid - balance > DivisionError ? paid - balance : 0m;
                 }
 
-                balance = UpTo(target, Math.Max(0m, balance - paid));
+                var left = balance - paid;
+                if (!keeps)
+                {
+                    left = Math.Max(0m, left);
+                }
+
+                balance = !keeps && left > balance ? Math.Max(balance, UpTo(target, left)) : Near(target, left);
             }
 
-            fullOn = target > 0 && balance == target ? fullOn ?? day : null;
+            fullOn = target > 0 && balance >= target ? fullOn ?? day : null;
             day = day.AddDays(1);
         }
         while (day <= date);
 
         var counts = household.Of(date) is var named && (named > date ? named : date) >= firstFrom;
-        var perMonth = fullOn is null && counts ? target / 12 : 0m;
-        return new ReserveState(balance, target, perMonth, fullOn, shortage);
+        var perMonth = counts && (keeps || fullOn is null) ? yearly / 12 : 0m;
+        var extra = Math.Max(0m, Math.Round(balance, 2, MidpointRounding.AwayFromZero) - Math.Floor(target * 100) / 100);
+        return new ReserveState(balance, target, perMonth, fullOn, shortage, extra);
+    }
+
+    public static DateOnly? EnoughOn(BudgetLine line, ReserveState state, DateOnly date, HouseholdMonths? months = null)
+    {
+        var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);
+        var month = (months ?? HouseholdMonths.Calendar).Of(date);
+        var left = state.Target - state.Balance;
+        var perMonth = line.PerMonth(date >= firstFrom ? date : firstFrom);
+        if (left <= DivisionError || perMonth <= 0)
+        {
+            return null;
+        }
+
+        var starts = new DateOnly(firstFrom.Year, firstFrom.Month, 1);
+        var before = starts > month.AddMonths(1) ? starts.AddMonths(-1) : month;
+        var count = Math.Ceiling(left / perMonth - DivisionError);
+        var most = (DateOnly.MaxValue.Year - before.Year - 1) * 12;
+        return before.AddMonths((int)Math.Min(count, most));
     }
 
     public static ReserveStart StartOf(BudgetLine line, ReserveStart? known,
@@ -82,6 +119,11 @@ public static class Reserves
             start = dayBefore.Value;
         }
 
+        if (line.Kind == LineKind.Keep || !line.PaidFromJoint)
+        {
+            return new ReserveStart(date, 0m);
+        }
+
         var notYet = line.Versions.All(version => version.From is not null) && date < dayBefore;
         return new ReserveStart(start, notYet ? 0m : FullYear(line, DateOnly.MinValue));
     }
@@ -92,10 +134,11 @@ public static class Reserves
     {
         var paid = payments.SpentPerLine(date);
         var states = new Dictionary<long, ReserveState>();
-        foreach (var line in lines.Where(line => line.PaidFromJoint && line.Kind == LineKind.Reserve))
+        foreach (var line in lines.Where(line => line.SavesUp))
         {
-            var known = starts[line.Id].Where(start => start.Date <= date).MaxBy(start => start.Date);
-            if (known is null && !unsaidIsFull)
+            var known = starts[line.Id].Where(start => start.Date <= date).MaxBy(start => start.Date)
+                ?? (line.PaidFromJoint ? null : starts[line.Id].MinBy(start => start.Date));
+            if (known is null && (!unsaidIsFull || !line.PaidFromJoint || line.Kind == LineKind.Keep))
             {
                 continue;
             }
@@ -111,8 +154,10 @@ public static class Reserves
     public static decimal FullYear(BudgetLine line, DateOnly today)
     {
         var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);
-        return Math.Floor(line.PerYear(today >= firstFrom ? today : firstFrom) * 100) / 100;
+        return Math.Floor(line.Goal(today >= firstFrom ? today : firstFrom) * 100) / 100;
     }
+
+    private static decimal Near(decimal target, decimal balance) => balance > target ? balance : UpTo(target, balance);
 
     private static decimal UpTo(decimal target, decimal balance) =>
         Math.Round(balance, 2, MidpointRounding.AwayFromZero) >= Math.Floor(target * 100) / 100 ? target : balance;
