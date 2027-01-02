@@ -87,7 +87,7 @@ public sealed partial class HouseholdPagesTests
         var share = await tab.Evaluate("""
             (() => {
               const room = document.documentElement.clientWidth - document.querySelector('.menu').offsetWidth;
-              const lists = 'main :is(.ledger, .tl, .tx, table, .card, .rows, .meters, .rules, .hist, .bals, .pairs, .mqs, .for, .side)';
+              const lists = 'main :is(.ledger, .tl, .tx, table, .card, .rows, .meters, .rules, .hist, .bals, .pairs, .mqs, .duegroups, .for, .side)';
               const found = [...document.querySelectorAll(lists)]
                 .filter(e => e.checkVisibility())
                 .map(e => e.getBoundingClientRect())
