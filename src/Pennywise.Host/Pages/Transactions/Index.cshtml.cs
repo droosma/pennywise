@@ -227,7 +227,6 @@ public sealed class IndexModel(
         Number = at.Id != 0 ? (at.index / PageSize) + 1
             : int.TryParse(pagina, out var page) ? Math.Clamp(page, 1, Pages)
             : 1;
-        Chips = ChipsFor(open.ToDo());
         var shown = List.Rows.Skip((Number - 1) * PageSize).Take(PageSize).ToList();
         if (Filter.Kind == PaymentKind.ToDo)
         {
@@ -235,6 +234,8 @@ public sealed class IndexModel(
             Number = 1;
             Pages = 1;
         }
+
+        Chips = ChipsFor(open.ToDo());
 
         var ticks = ticking.Bar(shown.Select(row => row.Payment).ToList(), ListUrl(Number), melding);
         Notice = ticks.Draft?.Notice ?? Notice;
@@ -252,6 +253,8 @@ public sealed class IndexModel(
             Notice = Notice,
         };
     }
+
+    private Dictionary<long, int> _perAccount = [];
 
     private (ToDoView, List<ListedPayment>) ReadToDo(IReadOnlyList<Payment> payments, string? sort)
     {
@@ -312,7 +315,9 @@ public sealed class IndexModel(
         if (open.Ready() is var ready and > 0)
             waiting.Add(new WaitingChip("Proposals", "/transacties/voorstellen", ready));
 
-        var perAccount = questions.SelectMany(question => question.Payments).CountBy(payment => payment.AccountId)
+        var perAccount = _perAccount = questions.SelectMany(question => question.Payments).Select(payment => payment.AccountId)
+            .Concat(Bills.Differences(payments).Select(difference => difference.Payment.AccountId))
+            .CountBy(account => account)
             .ToDictionary();
         var accounts = Transactions.Accounts()
             .Where(account => perAccount.ContainsKey(account.Id) || account.Id == Filter.AccountId)
@@ -353,8 +358,9 @@ public sealed class IndexModel(
     {
         var rest = Filter with { Kind = null, Owner = null };
         var toDo = Filter.Kind == PaymentKind.ToDo;
-        var holders = toDo ? Transactions.Accounts().ToDictionary(account => account.Id, account => account.Owner) : [];
-        var perPerson = toDo ? open.Payments().CountBy(payment => holders[payment.AccountId]).ToDictionary() : [];
+        var perPerson = Transactions.Accounts()
+            .GroupBy(account => account.Owner)
+            .ToDictionary(held => held.Key, held => held.Sum(account => _perAccount.GetValueOrDefault(account.Id)));
         Chip Of(string label, PaymentKind? kind, string? owner, int? count = null) =>
             new(label, Address(rest with { Kind = kind, Owner = owner }), Filter.Kind == kind && Filter.Owner == owner, count);
 
@@ -362,7 +368,7 @@ public sealed class IndexModel(
         {
             var on = Filter.Owner == owner;
             return new(label, Address(Filter with { Owner = on ? null : owner, AccountId = null }), on,
-                perPerson.TryGetValue(owner, out var count) ? count : null);
+                perPerson.GetValueOrDefault(owner) is var count and > 0 ? count : null);
         }
 
         return
