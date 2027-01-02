@@ -178,7 +178,8 @@ public sealed class ExcelFollower : IHostedService, IDisposable
             byId[held.Key].Kind == LineKind.Reserve && forDeposit.TryGetValue(held.Key, out var before)
                 ? Cents(before.Balance)
                 : null,
-            byId[held.Key].PerYear(first) != byId[held.Key].PerYear(today) ? byId[held.Key].PerYear(first) : null));
+            byId[held.Key].PerYear(first) != byId[held.Key].PerYear(today) ? byId[held.Key].PerYear(first) : null,
+            byId[held.Key].Goal(first) != byId[held.Key].Goal(today) ? byId[held.Key].Goal(first) : null));
     }
 
     private static decimal Cents(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);

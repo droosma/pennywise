@@ -99,6 +99,39 @@ public sealed class SavedForTests
         Assert.Equal(10m, On(line, 0, new DateOnly(2027, 6, 1)).Balance);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 5)]
+    [InlineData(1, 6)]
+    public void A_line_that_starts_during_a_month_has_enough_one_month_later(int day, int seen)
+    {
+        var line = Line(LineKind.Keep, 120, 12, from: new DateOnly(2027, 6, 15));
+        var date = new DateOnly(2027, seen, day + 1);
+
+        var enough = Reserves.EnoughOn(line, On(line, 0, date), date);
+
+        Assert.Equal(new DateOnly(2028, 6, 1), enough);
+        Assert.Equal(120m, On(line, 0, new DateOnly(2028, 6, 1)).Balance);
+        Assert.Equal(110m, On(line, 0, new DateOnly(2028, 5, 31)).Balance);
+    }
+
+    [Theory]
+    [InlineData(LineKind.Reserve, 250, 10, 260)]
+    [InlineData(LineKind.Reserve, 150, -10, 140)]
+    [InlineData(LineKind.Reserve, 400, -10, 400)]
+    [InlineData(LineKind.Keep, 400, -10, 390)]
+    [InlineData(LineKind.Reserve, 5, -10, -5)]
+    public void What_is_there_now_stays_when_something_was_paid_or_returned_today(
+        LineKind kind, int there, int paid, int start)
+    {
+        var line = Line(kind, 360, 48);
+
+        var stored = Reserves.StartFor(line, there, paid, Start);
+
+        Assert.Equal(start, stored);
+        Assert.Equal(there, On(line, stored, Start, (Start, paid)).Balance);
+    }
+
     [Fact]
     public void With_another_start_day_a_month_counts_on_the_day_it_starts()
     {

@@ -84,7 +84,8 @@ public static class Reserves
     public static DateOnly? EnoughOn(BudgetLine line, ReserveState state, DateOnly date, HouseholdMonths? months = null)
     {
         var firstFrom = line.Versions.Min(version => version.From ?? DateOnly.MinValue);
-        var month = (months ?? HouseholdMonths.Calendar).Of(date);
+        var household = months ?? HouseholdMonths.Calendar;
+        var month = household.Of(date);
         var left = state.Target - state.Balance;
         var perMonth = line.PerMonth(date >= firstFrom ? date : firstFrom);
         if (left <= DivisionError || perMonth <= 0)
@@ -92,7 +93,12 @@ public static class Reserves
             return null;
         }
 
-        var starts = new DateOnly(firstFrom.Year, firstFrom.Month, 1);
+        var starts = firstFrom == DateOnly.MinValue ? month : household.Of(firstFrom);
+        while (starts < firstFrom && household.StartOf(starts) < firstFrom)
+        {
+            starts = starts.AddMonths(1);
+        }
+
         var before = starts > month.AddMonths(1) ? starts.AddMonths(-1) : month;
         var count = Math.Ceiling(left / perMonth - DivisionError);
         var most = (DateOnly.MaxValue.Year - before.Year - 1) * 12;
@@ -152,6 +158,9 @@ public static class Reserves
 
         return states;
     }
+
+    public static decimal StartFor(BudgetLine line, decimal there, decimal paidThatDay, DateOnly date) =>
+        paidThatDay < 0 && line.Kind != LineKind.Keep && there > FullYear(line, date) ? there : there + paidThatDay;
 
     public static decimal FullYear(BudgetLine line, DateOnly today)
     {

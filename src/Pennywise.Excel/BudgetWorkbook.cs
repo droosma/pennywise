@@ -6,7 +6,8 @@ namespace Pennywise.Excel;
 
 public sealed record SnapshotChange(string When, string Who, string? Line, string What, string? Note);
 
-public sealed record ReserveHolding(decimal Held, decimal? HeldForDeposit, decimal? PerYearForDeposit = null);
+public sealed record ReserveHolding(decimal Held, decimal? HeldForDeposit, decimal? PerYearForDeposit = null,
+    decimal? GoalForDeposit = null);
 
 public sealed record BudgetSnapshot(DateOnly Date, IReadOnlyList<BudgetLine> Lines, IReadOnlyList<Income> Incomes,
     IReadOnlyList<SnapshotChange> History, IReadOnlyDictionary<long, ReserveHolding>? Reserves = null,
@@ -133,10 +134,13 @@ public static class BudgetWorkbook
         var perYear =
             $"IF(H{row}=\"week\",F{row}*365.25/(7*G{row}),F{row}*12/(G{row}*IF(H{row}=\"jaar\",12,1)))" +
             $"*IF(E{row}=\"{StartSheet.Word(LineKind.Refund)}\",-1,1)";
+        var unchanged = $"AND(F{row}={Number(version.Amount)},G{row}={every},H{row}=\"{unit}\")";
         var target = reserve?.PerYearForDeposit is { } written
-            ? $"IF(AND(F{row}={Number(version.Amount)},G{row}={every},H{row}=\"{unit}\"),{Number(written)},{perYear})"
+            ? $"IF({unchanged},{Number(written)},{perYear})"
             : perYear;
         var goal = BudgetLine.LongerThanAYear(version.Rhythm) ? $"F{row}" : target;
+        if (reserve?.GoalForDeposit is { } first)
+            goal = $"IF({unchanged},{Number(first)},{goal})";
         Formula(sheet.Cell(row, 10), reserve?.HeldForDeposit is { } held
             ? $"MIN({target},12*MAX(0,ROUNDDOWN({goal},2)-{Number(held)}))"
             : perYear);
