@@ -21,8 +21,11 @@ public sealed class HouseholdShopsTests
 
         Assert.Equal(
             [
-                "greenmarket:9", "voorbeeld coffee:4", "voorbeeld flowers:1", "voorbeeld market baker:1",
+                "greenmarket:9", "voorbeeld beach cafe:1", "voorbeeld border fuel:1", "voorbeeld cable car:1",
+                "voorbeeld coffee:4", "voorbeeld flowers:1", "voorbeeld fuel station:1", "voorbeeld market baker:1",
                 "voorbeeld market cheese:1", "voorbeeld market fish:1", "voorbeeld market fruit:1",
+                "voorbeeld mountain hotel:1", "voorbeeld park kiosk:1", "voorbeeld sea market:1", "voorbeeld theme park:1",
+                "voorbeeld valley bakery:1",
             ],
             names.OrderBy(shop => shop.Key, StringComparer.Ordinal).Select(shop => $"{shop.Key}:{shop.Value}"));
     }
