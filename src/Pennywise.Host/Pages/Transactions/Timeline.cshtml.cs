@@ -182,6 +182,7 @@ public sealed class TimelineModel(
         return new TimelineText(unknown ? "q" : item.Amount > 0 ? "in" : group, read.Title, item.Amount, account)
         {
             PaymentId = id,
+            Family = row.Parts.Any(part => part.DepositPerson == read.Person) ? null : read,
             Ask = unknown ? $"/transacties/anders/{id}?terug={Uri.EscapeDataString(Here())}" : null,
             Tag = unknown ? null : shown.Label,
             TagClass = item.Amount > 0 ? "in" : group,

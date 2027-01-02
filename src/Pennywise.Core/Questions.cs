@@ -30,16 +30,57 @@ public sealed record Question(IReadOnlyList<OpenPayment> Payments, Rule? Conditi
 
 public static class Questions
 {
-    public static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open) =>
-        open
-            .GroupBy(Alike)
-            .SelectMany(party => ByAmount(party).Select(group => new Question(
-                group.OrderByDescending(payment => payment.Transaction.Date).ThenByDescending(payment => payment.Id).ToList(),
-                party.Key.Alone == 0 ? Rules.Suggest(group[0].Transaction, new RuleTarget.Outside("")) : null)))
+    public static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> payments, IReadOnlyList<OpenPayment> open)
+    {
+        var grouped = payments.ToList();
+        var others = new Rules.Candidates(open.Union(grouped).ToList());
+        var keys = new Dictionary<OpenPayment, (string, string, string, string, bool, long)>();
+
+        (string, string, string, string, bool, long) Of(OpenPayment payment) =>
+            keys.TryGetValue(payment, out var key) ? key : keys[payment] = Alike(payment);
+
+        return grouped.GroupBy(Of)
+            .SelectMany(party => ByAmount(party).Select(group =>
+            {
+                var members = group.OrderByDescending(payment => payment.Transaction.Date)
+                    .ThenByDescending(payment => payment.Id).ToList();
+                var rule = party.Key.Item6 == 0 ? Offered(members) : null;
+                if (rule is not null && others.MayFit(rule).Any(other =>
+                        Rules.Fits(rule, other.Transaction) && !Of(other).Equals(party.Key)))
+                {
+                    rule = null;
+                }
+
+                return new Question(members, rule);
+            }))
             .OrderByDescending(question => Math.Abs(question.Total))
             .ThenByDescending(question => question.Latest.Transaction.Date)
             .ThenBy(question => question.Latest.Id)
             .ToList();
+    }
+
+    internal static IReadOnlyList<Question> Group(IEnumerable<OpenPayment> open)
+    {
+        var all = open.ToList();
+        return Group(all, all);
+    }
+
+    private static Rule? Offered(List<OpenPayment> payments)
+    {
+        var latest = payments[0].Transaction;
+        if (PaymentRequests.Of(latest) is not null)
+            return null;
+
+        var rule = Rules.Suggest(latest, new RuleTarget.Outside(""));
+        if (!KeptApartByWords(payments[0]) || BankWords.RuleWords(latest) is not { Length: > 0 } words)
+            return rule;
+
+        if (rule.TextContains is not null)
+            return null;
+
+        var narrowed = rule with { TextContains = words };
+        return payments.All(payment => Rules.Fits(narrowed, payment.Transaction)) ? narrowed : null;
+    }
 
     public static string Key(Question question) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
@@ -96,9 +137,16 @@ public static class Questions
     {
         var rule = Rules.Suggest(payment.Transaction, new RuleTarget.Outside(""));
         var alone = Rules.Identifies(rule) && !IngCardCsv.IsRepayment(payment.Transaction) ? 0 : payment.Id;
-        return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains),
+        var asked = PaymentRequests.Of(payment.Transaction) is { } request ? $"|{request.Person}"
+            : KeptApartByWords(payment) ? $"|{BankWords.Said(payment.Transaction)}"
+            : "";
+        return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains + asked),
             rule.MoneyIn == true, alone);
     }
+
+    private static bool KeptApartByWords(OpenPayment payment) =>
+        BankWords.IsBank(payment.Transaction.CounterName)
+        || (DirectDebit(payment) && BankWords.IsPersonName(payment.Transaction.CounterName));
 
     private static string Upper(string? value) => value?.ToUpperInvariant() ?? "";
 }

@@ -56,6 +56,7 @@ public static class Household
         private readonly BalanceStore _balances = new(database);
         private readonly List<BankTransaction> _rows = [];
         private readonly List<(BankTransaction Example, RuleTarget Target, AmountRange? Range)> _known = [];
+        private readonly List<(string Reference, long Line)> _answered = [];
         private readonly Dictionary<string, long> _lines = [];
         private readonly DateOnly _first = new DateOnly(today.Year, today.Month, 1).AddMonths(-12);
 
@@ -252,11 +253,30 @@ public static class Household
             AddTogether();
             AddOpen();
             AddTrips();
+            AddNames();
             for (var index = 0; _rows.Count < PaymentCount; index++)
                 Known(new RuleTarget.Lines([Id("Groceries")]), null,
                     Pay(JointAccount, index % 12, 2 + index / 12 * 3 % 26, -(31.15m + index * 1.37m % 58m), Party(40),
                         "Voorbeeld Supermarket", Card, "Groceries"));
         }
+
+        private void AddNames()
+        {
+            const string samsOther = "NL00TEST0200000001";
+            const string noorsOther = "NL00TEST0200000002";
+            Pay(JointAccount, 9, 27, -43.10m, noorsOther, "N. Voorbeeld - de Boer", Transfer, "Supermarket");
+            Placed(Id("Groceries"), Pay(JointAccount, 11, 27, -25m, noorsOther, "N. Voorbeeld - de Boer", Transfer, ""));
+            Placed(Id("Household goods"),
+                Pay(JointAccount, 11, 27, -34.95m, samsOther, "Hr S Voorbeeld", Transfer, "Lamp for the hall"));
+            Pay(JointAccount, 9, 17, 12.50m, Party(500), "VOORBEELDBANK", Transfer, "pizza van R. de Vries");
+            Pay(JointAccount, 9, 17, 18m, Party(500), "VOORBEELDBANK", Transfer, "cinema van J. Bakker");
+            Placed(Id("Energy tax refund"), Pay(BillsAccount, 5, 27, 4.12m, "", "Voorbeeldbank", "Rente", "Rente"));
+            for (var month = 1; month < 7; month++)
+                Placed(Id("Gifts"),
+                    Pay(JointAccount, month, 27, -(15m + month), Party(501), "Mw A de Jong", Transfer, "Piano lesson"));
+        }
+
+        private void Placed(long line, BankTransaction row) => _answered.Add((row.Reference, line));
 
         private void AddSpendingAccounts()
         {
@@ -325,7 +345,7 @@ public static class Household
             [
                 "Hardware store", "Pharmacy", "Petrol station", "Clothing store", "Shoe shop", "Optician", "Hairdresser",
                 "Electronics", "Cinema", "Swimming pool", "Parking", "Butcher", "Greengrocer", "Liquor store",
-                "Stationery", "Pet shop", "Dry cleaner", "Car wash", "Market stall", "Zoo",
+                "Stationery", "Pet shop", "Dry cleaner", "Car wash",
             ];
             for (var index = 0; index < parties.Length; index++)
             {
@@ -386,6 +406,12 @@ public static class Household
                 _rules.Add(Rules.Suggest(example, target) with { Amounts = range }, UserId);
 
             _transactions.Import(_rows, "demo.csv", UserId);
+            foreach (var (reference, line) in _answered)
+            {
+                var stored = _transactions.Unplaced().Single(stored => stored.Transaction.Reference == reference);
+                _transactions.Place(stored.Id, new Placement.OnLines([(line, stored.Transaction.Amount)]),
+                    new PlacedBy.Person(UserId));
+            }
             var accounts = _transactions.Accounts();
             var rules = _rules.All();
             var lines = _budget.Lines();
@@ -531,9 +557,10 @@ public static class Household
             var proposals = new ProposalStore(database);
             var open = _transactions.Unplaced()
                 .Where(stored => Proposable.Contains(stored.Transaction.CounterName))
-                .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction));
+                .Select(stored => new OpenPayment(stored.Id, stored.AccountId, stored.Transaction))
+                .ToList();
             var line = Id("Household goods");
-            foreach (var question in Questions.Group(open))
+            foreach (var question in Questions.Group(open, open))
                 proposals.Save(Questions.Key(question),
                     new Proposal(ProposalKind.Lines, [line], 92, "It looks like something for the house."),
                     ModelName, time.GetUtcNow(), _budget.LastLineAddedOrStopped(), PaymentPrompt.Language);

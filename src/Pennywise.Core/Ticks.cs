@@ -7,7 +7,7 @@ public static class Ticks
             || part.DepositPerson is not null || part.SettlementId is not null || part.Event is not null);
 
     public static IReadOnlyList<Question> Groups(
-        IReadOnlyList<OpenPayment> chosen, IReadOnlyList<Question> open, bool every)
+        IReadOnlyList<OpenPayment> chosen, IReadOnlyList<Question> open, IReadOnlyList<OpenPayment> unplaced, bool every)
     {
         var wanted = chosen.Select(payment => payment.Id).ToHashSet();
         var groups = new List<Question>();
@@ -20,7 +20,7 @@ public static class Ticks
                 groups.Add(new Question(members, every ? question.Conditions : null));
         }
 
-        groups.AddRange(Questions.Group(chosen.Where(payment => wanted.Contains(payment.Id)))
+        groups.AddRange(Questions.Group(chosen.Where(payment => wanted.Contains(payment.Id)), unplaced)
             .Select(question => every ? question : question with { Conditions = null }));
         return groups;
     }

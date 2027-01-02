@@ -150,7 +150,7 @@ public sealed class CopiesTests : IDisposable
         Assert.Equal((long)Latest, Scalar(_database.Path, "SELECT max(number) FROM migration"));
     }
 
-    private static int Latest => Migrator.Embedded().Count;
+    private static int Latest => Migrator.Embedded().Max(script => script.Number);
 
     private List<string> Names() => Directory.GetFiles(_copies.Folder).Select(file => Path.GetFileName(file)).ToList();
 

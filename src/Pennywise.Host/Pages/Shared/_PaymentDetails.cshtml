@@ -68,6 +68,20 @@ else
 <a class="button plain" href="@split">Split</a>
 }
 @{ await Html.RenderPartialAsync("/Pages/Transactions/_CallThis.cshtml", (Model.Rows.Words.Naming, id, payment, Model.Rows.Back), new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["Summary"] = "Give it a name", ["SummaryClass"] = "button plain", ["ShownTitle"] = read.Title }); }
+@if (FamiliarAccounts.CanBeNamed(payment, Model.Rows.Words.Naming.Own))
+{
+    var familiar = Model.Rows.Words.Naming.Familiar.Of(payment.CounterAccount);
+<details class="behind call">
+<summary class="button plain">Name the account</summary>
+<form method="post" asp-page="/Transactions/Name" asp-page-handler="Account">
+<input type="hidden" name="id" value="@id">
+<input type="hidden" name="back" value="@Model.Rows.Back">
+<label>Call this account <input type="text" name="name" maxlength="@BankWords.LongestTitle" value="@(familiar is { From: FamiliarFrom.User } ? familiar.Name : "")" placeholder="@(familiar?.Name ?? "Who is this?")"></label>
+<p><small>Used for every payment to and from account …@OwnAccounts.LastFour(payment.CounterAccount). Leave it empty to take away the name given here.</small></p>
+<p><button class="plain">Save name</button></p>
+</form>
+</details>
+}
 </div>
 }
 </div>

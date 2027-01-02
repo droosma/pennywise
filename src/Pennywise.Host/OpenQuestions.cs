@@ -37,6 +37,9 @@ public sealed class OpenQuestions(
     private HashSet<long> HeldIds() => AccountPurposes.Held(
         transactions.Payments(), transactions.Accounts(), transactions.Purposes(), balances.BillsAccount).ToHashSet();
 
+    public IReadOnlyList<Question> Group(IEnumerable<OpenPayment> payments) =>
+        Core.Questions.Group(payments, Unplaced());
+
     public IReadOnlyList<HeldPayments> Held()
     {
         var accounts = transactions.Accounts();
@@ -50,13 +53,17 @@ public sealed class OpenQuestions(
             .ToList();
     }
 
-    public IReadOnlyList<Question> All() => Core.Questions.Group(Unplaced());
+    public IReadOnlyList<Question> All()
+    {
+        var open = Unplaced();
+        return Core.Questions.Group(open, open);
+    }
 
     public Hints Hints()
     {
         var proposals = together.Read();
         var held = HeldIds();
-        var groups = Core.Questions.Group(Without(proposals, held));
+        var groups = Group(Without(proposals, held));
         var ready = proposed.For(groups).Where(found => proposed.Ready(found.Value)).ToDictionary();
         return new Hints(
             proposals.ToSettle
@@ -83,17 +90,17 @@ public sealed class OpenQuestions(
 
     public IReadOnlyList<Question> Questions()
     {
-        var groups = Core.Questions.Group(Payments());
+        var groups = Group(Payments());
         var ready = proposed.For(groups).Where(found => proposed.Ready(found.Value)).Select(found => found.Key).ToHashSet();
         return groups.Where(question => !ready.Contains(Core.Questions.Key(question))).ToList();
     }
 
-    public int Ready() => proposed.For(Core.Questions.Group(Payments())).Values.Count(proposed.Ready);
+    public int Ready() => proposed.For(Group(Payments())).Values.Count(proposed.Ready);
 
     public IReadOnlyList<Question> ForModel()
     {
         var quiet = WithoutModel();
-        return proposed.Askable(Core.Questions.Group(Payments()))
+        return proposed.Askable(Group(Payments()))
             .Where(question => !question.Payments.Any(payment => quiet.Contains(payment.AccountId))
                 && !IngCardCsv.IsRepayment(question.Latest.Transaction))
             .ToList();

@@ -27,6 +27,8 @@ public sealed record TimelineText(string Class, string Title, decimal Amount, st
 
     public string? Tag { get; init; }
 
+    public Readable? Family { get; init; }
+
     public string TagClass { get; init; } = "";
 
     public string? Person { get; init; }

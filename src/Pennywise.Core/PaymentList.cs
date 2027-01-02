@@ -112,7 +112,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
             .SelectMany(line => new[] { line.Title, $"{line.Group} · {line.Title}", $"{line.Group} {line.Title}" });
         return new[]
             {
-                readable.Title, readable.Line, transaction.CounterName, transaction.Description,
+                readable.Title, readable.Line, readable.Account, readable.Person, transaction.CounterName, transaction.Description,
                 transaction.CounterAccount, transaction.Reference, transaction.Mandate, transaction.CreditorId,
             }
             .Concat(onLines)

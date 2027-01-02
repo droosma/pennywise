@@ -24,7 +24,7 @@ public sealed class PartsForm
 [ExpiredForm]
 public sealed class PartsModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, Importer importer, SavedNotices notices,
-    ProposalStore proposals, BankNames names, DepositReader deposits) : PageModel
+    ProposalStore proposals, BankNames names, DepositReader deposits, OpenQuestions open) : PageModel
 {
     private const decimal Rounding = 0.02m;
 
@@ -412,7 +412,7 @@ public sealed class PartsModel(
             Back = terug;
 
         ReadLines();
-        Question = Core.Questions.Group([new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)])[0];
+        Question = open.Group([new OpenPayment(payment.Id, payment.AccountId, payment.Transaction)])[0];
         _ownAccount = Core.Rules.Match(payment.Transaction, Words.Accounts, []) is RuleTarget.Transfer;
         return true;
     }

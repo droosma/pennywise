@@ -44,7 +44,7 @@ else
 <label class="tickbox"><input type="checkbox" form="many" name="Chosen" value="@tick.Value" checked="@tick.Checked" autocomplete="off" aria-label="Tick @read.Title, @Dutch.Date(payment.Date)" data-tick data-out="@tick.Out" data-in="@tick.In" data-fits="@string.Join('|', tick.Fits)" data-group="@tick.Group" data-size="@tick.Size" data-repeats="@(tick.Repeats ? "true" : null)" data-rule="@(tick.Rule ? "true" : null)" data-kept="@(tick.Kept ? "true" : null)" data-on="@(tick.OnLine ? "true" : null)"></label>
 }
 <details class="tx @shown.Class" id="@(id == 0 ? null : $"r{id}")" open="@open">
-<summary autofocus="@open"><span class="d">@(rows.Grouped ? Dutch.Day(payment.Date) : $"{payment.Date.Day}")</span><span class="nm"><strong>@read.Title</strong><small>@shown.Note</small></span><span class="to">@if (shown.Class == "todo" && row.Parts.Count == 0 && id != 0)
+<summary autofocus="@open"><span class="d">@(rows.Grouped ? Dutch.Day(payment.Date) : $"{payment.Date.Day}")</span><span class="nm"><strong>@read.Title</strong>@if (shown.Class != "move" && row.Parts.All(part => part.DepositPerson != read.Person)) {<partial name="/Pages/Shared/_Family.cshtml" model="read" />}<small class="@(read.ShowsLine ? "said" : null)">@shown.Note</small></span><span class="to">@if (shown.Class == "todo" && row.Parts.Count == 0 && id != 0)
 {
 <a class="ask" href="/transacties/anders/@id?terug=@Uri.EscapeDataString(rows.Back)">What was this for?</a>
 }
