@@ -294,6 +294,11 @@ public sealed class SettlementStore(Database database)
             "LEFT JOIN settlement_member m ON m.transaction_id = t.id " +
             "LEFT JOIN settlement s ON s.id = coalesce(a.settlement_id, m.settlement_id) " +
             "WHERE t.id = $id LIMIT 1", ("$id", transactionId));
+        using var inEvent = Command(connection, transaction,
+            "SELECT count(*) FROM event_member WHERE transaction_id = $id", ("$id", transactionId));
+        if ((long)inEvent.ExecuteScalar()! > 0)
+            throw new InvalidOperationException("Nothing is settled: one of these payments is part of an event.");
+
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? (Euros(reader.GetInt64(0)), reader.IsDBNull(1) ? null : !reader.IsDBNull(2),

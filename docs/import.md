@@ -212,6 +212,23 @@ A payment of one of these groups is not a question until you answer the group. W
 
 Bills that were paid with money from the savings account for bills are one closed line at the end. They need no answer.
 
+## One event
+
+A weekend away is often paid from the account for groceries, and the persons of the household put in money for it. Make one event of these payments. Then only the rest counts in the budget.
+
+- **Make one:** tick the payments in `Transactions`, also on the filter `To do`, and select `One event…`. Give it a name, choose the budget line for the rest and select `Save`.
+- **What counts:** the costs less what came in, on that one line, on the date of the last cost. Each payment of the event says `part of` and the name, and counts nowhere else. The balances of the accounts do not change.
+- **More came in than it cost:** the difference makes the line lower. Tick `keep it as left over` to leave the line as it is.
+- **Add or remove payments:** the page of the event shows the payments of the same accounts from 7 days before the first one until 14 days after the last one. The likely ones are on top. Tick or untick, and select `Save`. A payment that is on a budget line already shows that line.
+- **Take it apart:** each payment then has what it had before. `Undo` is offered after each change.
+- A monthly deposit, a repayment of a card, money moved to your own account and a payment that belongs together with another one cannot be in an event. The page says why.
+
+Pennywise proposes an event on `Do these belong together?`, and never makes one by itself. It proposes a trip after at least four card payments abroad on following days, with at most 3 days between two, or for a word such as `weekend`, `vakantie` or `hotel` with money from a person of the household near it. A shop abroad that you pay in three weeks or more is not a trip. A later payment near an event is proposed for that event. `No` is kept.
+
+A card payment abroad is known by the country code in the text of the bank. For ING, Pennywise keeps that code from this version on. Payments that were imported before do not have it.
+
+The page of the budget line shows one row for the event, which opens to its payments. `More filters` can show the payments of one event.
+
 ## Questions
 
 A payment that is not a transfer and that no rule places is a question. Payments that look alike are one question: the same other account, creditor ID and mandate, and the same direction (money in or out). Without those three, the name of the other party or else the description decides. Numbers of four digits or more do not count. Payments of one party with clearly different amounts are separate questions: a question holds the amounts that are at most 25% from the middle one. Direct debits stay one question. The question with the largest total is at the top.

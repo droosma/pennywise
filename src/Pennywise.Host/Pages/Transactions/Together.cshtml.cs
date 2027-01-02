@@ -17,6 +17,7 @@ public sealed class TogetherModel(
     BankNames names, BudgetStore budget, RuleStore rules, Users users, DepositReader deposits,
     Importer importer) : PageModel
 {
+    private const string SamenPage = "/transacties/samen";
     private const string LinesChoice = "lines:";
     private const string DepositChoice = "deposit:";
     private const string OutsideChoice = "outside";
@@ -39,6 +40,10 @@ public sealed class TogetherModel(
 
     public Notice? Notice { get; private set; }
 
+    public IReadOnlyList<EventGuess> EventGuesses { get; private set; } = [];
+
+    public string Name(Payment payment) => names.Read().Of(payment.Transaction).Title;
+
     public string? Message { get; private set; }
 
     public (string Guess, string Message)? Refused { get; private set; }
@@ -55,6 +60,7 @@ public sealed class TogetherModel(
             Message = "The page had expired, so nothing is saved. Try again.";
         Words = new TogetherWords(store.Accounts(), names.Read());
         Look();
+        EventGuesses = proposals.Read().Events;
         if (visits.Find(bezoek) is { } visit)
         {
             (Visit, VisitKey) = (visit, bezoek!);
@@ -66,6 +72,30 @@ public sealed class TogetherModel(
             Visit = TogetherVisit.Of(proposals.Read(), _unplaced);
             VisitKey = visits.Add(Visit);
         }
+    }
+
+    public IActionResult OnPostNotEvent(string? key)
+    {
+        if (proposals.Read().Events.FirstOrDefault(guess => guess.Key == key) is not { } guess)
+            return Old();
+
+        var keys = guess.EventId is { } id
+            ? guess.Payments.Select(payment => Core.Events.MoreKey(id, payment.Id)).ToList()
+            : [guess.Key];
+        settlements.Decline(keys, CurrentUser.From(User)!.Id);
+        var melding = notices.Add(new Notice([$"{guess.Title} is not proposed again."])
+        {
+            Stays = true,
+            Undo = new PostedUndo($"{SamenPage}?handler=EventAgain",
+                new Dictionary<string, string> { ["keys"] = string.Join('|', keys) }),
+        });
+        return Redirect($"{SamenPage}?melding={melding}");
+    }
+
+    public IActionResult OnPostEventAgain(string? keys)
+    {
+        settlements.Allow((keys ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries));
+        return Redirect($"{SamenPage}?melding={notices.Add(new Notice(["It is proposed again."]))}");
     }
 
     public IActionResult OnPostAnswer(string? visit, string? item, string? answer, long? month, int? months)

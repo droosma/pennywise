@@ -80,6 +80,7 @@ public static class Household
             AddChanges();
             AddScenario();
             AddProposals();
+            AddWeekendAway();
         }
 
         private void AddBudget()
@@ -250,6 +251,7 @@ public static class Household
             AddSpendingAccounts();
             AddTogether();
             AddOpen();
+            AddTrips();
             for (var index = 0; _rows.Count < PaymentCount; index++)
                 Known(new RuleTarget.Lines([Id("Groceries")]), null,
                     Pay(JointAccount, index % 12, 2 + index / 12 * 3 % 26, -(31.15m + index * 1.37m % 58m), Party(40),
@@ -283,6 +285,38 @@ public static class Household
                 Pay(JointAccount, index, 4, -amount, Party(100 + index), $"Voorbeeld {shops[index]}", Card, "Paid for a friend");
                 Pay(JointAccount, index, 9, amount, Party(130 + index), $"Friend {(char)('A' + index)}", Transfer, "Paid back");
             }
+        }
+
+        private static readonly (int Day, decimal Amount, string Name)[] Weekend =
+        [
+            (3, -41.50m, "Voorbeeld Beach Cafe"), (3, -62.30m, "Voorbeeld Sea Market"), (4, -118.00m, "Voorbeeld Theme Park"),
+            (4, -36.57m, "Voorbeeld Park Kiosk"), (5, -58.20m, "Voorbeeld Fuel Station"),
+        ];
+
+        private readonly List<string> _weekend = [];
+
+        private void AddTrips()
+        {
+            foreach (var (day, amount, name) in Weekend)
+                _weekend.Add(Pay(JointAccount, 9, day, amount, "", name, Card, "Card payment Oostende BEL").Reference);
+            _weekend.Add(Pay(JointAccount, 9, 1, 150m, "NL00TEST0200000001", $"{Sam} Voorbeeld", Transfer, "For the weekend").Reference);
+            _weekend.Add(Pay(JointAccount, 9, 1, 150m, "NL00TEST0200000002", $"{Noor} Voorbeeld", Transfer, "Weekend away").Reference);
+
+            foreach (var (day, amount, name) in new[]
+            {
+                (12, -96.00m, "Voorbeeld Mountain Hotel"), (13, -34.80m, "Voorbeeld Valley Bakery"),
+                (13, -22.50m, "Voorbeeld Cable Car"), (14, -51.15m, "Voorbeeld Border Fuel"),
+            })
+                Pay(JointAccount, 11, day, amount, "", name, Card, "Card payment Eifel DEU");
+            Pay(JointAccount, 11, 11, 125m, "NL00TEST0200000002", $"{Noor} Voorbeeld", Transfer, "For our trip");
+        }
+
+        private void AddWeekendAway()
+        {
+            var references = _weekend.ToHashSet();
+            var members = _transactions.Payments().Where(payment => references.Contains(payment.Transaction.Reference))
+                .Select(payment => payment.Id).ToList();
+            _transactions.SaveEvent(null, "Weekend by the sea", Id("Holiday"), false, members, UserId);
         }
 
         private void AddOpen()

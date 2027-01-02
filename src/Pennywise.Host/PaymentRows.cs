@@ -24,6 +24,18 @@ public sealed record PaymentRows(
 
     public bool Grouped { get; init; }
 
+    public ILookup<long, Payment>? Members { get; init; }
+
+    public static string EventUrl(long id) => $"/transacties/gebeurtenis/{id}";
+
+    public static ILookup<long, Payment> MembersOf(IEnumerable<Payment> payments) => payments
+        .SelectMany(payment => payment.Parts.Select(part => part.Event?.Id).OfType<long>().Distinct()
+            .Select(id => (Id: id, Payment: payment)))
+        .ToLookup(one => one.Id, one => one.Payment);
+
+    public InEvent? OneRowFor(ListedPayment row) =>
+        Members is not null && row.Parts is [{ Event: { } held, LineId: not null }] ? held : null;
+
     public static PaymentRows ReadOnly(
         PlacementWords words, IEnumerable<BankTransaction> transactions, HouseholdMonths household)
     {
@@ -50,6 +62,9 @@ public sealed record PaymentRows(
 
         if (parts.Count == 0)
             return new RowShown("todo", note, null, "", "");
+
+        if (parts.FirstOrDefault(part => part.Event is not null)?.Event is { } held)
+            return new RowShown("", note, null, $"part of {held.Name}", "");
 
         if (parts.All(part => part is { OtherAccountId: not null, LineId: null }))
         {
@@ -89,7 +104,7 @@ public sealed record PaymentRows(
 
     public (string Text, string? Link)? PlacedBy(ListedPayment row)
     {
-        if (row.Parts.Count == 0)
+        if (row.Parts.Count == 0 || row.Parts.Any(part => part.Event is not null))
             return null;
 
         var part = row.Parts[0];
@@ -112,6 +127,9 @@ public sealed record PaymentRows(
     public string? SplitUrl(ListedPayment row)
     {
         var payment = row.Payment;
+        if (payment.Parts.Any(part => part.Event is not null))
+            return null;
+
         var back = Uri.EscapeDataString(Back);
         if (payment.Parts.Count > 1 && payment.Parts.All(part => part is { LineId: not null, OtherAccountId: null }))
             return $"/transacties/anders/{payment.Id}?split=true&terug={back}";

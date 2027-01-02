@@ -1,0 +1,149 @@
+@page "/transacties/gebeurtenis/{id:long?}"
+@using Pennywise.Core
+@using Pennywise.Host
+@model Pennywise.Host.Pages.Transactions.EventModel
+@{
+    var title = Model.Id is null ? "One event" : Model.Name;
+    ViewData["Title"] = title;
+    ViewData["OwnHead"] = true;
+    var action = Model.Id is { } known ? $"/transacties/gebeurtenis/{known}" : "/transacties/gebeurtenis";
+    var offered = string.Join(',', Model.Costs.Concat(Model.CameIn).Select(row => row.Id));
+    var likely = Model.Near.Where(row => row.Why is not null).ToList();
+    var rest = Model.Near.Where(row => row.Why is null).ToList();
+    var sums = Model.Sums;
+}
+<div class="sheet wide event">
+<p class="links"><a href="/transacties">Transactions</a></p>
+<div class="head"><div><h1>@title</h1><p class="muted">@Model.Where</p></div>
+@if (!Model.Empty)
+{
+<p class="tools"><a class="button plain" href="#add">Add payments</a></p>
+}
+</div>
+@await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.Refused.Count > 0)
+{
+<details class="quiet">
+<summary>@(Model.Refused.Count == 1 ? "1 payment cannot be in an event" : $"{Model.Refused.Count} payments cannot be in an event")</summary>
+<ul>
+@foreach (var (name, date, why) in Model.Refused)
+{
+<li><bdi>@name</bdi>, @Dutch.Date(date): it @why.</li>
+}
+</ul>
+</details>
+}
+@if (Model.Empty)
+{
+<p>No payment is chosen. <a href="/transacties">Tick payments in the list</a></p>
+}
+else
+{
+<form id="event" method="post" action="@action">
+@Html.AntiForgeryToken()
+<input type="hidden" name="offered" value="@offered">
+<div class="cols">
+<section>
+<h2>What it cost</h2>
+@{ Table(Model.Costs, "No cost yet."); }
+</section>
+<section>
+<h2>What you put in for it</h2>
+@{ Table(Model.CameIn, "Nothing came in for it yet."); }
+</section>
+<aside class="box">
+<h2>Together</h2>
+<div class="net">
+<span>Cost</span><b>@Dutch.Signed(-sums.Cost)</b>
+@foreach (var put in Model.PutIns)
+{
+<span>Put in by <bdi>@put.Who</bdi></span><b>@Dutch.Signed(put.Amount)</b>
+}
+<span class="s">@(sums.Rest < 0 ? "More came in than it cost" : "Left for the budget")</span><b class="s">@Dutch.Signed(-sums.Rest)</b>
+</div>
+@if (Model.Id is null)
+{
+<label class="field">Name <input type="text" name="name" value="@Model.Name" maxlength="@Events.NameLength" placeholder="Weekend by the sea"></label>
+}
+<fieldset class="pick2">
+<legend>Where does the rest go?</legend>
+@foreach (var option in Model.Suggested)
+{
+<label class="chip"><input type="radio" name="line" value="@option.Id" checked="@(option.Id == Model.Line)"> @option.Name</label>
+}
+@if (Model.Suggested.Count > 0)
+{
+<label class="chip"><input type="radio" name="line" value="other" checked="@(Model.Line is not null && Model.Suggested.All(option => option.Id != Model.Line))"> Another line</label>
+}
+</fieldset>
+<label class="field">@(Model.Suggested.Count > 0 ? "Another line" : "Budget line")
+<select name="other">
+<option value="">Choose a budget line</option>
+@foreach (var option in Model.AllLines)
+{
+<option value="@option.Id" selected="@(option.Id == Model.Line && Model.Suggested.All(one => one.Id != option.Id))">@option.Name</option>
+}
+</select></label>
+<label class="next"><input type="checkbox" name="keep" value="true" checked="@Model.KeepLeftOver"> When more came in than it cost, keep it as left over</label>
+<p class="muted">The ticked payments count nowhere else. Only the rest counts@(Model.LineName is { } lineName ? $", on {lineName}" : ""), on the date of the last cost.</p>
+<div class="foot"><button class="button">Save</button></div>
+</aside>
+</div>
+<section id="add">
+<h2>Add payments</h2>
+@if (Model.Near.Count == 0)
+{
+<p class="muted">No other payment of these accounts is near it.</p>
+}
+else
+{
+<p class="muted">From @Events.DaysBefore days before the first payment until @Events.DaysAfter days after the last. Tick and save.</p>
+    Table(likely, null);
+@if (rest.Count > 0)
+{
+<details class="quiet" open="@(Model.Adding || likely.Count == 0)">
+<summary>@(rest.Count == 1 ? "1 other payment" : $"{rest.Count} other payments")</summary>
+@{ Table(rest, null); }
+</details>
+}
+}
+</section>
+</form>
+@if (Model.Id is { } id)
+{
+<details class="quiet">
+<summary>Change the name</summary>
+<form class="form" method="post" action="/transacties/gebeurtenis/@id?handler=Name">
+@Html.AntiForgeryToken()
+<label>Name <input type="text" name="name" value="@Model.Name" maxlength="@Events.NameLength"></label>
+<button class="plain">Change the name</button>
+</form>
+</details>
+<form class="apart" method="post" action="/transacties/gebeurtenis/@id?handler=Apart">
+@Html.AntiForgeryToken()
+<button class="plain">Take it apart</button>
+</form>
+}
+}
+</div>
+
+@{
+    void Table(IReadOnlyList<Pennywise.Host.Pages.Transactions.EventRow> rows, string? none)
+    {
+        if (rows.Count == 0)
+        {
+            if (none is not null)
+            {
+<p class="muted">@none</p>
+            }
+            return;
+        }
+
+<table class="ev">
+@foreach (var row in rows)
+{
+<tr><td><input type="checkbox" name="payment" value="@row.Id" checked="@row.Ticked" id="p@(row.Id)"></td><td><label for="p@(row.Id)"><bdi>@row.Name</bdi></label><br><small class="muted">@Dutch.Date(row.Date) · @row.Account@(row.From is { } from ? $" · {from}" : "")@(row.Why is { } why ? $" · likely: {why}" : "")</small></td><td class="n">@Dutch.Signed(row.Amount)</td></tr>
+}
+</table>
+    }
+}

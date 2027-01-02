@@ -57,6 +57,8 @@ public static class Pages
             "/transacties?toon=te-doen",
             "/transacties/voorstellen",
             "/transacties/samen",
+            $"/transacties/gebeurtenis/{store.Events()[0].Id}",
+            $"/budget/regel/{store.Events()[0].LineId}",
             "/rekeningen",
             $"/rekeningen?open={bills}",
             "/rekeningen/saldi",

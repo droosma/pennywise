@@ -1,7 +1,8 @@
 namespace Pennywise.Core;
 
 public sealed record PlacedPart(decimal Amount, long? LineId, long? OtherAccountId, string? Reason, string? UserId, long? RuleId,
-    long? SettlementId = null, string? DepositPerson = null, DateOnly? DepositMonth = null, bool Unknown = false, bool ByPurpose = false)
+    long? SettlementId = null, string? DepositPerson = null, DateOnly? DepositMonth = null, bool Unknown = false, bool ByPurpose = false,
+    InEvent? Event = null)
 {
     public bool Answered => UserId is not null && !ByPurpose;
 }
@@ -24,7 +25,7 @@ internal static class Spending
 
 public sealed record PaymentFilter(long? LineId = null, long? RuleId = null, DateOnly? From = null, DateOnly? Until = null, string? Search = null, long? AccountId = null,
     PaymentKind? Kind = null, string? Owner = null, IReadOnlyList<long>? LineIds = null,
-    long? ShopOf = null, IReadOnlyList<long>? Ids = null);
+    long? ShopOf = null, IReadOnlyList<long>? Ids = null, long? EventId = null);
 
 public enum PaymentKind { ToDo, OwnAccounts, NotInTheBudget }
 
@@ -43,9 +44,9 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
         .OrderByDescending(month => month.Key)
         .Select(month =>
         {
-            var amounts = month.Select(row => withTransfers
-                ? row.Amount
-                : row.Amount - row.Parts.Where(part => part is { OtherAccountId: not null, LineId: null }).Sum(part => part.Amount)).ToList();
+            var amounts = month.Select(row => row.Amount - row.Parts
+                .Where(part => part.LineId is null && (part.Event is not null || (!withTransfers && part.OtherAccountId is not null)))
+                .Sum(part => part.Amount)).ToList();
             return new MonthTotal(month.Key, amounts.Where(amount => amount < 0).Sum(), amounts.Where(amount => amount > 0).Sum());
         })
         .ToList();
@@ -61,6 +62,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
             .Where(payment => filter.RuleId is not { } rule || payment.Parts.Any(part => part.RuleId == rule))
             .Where(payment => filter.Kind is not { } kind || Is(payment, kind))
             .Where(payment => filter.Ids is not { } ids || ids.Contains(payment.Id))
+            .Where(payment => filter.EventId is not { } held || payment.Parts.Any(part => part.Event?.Id == held))
             .Select(payment => Listed(payment, filter, known))
             .OfType<ListedPayment>()
             .OrderByDescending(row => row.Payment.Transaction.Date)
@@ -72,7 +74,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
     {
         PaymentKind.ToDo => payment.ToDo,
         PaymentKind.OwnAccounts => payment.Parts.Any(part => part.OtherAccountId is not null),
-        _ => payment.Parts.Any(part => part is { LineId: null, OtherAccountId: null, DepositPerson: null, Unknown: false }),
+        _ => payment.Parts.Any(part => part is { LineId: null, OtherAccountId: null, DepositPerson: null, Unknown: false, Event: null }),
     };
 
     private static ListedPayment? Listed(Payment payment, PaymentFilter filter, Dictionary<long, BudgetLine> lines)
@@ -109,6 +111,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
             }
             .Concat(onLines)
             .Concat(payment.Parts.Select(part => part.Reason))
+            .Concat(payment.Parts.Select(part => part.Event?.Name))
             .Any(text => text?.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) == true)
             || IsAmount(payment, search);
     }

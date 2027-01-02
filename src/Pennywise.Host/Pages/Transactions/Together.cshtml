@@ -7,7 +7,7 @@
     ViewData["Title"] = "Do these belong together?";
     ViewData["OwnHead"] = true;
     var visit = Model.Visit;
-    var questions = visit.Guesses.Count(guess => Model.Open(guess).Count > 0);
+    var questions = visit.Guesses.Count(guess => Model.Open(guess).Count > 0) + Model.EventGuesses.Count;
     var shown = new HashSet<long>();
     var sections = visit.Guesses.Select((guess, index) => (guess, index))
         .GroupBy(item => Section(item.guess));
@@ -26,6 +26,34 @@
 </section>
 }
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
+@if (Model.EventGuesses.Count > 0)
+{
+<section class="pairs">
+<h2>One event</h2>
+<p class="muted">Only what was not put in counts in the budget. Yes: you see each payment and save.</p>
+<ul>
+@foreach (var guess in Model.EventGuesses)
+{
+var shownTitle = guess.EventId is null ? "A trip?" : guess.Title;
+var link = $"{(guess.EventId is { } id ? PaymentRows.EventUrl(id) : "/transacties/gebeurtenis")}?payments={string.Join(',', guess.Payments.Select(payment => payment.Id))}";
+<li class="pair">
+<div class="pays">
+<p><strong>@shownTitle</strong> @guess.Why</p>
+@foreach (var payment in guess.Payments)
+{
+<div class="r"><span class="name"><bdi>@Model.Name(payment)</bdi></span><span class="when">@Dutch.Date(payment.Transaction.Date)</span><span class="n">@Signed(payment.Transaction.Amount)</span></div>
+}
+</div>
+<form class="yn" method="post" asp-page-handler="NotEvent" aria-label="@shownTitle">
+<input type="hidden" name="key" value="@guess.Key">
+<a class="button plain" href="@link">Yes</a>
+<button class="plain">No</button>
+</form>
+</li>
+}
+</ul>
+</section>
+}
 @foreach (var section in sections)
 {
     var (heading, intro) = section.Key switch
@@ -62,7 +90,7 @@
 @if (questions == 0)
 {
 <section class="card">
-<p>@(visit.Guesses.Count == 0 ? "There is nothing to put together." : "Nothing is left to answer here.") <a href="/transacties?toon=te-doen">See what is to do</a></p>
+<p>@(visit.Guesses.Count == 0 && Model.EventGuesses.Count == 0 ? "There is nothing to put together." : "Nothing is left to answer here.") <a href="/transacties?toon=te-doen">See what is to do</a></p>
 </section>
 }
 @if (visit.Bills.Count > 0)

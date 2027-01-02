@@ -188,7 +188,7 @@ public static partial class Settlements
         var used = links.Select(link => link.Key).Except(partly.Select(link => link.Key)).ToHashSet();
         var recognised = payments
             .Where(payment => payment.Parts.Count > 0 && (again.Contains(payment.Id)
-                || (payment.Parts is [{ OtherAccountId: not null, UserId: null, RuleId: null, SettlementId: null }]
+                || (payment.Parts is [{ OtherAccountId: not null, UserId: null, RuleId: null, SettlementId: null, Event: null }]
                     && !settled.Contains(payment.Id) && !used.Contains(payment.Id)
                     && !CardRepayments.Concerns(payment, own))))
             .Select(Stored);

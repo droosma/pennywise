@@ -164,7 +164,8 @@ public static partial class IngCsv
             description, said.Value("Mandate") ?? "", said.Value("Creditor") ?? "", said.Value("Reference") ?? "",
             Digits().Replace(said.Value("Time") ?? "", ""), said.Value("Term") ?? "", said.Value("Transaction") ?? "");
         payment = new BankTransaction(account, "", date, sign * amount, counter,
-            field(4) == CardPayment ? WithoutPlace(name) : name, field(7), description,
+            field(4) == CardPayment ? WithoutPlace(name) : name,
+            field(4) == CardPayment && Events.ForeignCountryOf(name) is { } country ? $"{field(7)} {country}" : field(7), description,
             said.Value("Mandate"), said.Value("Creditor"));
         return null;
     }

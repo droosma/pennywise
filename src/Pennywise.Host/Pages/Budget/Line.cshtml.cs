@@ -112,6 +112,7 @@ public sealed class LineModel(
             store.Calendar())
         {
             HiddenLine = lineId,
+            Members = PaymentRows.MembersOf(Book.Payments),
             Open = _open,
             Notice = _paymentNotice,
             Ticks = ticking.Bar(shown.Select(row => row.Payment).ToList(), $"/budget/regel/{lineId}", _melding),

@@ -13,7 +13,9 @@ public sealed record PersonDeposits(string Person, IReadOnlyList<FoundDeposit> D
 public sealed record Proposed(IReadOnlyList<Together> ToSettle, IReadOnlyList<Together> Bills,
     IReadOnlyList<PersonDeposits> Deposits, IReadOnlyList<Moved> Moved, IReadOnlyList<Moved> Earlier)
 {
-    public int Count => ToSettle.Count + Deposits.Count + Moved.Count + Earlier.Count;
+    public IReadOnlyList<EventGuess> Events { get; init; } = [];
+
+    public int Count => ToSettle.Count + Deposits.Count + Moved.Count + Earlier.Count + Events.Count;
 
     public IEnumerable<long> Payments => ToSettle
         .SelectMany(together => together.Others.Prepend(together.Payment))
@@ -67,9 +69,21 @@ public sealed class TogetherProposals(TransactionStore transactions, SettlementS
                     .OrderBy(deposit => deposit.Month).ThenBy(deposit => deposit.Payment.Id).ToList()))
                 .ToList(),
             list.Moved.Where(moved => !deposited.Contains(moved.Payment.Id)).ToList(),
-            Settlements.Earlier(settlements.Answered(), all, accounts, linked));
+            Settlements.Earlier(settlements.Answered(), all, accounts, linked))
+        {
+            Events = Core.Events.Propose(Input(all, accounts, declined)),
+        };
 
         bool Free(Together together) =>
             !together.Others.Prepend(together.Payment).Any(payment => deposited.Contains(payment.Id));
+    }
+
+    public EventInput Input() => Input(transactions.Payments(), transactions.Accounts(), settlements.Declined());
+
+    private EventInput Input(IReadOnlyList<Payment> all, IReadOnlyList<Account> accounts, IReadOnlySet<string> declined)
+    {
+        var found = deposits.Find(all.Where(payment => payment.Parts.Count == 0).Select(payment => payment.Id));
+        return new EventInput(all, accounts, transactions.Events(), transactions.PersonAccounts(), settlements.Members(),
+            found.Select(deposit => deposit.Payment.Id).ToHashSet(), declined);
     }
 }

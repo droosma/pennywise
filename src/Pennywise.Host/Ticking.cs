@@ -130,6 +130,8 @@ public sealed class Ticking(
 
         if (submitted.Count == 0)
             return Refuse("Tick at least one payment. Nothing is saved.");
+        if (form["event"] == "true")
+            return $"/transacties/gebeurtenis?payments={string.Join(',', ticked.Order())}";
         if (string.IsNullOrEmpty(line))
             return Refuse("Choose a budget line. Nothing is saved.");
 
