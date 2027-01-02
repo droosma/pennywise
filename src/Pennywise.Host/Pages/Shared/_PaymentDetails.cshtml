@@ -8,6 +8,11 @@
 }
 <div class="txmore">
 <dl>
+@if (Model.Rows.Words.On([row.Payment.AccountId]) is { Count: > 0 } on)
+{
+<dt>@(payment.Amount > 0 ? "Received on" : "Paid from")</dt>
+<dd><partial name="/Pages/Shared/_OnAccount.cshtml" model="on" /></dd>
+}
 <dt>Bank</dt>
 <dd><details class="behind bank" open><summary>What the bank says</summary><partial name="/Pages/Transactions/_BankText.cshtml" model="payment" /></details></dd>
 @if (row.Payment.Parts.Count > 1)

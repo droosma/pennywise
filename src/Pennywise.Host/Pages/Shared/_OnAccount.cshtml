@@ -1,0 +1,18 @@
+@using Pennywise.Core
+@using Pennywise.Host
+@model IReadOnlyList<Account>
+@if (Model is [var account])
+{
+@if (account.Owner != BudgetView.Joint)
+{
+<b class="person">@account.Owner</b>
+}
+@if (account.Name != account.Owner)
+{
+<span>@account.Name</span>
+}
+}
+else if (Model.Count > 1)
+{
+<span>@Model.Count accounts</span>
+}

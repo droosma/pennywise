@@ -231,7 +231,7 @@ public sealed class IndexModel(
 
         var payments = line is null && Filter.LineIds is null ? Transactions.Payments() : counted.Read();
         Empty = payments.Count == 0;
-        List = PaymentList.Of(payments, Filter, Words.Naming, lines);
+        List = PaymentList.Of(payments, Filter, Words.Naming, lines, Transactions.Accounts());
         if (Words.Lines.FirstOrDefault(known => known.Id == line) is { } chosen)
             Costs = LineCosts.Of(List, chosen, from, until, BudgetForms.Today(time));
         Pages = Math.Max(1, (List.Rows.Count + PageSize - 1) / PageSize);
@@ -278,7 +278,8 @@ public sealed class IndexModel(
         }
 
         var newest = (sort ?? Request.Cookies[SortCookie]) == Newest;
-        var within = PaymentList.Of(payments, Filter with { Search = null }, Words.Naming, AllLines).Rows
+        var within = PaymentList.Of(
+                payments, Filter with { Search = null }, Words.Naming, AllLines, Transactions.Accounts()).Rows
             .ToDictionary(row => row.Payment.Id);
         var found = List.Rows.Select(row => row.Payment.Id).ToHashSet();
         var questions = open.Questions();
@@ -329,13 +330,14 @@ public sealed class IndexModel(
             .ToDictionary();
         var accounts = Transactions.Accounts()
             .Where(account => perAccount.ContainsKey(account.Id) || account.Id == Filter.AccountId)
+            .Where(account => Filter.Owner is null || account.Owner == Filter.Owner)
             .Select(account => new Chip(account.Name, Address(Filter with { AccountId = account.Id }),
                 Filter.AccountId == account.Id, perAccount.GetValueOrDefault(account.Id)))
             .ToList();
         if (accounts.Count > 0)
         {
             accounts.Insert(0, new Chip("All accounts", Address(Filter with { AccountId = null }), Filter.AccountId is null,
-                perAccount.Values.Sum()));
+                accounts.Sum(chip => chip.Count)));
         }
 
         var chip = new Chip(newest ? "Newest first" : "Most payments first",
@@ -364,14 +366,24 @@ public sealed class IndexModel(
     private IReadOnlyList<Chip> ChipsFor(int questions)
     {
         var rest = Filter with { Kind = null, Owner = null };
+        var toDo = Filter.Kind == PaymentKind.ToDo;
+        var holders = toDo ? Transactions.Accounts().ToDictionary(account => account.Id, account => account.Owner) : [];
+        var perPerson = toDo ? open.Payments().CountBy(payment => holders[payment.AccountId]).ToDictionary() : [];
         Chip Of(string label, PaymentKind? kind, string? owner, int? count = null) =>
             new(label, Address(rest with { Kind = kind, Owner = owner }), Filter.Kind == kind && Filter.Owner == owner, count);
+
+        Chip Holder(string label, string owner)
+        {
+            var on = Filter.Owner == owner;
+            return new(label, Address(Filter with { Owner = on ? null : owner, AccountId = null }), on,
+                perPerson.TryGetValue(owner, out var count) ? count : null);
+        }
 
         return
         [
             Of("All", null, null),
-            Of("To do", PaymentKind.ToDo, null, questions),
-            .. Owners.Select(owner => Of(owner.Label, null, owner.Value)),
+            Of("To do", PaymentKind.ToDo, null, questions) with { On = toDo },
+            .. Owners.Select(owner => toDo ? Holder(owner.Label, owner.Value) : Of(owner.Label, null, owner.Value)),
             Of("Own accounts", PaymentKind.OwnAccounts, null),
             Of("Not in the budget", PaymentKind.NotInTheBudget, null),
         ];

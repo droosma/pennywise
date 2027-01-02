@@ -255,7 +255,7 @@ There is one list of what is still to do: `Transactions`, filter `To do` (`/tran
 
 Above the list are small chips for what is answered on a page of its own: `Belong together`, an own account that is for a budget line, and `Proposals`. Their payments are part of the number.
 
-Payments that look alike are one row with the name, the period, the number of payments and the total. A click opens the payments in it. The button `Open` in it shows the one question. The button `One at a time` starts with the first question, and `All in a list` there goes back to the same row. The chip `Most payments first` or `Newest first` changes the order, and Pennywise remembers it. A search field, `More filters` and a chip for each account limit the list.
+Payments that look alike are one row with the name, the period, the number of payments and the total. A click opens the payments in it. The button `Open` in it shows the one question. The button `One at a time` starts with the first question, and `All in a list` there goes back to the same row. The chip `Most payments first` or `Newest first` changes the order, and Pennywise remembers it. A search field, `More filters` and a chip for each account limit the list. `Joint` and the name of each person limit it to the accounts of that person, each with its number, and then only those accounts have a chip. A second click shows everything again. Here it is about whose account a payment is on, because an open payment has no budget line yet; in the other lists these chips are about whose budget line it is. `One at a time` starts with the payments of the chosen person or account.
 
 ### Tick several payments
 

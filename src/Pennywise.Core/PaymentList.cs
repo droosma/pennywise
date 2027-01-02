@@ -52,8 +52,13 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
         .ToList();
 
     public static PaymentList Of(
-        IEnumerable<Payment> payments, PaymentFilter filter, Naming? naming = null, IReadOnlyList<BudgetLine>? lines = null)
+        IEnumerable<Payment> payments, PaymentFilter filter, Naming? naming = null, IReadOnlyList<BudgetLine>? lines = null,
+        IReadOnlyList<Account>? accounts = null)
     {
+        var holders = accounts is null || filter is not { Kind: PaymentKind.ToDo, Owner: { } person }
+            ? null
+            : accounts.Where(account => account.Owner == person).Select(account => account.Id).ToHashSet();
+        filter = holders is null ? filter : filter with { Owner = null };
         var known = (lines ?? []).ToDictionary(line => line.Id);
         return new(payments
             .Where(payment => !(payment.Transaction.Date < filter.From) && !(payment.Transaction.Date > filter.Until))
@@ -61,6 +66,7 @@ public sealed record PaymentList(IReadOnlyList<ListedPayment> Rows)
             .Where(payment => filter.AccountId is not { } account || payment.AccountId == account)
             .Where(payment => filter.RuleId is not { } rule || payment.Parts.Any(part => part.RuleId == rule))
             .Where(payment => filter.Kind is not { } kind || Is(payment, kind))
+            .Where(payment => holders is null || holders.Contains(payment.AccountId))
             .Where(payment => filter.Ids is not { } ids || ids.Contains(payment.Id))
             .Where(payment => filter.EventId is not { } held || payment.Parts.Any(part => part.Event?.Id == held))
             .Select(payment => Listed(payment, filter, known))

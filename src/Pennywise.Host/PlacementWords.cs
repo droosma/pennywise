@@ -53,6 +53,12 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
         return $"{person}{line.Group} · {line.Name}, all {lineIds.Count} parts";
     }
 
+    public IReadOnlyList<Account> On(IEnumerable<long> accountIds) => accountIds
+        .Distinct()
+        .Select(id => Accounts.FirstOrDefault(account => account.Id == id))
+        .OfType<Account>()
+        .ToList();
+
     public string Account(long accountId) => Accounts.Single(account => account.Id == accountId).Name;
 
     public string Belongs(PlacedPart part) =>

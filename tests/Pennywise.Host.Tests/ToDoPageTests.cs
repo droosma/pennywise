@@ -284,6 +284,60 @@ public sealed partial class ToDoPageTests : IDisposable
     }
 
     [Fact]
+    public async Task What_is_to_do_is_limited_to_the_accounts_of_one_person_and_stays_so_after_saving()
+    {
+        var food = AddLine("Household", "Food");
+        var sport = AddLine("Free time", "Sport", "Sam");
+        Import([.. Shop("Voorbeeld Supermarkt", 1, 5), .. Shop("Voorbeeld Bakker", 2, 2)]);
+        ImportFrom("NL00TEST0000000077", "Sam's account", "Sam",
+            [.. Shop("Voorbeeld Sportclub", 3, 3), .. Shop("Voorbeeld Kiosk", 4, 1)]);
+        var browser = await SignedIn();
+        var mine = $"{Page}&wie=Sam";
+
+        var all = await Get(browser, Page);
+        var sam = await Get(browser, mine);
+        var joint = await Get(browser, $"{Page}&wie=joint");
+
+        Assert.Equal(4, Titles(all).Count);
+        Assert.Matches("href=\"/transacties\\?toon=te-doen&wie=Sam\"[^>]*>Sam <b>4</b>", all);
+        Assert.Matches("href=\"/transacties\\?toon=te-doen&wie=joint\"[^>]*>Joint <b>7</b>", all);
+        Assert.Equal(["Voorbeeld Sportclub", "Voorbeeld Kiosk"], Titles(sam));
+        Assert.Matches("class=\"chip on\" href=\"/transacties\\?toon=te-doen\"[^>]*>Sam <b>4</b>", sam);
+        Assert.Matches("class=\"chip on\"[^>]*>To do <b>11</b>", sam);
+        Assert.Contains("All accounts <small>4</small>", sam);
+        Assert.DoesNotContain(">Lasten <small>", sam);
+        Assert.Equal(["Voorbeeld Supermarkt", "Voorbeeld Bakker"], Titles(joint));
+        Assert.Matches("<span class=\"on\">\\s*<b class=\"person\">Sam</b>\\s*<span>Sam's account</span>\\s*</span>", all);
+        Assert.Matches("<dt>Paid from</dt>\\s*<dd>\\s*<span>Lasten</span>", joint);
+
+        var response = await Submit(browser, mine, Tick,
+            ("Group", Values(sam)[0]), ("line", $"{sport}"), ("terug", mine), ("rij", Order(sam)));
+        var saved = await Get(browser, response.Headers.Location!.OriginalString);
+
+        Assert.Equal(["Voorbeeld Kiosk"], Titles(saved));
+        Assert.Equal(3, Store.Payments().Count(payment => payment.Parts.Any(part => part.LineId == sport)));
+        Assert.DoesNotContain(Store.Payments(), payment => payment.Parts.Any(part => part.LineId == food));
+    }
+
+    [Fact]
+    public async Task One_at_a_time_starts_with_the_person_of_the_list()
+    {
+        Import(Shop("Voorbeeld Supermarkt", 1, 5));
+        ImportFrom("NL00TEST0000000077", "Sam's account", "Sam", Shop("Voorbeeld Kiosk", 4, 1));
+        var browser = await SignedIn();
+
+        var all = await Get(browser, $"/transacties/vragen?lijst={Uri.EscapeDataString(Page)}");
+        var sam = await Get(browser, $"/transacties/vragen?lijst={Uri.EscapeDataString($"{Page}&wie=Sam")}");
+
+        Assert.Contains("Voorbeeld Supermarkt", all);
+        Assert.DoesNotContain("Voorbeeld Kiosk", all);
+        Assert.Contains("Voorbeeld Kiosk", sam);
+        Assert.DoesNotContain("Voorbeeld Supermarkt", sam);
+        Assert.Matches("Paid from</span>\\s*<b class=\"person\">Sam</b>\\s*<span>Sam's account</span>", sam);
+        Assert.Matches("Paid from</span>\\s*<span>Lasten</span>", all);
+    }
+
+    [Fact]
     public async Task A_question_that_may_belong_together_with_another_payment_is_not_in_the_list()
     {
         Import([Row("01-12-2026", "45,00", Counter(8), "Parking Voorbeeldstad"),
@@ -810,6 +864,13 @@ public sealed partial class ToDoPageTests : IDisposable
             Store.AddAccount(Joint, "Lasten", AccountKind.Bills, "joint");
 
         Store.Import(KnabCsv.Read(new StringReader(string.Join('\n', [Header, .. rows]))).Transactions, "made-up.csv", User);
+    }
+
+    private void ImportFrom(string number, string name, string owner, string[] rows)
+    {
+        Store.AddAccount(number, name, AccountKind.Personal, owner);
+        var file = string.Join('\n', [Header, .. rows.Select(row => row.Replace(Joint, number, StringComparison.Ordinal))]);
+        Store.Import(KnabCsv.Read(new StringReader(file)).Transactions, "made-up-2.csv", User);
     }
 
     private async Task<HttpClient> SignedIn()

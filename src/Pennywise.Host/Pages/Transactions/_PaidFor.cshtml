@@ -1,12 +1,14 @@
 @using Pennywise.Core
 @using Pennywise.Host
-@model (Naming Naming, Question Question, string? CallBack, string? Bill)
+@model (PlacementWords Words, Question Question, string? CallBack, string? Bill)
 @{
-    var (naming, question, callBack, bill) = Model;
+    var (known, question, callBack, bill) = Model;
+    var naming = known.Naming;
     var latest = question.Latest.Transaction;
     var read = naming.Of(latest);
     var count = question.Payments.Count;
     var amounts = question.Payments.Select(payment => payment.Transaction.Amount).Distinct().ToList();
+    var on = known.On(question.Payments.Select(payment => payment.AccountId));
     var moved = latest.Amount > 0 ? "received" : "paid";
 }
 <div class="paidfor">
@@ -18,6 +20,10 @@
 else
 {
 <span class="muted">@(amounts.Count == 1 ? $"{count} payments of {Dutch.Euro(Math.Abs(amounts[0]))}" : $"{count} payments")</span><span class="n muted">last @moved on @Dutch.Date(latest.Date)</span>
+}
+@if (on.Count > 0)
+{
+<span class="from"><span class="muted">@(latest.Amount > 0 ? "Received on" : "Paid from")</span> <partial name="/Pages/Shared/_OnAccount.cshtml" model="on" /></span>
 }
 <div class="paidmore">
 @if (count == 1)

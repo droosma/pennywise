@@ -30,7 +30,7 @@
     var bill = row.Amount < 0 && !Model.OwnAccount
         ? $"/transacties/rekening/{Model.Payment.Id}?terug={Uri.EscapeDataString($"/transacties/anders/{Model.Payment.Id}?terug={Uri.EscapeDataString(Model.Back)}")}"
         : null;
-    await Html.RenderPartialAsync("_PaidFor", (Model.Words.Naming, Model.Question, (string?)callBack, bill));
+    await Html.RenderPartialAsync("_PaidFor", (Model.Words, Model.Question, (string?)callBack, bill));
 }
 <table class="pick paid now"><thead><tr><th>Now belongs to</th><th class="n">Amount</th></tr></thead><tbody>
 @foreach (var part in Model.Payment.Parts)
