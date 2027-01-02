@@ -41,7 +41,7 @@ public sealed class SavedForPageTests : IDisposable
         var page = await Page(browser, "/budget?van=Sam");
 
         Assert.Contains("Enough, saving stops", page);
-        Assert.Contains("<small class=\"extra\">€ 22,50 extra</small>", page);
+        Assert.Contains("<span class=\"extra\">€ 22,50 extra</span>", page);
         Assert.Contains("Enough in July 2029", page);
         Assert.Contains("€ 10,00 less per month now: Shoes has enough and stops saving.", page);
     }
