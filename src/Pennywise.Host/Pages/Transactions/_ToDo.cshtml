@@ -29,7 +29,7 @@
 }
 @if (view.Groups.Count == 0)
 {
-    if (here != all)
+    if (here != all && view.Differences.Count == 0)
     {
 <p>No payment is shown here. <a href="@all">Show all</a></p>
     }

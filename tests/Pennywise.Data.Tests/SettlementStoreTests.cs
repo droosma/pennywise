@@ -117,6 +117,22 @@ public sealed class SettlementStoreTests : IDisposable
         Assert.Contains(_transactions.Unplaced(), payment => payment.Id == other.Id);
     }
 
+    [Fact]
+    public void A_tick_leaves_a_recognised_transfer_of_a_settlement_as_it_was()
+    {
+        var paid = Pay(-500m);
+        var own = Pay(500m, Savings);
+        _transactions.Place(own.Id, new Placement.Transfer(_savings), new PlacedBy.OwnAccount());
+        _store.Settle([new Together(paid, [own], PaidWith.FromPot, _savings, 0m)], Sam);
+        var seen = _transactions.Payments().Single(payment => payment.Id == own.Id);
+        var line = AddLine("Maintenance");
+
+        var ticked = _transactions.PlaceTicked([(seen, new Placement.OnLines([(line, 500m)]))], [], Sam);
+
+        Assert.Empty(ticked.Changed);
+        Assert.Equal(seen.Parts, Parts(own.Id));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

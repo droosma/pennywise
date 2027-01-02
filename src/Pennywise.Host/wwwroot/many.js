@@ -165,7 +165,7 @@
       last = box;
       update();
     });
-    const row = e => e.target.matches('summary') ? e.target.closest('.tickrow, .duerow')?.querySelector(':scope > .tickbox input') : null;
+    const row = e => e.target.matches('.tickrow > .tx > summary, .duerow > .duegroup > summary') ? e.target.closest('.tickrow, .duerow')?.querySelector(':scope > .tickbox input') : null;
     document.addEventListener('keydown', e => {
       if (e.key === ' ' && row(e)) {
         e.preventDefault();

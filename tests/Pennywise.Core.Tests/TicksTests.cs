@@ -32,4 +32,18 @@ public sealed class TicksTests
 
         Assert.Equal(keeps, Ticks.Keeps(payment));
     }
+
+    [Theory]
+    [InlineData(null, null, false, false)]
+    [InlineData("Sam", null, false, true)]
+    [InlineData(null, 1L, false, true)]
+    [InlineData(null, null, true, true)]
+    public void A_deposit_a_settled_payment_and_an_unknown_part_keep_what_they_have(
+        string? person, long? settlement, bool unknown, bool keeps)
+    {
+        var payment = new Payment(1, 1, Open(1, "Voorbeeld Bakker").Transaction,
+            [new PlacedPart(-10m, null, null, null, "user", null, settlement, person, Unknown: unknown)]);
+
+        Assert.Equal(keeps, Ticks.Keeps(payment));
+    }
 }
