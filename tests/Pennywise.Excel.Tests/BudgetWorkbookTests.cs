@@ -250,6 +250,25 @@ public sealed class BudgetWorkbookTests
             Cents(row.Cell(9)));
     }
 
+    [Fact]
+    public void The_formula_of_a_reserve_that_is_raised_later_this_month_counts_the_goal_of_the_first()
+    {
+        var month = new DateOnly(Day.Year, Day.Month, 1);
+        BudgetLine[] lines =
+        [
+            new(1, "joint", "Wonen", "Wasmachine", null, LineKind.Reserve,
+                [new AmountVersion(600m, Rhythm.EveryMonths(60), null), new AmountVersion(1200m, Rhythm.EveryMonths(60), month.AddDays(14))],
+                null),
+        ];
+        var reserves = new Dictionary<long, ReserveHolding> { [1] = new(600m, 600m, 120m, 600m) };
+        using var workbook = Written(new BudgetSnapshot(month.AddDays(19), lines, Incomes, [], reserves));
+        workbook.RecalculateAllFormulas();
+
+        var row = Row(workbook.Worksheet(BudgetWorkbook.BudgetSheet), 3, "Wasmachine");
+
+        Assert.Equal(0m, Cents(row.Cell(9)));
+    }
+
     private static BudgetLine Line(long id, string owner, string group, string name, string? part, decimal amount,
         Rhythm rhythm, LineKind kind = LineKind.Bill) =>
         new(id, owner, group, name, part, kind, [new AmountVersion(amount, rhythm, null)], null);

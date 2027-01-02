@@ -150,6 +150,7 @@ else
 <form class="form" method="post" action="@action?handler=Correct#correct">
 @Html.AntiForgeryToken()
 <input type="hidden" name="Seen" value="@form.Seen">
+<input type="hidden" name="PotSeen" value="@form.PotSeen">
 <h2>Kind and owner</h2>
 <input type="hidden" name="Carried" value="@form.Carried">
 <p class="hint">This also changes the past: use it to correct a mistake.</p>

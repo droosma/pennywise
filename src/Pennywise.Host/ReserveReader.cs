@@ -39,7 +39,10 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
         var state = StateOf(line, today);
         var saving = known is not null || (unsaidIsFull && line.PaidFromJoint && line.Kind == LineKind.Reserve);
         var rhythm = (line.On(today) ?? line.Versions[0]).Rhythm;
-        return new SetAside(known?.Amount ?? Math.Max(0m, Math.Floor(state.Balance * 100) / 100), Reserves.FullYear(line, today), known,
+        var held = known is null
+            ? Math.Max(0m, Math.Floor(state.Balance * 100) / 100)
+            : Math.Round(state.Balance, 2, MidpointRounding.AwayFromZero);
+        return new SetAside(held, Reserves.FullYear(line, today), known,
             line.Kind == LineKind.Keep, BudgetLine.LongerThanAYear(rhythm), saving ? state.Extra : 0m,
             saving ? Reserves.EnoughOn(line, state, today, months) : null);
     }
@@ -53,6 +56,12 @@ public sealed class ReserveBook(IReadOnlyList<Payment> payments, ILookup<long, R
 
     public decimal PaidOn(BudgetLine line, DateOnly day) =>
         SpentOn(line, day).Where(payment => payment.Date == day).Sum(payment => payment.Amount);
+
+    public decimal StartFor(BudgetLine line, decimal there, DateOnly today) =>
+        Reserves.StartFor(line, there, PaidOn(line, today), today);
+
+    public decimal ThereAfter(BudgetLine line, ReserveStart start) =>
+        Reserves.On(line, start.Date, start.Amount, SpentOn(line, start.Date), start.Date, months).Balance;
 
     private List<(DateOnly Date, decimal Amount)> SpentOn(BudgetLine line, DateOnly today) => payments
         .Where(payment => payment.Transaction.Date <= today)

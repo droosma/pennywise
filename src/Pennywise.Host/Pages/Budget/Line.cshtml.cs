@@ -29,6 +29,7 @@ public sealed class LineForm
     public string? There { get; set; }
     public string? Carried { get; set; }
     public long Seen { get; set; }
+    public long PotSeen { get; set; }
 }
 
 [ExpiredForm]
@@ -271,8 +272,18 @@ public sealed class LineModel(
 
         if (kind == line.Kind && owner == line.Owner && there is { } corrected)
         {
-            var refused = SaveThere(line.Id, corrected, balances.Revision);
-            return Redirected(line.Id, new Notice([refused.Length > 0 ? refused : "Saved."]));
+            if (SaveThere(line.Id, corrected, form.PotSeen).Length > 0)
+            {
+                Form = Stored();
+                Notice = Host.Notice.Refused(
+                    ["A month or a set aside amount was changed while you were busy. Nothing is saved.", "Enter your change again."]);
+                return Page();
+            }
+
+            List<string> said = ["Saved."];
+            if (Clean(form.CorrectNote) is not null)
+                said.Add("The note is not kept.");
+            return Redirected(line.Id, new Notice(said));
         }
 
         if (kind == line.Kind && owner == line.Owner)
@@ -323,7 +334,7 @@ public sealed class LineModel(
             return null;
 
         if (amount == carried)
-            return Math.Max(0m, amount + Math.Max(0m, Book.PaidOn(line, today)));
+            return Book.StartFor(line, Math.Max(0m, amount), today);
 
         if (amount < 0)
         {
@@ -335,7 +346,7 @@ public sealed class LineModel(
         if (line.Kind == LineKind.Reserve && amount > goal)
             Errors["There"] = PotFields.TooMuch(goal, BudgetLine.LongerThanAYear(line.Versions[^1].Rhythm));
 
-        return amount;
+        return Book.StartFor(line, amount, today);
     }
 
     private string SaveThere(long id, decimal amount, long potSeen, int? month = null)
@@ -738,6 +749,7 @@ public sealed class LineModel(
             Carried = CarriedOver(Line) is { } carried ? Input(carried) : "",
             Amount = Input(version.Amount), Every = every, Unit = unit, Group = Line.Group, Name = Line.Name,
             Part = Line.Part, Kind = Line.Kind.ToString(), Owner = Line.Owner, ThroughJoint = Line.ThroughJoint, From = Input(from), StopFrom = Input(FirstOfNextMonth(time)), Seen = Seen(Line.Id),
+            PotSeen = balances.Revision,
         };
     }
 

@@ -161,7 +161,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             Also = string.Join(" ", new[]
                 {
                     moved ? MovedText(line, group, name) : "",
-                    saved is null ? missed : PotFields.Said(saved, id => after.Single(other => other.Id == id)),
+                    saved is null ? missed : PotFields.Said(saved, id => after.Single(other => other.Id == id),
+                        (id, start) => Book.ThereAfter(after.Single(other => other.Id == id), start)),
                 }.Where(text => text.Length > 0)),
             Rows = ChangedRows(ids, after, from),
         };
@@ -189,7 +190,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         var notice = new ChangeNotice(MovedText(line, group, name), null, null, "", null, null, null,
             UndoOf(now, _date, open, changes, saved is null ? null : potUndos.Add(saved)))
         {
-            Also = saved is null ? missed : PotFields.Said(saved, id => after.Single(other => other.Id == id)),
+            Also = saved is null ? missed : PotFields.Said(saved, id => after.Single(other => other.Id == id),
+                        (id, start) => Book.ThereAfter(after.Single(other => other.Id == id), start)),
         };
         return Back(now, open, notices.Add(notice));
     }
@@ -479,7 +481,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         if (PotFields.TakesSetAside(line, Today)
             && PotFields.Start(form.SetAside, form.OpenedSetAside, form.Confirmed,
                 Book.SetAsideOf(line, Today) with { FullYear = Reserves.FullYear(asSaved, Today) }, Today, errors) is { } start)
-            starts[line.Id] = start;
+            starts[line.Id] = start with { Amount = Book.StartFor(asSaved, start.Amount, Today) };
 
         return months.Count == 0 && starts.Count == 0 ? null : new PotSettings(null, starts, months);
     }
@@ -496,7 +498,7 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
             return PotConflict(line);
         }
 
-        var notice = new ChangeNotice($"Saved: {Named(line)}", null, null, PotFields.Said(saved, Line), null, null, null,
+        var notice = new ChangeNotice($"Saved: {Named(line)}", null, null, PotFields.Said(saved, Line, (id, start) => Book.ThereAfter(Line(id), start)), null, null, null,
             UndoOf(line, _date, form.Open, [], potUndos.Add(saved)));
         return Back(line, form.Open, notices.Add(notice));
     }
@@ -640,12 +642,11 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
                 var wrong = new Dictionary<string, string>();
                 var amount = Clean(answer.There) is null ? 0m : BudgetForms.Amount(answer.There, wrong, "There");
                 var goal = Reserves.FullYear(line, Today);
-                if (kind == LineKind.Reserve && amount > goal)
+                var unchanged = Clean(answer.There) is not null && Clean(answer.There) == Known(line);
+                if (kind == LineKind.Reserve && amount > goal && !unchanged)
                     wrong["There"] = PotFields.TooMuch(goal, BudgetLine.LongerThanAYear(line.On(Date)!.Rhythm));
                 error = wrong.GetValueOrDefault("There");
-                if (Clean(answer.There) is not null && Clean(answer.There) == Known(line))
-                    amount += Math.Max(0m, Book.PaidOn(line, Today));
-                there = new ReserveStart(Today, amount);
+                there = new ReserveStart(Today, Book.StartFor(line with { Kind = kind }, amount, Today));
             }
 
             errors |= error is not null;
@@ -666,7 +667,8 @@ public sealed class IndexModel(BudgetStore store, Users users, ReserveReader res
         }
         catch (ChangedMeanwhileException)
         {
-            Notice = Host.Notice.Refused(["A line was changed while you were busy. Nothing is saved. Enter your answers again."]);
+            Notice = Host.Notice.Refused(
+                ["A line was changed while you were busy. Nothing is saved.", "Enter your answers again."]);
             return Page();
         }
 

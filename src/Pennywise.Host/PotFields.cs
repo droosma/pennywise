@@ -59,10 +59,10 @@ public static class PotFields
             errors[field] = "Enter an amount.";
         else if (!Dutch.TryAmount(typed!, out var amount))
             errors[field] = "This is not an amount. Type for example 150,00.";
-        else if (amount < 0)
-            errors[field] = "An amount cannot be below zero.";
         else if (!confirms && amount == before)
             return null;
+        else if (amount < 0)
+            errors[field] = "An amount cannot be below zero.";
         else if (!now.Unlimited && amount > now.FullYear)
             errors[field] = TooMuch(now.FullYear, now.LongRound);
         else
@@ -74,13 +74,15 @@ public static class PotFields
     public static string TooMuch(decimal goal, bool longRound) =>
         $"This is more than {(longRound ? "the amount" : "a full year")}. Enter at most {Dutch.Euro(goal)}.";
 
-    public static string Said(PotChange change, Func<long, BudgetLine> line)
+    public static string Said(PotChange change, Func<long, BudgetLine> line,
+        Func<long, ReserveStart, decimal>? there = null)
     {
         var said = change.DueMonths
             .Select(month => month.Value.Saved is { } chosen
                 ? $"{Often(Current(line(month.Key)))} in {Dutch.Month(chosen)}"
                 : "the month is no longer typed")
-            .Concat(change.ReserveStarts.Select(start => $"{Dutch.Euro(start.Value.Saved.Amount)} set aside now"))
+            .Concat(change.ReserveStarts.Select(start =>
+                $"{Dutch.Euro(there?.Invoke(start.Key, start.Value.Saved) ?? start.Value.Saved.Amount)} set aside now"))
             .ToList();
         return string.Join(". ", said.Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
     }
