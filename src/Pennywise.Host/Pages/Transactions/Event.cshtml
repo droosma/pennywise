@@ -11,13 +11,14 @@
     var likely = Model.Near.Where(row => row.Why is not null).ToList();
     var rest = Model.Near.Where(row => row.Why is null).ToList();
     var sums = Model.Sums;
+    var asked = Model.Asked.Count > 0 ? $"&payments={string.Join(',', Model.Asked)}" : "";
 }
 <div class="sheet wide event">
 <p class="links"><a href="/transacties">Transactions</a></p>
 <div class="head"><div><h1>@title</h1><p class="muted">@Model.Where</p></div>
 @if (!Model.Empty)
 {
-<p class="tools"><a class="button plain" href="#add">Add payments</a></p>
+<p class="tools"><a class="button plain" href="@action?add=true@(asked)#add">Add payments</a></p>
 }
 </div>
 @await Html.PartialAsync("/Pages/Budget/_Notice.cshtml", Model.Notice)
@@ -42,6 +43,7 @@ else
 <form id="event" method="post" action="@action">
 @Html.AntiForgeryToken()
 <input type="hidden" name="offered" value="@offered">
+<input type="hidden" name="members" value="@string.Join(',', Model.Members)">
 <div class="cols">
 <section>
 <h2>What it cost</h2>

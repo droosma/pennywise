@@ -51,6 +51,10 @@ public sealed class EventModel(
 
     public bool Adding { get; private set; }
 
+    public IReadOnlyList<long> Asked { get; private set; } = [];
+
+    public IReadOnlyList<long> Members { get; private set; } = [];
+
     public Notice? Notice { get; private set; }
 
     public string? LineName { get; private set; }
@@ -63,11 +67,27 @@ public sealed class EventModel(
     }
 
     public IActionResult OnPost(long? id, string? name, long[] payment, string? line, long? other, bool keep,
-        string? offered)
+        string? offered, string? members)
     {
-        var chosen = line == Other || line is null ? other : long.TryParse(line, out var number) ? number : null;
         var before = id is { } known ? store.Events().SingleOrDefault(one => one.Id == known) : null;
+        var radio = long.TryParse(line, out var number) ? number : (long?)null;
+        var chosen = other is { } picked && (radio is null || picked != before?.LineId) ? picked : radio;
+        if (line == Other)
+            chosen = other;
         var called = before?.Name ?? name ?? "";
+        var opened = Ids(members);
+        if (before is not null && !opened.Order().SequenceEqual(before.Members.Order()))
+        {
+            Notice = Host.Notice.Refused(
+                ["The event changed after you opened this page, so nothing is saved. Check it and save again."])
+                with
+            { Stays = true };
+            Name = called;
+            KeepLeftOver = keep;
+            var ticked = payment.Concat(before.Members.Except(opened)).Except(opened.Except(before.Members)).ToHashSet();
+            return Load(id, payment.Concat(Ids(offered)).Distinct().ToList(), ticked, chosen);
+        }
+
         EventChange change;
         try
         {
@@ -163,6 +183,8 @@ public sealed class EventModel(
             return Missing();
 
         Id = known?.Id;
+        Asked = asked;
+        Members = known?.Members ?? [];
         var byId = input.Payments.ToDictionary(one => one.Id);
         var ids = (known?.Members ?? []).Concat(asked).Distinct().Where(byId.ContainsKey).ToList();
         if (ids.Count == 0)

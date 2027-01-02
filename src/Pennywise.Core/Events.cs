@@ -44,6 +44,9 @@ public static partial class Events
 
     public static string MoreKey(long eventId, long paymentId) => $"more:{eventId}:{paymentId}";
 
+    private static bool LeftOut(string key, long paymentId) =>
+        key.StartsWith("more:", StringComparison.Ordinal) && key.EndsWith($":{paymentId}", StringComparison.Ordinal);
+
     public static IReadOnlyList<Payment> Counted(IReadOnlyList<Payment> payments, IReadOnlyList<HouseholdEvent> events)
     {
         if (events.Count == 0)
@@ -151,6 +154,12 @@ public static partial class Events
         var byId = input.Payments.ToDictionary(payment => payment.Id);
         var found = new List<EventGuess>();
         var taken = new HashSet<long>();
+        var shops = free
+            .Where(payment => payment.Transaction.Amount < 0 && IsAbroad(payment.Transaction))
+            .GroupBy(payment => Shop(payment.Transaction))
+            .Where(shop => shop.Select(payment => payment.Transaction.Date.DayNumber / 7).Distinct().Count() >= WeeksOfAShop)
+            .Select(shop => shop.Key)
+            .ToHashSet();
 
         foreach (var one in input.Events)
         {
@@ -165,7 +174,8 @@ public static partial class Events
                 .Where(payment => !taken.Contains(payment.Id) && accounts.Contains(payment.AccountId)
                     && !input.Declined.Contains(MoreKey(one.Id, payment.Id))
                     && (payment.Transaction.Amount < 0
-                        ? IsAbroad(payment.Transaction) && Within(payment, first, last, MostDaysApart, MostDaysApart)
+                        ? IsAbroad(payment.Transaction) && !shops.Contains(Shop(payment.Transaction))
+                            && Within(payment, first, last, MostDaysApart, MostDaysApart)
                         : From(payment, household, input) is not null && Within(payment, first, last, DaysBefore, DaysAfter)))
                 .ToList();
             if (more.Count == 0)
@@ -178,12 +188,9 @@ public static partial class Events
                 more));
         }
 
-        var shops = free
-            .Where(payment => payment.Transaction.Amount < 0 && IsAbroad(payment.Transaction))
-            .GroupBy(payment => Shop(payment.Transaction))
-            .Where(shop => shop.Select(payment => payment.Transaction.Date.DayNumber / 7).Distinct().Count() >= WeeksOfAShop)
-            .Select(shop => shop.Key)
-            .ToHashSet();
+        taken.UnionWith(free
+            .Where(payment => input.Declined.Any(key => LeftOut(key, payment.Id)))
+            .Select(payment => payment.Id));
         var abroad = free
             .Where(payment => payment.Transaction.Amount < 0 && IsAbroad(payment.Transaction)
                 && !taken.Contains(payment.Id) && !shops.Contains(Shop(payment.Transaction)))
@@ -232,10 +239,10 @@ public static partial class Events
                 .OrderBy(payment => payment.Transaction.Date)
                 .ThenBy(payment => payment.Id)
                 .ToList();
+            taken.UnionWith(payments.Select(payment => payment.Id));
             if (input.Declined.Contains(key))
                 return;
 
-            taken.UnionWith(payments.Select(payment => payment.Id));
             found.Add(new EventGuess(key, null, "A trip?", why, payments));
         }
     }

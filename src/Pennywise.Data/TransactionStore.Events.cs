@@ -92,9 +92,13 @@ public sealed partial class TransactionStore
         }
 
         var settled = SettledMembers(connection, transaction);
-        var elsewhere = events.Where(one => one.Id != before.Id).SelectMany(one => one.Members).ToHashSet();
-        if (before.Members.Any(member => elsewhere.Contains(member) || settled.Contains(member)))
+        var accounts = ReadAccounts(connection, transaction);
+        var payments = Core.Events.Counted(AsStored(connection, transaction), events).ToDictionary(payment => payment.Id);
+        if (before.Members.Any(member => !payments.TryGetValue(member, out var payment)
+            || Core.Events.Refusal(payment, accounts, settled, before.Id) is not null))
+        {
             return false;
+        }
 
         if (now is null)
             Execute(connection, transaction,

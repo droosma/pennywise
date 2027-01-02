@@ -82,6 +82,19 @@ public sealed class EventStoreTests : IDisposable
     }
 
     [Fact]
+    public void Undo_refuses_when_a_payment_became_a_monthly_deposit_in_the_meantime()
+    {
+        var cost = Pay(-40m);
+        var money = Pay(40m);
+        var made = _transactions.SaveEvent(null, "Weekend", _holiday, false, [cost, money], User);
+        var apart = _transactions.TakeApart(made.Id)!;
+        _transactions.Place(money, new Placement.Deposit("Kim", new DateOnly(2026, 10, 1)), new PlacedBy.Person(User));
+
+        Assert.False(_transactions.UndoEvent(apart, User));
+        Assert.Empty(_transactions.Events());
+    }
+
+    [Fact]
     public void An_event_that_cannot_be_saved_says_why()
     {
         var cost = Pay(-40m);

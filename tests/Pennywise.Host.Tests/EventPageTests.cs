@@ -118,6 +118,137 @@ public sealed class EventPageTests : IDisposable
         Assert.DoesNotContain("1 more payment", await Read(await browser.GetAsync(Together)));
     }
 
+    [Fact]
+    public async Task The_line_of_an_event_changes_through_the_list_of_other_lines()
+    {
+        var browser = await SignedIn();
+        var holiday = Line("Holiday");
+        var presents = Line("Presents");
+        var id = await Weekend(browser, holiday);
+
+        await Change(browser, id, Ids(), ("line", $"{holiday}"), ("other", $"{presents}"));
+
+        Assert.Equal(presents, Assert.Single(Store.Events()).LineId);
+    }
+
+    [Fact]
+    public async Task A_payment_that_is_left_out_is_not_proposed_again_and_undo_takes_that_back()
+    {
+        var browser = await SignedIn();
+        var holiday = Line("Holiday");
+        var id = await Weekend(browser, holiday);
+        var left = Ids().Max();
+        var settlements = _host.Services.GetRequiredService<SettlementStore>();
+
+        var saved = await Change(browser, id, [.. Ids().Where(one => one != left)], ("line", $"{holiday}"));
+
+        Assert.Equal([Events.MoreKey(id, left)], settlements.Declined());
+        Assert.Single(Assert.Single(Store.Events()).Members);
+
+        var undone = await Undo(browser, saved);
+
+        Assert.Contains("Undone.", undone);
+        Assert.Empty(settlements.Declined());
+        Assert.Equal(2, Assert.Single(Store.Events()).Members.Count);
+    }
+
+    [Fact]
+    public async Task A_new_name_is_saved_and_an_empty_one_is_refused()
+    {
+        var browser = await SignedIn();
+        var id = await Weekend(browser, Line("Holiday"));
+        var page = $"{NewPage}/{id}";
+
+        Task<HttpResponseMessage> Rename(string name) =>
+            TemporaryHost.Submit(browser, page, $"{page}?handler=Name", ("name", name));
+
+        Assert.Contains("Saved. It is now called Sea.", await Follow(browser, await Rename("Sea")));
+        Assert.Contains("Give the event a name. Nothing is saved.", await Follow(browser, await Rename(" ")));
+        Assert.Equal("Sea", Assert.Single(Store.Events()).Name);
+    }
+
+    [Fact]
+    public async Task An_undo_that_is_no_longer_possible_says_so()
+    {
+        var browser = await SignedIn();
+        var id = await Weekend(browser, Line("Holiday"));
+        var apart = await Follow(browser,
+            await TemporaryHost.Submit(browser, $"{NewPage}/{id}", $"{NewPage}/{id}?handler=Apart"));
+        Store.SaveEvent(null, "Other", Budget.Lines()[0].Id, false, Ids(), User);
+
+        var refused = await Undo(browser, apart);
+
+        Assert.Contains("This can no longer be undone here. Nothing is changed.", refused);
+        Assert.Equal("Other", Assert.Single(Store.Events()).Name);
+    }
+
+    [Fact]
+    public async Task A_save_from_a_page_that_is_old_is_refused()
+    {
+        var browser = await SignedIn();
+        var holiday = Line("Holiday");
+        var id = await Weekend(browser, holiday);
+        var first = Ids().Min();
+
+        var refused = await Follow(browser, await TemporaryHost.Submit(browser, $"{NewPage}/{id}", $"{NewPage}/{id}",
+            ("members", $"{first}"), ("line", $"{holiday}"), ("payment", $"{first}")));
+
+        Assert.Contains("The event changed after you opened this page, so nothing is saved.", refused);
+        Assert.Equal(2, Assert.Single(Store.Events()).Members.Count);
+        Assert.Empty(_host.Services.GetRequiredService<SettlementStore>().Declined());
+    }
+
+    [Fact]
+    public async Task The_link_to_add_payments_opens_the_list_of_the_other_payments()
+    {
+        var browser = await SignedIn();
+        var id = await Weekend(browser, Line("Holiday"));
+
+        Assert.Contains($"href=\"{NewPage}/{id}?add=true#add\"", await Read(await browser.GetAsync($"{NewPage}/{id}")));
+    }
+
+    [Fact]
+    public async Task A_proposal_that_was_refused_can_be_proposed_again()
+    {
+        var browser = await SignedIn();
+        await Import(browser, Abroad("03-10-2026", "Beach cafe"), Abroad("03-10-2026", "Sea market"),
+            Abroad("04-10-2026", "Theme park"), Abroad("05-10-2026", "Fuel station"));
+        var key = Regex.Match(await Read(await browser.GetAsync(Together)), "name=\"key\" value=\"([^\"]+)\"").Groups[1].Value;
+        var said = await Follow(browser,
+            await TemporaryHost.Submit(browser, Together, $"{Together}?handler=NotEvent", ("key", key)));
+        Assert.DoesNotContain("A trip?</strong>", said);
+
+        var again = await Follow(browser, await TemporaryHost.Submit(browser, Together, $"{Together}?handler=EventAgain",
+            ("keys", Regex.Match(said, "name=\"keys\" value=\"([^\"]+)\"").Groups[1].Value)));
+
+        Assert.Contains("It is proposed again.", again);
+        Assert.Contains("A trip?</strong>", again);
+    }
+
+    private async Task<long> Weekend(HttpClient browser, long line)
+    {
+        await Import(browser,
+            Row("03-10-2026", "Afschrijvingen", "103,80", "Beach cafe"),
+            Row("04-10-2026", "Afschrijvingen", "212,77", "Theme park"));
+        await Save(browser, NewPage, "Weekend", line, Ids());
+        return Assert.Single(Store.Events()).Id;
+    }
+
+    private static async Task<string> Change(
+        HttpClient browser, long id, IReadOnlyList<long> ticked, params (string, string)[] fields)
+    {
+        var page = $"{NewPage}/{id}";
+        var html = await Read(await browser.GetAsync(page));
+        var members = Regex.Match(html, "name=\"members\" value=\"([^\"]*)\"").Groups[1].Value;
+        var offered = Regex.Match(html, "name=\"offered\" value=\"([^\"]*)\"").Groups[1].Value;
+        return await Follow(browser, await TemporaryHost.Submit(browser, page, page,
+            [("members", members), ("offered", offered), .. fields, .. ticked.Select(one => ("payment", $"{one}"))]));
+    }
+
+    private static async Task<string> Undo(HttpClient browser, string page) =>
+        await Follow(browser, await TemporaryHost.Submit(browser, Together, $"{NewPage}?handler=Undo",
+            ("key", Regex.Match(page, "name=\"key\" value=\"([^\"]+)\"").Groups[1].Value)));
+
     private static string Abroad(string date, string name) =>
         $"{Joint};{date};EUR;Afschrijvingen;25,00;;{name};Betaalautomaat;Oostende BEL;;;A{name.Replace(" ", "")}";
 
