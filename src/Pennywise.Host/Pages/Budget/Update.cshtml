@@ -10,7 +10,7 @@
     var back = $"/budget?van={Uri.EscapeDataString(Model.Tab)}";
 }
 <div class="sheet">
-<p class="links"><a href="/budget">Back to the budget</a></p>
+<p class="links"><a href="@back">Back to the budget</a></p>
 @await Html.PartialAsync("_Notice", Model.Notice)
 <div class="head">
 <div>

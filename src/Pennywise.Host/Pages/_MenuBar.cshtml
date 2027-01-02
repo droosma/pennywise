@@ -7,7 +7,7 @@
 <nav class="menubar" aria-label="Main places">
 @foreach (var place in Menu.OnAPhone)
 {
-<a href="@place.Top.Address" aria-current="@(place.Holds(page) ? "page" : null)"><svg aria-hidden="true"><use href="/signs.svg#@place.Top.Sign"/></svg><span>@place.Top.Name</span>@if (place == Menu.ToDo && toDo > 0) {<text> <span class="count">@toDo</span></text>}</a>
+<a href="@place.Top.Address" aria-current="@place.Current(page)"><svg aria-hidden="true"><use href="/signs.svg#@place.Top.Sign"/></svg><span>@place.Top.Name</span>@if (place == Menu.ToDo && toDo > 0) {<text> <span class="count">@toDo</span></text>}</a>
 }
 <button type="button" popovertarget="menu" aria-current="@(more ? "true" : null)"><svg aria-hidden="true"><use href="/signs.svg#more"/></svg><span>More</span></button>
 </nav>

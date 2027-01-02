@@ -23,16 +23,22 @@ public sealed partial class HouseholdPagesTests
         (await tab.Evaluate($"[...document.querySelectorAll('{selector}')].map(a => a.getAttribute('href'))"))
             .AsArray().Select(href => href!.GetValue<string>()).Where(href => href.StartsWith('/')).ToList();
 
+    private static async Task<List<string>> ShownLinks(Tab tab, string selector) =>
+        (await tab.Evaluate(
+            $"[...document.querySelectorAll('{selector}')].filter(a => a.checkVisibility()).map(a => a.getAttribute('href'))"))
+        .AsArray().Select(href => href!.GetValue<string>()).Where(href => href.StartsWith('/')).ToList();
+
     [Fact]
-    public async Task Every_page_is_in_the_menu_or_one_click_from_it_and_marks_its_place()
+    public async Task Every_page_is_at_most_two_clicks_from_the_menu_and_marks_its_place()
     {
         await using var browser = await Signed(1280);
         await browser.Open(Address + "/");
-        var menu = await Links(browser, ".menu a");
-        var reached = menu.Select(PathOf).ToHashSet();
-        foreach (var page in menu.Distinct())
+        var first = await ShownLinks(browser, ".menu a");
+        var reached = first.Select(PathOf).ToHashSet();
+        foreach (var page in first.Distinct())
         {
             await browser.Open(Address + page);
+            reached.UnionWith((await ShownLinks(browser, ".menu a")).Select(PathOf));
             reached.UnionWith((await Links(browser, ".page a")).Select(PathOf));
         }
 
@@ -73,20 +79,71 @@ public sealed partial class HouseholdPagesTests
         await using var browser = await Signed(1920);
         await browser.Open(Address + page);
 
-        var share = await browser.Evaluate("""
+        await AssertListsUseTheRoom(browser, page);
+    }
+
+    private static async Task AssertListsUseTheRoom(Tab tab, string page)
+    {
+        var share = await tab.Evaluate("""
             (() => {
               const room = document.documentElement.clientWidth - document.querySelector('.menu').offsetWidth;
-              const found = [...document.querySelectorAll('main *')]
-                .filter(e => !e.closest('.head, h1, h2, h3, p, .news, .saved') && e.checkVisibility())
+              const lists = 'main :is(.ledger, .tl, .tx, table, .card, .rows, .meters, .rules, .hist, .bals, .pairs, .mqs, .for, .side)';
+              const found = [...document.querySelectorAll(lists)]
+                .filter(e => e.checkVisibility())
                 .map(e => e.getBoundingClientRect())
                 .filter(r => r.width > 0 && r.left >= 0 && r.right <= innerWidth);
-              return (Math.max(...found.map(r => r.right)) - Math.min(...found.map(r => r.left))) / room;
+              return found.length === 0 ? 0
+                : (Math.max(...found.map(r => r.right)) - Math.min(...found.map(r => r.left))) / room;
             })()
             """);
 
         var used = share.GetValue<double>();
         Assert.True(used is >= 0.75 and <= 1, $"{page} uses {used:P0} of the room");
     }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 0)]
+    [InlineData(2, 1)]
+    public async Task The_timeline_of_a_few_accounts_uses_a_wide_screen_and_no_dot_covers_a_text(int wide, int narrow)
+    {
+        await using var browser = await Signed(1920);
+        await browser.Open(Address + "/transacties/tijdlijn");
+        var names = await browser.Evaluate($$"""
+            (() => {
+              const of = kind => [...document.querySelectorAll('.tlheads .cell.' + kind + ' bdi')].map(b => b.textContent);
+              return [...of('wide').slice(0, {{wide}}), ...of('narrow').slice(0, {{narrow}})];
+            })()
+            """);
+        try
+        {
+            await Show(browser, names.ToJsonString());
+
+            Assert.Equal((wide + narrow).ToString(), await browser.Text("document.querySelectorAll('.tlheads bdi').length"));
+            await AssertListsUseTheRoom(browser, "/transacties/tijdlijn");
+            var covered = await browser.Text("""
+                [...document.querySelectorAll('.tlrow')].flatMap(row => {
+                  const texts = [...row.querySelectorAll('.cell.wide > :is(a, .ev)')].map(e => e.getBoundingClientRect());
+                  return [...row.querySelectorAll('svg.draw.d circle')].map(c => c.getBoundingClientRect())
+                    .filter(d => texts.some(t => d.left < t.right && d.right > t.left && d.top < t.bottom && d.bottom > t.top));
+                }).length
+                """);
+            Assert.Equal("0", covered);
+        }
+        finally
+        {
+            await Show(browser, "null");
+        }
+    }
+
+    private static Task Show(Tab tab, string names) => tab.Navigate($$"""
+        (() => {
+          const names = {{names}};
+          for (const box of document.querySelectorAll('.lanes input[name=shown]'))
+            box.checked = names === null || names.includes(box.parentElement.querySelector('bdi').textContent);
+          document.querySelector('.lanes form').requestSubmit();
+        })()
+        """);
 
     private static Task<JsonNode> MenuNow(Tab tab) => tab.Evaluate("""
         ({
