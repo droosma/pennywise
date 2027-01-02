@@ -373,7 +373,7 @@ public sealed partial class ToDoPageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_question_that_may_belong_together_with_another_payment_is_not_in_the_list()
+    public async Task A_question_that_may_belong_together_with_another_payment_says_so_in_the_list()
     {
         Import([Row("01-12-2026", "45,00", Counter(8), "Parking Voorbeeldstad"),
             Row("02-12-2026", "45,00", Counter(9), "Hanna Voorbeeld", "Bijschrijvingen"), .. Shop("Voorbeeld Bakker", 2, 1)]);
@@ -381,7 +381,9 @@ public sealed partial class ToDoPageTests : IDisposable
 
         var shown = await Get(browser, Page);
 
-        Assert.Equal(["Voorbeeld Bakker"], Titles(shown));
+        Assert.Equal(3, Titles(shown).Count);
+        Assert.Contains("class=\"hint1\">with Hanna Voorbeeld?</small>", shown);
+        Assert.Contains("class=\"hint1\">with Parking Voorbeeldstad?</small>", shown);
         Assert.Contains("href=\"/transacties/samen\">Belong together <b>1</b></a>", shown);
     }
 
@@ -785,7 +787,8 @@ public sealed partial class ToDoPageTests : IDisposable
         Assert.Contains("To do <b>4</b></a>", list);
         Assert.Contains($"href=\"/transacties/rekeningen#held-{pot}\">Groceries account <b>1</b></a>", list);
         Assert.Contains("4 payments are still to do.", start);
-        Assert.Equal(["Voorbeeld Bakker"], Titles(list));
+        Assert.Matches("Joint <b>4</b>", list);
+        Assert.Equal(["Voorbeeld Bakker", "Voorbeeld Markt"], Titles(list));
     }
 
     [Theory]

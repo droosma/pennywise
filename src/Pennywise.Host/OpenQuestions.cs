@@ -5,6 +5,9 @@ namespace Pennywise.Host;
 
 public sealed record HeldPayments(Account Account, IReadOnlyList<long> LineIds, IReadOnlyList<Payment> Payments);
 
+public sealed record Hints(
+    IReadOnlyDictionary<long, StoredTransaction> With, IReadOnlyDictionary<long, string> Deposits, IReadOnlyDictionary<long, Proposal> Ready);
+
 public sealed class OpenQuestions(
     TransactionStore transactions, TogetherProposals together, OpenProposals proposed, BalanceStore balances)
 {
@@ -32,6 +35,31 @@ public sealed class OpenQuestions(
                 AccountPurposes.Open(payments, purpose.AccountId)))
             .Where(held => held.Payments.Count > 0)
             .ToList();
+    }
+
+    public IReadOnlyList<Question> All() => Core.Questions.Group(Unplaced());
+
+    public Hints Hints()
+    {
+        var groups = Core.Questions.Group(Payments());
+        var thoughts = proposed.For(groups);
+        var proposals = together.Read();
+        return new Hints(
+            proposals.ToSettle
+                .SelectMany(pair => pair.Others.Select(other => (other.Id, With: pair.Payment)).Prepend((pair.Payment.Id, With: pair.Others[0])))
+                .Concat(proposals.Moved.SelectMany(moved => moved.Transfers
+                    .Select(transfer => (transfer.Payment.Id, With: moved.Payment))
+                    .Prepend((moved.Payment.Id, With: moved.Transfers[0].Payment))))
+                .DistinctBy(one => one.Id)
+                .ToDictionary(one => one.Id, one => one.With),
+            proposals.Deposits.SelectMany(person => person.Deposits.Select(deposit => (deposit.Payment.Id, deposit.Person)))
+                .DistinctBy(one => one.Id)
+                .ToDictionary(one => one.Id, one => one.Person),
+            groups
+                .Select(question => (question, Thought: thoughts.GetValueOrDefault(Core.Questions.Key(question))))
+                .Where(one => one.Thought is not null && proposed.Ready(one.Thought))
+                .SelectMany(one => one.question.Payments.Select(payment => (payment.Id, Thought: one.Thought!)))
+                .ToDictionary(one => one.Id, one => one.Thought));
     }
 
     public IReadOnlyList<Question> Questions()

@@ -10,7 +10,7 @@ public sealed record Chip(string Label, string Url, bool On, int? Count);
 
 public sealed record ToDoGroup(
     long Id, string Title, IReadOnlyList<ListedPayment> Rows, decimal Total, DateOnly First, DateOnly Last, int Size,
-    bool Repayment)
+    bool Repayment, string? Hint, string? HintUrl)
 {
     public string Value => $"{string.Join(',', Rows.Select(row => Ticking.Value(row.Payment)))}|{Size}";
 }
@@ -285,7 +285,8 @@ public sealed class IndexModel(
                 payments, Filter with { Search = null }, Words.Naming, AllLines, Transactions.Accounts()).Rows
             .ToDictionary(row => row.Payment.Id);
         var found = List.Rows.Select(row => row.Payment.Id).ToHashSet();
-        var questions = open.Questions();
+        var questions = open.All();
+        var hints = open.Hints();
         var groups = questions
             .Select(question =>
             {
@@ -305,11 +306,13 @@ public sealed class IndexModel(
                 return (Question: question, Rows: matching);
             })
             .Where(group => group.Rows.Count > 0)
+            .Select(group => (group.Question, group.Rows, Hint: HintFor(group.Rows, hints)))
             .Select(group => new ToDoGroup(
                 group.Question.Latest.Id, Words.Naming.Of(group.Question.Latest.Transaction).Title, group.Rows,
                 group.Rows.Sum(row => row.Amount),
                 group.Rows.Min(row => row.Payment.Transaction.Date), group.Rows.Max(row => row.Payment.Transaction.Date),
-                group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction)))
+                group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction),
+                group.Hint.Text, group.Hint.Url))
             .ToList();
         groups = (newest
             ? groups.OrderByDescending(group => group.Last)
@@ -329,10 +332,7 @@ public sealed class IndexModel(
         if (open.Ready() is var ready and > 0)
             waiting.Add(new WaitingChip("Proposals", "/transacties/voorstellen", ready));
 
-        var perAccount = _perAccount = questions.SelectMany(question => question.Payments).Select(payment => payment.AccountId)
-            .Concat(Bills.Differences(payments).Select(difference => difference.Payment.AccountId))
-            .CountBy(account => account)
-            .ToDictionary();
+        var perAccount = _perAccount = payments.Where(payment => payment.ToDo).CountBy(payment => payment.AccountId).ToDictionary();
         var accounts = Transactions.Accounts()
             .Where(account => perAccount.ContainsKey(account.Id) || account.Id == Filter.AccountId)
             .Where(account => Filter.Owner is null || account.Owner == Filter.Owner)
@@ -356,6 +356,23 @@ public sealed class IndexModel(
 
         return (new ToDoView(groups, differences, accounts, waiting, chip, guesses.Read().Guesses.Count, unknown),
             groups.SelectMany(group => group.Rows).ToList());
+    }
+
+    private (string? Text, string? Url) HintFor(IReadOnlyList<ListedPayment> rows, Hints hints)
+    {
+        var ids = rows.Select(row => row.Payment.Id).ToList();
+        if (ids.Where(hints.With.ContainsKey).Select(id => hints.With[id]).FirstOrDefault() is { } with)
+            return ($"with {Words.Naming.Of(with.Transaction).Title}?", "/transacties/samen");
+        if (ids.Where(hints.Deposits.ContainsKey).Select(id => hints.Deposits[id]).FirstOrDefault() is { } person)
+            return ($"deposit of {person}?", "/transacties/samen");
+        if (ids.Where(hints.Ready.ContainsKey).Select(id => hints.Ready[id]).FirstOrDefault() is { } thought)
+        {
+            var target = thought.Kind == ProposalKind.Outside ? "not in the budget"
+                : string.Join(" and ", thought.LineIds.Select(Words.PersonFirst));
+            return ($"{target}?", "/transacties/voorstellen");
+        }
+
+        return (null, null);
     }
 
     private IEnumerable<string> Texts(BankTransaction row) =>
