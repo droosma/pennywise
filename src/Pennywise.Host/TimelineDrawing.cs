@@ -19,6 +19,8 @@ public sealed record TimelineText(string Class, string Title, decimal Amount, st
 
     public string? Ask { get; init; }
 
+    public string? Suggested { get; init; }
+
     public string? Tag { get; init; }
 
     public string TagClass { get; init; } = "";

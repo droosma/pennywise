@@ -164,7 +164,7 @@ if (once)
     }
     else if (text.Ask is { } ask)
     {
-<a class="ev ask" id="r@(anchor)" href="@ask" data-ask title="What was this for?" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><u>@(once ? "?" : "What was this for?")</u></a>
+<a class="ev ask" id="r@(anchor)" href="@ask" data-ask title="What was this for?" autofocus="@focus"><b title="@text.Title"><span class="unseen">@text.Said: </span>@text.Title</b><span class="n">@(text.Amount > 0 ? "+ " : "")@Dutch.Amount(Math.Abs(text.Amount))</span><u class="@(text.Suggested is null ? null : "sug")">@(text.Suggested ?? (once ? "?" : "What was this for?"))</u></a>
     }
     else
     {

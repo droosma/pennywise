@@ -18,7 +18,7 @@ public sealed class RuleStore(Database database)
         var lines = Lines(connection, transaction);
         using var command = Command(connection, transaction,
             "SELECT id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, outside_reason, " +
-            "deposit_person, lowest_cents, highest_cents, bill_party FROM rule ORDER BY id");
+            "deposit_person, lowest_cents, highest_cents, bill_party, shop FROM rule ORDER BY id");
         using var reader = command.ExecuteReader();
         var rules = new List<Rule>();
         while (reader.Read())
@@ -31,7 +31,7 @@ public sealed class RuleStore(Database database)
                 : new RuleTarget.Lines(lines[id].ToList());
             rules.Add(new Rule(id, Optional(reader, 1), Optional(reader, 2), Optional(reader, 3), Optional(reader, 4),
                 reader.IsDBNull(5) ? null : reader.GetBoolean(5), target,
-                reader.IsDBNull(9) ? null : new AmountRange(Euros(reader.GetInt64(9)), Euros(reader.GetInt64(10)))));
+                reader.IsDBNull(9) ? null : new AmountRange(Euros(reader.GetInt64(9)), Euros(reader.GetInt64(10))), Optional(reader, 12)));
         }
 
         return rules;
@@ -102,11 +102,11 @@ public sealed class RuleStore(Database database)
 
         var id = Insert(connection, transaction,
             "INSERT INTO rule(id, counter_account, creditor_id, mandate, text_contains, money_in, other_account_id, " +
-            "outside_reason, user_id, created_at, deposit_person, lowest_cents, highest_cents, bill_party) " +
+            "outside_reason, user_id, created_at, deposit_person, lowest_cents, highest_cents, bill_party, shop) " +
             "VALUES ($id, $counter, $creditor, $mandate, $text, $moneyIn, $other, $reason, $user, " +
-            "coalesce($at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), $person, $lowest, $highest, $party)",
+            "coalesce($at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), $person, $lowest, $highest, $party, $shop)",
             ("$id", keptId), ("$at", createdAt), ("$counter", rule.CounterAccount), ("$creditor", rule.CreditorId), ("$mandate", rule.Mandate),
-            ("$text", rule.TextContains), ("$moneyIn", rule.MoneyIn),
+            ("$text", rule.TextContains), ("$shop", rule.Shop), ("$moneyIn", rule.MoneyIn),
             ("$other", (rule.Target as RuleTarget.Transfer)?.AccountId),
             ("$reason", (rule.Target as RuleTarget.Outside)?.Reason), ("$user", userId),
             ("$person", (rule.Target as RuleTarget.Deposit)?.Person),

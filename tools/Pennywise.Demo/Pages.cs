@@ -55,6 +55,7 @@ public static class Pages
             $"/transacties/anders/{open}",
             "/transacties/vragen",
             "/transacties?toon=te-doen",
+            "/transacties?toon=te-doen&accept=true",
             "/transacties/voorstellen",
             "/transacties/samen",
             $"/transacties/gebeurtenis/{store.Events()[0].Id}",

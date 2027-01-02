@@ -19,6 +19,7 @@ public static class Household
     private const string PotAccount = "1000002";
     private const string FoodAccount = "1000003";
     private const int PaymentCount = 472;
+    private const int ShopDay = 19;
     private const string Card = "Pinbetaling";
     private const string Debit = "Incasso";
     private const string Transfer = "Overboeking";
@@ -68,6 +69,7 @@ public static class Household
             AddAccounts();
             AddPayments();
             Import();
+            PlaceShopsByHand();
             AddMoneyInThePots();
             _transactions.SetPurpose(
                 _transactions.Accounts().Single(account => account.Number == FoodAccount).Id,
@@ -335,6 +337,19 @@ public static class Household
                         $"Voorbeeld {parties[index]}", Card, "Card payment");
             }
 
+            (string Name, int Month, int Day, decimal Amount)[] branches =
+            [
+                ("GREENMARKET 330 01", 8, 6, 23.40m), ("GREENMARKET 330 13", 9, 11, 61.15m),
+                ("PAY*GREENMARKET Smit", 10, 14, 8.75m), ("CCV*Voorbeeld Coffee 12", 9, 6, 7.20m),
+                ("Voorbeeld Coffee 31 UTRECHT NLD", 10, 21, 5.80m), ("SumUp *Voorbeeld Flowers", 10, 23, 17.50m),
+            ];
+            foreach (var (name, month, day, amount) in branches)
+                Pay(JointAccount, month, day, -amount, "", name, Card, "Card payment");
+            foreach (var month in Enumerable.Range(2, 6))
+                Pay(JointAccount, month, ShopDay, -(18.30m + month), "", $"GREENMARKET 330 {month:00}", Card, "Card payment");
+            foreach (var month in Enumerable.Range(6, 2))
+                Pay(JointAccount, month, ShopDay, -(4.20m + month), "", $"Voorbeeld Coffee {month}0", Card, "Card payment");
+
             foreach (var (name, index) in Proposable.Select((name, index) => (name, index)))
                 Pay(JointAccount, 11, 17, -(7.45m + index * 4.20m), Party(300 + index), name, Debit, "Membership");
         }
@@ -394,6 +409,16 @@ public static class Household
                 if (Rules.Place(stored.Transaction, accounts, rules, lines) is var (placement, rule))
                     _transactions.Place(stored.Id, placement,
                         rule is { } id ? new PlacedBy.Rule(id) : new PlacedBy.OwnAccount());
+            }
+        }
+
+        private void PlaceShopsByHand()
+        {
+            foreach (var stored in _transactions.Unplaced()
+                .Where(stored => stored.Transaction.CounterAccount.Length == 0 && stored.Transaction.Date.Day == ShopDay))
+            {
+                _transactions.Place(stored.Id,
+                    new Placement.OnLines([(Id("Groceries"), stored.Transaction.Amount)]), new PlacedBy.Person(UserId));
             }
         }
 

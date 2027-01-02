@@ -5,7 +5,8 @@ using Pennywise.Model;
 namespace Pennywise.Host;
 
 public sealed class OpenProposals(
-    ProposalStore proposals, BudgetStore budget, TimeProvider time, DepositReader deposits, ProposingModel? model = null)
+    ProposalStore proposals, BudgetStore budget, TransactionStore transactions, TimeProvider time, DepositReader deposits,
+    ProposingModel? model = null)
 {
     public string? ModelName => model?.Name;
 
@@ -47,13 +48,27 @@ public sealed class OpenProposals(
 
     public bool Ready(Proposal proposal) => proposal.Chance >= model?.Limit;
 
+    public IReadOnlyDictionary<string, Proposal> ReadyFor(IReadOnlyList<Question> questions)
+    {
+        var ready = For(questions).Where(found => Ready(found.Value)).ToDictionary();
+        if (ready.Count == 0)
+            return ready;
+
+        var lines = budget.Lines();
+        var known = Suggestions.Of(transactions.Payments());
+        foreach (var question in questions.Where(question => known.For(question, lines) is not null))
+            ready.Remove(Questions.Key(question));
+
+        return ready;
+    }
+
     public IReadOnlyList<Approval> Approvals(IReadOnlyList<Question> questions)
     {
-        var found = For(questions);
+        var found = ReadyFor(questions);
         var lines = budget.Lines();
         return questions
             .Select(question => (Question: question, Proposal: found.GetValueOrDefault(Questions.Key(question))))
-            .Where(item => item.Proposal is not null && Ready(item.Proposal))
+            .Where(item => item.Proposal is not null)
             .Select(item => Approval.Of(item.Question, item.Proposal!, lines, $"Proposed by {ModelName}"))
             .ToList();
     }

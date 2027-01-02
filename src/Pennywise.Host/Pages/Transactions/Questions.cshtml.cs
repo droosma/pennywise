@@ -87,7 +87,8 @@ public sealed class QuestionsModel(
 
     public override Proposal? Thought(Question question) =>
         PairOf(question) is null
-        && Thoughts.TryGetValue(Core.Questions.Key(question), out var proposal) && !proposed.Ready(proposal)
+        && Thoughts.TryGetValue(Core.Questions.Key(question), out var proposal)
+        && (!proposed.Ready(proposal) || Questions.Any(asked => asked.Latest.Id == question.Latest.Id))
             ? proposal
             : null;
 
@@ -617,7 +618,7 @@ public sealed class QuestionsModel(
     private void ReadThoughts()
     {
         Thoughts = proposed.For(Core.Questions.Group(open.Payments()));
-        Ready = Thoughts.Values.Count(proposed.Ready);
+        Ready = open.Ready();
     }
 
     private void ReadOwn()

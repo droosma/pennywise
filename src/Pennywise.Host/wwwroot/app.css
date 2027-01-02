@@ -1266,3 +1266,10 @@ span.extra:not(.note) { color: var(--buffer); }
 .event .field { display: grid; gap: 4px; margin: 10px 0; }
 .event .field select, .event .field input { width: 100%; min-width: 0; box-sizing: border-box; }
 .event .foot, .event .apart { margin-top: 18px; }
+.duerow > .suggested { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-width: 0; margin: 0; padding: 0 12px 8px; }
+.suggested button { max-width: 100%; min-height: 34px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggested .person, .accept .person { margin-right: 6px; }
+@media (min-width: 60rem) { .duegroups.suggesting > .duerow { grid-template-columns: 32px minmax(0, 1fr) 20rem; } .duegroups.suggesting .suggested { grid-column: 3; min-height: 46px; padding-bottom: 0; } }
+@media (max-width: 44rem) { .suggested button { min-height: 44px; } }
+.accept ul.rows label { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: center; width: 100%; min-height: 46px; cursor: pointer; } .accept ul.rows input { width: 20px; height: 20px; margin: 0; } .accept .nm > small, .accept .goes > small { display: block; color: var(--muted); } .accept ul.rows li { border-bottom: 1px solid var(--rule); padding: 6px 0; } .accept ul.rows { margin-bottom: 16px; }
+@media (max-width: 44rem) { .accept ul.rows label { grid-template-columns: 24px minmax(0, 1fr); } .accept .goes { grid-column: 2; } }

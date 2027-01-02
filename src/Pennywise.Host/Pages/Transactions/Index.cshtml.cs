@@ -8,9 +8,30 @@ namespace Pennywise.Host.Pages.Transactions;
 
 public sealed record Chip(string Label, string Url, bool On, int? Count);
 
+public sealed record SuggestedLine(string Key, string Name, string? Person, string Why)
+{
+    public static SuggestedLine? For(
+        Question question, Suggestions known, IReadOnlyList<BudgetLine> lines, Func<string, string> owner)
+    {
+        if (known.For(question, lines) is not { } suggestion)
+            return null;
+
+        var wanted = suggestion.LineIds.ToHashSet();
+        var choice = Fits.Choices(lines, question.Latest.Transaction.Date)
+            .FirstOrDefault(choice => wanted.SetEquals(choice.LineIds));
+        var chosen = lines.Where(line => wanted.Contains(line.Id)).ToList();
+        var owners = chosen.Select(line => line.Owner).Distinct().ToList();
+        return new SuggestedLine(
+            Ticking.Ids(suggestion.LineIds),
+            choice?.Name ?? string.Join(" and ", chosen.Select(line => line.Name)),
+            owners is [var one] && one != BudgetView.Joint ? owner(one) : null,
+            suggestion.Why);
+    }
+}
+
 public sealed record ToDoGroup(
     long Id, string Title, IReadOnlyList<ListedPayment> Rows, decimal Total, DateOnly First, DateOnly Last, int Size,
-    bool Repayment)
+    bool Repayment, int Branches, SuggestedLine? Suggested)
 {
     public string Value => $"{string.Join(',', Rows.Select(row => Ticking.Value(row.Payment)))}|{Size}";
 }
@@ -22,6 +43,10 @@ public sealed record ToDoView(
     IReadOnlyList<WaitingChip> Waiting, Chip Sort, int Guessed, IReadOnlyDictionary<long, int> Unknown)
 {
     public string Order => string.Join(',', Groups.Select(group => group.Id));
+
+    public IReadOnlyList<ToDoGroup> Suggested => Groups.Where(group => group.Suggested is not null).ToList();
+
+    public bool Accepting { get; init; }
 }
 
 public abstract class ListFilterModel(TransactionStore store, BudgetStore budget, Users users, BankNames names) : PageModel
@@ -221,7 +246,7 @@ public sealed class IndexModel(
     public ToDoView? ToDo { get; private set; }
 
     public void OnGet(string? regel, string? door, string? van, string? tot, string? zoek, string? rekening, string? toon, string? wie,
-        string? pagina, string? melding, long? rij, string? winkel, string? sort, string? fout, string? evenement)
+        string? pagina, string? melding, long? rij, string? winkel, string? sort, string? fout, string? evenement, bool accept = false)
     {
         toon ??= fout == "verlopen" ? "te-doen" : null;
         ReadFilter(regel, door, van, tot, zoek, rekening, toon, wie, winkel, evenement);
@@ -245,6 +270,11 @@ public sealed class IndexModel(
             (ToDo, shown) = ReadToDo(payments, sort);
             Number = 1;
             Pages = 1;
+            if (accept && ToDo.Suggested.Count > 0)
+            {
+                ToDo = ToDo with { Accepting = true };
+                shown = [];
+            }
         }
 
         Chips = ChipsFor(open.ToDo());
@@ -286,6 +316,8 @@ public sealed class IndexModel(
             .ToDictionary(row => row.Payment.Id);
         var found = List.Rows.Select(row => row.Payment.Id).ToHashSet();
         var questions = open.Questions();
+        var known = Suggestions.Of(payments);
+        var owners = AccountForm.Owners(People);
         var groups = questions
             .Select(question =>
             {
@@ -306,10 +338,12 @@ public sealed class IndexModel(
             })
             .Where(group => group.Rows.Count > 0)
             .Select(group => new ToDoGroup(
-                group.Question.Latest.Id, Words.Naming.Of(group.Question.Latest.Transaction).Title, group.Rows,
+                group.Question.Latest.Id, group.Question.Title(Words.Naming), group.Rows,
                 group.Rows.Sum(row => row.Amount),
                 group.Rows.Min(row => row.Payment.Transaction.Date), group.Rows.Max(row => row.Payment.Transaction.Date),
-                group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction)))
+                group.Question.Payments.Count, IngCardCsv.IsRepayment(group.Question.Latest.Transaction),
+                group.Question.Shop is null ? 1 : group.Question.Branches,
+                SuggestedLine.For(group.Question, known, AllLines, owner => AccountForm.Label(owners, owner))))
             .ToList();
         groups = (newest
             ? groups.OrderByDescending(group => group.Last)
@@ -362,6 +396,8 @@ public sealed class IndexModel(
         [row.CounterName, row.Description, Dutch.Euro(Math.Abs(row.Amount)), Words.Naming.Of(row).Title];
 
     public IActionResult OnPostTick() => Redirect(ticking.Save(Request.Form, CurrentUser.From(User)!.Id));
+
+    public IActionResult OnPostAccept() => Redirect(ticking.Accept(Request.Form, CurrentUser.From(User)!.Id));
 
     public IActionResult OnPostUndo(string? key, string? terug) =>
         Redirect(ticking.Undo(key, Url.IsLocalUrl(terug) ? terug : "/transacties?toon=te-doen"));

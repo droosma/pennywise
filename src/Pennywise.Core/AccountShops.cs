@@ -32,7 +32,7 @@ public static class AccountShops
     private static (string, string, string, string, long) Key(Payment payment)
     {
         var rule = Rules.Suggest(payment.Transaction, new RuleTarget.Outside(""));
-        return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains),
+        return (Upper(rule.CounterAccount), Upper(rule.CreditorId), Upper(rule.Mandate), Upper(rule.TextContains ?? rule.Shop),
             Rules.Identifies(rule) ? 0 : payment.Id);
     }
 

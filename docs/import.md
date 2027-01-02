@@ -231,7 +231,7 @@ The page of the budget line shows one row for the event, which opens to its paym
 
 ## Questions
 
-A payment that is not a transfer and that no rule places is a question. Payments that look alike are one question: the same other account, creditor ID and mandate, and the same direction (money in or out). Without those three, the name of the other party or else the description decides. Numbers of four digits or more do not count. Payments of one party with clearly different amounts are separate questions: a question holds the amounts that are at most 25% from the middle one. Direct debits stay one question. The question with the largest total is at the top.
+A payment that is not a transfer and that no rule places is a question. Payments that look alike are one question: the same other account, creditor ID and mandate, and the same direction (money in or out). Without those three, the name of the other party or else the description decides. Numbers of four digits or more do not count. Payments of one shop are one question (see [The same shop](#the-same-shop)). For other parties, payments with clearly different amounts are separate questions: a question holds the amounts that are at most 25% from the middle one. Direct debits stay one question. The question with the largest total is at the top.
 
 Each question has three answers:
 
@@ -242,6 +242,23 @@ Each question has three answers:
 | `Outside the budget` | Type a reason |
 
 A press on a budget line saves at once and places all payments of the question. `Undo` takes it back. For a transfer or a reason outside the budget, give the answer and select `Save and next`. The box `Do this by itself next time` stands beside `Fits best`. The bar at the bottom shows after `More lines`, or when an answer is not saved.
+
+### The same shop
+
+A card payment has the number of the branch and the terminal in the name of the shop. For a payment without an account number of the other party, Pennywise reads the shop: the name without the prefix of a payment service (such as `CCV*`, `SumUp *` or `Zettle_*`), without those numbers, without a country code, and without the place when a country code or a branch number shows which words are the place. Two names are also the same shop when one is the start of the other at a whole word, unless that word is ordinary, such as `restaurant` or `bakery`. When in doubt, they are different shops.
+
+All open payments of a shop are one question and one row, such as `Greenmarket, 5 payments, 3 branches`. A rule from the answer fits each branch. A rule that you have for one branch goes first. A new rule for the shop replaces the rule for the branch that you answer.
+
+### Suggestions
+
+A row of `To do` can have a button with a budget line, and the reason:
+
+- `49 of 49 times`: the same shop, or the same other party, was on that line at least two times and at least 80% of the times.
+- `almost everything of this account`: at least ten payments, and at least 80% of the placed payments of that account, are on that line. This is only for money that you pay.
+
+One press places the payments of the row on the line. It makes no rule. `Accept suggestions`, above the list, first shows what goes where. Remove the tick from what you do not want, then select `Accept these`. `Undo` takes all of them back. Nothing is placed without a press. A payment with such a suggestion is not in the proposals of the model.
+
+The suggestion is also first under `Fits best`, and the timeline shows it at the payment. A party that was on different lines gets no button, but its lines are first under `Fits best`.
 
 ### Choose a budget line
 

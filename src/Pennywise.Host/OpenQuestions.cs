@@ -37,11 +37,11 @@ public sealed class OpenQuestions(
     public IReadOnlyList<Question> Questions()
     {
         var groups = Core.Questions.Group(Payments());
-        var ready = proposed.For(groups).Where(found => proposed.Ready(found.Value)).Select(found => found.Key).ToHashSet();
-        return groups.Where(question => !ready.Contains(Core.Questions.Key(question))).ToList();
+        var ready = proposed.ReadyFor(groups);
+        return groups.Where(question => !ready.ContainsKey(Core.Questions.Key(question))).ToList();
     }
 
-    public int Ready() => proposed.For(Core.Questions.Group(Payments())).Values.Count(proposed.Ready);
+    public int Ready() => proposed.ReadyFor(Core.Questions.Group(Payments())).Count;
 
     public IReadOnlyList<Question> ForModel()
     {

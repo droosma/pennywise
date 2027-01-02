@@ -188,8 +188,10 @@ public abstract class AnswerPageModel(
             return [];
 
         var asked = question.Payments.Select(payment => payment.Id).ToHashSet();
-        var earlier = Core.Questions.Examples(store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList(), Words.Naming);
-        return Fits.For(question, Words.Lines, earlier, Thought(question), Words.Naming, store.Accounts());
+        var placed = store.Payments().Where(payment => !asked.Contains(payment.Id)).ToList();
+        var earlier = Core.Questions.Examples(placed, Words.Naming);
+        return Fits.For(
+            question, Words.Lines, earlier, Thought(question), Words.Naming, store.Accounts(), Suggestions.Of(placed));
     }
 
     protected static bool ByItself(Question question) => ManyAnswers.Repeats(question);

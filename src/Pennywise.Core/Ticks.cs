@@ -17,7 +17,7 @@ public static class Ticks
             if (members.Count == question.Payments.Count)
                 groups.Add(question);
             else if (members.Count > 0)
-                groups.Add(new Question(members, every ? question.Conditions : null));
+                groups.Add(question with { Payments = members, Conditions = every ? question.Conditions : null });
         }
 
         groups.AddRange(Questions.Group(chosen.Where(payment => wanted.Contains(payment.Id)))

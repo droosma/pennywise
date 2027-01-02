@@ -9,13 +9,15 @@ public sealed record MonthBar(DateOnly Month, IReadOnlyList<decimal?> Balances);
 [ExpiredForm]
 public sealed class TimelineModel(
     TransactionStore store, BudgetStore budget, RuleStore rules, Users users, SavedNotices notices, BankNames names,
-    BalanceStore balances, LinePayments counted, TimeProvider time)
+    BalanceStore balances, LinePayments counted, TimeProvider time, OpenQuestions questions)
     : ListFilterModel(store, budget, users, names)
 {
     public const int FirstMonths = 2;
     public const int MostQuestionsInWords = 20;
 
     private Dictionary<long, ListedPayment> _listed = [];
+
+    private Dictionary<long, SuggestedLine> _suggested = [];
 
     private IReadOnlyDictionary<string, int> _colours = new Dictionary<string, int>();
 
@@ -102,6 +104,15 @@ public sealed class TimelineModel(
             WithTransfers = true,
         };
 
+        var known = Suggestions.Of(stored);
+        var owners = AccountForm.Owners(People);
+        _suggested = questions.Questions()
+            .Select(question => (question.Payments,
+                Line: SuggestedLine.For(question, known, AllLines, owner => AccountForm.Label(owners, owner))))
+            .Where(found => found.Line is not null)
+            .SelectMany(found => found.Payments.Select(payment => (payment.Id, Line: found.Line!)))
+            .ToDictionary(found => found.Id, found => found.Line);
+
         Drawn = Drawing.Draw(shown.Rows, household);
 
         var histories = Drawing.Lanes
@@ -186,6 +197,9 @@ public sealed class TimelineModel(
             Tag = unknown ? null : shown.Label,
             TagClass = item.Amount > 0 ? "in" : group,
             Person = unknown ? null : shown.Person,
+            Suggested = unknown && _suggested.GetValueOrDefault(id) is { } suggested
+                ? $"{(suggested.Person is null ? "" : $"{suggested.Person}: ")}{suggested.Name}, {suggested.Why}"
+                : null,
         };
     }
 

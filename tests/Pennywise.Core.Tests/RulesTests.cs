@@ -121,13 +121,13 @@ public class RulesTests
     }
 
     [Fact]
-    public void A_suggested_rule_without_numbers_uses_the_name_without_long_numbers()
+    public void A_suggested_rule_without_numbers_names_the_shop_without_the_number_of_the_branch()
     {
         var first = Payment(-12m, counter: "") with { CounterName = "Voorbeeld Winkel 004512" };
 
         var rule = Rules.Suggest(first, new RuleTarget.Outside("Cadeau"));
 
-        Assert.Equal("Voorbeeld Winkel", rule.TextContains);
+        Assert.Equal(("voorbeeld winkel", null), (rule.Shop, rule.TextContains));
         Assert.Equal(
             new RuleTarget.Outside("Cadeau"),
             Rules.Match(first with { CounterName = "VOORBEELD WINKEL 009981" }, Own, [rule]));

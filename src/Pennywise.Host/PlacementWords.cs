@@ -130,6 +130,9 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
                 : "with the same text in the name or description");
         }
 
+        if (rule.Shop is { } shop)
+            conditions.Add($"{direction} the shop ‘{ShopName.Titled(shop)}’, each branch of it");
+
         if (rule.Amounts is { } range)
             conditions.Add($"from {Dutch.Euro(range.Lowest)} up to and including {Dutch.Euro(range.Highest)}");
 
@@ -150,6 +153,9 @@ public sealed class PlacementWords(IReadOnlyList<BudgetLine> lines, IReadOnlyLis
 
         if (rule.TextContains is { } text && Words(rule, example, text) is { Length: > 0 } words)
             return $"‘{words}’";
+
+        if (rule.Shop is { } shop)
+            return $"‘{ShopName.Titled(shop)}’";
 
         return rule.CounterAccount ?? rule.CreditorId ?? "A payment";
     }
